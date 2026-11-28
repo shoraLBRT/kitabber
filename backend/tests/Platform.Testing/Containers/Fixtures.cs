@@ -20,8 +20,12 @@ public sealed class RabbitMqFixture : ContainerFixture<RabbitMqContainer>
 
 public sealed class RedisFixture : ContainerFixture<RedisContainer>
 {
-    /// <summary>Redis has 16 numbered databases by default; database 0 stays for <see cref="ConnectionString"/>.</summary>
-    private const int _databaseCount = 16;
+    /// <summary>
+    /// The numbered databases the test server starts with (<c>--databases</c>): Redis has only 16 by default, too few
+    /// for a test assembly with a database per test class (issue #474, ADR-0008). Database 0 stays for
+    /// <see cref="ConnectionString"/>.
+    /// </summary>
+    public const int DatabaseCount = 256;
 
     private int _lastDatabase;
 
@@ -31,17 +35,17 @@ public sealed class RedisFixture : ContainerFixture<RedisContainer>
     public string ConnectionString => Container.GetConnectionString();
 
     /// <summary>
-    /// A numbered database of its own (1..15), so a test class can empty it with <see cref="FlushAsync"/> without
-    /// touching the others. One per test class, not per test: there are only 15.
+    /// A numbered database of its own (1 to <see cref="DatabaseCount"/> − 1), so a test class can empty it with
+    /// <see cref="FlushAsync"/> without touching the others. One per test class, not per test.
     /// </summary>
     public string CreateDatabase()
     {
         var server = ConnectionString;
         var number = Interlocked.Increment(ref _lastDatabase);
-        if (number >= _databaseCount)
+        if (number >= DatabaseCount)
         {
             throw new InvalidOperationException(
-                $"All {_databaseCount - 1} Redis test databases are taken: share one per test class, not per test.");
+                $"All {DatabaseCount - 1} Redis test databases are taken: share one per test class, not per test.");
         }
 
         return $"{server},defaultDatabase={number},allowAdmin=true";
@@ -56,7 +60,8 @@ public sealed class RedisFixture : ContainerFixture<RedisContainer>
         await server.FlushDatabaseAsync(options.DefaultDatabase ?? 0);
     }
 
-    protected override RedisContainer Build(string image) => new RedisBuilder(image).Build();
+    protected override RedisContainer Build(string image) =>
+        new RedisBuilder(image).WithCommand("redis-server", "--databases", $"{DatabaseCount}").Build();
 }
 
 /// <summary>

@@ -315,7 +315,7 @@ public sealed class RealtimeIntegrationTests(RealtimeRedis redis) : IClassFixtur
     }
 }
 
-/// <summary>One Redis database for the whole test class: there are only 15 (RedisFixture).</summary>
+/// <summary>One Redis database for the whole test class (RedisFixture).</summary>
 public sealed class RealtimeRedis(RedisFixture redis) : IAsyncLifetime
 {
     public string ConnectionString { get; private set; } = string.Empty;
