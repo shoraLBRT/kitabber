@@ -303,9 +303,13 @@ Prettier отвечает за форматирование, ESLint — за о�
 - frontend и admin: установку по lock-файлу, линтеры, проверку типов, сборку (`pnpm build`), тесты, если
   они есть;
 - саму себя (`scripts/verify-selftest.ps1`): упавший шаг роняет проверку, линтеры отвергают плохой код, workflow
-  `ci` вызывает этот скрипт и укладывается в 30 минут.
+  `ci` вызывает этот скрипт по частям, каждое задание укладывается в 30 минут, а части вместе выполняют каждый шаг.
 
 Обвязка шагов (таблица результатов, отчёты о тестах, код выхода) — в `scripts/verify-lib.ps1`. Workflow
-`.github/workflows/ci.yml` только готовит машину (.NET по `global.json`, pnpm, Node 22, gitleaks с проверкой контрольной суммы, кэши NuGet, pnpm и браузеров Playwright),
-запускает `scripts/verify.ps1` и выкладывает `artifacts/test-results` артефактом `test-results`; своих проверок
-в нём нет.
+`.github/workflows/ci.yml` запускает скрипт параллельными частями (#475, [ADR-0127](adr/0127-parallel-verify-parts.md)):
+матричное задание `part` — по заданию `verify <часть>` на каждую часть `backend`, `frontend`, `e2e-desktop`,
+`e2e-mobile`, `rest` (`scripts/verify.ps1 -Only <часть>`); каждое готовит только то, что нужно части (.NET по
+`global.json`, pnpm, Node 22, gitleaks с проверкой контрольной суммы, кэши NuGet, pnpm и браузеров Playwright), и
+выкладывает `artifacts/test-results` артефактом `test-results-<часть>`. Итоговое задание `verify` (`needs: part`,
+`if: always()`) падает, если не прошла хоть одна часть; это единственная обязательная проверка `ci / verify`. Своих
+проверок в workflow нет.
