@@ -69,6 +69,15 @@ describe('postMenuItems', () => {
     ])
   })
 
+  it('offers the author «Закрепить в блоге» or «Открепить» only for a post that may be pinned (E04-07)', () => {
+    const ids = (pin: 'pinned' | 'unpinned' | null, own = true) =>
+      postMenuItems(own, noPostMenuFeatures, false, false, pin).map((item) => item.id)
+    expect(ids('unpinned')).toEqual(['pin', 'delete'])
+    expect(ids('pinned')).toEqual(['unpin', 'delete'])
+    expect(ids(null)).toEqual(['delete'])
+    expect(ids('unpinned', false)).toEqual(['copy-link'])
+  })
+
   it('never offers promotion, donations or gifts', () => {
     const labels = [...postMenuItems(true, allOn), ...postMenuItems(false, allOn)].map((item) => item.label)
     expect(labels.join(' ')).not.toMatch(/продвин|донат|подар/i)
@@ -146,6 +155,25 @@ describe('PostMenu', () => {
     await open()
     await choose('report')
     expect(wrapper.emitted('action')).toEqual([['report']])
+  })
+
+  it('pins the author’s post and takes the pin off, saying so, or that it failed (E04-07)', async () => {
+    phone(false)
+    const pin = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    mountMenu({ own: true, path, pinState: 'unpinned', pin })
+    await open()
+    expect(labels()).toEqual(['Закрепить в блоге', 'Удалить'])
+    await choose('pin')
+    expect(pin).toHaveBeenCalledWith(true)
+    expect(useToast().toasts.map((toast) => toast.message)).toContain('Пост закреплён в блоге')
+
+    await wrapper.setProps({ pinState: 'pinned' })
+    await open()
+    expect(labels()).toEqual(['Открепить', 'Удалить'])
+    await choose('unpin')
+    expect(pin).toHaveBeenLastCalledWith(false)
+    expect(useToast().toasts.map((toast) => toast.message)).toContain('Не удалось открепить пост')
+    expect(wrapper.emitted('action')).toBeUndefined()
   })
 
   it('hides the post from the reader’s feeds and says so, or says that it failed', async () => {

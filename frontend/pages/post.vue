@@ -6,7 +6,7 @@
 // happens on the server with the reader's access token, so the author sees their draft; later lookups in the browser
 // go through server/routes/bff/post.get.ts.
 import PostView from '~/components/post/PostView.vue'
-import { lookUpPost, subsitePath, type PostLookup } from '~/api/posts'
+import { lookUpPost, subsitePath, type Post, type PostLookup } from '~/api/posts'
 import { bookmarksKey } from '~/composables/useBookmarks'
 import { t } from '../i18n'
 
@@ -97,6 +97,22 @@ async function remove(): Promise<boolean> {
   return true
 }
 
+// «Закрепить в блоге» (E04-07, ADR-0126): the site's server pins the author's post (server/routes/bff/post-pin.put.ts)
+// and the page takes the post it answers with, so the menu offers «Открепить» next.
+async function pin(pinned: boolean): Promise<boolean> {
+  const found = data.value
+  if (found?.status !== 'found') return false
+  try {
+    const post = await $fetch<Post>('/bff/post-pin', { method: 'PUT', body: { id: found.post.id, pinned } })
+    data.value = { ...found, post }
+  } catch {
+    return false
+  }
+  // The blog's first page is read again with the pinned post first.
+  clearNuxtData((key) => key.startsWith('feed:blog:'))
+  return true
+}
+
 useHead(() => ({
   title:
     state.value.status === 'found'
@@ -112,6 +128,7 @@ useHead(() => ({
     :state="state"
     :features="features"
     :remove="remove"
+    :pin="pin"
     :likes="likes"
     :bookmarks="bookmarks"
     :signed-in="account.signedIn"

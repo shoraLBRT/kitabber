@@ -13,7 +13,7 @@ import PostBlocks from './PostBlocks.vue'
 import PostComments from '../comments/PostComments.vue'
 import PostMenu from './PostMenu.vue'
 import PostRepostsSection from './PostRepostsSection.vue'
-import type { PostMenuFeatures } from '../../utils/post-menu'
+import type { PostMenuFeatures, PostPinState } from '../../utils/post-menu'
 import { blogPath, blogTitle } from '../../api/profiles'
 import { subsitePath, type PostLookup } from '../../api/posts'
 import type { Likes } from '../../composables/useLikes'
@@ -27,6 +27,8 @@ const props = defineProps<{
   features?: PostMenuFeatures
   /** Deletes the post from the author's menu; see PostMenu. */
   remove?: () => Promise<boolean>
+  /** Pins the author's post in their blog or takes the pin off (E04-07); see PostMenu. */
+  pin?: (pinned: boolean) => Promise<boolean>
   /**
    * The likes of the published post and of its comments (E10-01), read once by the page for the action panel and the
    * tree; without them «Нравится» is shown and disabled.
@@ -72,6 +74,15 @@ const blockable = computed(() =>
 // The published post a signed-in reader may hide from their feeds (E11-07, ADR-0119): never their own.
 const hideable = computed(() =>
   props.signedIn && found.value && !found.value.own ? publishedId.value : null,
+)
+
+// The author's published post in their personal blog is pinned at its top from the menu (E04-07, ADR-0126).
+const pinState = computed<PostPinState>(() =>
+  found.value?.own && publishedId.value && found.value.blog.type === 'personal'
+    ? found.value.post.pinnedAt
+      ? 'pinned'
+      : 'unpinned'
+    : null,
 )
 
 // The blog is named apart from the author only when it is not the author's own: a topic.
@@ -136,6 +147,8 @@ const inBlog = computed(() =>
         :remove="remove"
         :author="blockable"
         :hide-post-id="hideable"
+        :pin-state="pinState"
+        :pin="pin"
       />
     </header>
     <h1 v-if="found.post.title" class="post__title" data-testid="post-title" dir="auto">

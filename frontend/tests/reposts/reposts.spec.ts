@@ -195,6 +195,7 @@ describe('a repost in a feed', () => {
     topic: null,
     bestComment: null,
     original: { post: original, author: anna, topic: null },
+    pinned: false,
   }
 
   it('is a repost only with its original', () => {

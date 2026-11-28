@@ -53,7 +53,7 @@ function item(
     imagePreviews: {},
     viewCount: 0,
   }
-  return { post, author: anna, topic: null, bestComment: null, ...extra }
+  return { post, author: anna, topic: null, bestComment: null, pinned: false, ...extra }
 }
 
 const mountCard = (feedItem: FeedPost) => mount(FeedCard, { props: { item: feedItem }, global: { stubs } })
@@ -70,6 +70,19 @@ describe('FeedCard', () => {
     expect(wrapper.get('[data-testid="feed-card-title"]').attributes('href')).toBe(
       '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-zagolovok',
     )
+  })
+
+  it('marks the post pinned at the top of the blog «Закреплено», and only that one (E04-07)', () => {
+    expect(
+      mountCard(item(paragraphs(1), { pinned: true }))
+        .get('[data-testid="feed-card-pinned"]')
+        .text(),
+    ).toBe('Закреплено')
+    expect(
+      mountCard(item(paragraphs(1)))
+        .find('[data-testid="feed-card-pinned"]')
+        .exists(),
+    ).toBe(false)
   })
 
   it('shows the view count with its plural form (E07-06)', () => {

@@ -68,14 +68,14 @@ test.describe('меню поста', () => {
     await waitForHydration(page)
 
     const items = await openMenu(page)
-    await expect(items).toHaveText(['Удалить'])
-    await press(items.first())
+    await expect(items).toHaveText(['Закрепить в блоге', 'Удалить'])
+    await press(items.last())
     await expect(confirmDialog(page)).toBeVisible()
     await press(confirmDialog(page).getByRole('button', { name: 'Отмена' }))
     await expect(confirmDialog(page)).toBeHidden()
     await expect(page).toHaveURL(new RegExp(`${address}$`))
 
-    await press((await openMenu(page)).first())
+    await press((await openMenu(page)).last())
     await press(confirmDialog(page).getByRole('button', { name: 'Удалить' }))
     await page.waitForURL((url) => url.pathname === '/u/anna')
     await expect(page.getByText('Пост удалён')).toBeVisible()

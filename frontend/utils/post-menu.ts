@@ -4,7 +4,7 @@
 // the author (E11-06). An item
 // whose feature is not built yet stays hidden behind its flag (E01-14, ADR-0125: composables/useFeatureFlags.ts)
 // until its own task turns it on.
-import { Ban, EyeOff, Flag, Link, Pencil, Trash2 } from 'lucide-vue-next'
+import { Ban, EyeOff, Flag, Link, Pencil, Pin, PinOff, Trash2 } from 'lucide-vue-next'
 import type { useToast } from '../composables/useToast'
 import type { MenuItem } from '../types/ui'
 import { canonicalUrl } from './share'
@@ -18,7 +18,13 @@ export interface PostMenuFeatures {
 
 export const noPostMenuFeatures: PostMenuFeatures = { postEdit: false, postReport: false }
 
-export type PostMenuAction = 'edit' | 'delete' | 'report' | 'hide' | 'copy-link' | 'block'
+export type PostMenuAction = 'edit' | 'pin' | 'unpin' | 'delete' | 'report' | 'hide' | 'copy-link' | 'block'
+
+/**
+ * Whether the author's post may be pinned at the top of their blog (E04-07, ADR-0126): `unpinned` and `pinned` for a
+ * published post in the author's personal blog, `null` for any other (a draft, a post in a topic).
+ */
+export type PostPinState = 'pinned' | 'unpinned' | null
 
 export interface PostMenuItem extends MenuItem {
   id: PostMenuAction
@@ -28,16 +34,20 @@ export interface PostMenuItem extends MenuItem {
  * The items of the menu: the author's when the reader wrote the post, a reader's otherwise; flagged items only when on.
  * «Заблокировать автора» (E11-06, ADR-0091) only when the reader may block (`canBlock`: signed in, the author known);
  * «Скрыть» (E11-07, ADR-0119) only when the reader may hide the post from their feeds (`canHide`: signed in, published).
+ * The author pins their post in the blog or takes the pin off (E04-07, ADR-0126) when `pin` says the post may be pinned.
  */
 export function postMenuItems(
   own: boolean,
   features: PostMenuFeatures,
   canBlock = false,
   canHide = false,
+  pin: PostPinState = null,
 ): PostMenuItem[] {
   const items: (PostMenuItem | false)[] = own
     ? [
         features.postEdit && { id: 'edit', label: t('actions.edit'), icon: Pencil },
+        pin === 'unpinned' && { id: 'pin', label: t('post.pin'), icon: Pin },
+        pin === 'pinned' && { id: 'unpin', label: t('post.unpin'), icon: PinOff },
         { id: 'delete', label: t('actions.delete'), icon: Trash2, danger: true },
       ]
     : [

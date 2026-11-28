@@ -99,6 +99,23 @@ export async function deletePost(client: ApiClient, id: string): Promise<number>
   return response.status
 }
 
+/**
+ * Pins the reader's own published post at the top of their blog, or takes the pin off (E04-07, ADR-0126):
+ * PUT or DELETE /api/v1/posts/{id}/pin. The post as it now is, or the API's status when it refused: 401, 403
+ * (`posts.not_author`, `posts.pin_not_own_blog`), 404 or 409 (`posts.pin_not_published`).
+ */
+export async function pinPost(
+  client: ApiClient,
+  id: string,
+  pinned: boolean,
+): Promise<{ post: Post } | { status: number }> {
+  const options = { params: { path: { id } } }
+  const { data, response } = pinned
+    ? await client.PUT('/api/v1/posts/{id}/pin', options)
+    : await client.DELETE('/api/v1/posts/{id}/pin', options)
+  return data ? { post: data } : { status: response.status }
+}
+
 /** The plain text of the text blocks, for the feed card until it draws the blocks with PostBlocks (E08-02, #55). */
 export function postText(post: Pick<Post, 'body'>): string[] {
   const blocks = (post.body as { blocks?: { type?: string; data?: { text?: unknown } }[] }).blocks ?? []

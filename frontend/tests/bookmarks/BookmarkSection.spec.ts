@@ -49,7 +49,7 @@ function bookmarkedPost(id: string, title: string | null, gone = false): Bookmar
   return {
     postId: id,
     bookmarkedAt: '2026-11-27T10:00:00Z',
-    card: gone ? null : { post, author: anna, topic: null, bestComment: null },
+    card: gone ? null : { post, author: anna, topic: null, bestComment: null, pinned: false },
   }
 }
 

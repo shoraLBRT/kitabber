@@ -6,6 +6,7 @@
 // stays open with a toast when it fails. The flagged items are only passed on (`action`) to the tasks that build them.
 // «Заблокировать автора» (E11-06, ADR-0091), for a signed-in reader with the author known, asks first in BlockDialog.
 // «Скрыть» (E11-07, ADR-0119), for a signed-in reader of a published post, hides it from their feeds with a toast.
+// «Закрепить в блоге» and «Открепить» (E04-07, ADR-0126), for the author's published post in their blog, call `pin`.
 import { Ellipsis } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
 import BlockDialog from '../blocks/BlockDialog.vue'
@@ -22,6 +23,7 @@ import {
   postMenuItems,
   type PostMenuAction,
   type PostMenuFeatures,
+  type PostPinState,
 } from '../../utils/post-menu'
 import { t } from '../../i18n'
 
@@ -38,6 +40,10 @@ const props = withDefaults(
     hidePostId?: string | null
     /** The calls that hide the post; the site's server makes them (api/hidden.ts). */
     hidden?: HiddenApi
+    /** Whether the author's post may be pinned in their blog (E04-07); `null` offers no pinning. */
+    pinState?: PostPinState
+    /** Pins the post (`true`) or takes the pin off (`false`); `true` once done, `false` when it failed. */
+    pin?: (pinned: boolean) => Promise<boolean>
   }>(),
   {
     features: () => noPostMenuFeatures,
@@ -45,18 +51,20 @@ const props = withDefaults(
     author: null,
     hidePostId: null,
     hidden: undefined,
+    pinState: null,
+    pin: undefined,
   },
 )
 
 const emit = defineEmits<{
-  action: [action: Exclude<PostMenuAction, 'delete' | 'copy-link' | 'block' | 'hide'>]
+  action: [action: Exclude<PostMenuAction, 'delete' | 'copy-link' | 'block' | 'hide' | 'pin' | 'unpin'>]
 }>()
 
 const label = t('post.menu')
 const toast = useToast()
 const isPhone = useMediaQuery(phoneQuery)
 const items = computed(() =>
-  postMenuItems(props.own, props.features, props.author !== null, props.hidePostId !== null),
+  postMenuItems(props.own, props.features, props.author !== null, props.hidePostId !== null, props.pinState),
 )
 
 // «Скрыть» (E11-07, ADR-0119): the post leaves the reader's feeds; the page stays, and the settings bring it back.
@@ -66,6 +74,13 @@ async function hide() {
   if (result.status === 204) toast.show(t('hidden.postHidden'), { tone: 'success' })
   else
     toast.show(result.status === 401 ? t('settings.sessionEnded') : t('hidden.hideFailed'), { tone: 'error' })
+}
+// «Закрепить в блоге» (E04-07, ADR-0126): the page pins the post or takes the pin off and reads it again.
+async function togglePin(pinned: boolean) {
+  if (!props.pin) return
+  if (await props.pin(pinned))
+    toast.show(pinned ? t('post.pinDone') : t('post.unpinDone'), { tone: 'success' })
+  else toast.show(pinned ? t('post.pinFailed') : t('post.unpinFailed'), { tone: 'error' })
 }
 const sheetOpen = ref(false)
 const confirmOpen = ref(false)
@@ -82,6 +97,7 @@ async function choose(id: string) {
   if (action === 'delete') confirmOpen.value = true
   else if (action === 'block') blockOpen.value = true
   else if (action === 'hide') await hide()
+  else if (action === 'pin' || action === 'unpin') await togglePin(action === 'pin')
   else if (action !== 'copy-link') emit('action', action)
 }
 

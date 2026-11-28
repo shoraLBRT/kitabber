@@ -8,8 +8,9 @@
 // «В закладки» ends the counters' row (E10-07, ADR-0113); the author sees beside it how many people keep the post.
 // A repost (E10-08, ADR-0117) is the reposter, «сделал репост», the date and their text over the original's card in a
 // frame: the original's author, topic, title and blocks, leading to the original; the counters are the original's.
+// The post pinned at the top of a blog (E04-07, ADR-0126) is marked «Закреплено» over everything on the blog's feed.
 import { computed, ref } from 'vue'
-import { Eye } from 'lucide-vue-next'
+import { Eye, Pin } from 'lucide-vue-next'
 import FeedBestComment from './FeedBestComment.vue'
 import BookmarkButton from '../bookmarks/BookmarkButton.vue'
 import type { Bookmarks } from '../../composables/useBookmarks'
@@ -76,6 +77,9 @@ useCardImpression(card, () => shownPost.value.id)
 
 <template>
   <article ref="card" class="feed-card" data-testid="feed-card">
+    <p v-if="item.pinned" class="feed-card__pinned" data-testid="feed-card-pinned">
+      <Pin class="feed-card__icon" aria-hidden="true" />{{ t('post.pinned') }}
+    </p>
     <template v-if="repost">
       <header class="feed-card__meta" data-testid="feed-card-repost">
         <NuxtLink v-if="reposter" :to="subsitePath(reposter)" class="feed-card__author">
@@ -193,6 +197,16 @@ useCardImpression(card, () => shownPost.value.id)
   margin: 0;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+.feed-card__pinned {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 
 .feed-card__meta {
