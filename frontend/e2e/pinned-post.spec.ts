@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 // The pinned post (E04-07, FR-PROFILE, ADR-0126) in both profiles against the fake API (e2e/fake-api.mjs), which keeps
 // the pins per client address: the author pins their published post from its «…» menu, and their blog shows it first
 // with «Закреплено». That only the author's published post in their own blog is pinned, and that another pin replaces
-// it, is tested by the backend (BlogFeedApiTests.Pins.cs, PinRulesTests); the menu's items by tests/post/PostMenu.spec.ts.
+// it, is tested by the backend (PinApiTests, PinRulesTests); the menu's items by tests/post/PostMenu.spec.ts.
 const shortPost = '/u/anna/0195f3a0-0000-7000-8000-0000000000c2'
 
 function newClient(): string {

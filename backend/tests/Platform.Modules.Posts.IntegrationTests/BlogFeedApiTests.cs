@@ -9,7 +9,7 @@ namespace Platform.Modules.Posts.IntegrationTests;
 /// E11-01: the feed of one blog <c>/api/v1/feeds/blogs/{blogId}</c> — the topic page's list (ADR-0082) — gives the
 /// blog's published posts only, newest first, page by page with the cursor of the fresh feed (ADR-0043).
 /// </summary>
-public sealed partial class BlogFeedApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsyncLifetime
+public sealed class BlogFeedApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsyncLifetime
 {
     private HttpClient _client = null!;
     private Guid _author;
