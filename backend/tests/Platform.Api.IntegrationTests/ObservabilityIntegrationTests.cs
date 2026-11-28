@@ -53,7 +53,8 @@ public sealed class ObservabilityIntegrationTests(TracedNotesApi api) : IClassFi
         // The server span ends after the response reaches the client: wait for it, then read the whole trace.
         var server = Assert.Single(await api.Telemetry.WaitForTraceAsync(traceId, s => s.Kind == ActivityKind.Server, Ct));
         var trace = api.Telemetry.Trace(traceId);
-        var database = Assert.Single(trace, s => s.Source == "Npgsql");
+        // A request may also open a pooled connection, which Npgsql traces as its own CONNECT span (#470).
+        var database = Assert.Single(trace, s => s.Source == "Npgsql" && !s.Name.StartsWith("CONNECT", StringComparison.Ordinal));
         Assert.Equal(ActivityKind.Client, database.Kind);
         Assert.Equal(server.SpanId, database.ParentSpanId);
     }
