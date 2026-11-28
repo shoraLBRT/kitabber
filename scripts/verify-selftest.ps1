@@ -3,7 +3,7 @@
 # - a failing step (a failed test or linter) makes verify exit non-zero and shows up in the run summary;
 # - test reports (TRX, JUnit) reach the run summary;
 # - the linters really reject bad code;
-# - the CI workflow runs verify.ps1 within 30 minutes (10 on the empty skeleton, E01-02; raised to 20 in #375 and to 30 in #468), with caches and test reports;
+# - the CI workflow runs verify.ps1 within 30 minutes (10 on the empty skeleton, E01-02; raised to 20 in #375 and to 30 in #468), with caches and test reports, in parallel parts that together run every step (#475);
 # - the screen-spec check (scripts/ui-specs-test.ps1) rejects broken specs.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -97,11 +97,39 @@ exit (Complete-Verify '$reports')
         $global:LASTEXITCODE = 0
     }
 
-    # 3. The CI workflow calls this script and keeps within the limits of E01-02.
+    # 3. The CI workflow calls this script and keeps within the limits of E01-02. Since #475 it runs the script in
+    # parallel parts (verify.ps1 -Only <part>, one matrix job each), and the job verify, the status branch protection
+    # requires, fails unless every part succeeded.
     $ci = Get-Content -Raw -Encoding utf8 (Join-Path $root '.github/workflows/ci.yml')
-    Assert ($ci -match '(?m)^\s+run: \./scripts/verify\.ps1\s*$') 'ci.yml: job verify must run ./scripts/verify.ps1'
-    $timeout = [regex]::Match($ci, 'timeout-minutes:\s*(\d+)')
-    Assert ($timeout.Success -and [int]$timeout.Groups[1].Value -le 30) 'ci.yml: verify must time out within 30 minutes'
+    Assert ($ci -match '(?m)^\s+run: \./scripts/verify\.ps1 -Only \$\{\{ matrix\.part \}\}\s*$') 'ci.yml: the part jobs must run ./scripts/verify.ps1 -Only <part>'
+    $timeouts = @([regex]::Matches($ci, 'timeout-minutes:\s*(\d+)') | ForEach-Object { [int]$_.Groups[1].Value })
+    Assert ($timeouts.Count -ge 2 -and -not ($timeouts | Where-Object { $_ -gt 30 })) 'ci.yml: every job must time out within 30 minutes'
+    $verifyPath = Join-Path $PSScriptRoot 'verify.ps1'
+    $parts = @((Get-Command $verifyPath).Parameters['Only'].Attributes |
+            Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } |
+            ForEach-Object { $_.ValidValues } | Where-Object { $_ -ne 'all' })
+    $matrix = [regex]::Match($ci, '(?m)^\s+part:\s*\[([^\]]*)\]')
+    $ciParts = @($matrix.Groups[1].Value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    Assert ($parts -and (($ciParts | Sort-Object) -join ',') -eq (($parts | Sort-Object) -join ',')) "ci.yml: the matrix must run every part of verify.ps1 ($($parts -join ', '))"
+    Assert (($ci -match '(?m)^  verify:\s*$') -and ($ci -match '(?m)^    needs: part\s*$') -and ($ci -match '(?m)^    if: always\(\)\s*$') -and
+        ($ci -match 'needs\.part\.result') -and ($ci -match 'test "\$RESULT" = success')) 'ci.yml: job verify must need the parts, always run and fail unless they all succeeded'
+    # The parts together run every step of the full verify.ps1, and each part runs something.
+    $all = @(& $shell -NoProfile -File $verifyPath -List)
+    Assert ($LASTEXITCODE -eq 0 -and $all.Count -gt 0) 'verify.ps1 -List must name the steps'
+    $covered = @()
+    foreach ($part in $parts) {
+        $steps = @(& $shell -NoProfile -File $verifyPath -Only $part -List)
+        Assert ($steps.Count -gt 0) "verify.ps1 -Only ${part}: runs no step"
+        $covered += $steps
+    }
+    $global:LASTEXITCODE = 0
+    $missed = @($all | Where-Object { $covered -notcontains $_ -and $_ -notmatch ' e2e \(' })
+    Assert (-not $missed) "verify.ps1: no part runs $($missed -join ', ')"
+    foreach ($app in 'frontend', 'admin') {
+        foreach ($viewport in 'desktop', 'mobile') {
+            Assert ($covered | Where-Object { $_ -match "^$app e2e \(.*\b$viewport\b" }) "verify.ps1: no part runs the $app e2e tests in profile $viewport"
+        }
+    }
     Assert ($ci -match 'cache:\s*pnpm') 'ci.yml: pnpm store must be cached'
     Assert ($ci -match '\.nuget/packages') 'ci.yml: NuGet packages must be cached'
     Assert ($ci -match 'artifacts/test-results') 'ci.yml: test reports must be uploaded'
@@ -117,7 +145,7 @@ exit (Complete-Verify '$reports')
     foreach ($expected in 'pnpm run --if-present test', 'pnpm run e2e', 'pnpm exec playwright install chromium') {
         Assert $verify.Contains($expected) "verify.ps1: must run '$expected'"
     }
-    Assert ($verify.IndexOf('"$app build"') -lt $verify.IndexOf('e2e (desktop + mobile)')) 'verify.ps1: e2e must run after the build'
+    Assert ($verify.IndexOf('"$app build"') -lt $verify.IndexOf('"$app e2e (')) 'verify.ps1: e2e must run after the build'
     foreach ($app in 'frontend', 'admin') {
         $scripts = (Get-Content -Raw -Encoding utf8 (Join-Path $root "$app/package.json") | ConvertFrom-Json).scripts
         Assert ($scripts.e2e -eq 'playwright test') "$app/package.json: script e2e must run Playwright"

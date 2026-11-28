@@ -16,7 +16,14 @@ pwsh scripts/verify.ps1
 powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 ```
 
-Команда запускает всё, что должно быть зелёным перед PR, и то же самое запускает CI (`ci / verify`). Каждая
+Команда запускает всё, что должно быть зелёным перед PR, и то же самое запускает CI (`ci / verify`). CI делит
+её на параллельные части (#475, [ADR-0127](adr/0127-parallel-verify-parts.md)): `pwsh scripts/verify.ps1 -Only <часть>`,
+где часть — `backend` (сборка, формат и тесты бэкенда), `frontend` (линтеры, типы и юнит-тесты сайта),
+`e2e-desktop` и `e2e-mobile` (сборка сайта и Playwright в одном профиле), `rest` (документы, конфигурация,
+окружение, скан секретов, админка целиком, самопроверка). Каждая часть — своё задание `ci / verify <часть>`, а
+итоговое задание `ci / verify`, которое требует защита ветки, зелёное, только если прошли все части. Без `-Only`
+скрипт, как и раньше, запускает всё; `-List` печатает шаги части, ничего не запуская. Новый шаг надо отнести к
+какой-то части: самопроверка падает, если шаг полного прогона не входит ни в одну. Каждая
 задача, добавляющая новый вид проверки, подключает его к этому скрипту. Сейчас скрипт проверяет документацию (ссылки и якоря,
 спецификации экранов [docs/ui](ui/README.md) — `scripts/ui-specs-test.ps1`), конфигурацию, структуру репозитория, локальное окружение (`compose.yaml`), сборку и линтеры `backend/`,
 `frontend/` и `admin/`; тесты подключаются сами, как только появляются тестовые проекты и скрипты `test` / `e2e`.
@@ -92,7 +99,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 Тестовые прогоны пишут отчёты в `artifacts/test-results/<часть>/`: `dotnet test` — TRX (это уже настроено в
 `scripts/verify.ps1`), Vitest — JUnit XML в `<клиент>/`, Playwright — JUnit XML в `<клиент>-e2e/` (E01-16). В конце проверка печатает
 таблицу шагов и сводку по отчётам; в CI та же таблица попадает в сводку запуска (`GITHUB_STEP_SUMMARY`), а
-сами отчёты — в артефакт `test-results`. Каталог `artifacts/` в git не попадает.
+сами отчёты — в артефакт `test-results-<часть>` (по одному на задание части, #475). Каталог `artifacts/` в git не попадает.
 
 ## Уровни
 
@@ -142,7 +149,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
   (`Emulation.setSafeAreaInsetsOverride`).
 - **Отчёты.** JUnit — `artifacts/test-results/<пакет>-e2e/junit.xml`; при падении трасса (`trace.zip`, открывается
   `pnpm exec playwright show-trace`) и снимок экрана — в `artifacts/test-results/<пакет>-e2e/failures/`, в CI это
-  артефакт `test-results`.
+  артефакт `test-results-<часть>` (`e2e-desktop`, `e2e-mobile`; админка — `rest`).
 - **Доступность.** Формы и окна проверяет axe (`@axe-core/playwright`, правила WCAG 2.1 A и AA) прямо в сквозном
   тесте: пустыми и с ошибками, в обоих профилях; нарушений должно быть ноль. Пример — `frontend/e2e/auth-window.spec.ts`.
 - **Снимков для сравнения нет.** Если они появятся, эталоны снимаются на раннере CI (ubuntu), а не на Windows.
