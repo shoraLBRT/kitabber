@@ -40,6 +40,9 @@
   <Folder Name="/src/Modules/Editor/">
     <Project Path="src/Modules/Editor/Platform.Modules.Editor.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/FeatureFlags/">
+    <Project Path="src/Modules/FeatureFlags/Platform.Modules.FeatureFlags.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/Platform.Modules.Identity.csproj" />
   </Folder>
@@ -106,6 +109,7 @@
     <Project Path="tests/Platform.Modules.Blogs.IntegrationTests/Platform.Modules.Blogs.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Comments.IntegrationTests/Platform.Modules.Comments.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Editor.Tests/Platform.Modules.Editor.Tests.csproj" />
+    <Project Path="tests/Platform.Modules.FeatureFlags.IntegrationTests/Platform.Modules.FeatureFlags.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Identity.IntegrationTests/Platform.Modules.Identity.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Notifications.IntegrationTests/Platform.Modules.Notifications.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Posts.IntegrationTests/Platform.Modules.Posts.IntegrationTests.csproj" />

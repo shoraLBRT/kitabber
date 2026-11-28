@@ -16,6 +16,7 @@
         <ProjectReference Include="../Modules/Blogs/Platform.Modules.Blogs.csproj" />
         <ProjectReference Include="../Modules/Comments/Platform.Modules.Comments.csproj" />
         <ProjectReference Include="../Modules/Preferences/Platform.Modules.Preferences.csproj" />
+        <ProjectReference Include="../Modules/FeatureFlags/Platform.Modules.FeatureFlags.csproj" />
         <ProjectReference Include="../Modules/Notifications/Platform.Modules.Notifications.csproj" />
         <ProjectReference Include="../Modules/Search/Platform.Modules.Search.csproj" />
         <ProjectReference Include="../Modules/Reactions/Platform.Modules.Reactions.csproj" />

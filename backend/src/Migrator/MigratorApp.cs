@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Platform.Configuration;
+using Platform.Modules.FeatureFlags;
 using Platform.Persistence;
 
 namespace Platform.Migrator;
@@ -25,7 +26,7 @@ public static class MigratorApp
         },
     ];
 
-    public const string Usage = "usage: migrate | status | rollback <schema>";
+    public const string Usage = "usage: migrate | status | rollback <schema> | flags [set <name> on|off]";
 
     /// <param name="addModules">The module databases to migrate; <see cref="ModuleCatalog"/> when omitted.</param>
     public static async Task<int> RunAsync(
@@ -78,6 +79,14 @@ public static class MigratorApp
                 case ("rollback", 2):
                     await migrator.RollbackLastAsync(words[1], output);
                     return 0;
+                case ("flags", _):
+                    // The flags of features (ADR-0125): listed or switched on a stand, without a deploy.
+                    await using (var scope = host.Services.CreateAsyncScope())
+                    {
+                        return await FeatureFlagCommand.RunAsync(
+                            scope.ServiceProvider.GetRequiredService<IFeatureFlags>(), words[1..], output, error);
+                    }
+
                 default:
                     await error.WriteLineAsync(Usage);
                     return 2;

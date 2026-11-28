@@ -80,7 +80,7 @@ usePostViews(() =>
     : null,
 )
 
-const features = useRuntimeConfig().public.features
+const features = useFeatureFlags()
 const toast = useToast()
 const account = useAccount()
 

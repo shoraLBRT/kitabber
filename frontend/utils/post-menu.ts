@@ -2,7 +2,7 @@
 // edits and deletes their post; a reader (a guest too) reports it and copies its link. There is no promotion, no
 // donation and no gift (no monetization). A signed-in reader also hides the post from their feeds (E11-07) and blocks
 // the author (E11-06). An item
-// whose feature is not built yet stays hidden behind its flag (`runtimeConfig.public.features`, NUXT_PUBLIC_FEATURES_*)
+// whose feature is not built yet stays hidden behind its flag (E01-14, ADR-0125: composables/useFeatureFlags.ts)
 // until its own task turns it on.
 import { Ban, EyeOff, Flag, Link, Pencil, Trash2 } from 'lucide-vue-next'
 import type { useToast } from '../composables/useToast'

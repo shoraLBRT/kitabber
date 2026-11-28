@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      The FeatureFlags module (E01-14, ADR-0125): the switches of features kept in the platform's own database, so that
+      one is turned on or off without a new deploy. The known flags and their defaults are in code (FeatureFlagCatalog);
+      the schema `feature_flags` keeps only the values changed by an operator. The API gives every flag to the clients;
+      the migrator's `flags` command changes one on a stand until the admin panel has roles (E15-01, E15-12).
+    -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Modules.FeatureFlags</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../Http/Platform.Http.csproj" />
+        <ProjectReference Include="../../Persistence/Platform.Persistence.csproj" />
+    </ItemGroup>
+
+</Project>
