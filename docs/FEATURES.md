@@ -363,7 +363,7 @@
   повторяет ниже. Клиент: вкладка «Посты» личного блога теперь лента блога (`components/blog/BlogFeed.vue`, пустой
   блог — `BlogTabEmpty`), у закреплённой карточки пометка «Закреплено» (`FeedCard`); в меню «…» своего опубликованного
   поста в личном блоге — «Закрепить в блоге» / «Открепить» (`utils/post-menu.ts`, `/bff/post-pin`). Фейк API хранит
-  закрепления по адресу клиента. Тесты: `PinRulesTests`, `PinApiTests`, `tests/post/PostMenu.spec.ts`,
+  закрепления по адресу клиента. Тесты: `PinRulesTests`, `BlogFeedApiTests.Pins.cs`, `tests/post/PostMenu.spec.ts`,
   `tests/post/posts.spec.ts`, `tests/feed/FeedCard.spec.ts`, `e2e/pinned-post.spec.ts`. Нет здесь: закрепления в теме
   (E11-09, #174) и сортировки постов блога по популярности.
 
