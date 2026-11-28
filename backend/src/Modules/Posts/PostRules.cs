@@ -41,6 +41,22 @@ public static class PostRules
         return blog.Kind == BlogKind.Topic || blog.OwnerAccountId == accountId;
     }
 
+    /// <summary>
+    /// Why <paramref name="accountId"/> may not pin <paramref name="post"/> at the top of its blog, or <c>null</c> when
+    /// they may (E04-07, FR-PROFILE, ADR-0126): only the author pins, only a published post, and only in their own
+    /// personal blog (pinning in a topic is the topic's moderators', E11-09). <paramref name="blog"/> is the post's blog.
+    /// </summary>
+    public static PinRefusal? PinRefusalOf(Post post, Guid accountId, BlogSummary? blog)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+        return !MaySee(post, accountId) ? PinRefusal.NotFound
+            : post.AuthorAccountId != accountId ? PinRefusal.NotAuthor
+            : post.Status != PostStatus.Published ? PinRefusal.NotPublished
+            : blog is null || blog.Kind != BlogKind.Personal || blog.OwnerAccountId != accountId
+                ? PinRefusal.NotOwnBlog
+            : null;
+    }
+
     /// <summary>Whether <paramref name="accountId"/> sees <paramref name="post"/>: a draft only its author, a published post everyone.</summary>
     public static bool MaySee(Post post, Guid? accountId)
     {
@@ -54,6 +70,22 @@ public static class PostRules
         ArgumentNullException.ThrowIfNull(post);
         return !post.IsDeleted && post.AuthorAccountId == accountId;
     }
+}
+
+/// <summary>Why pinning a post is refused (E04-07, ADR-0126).</summary>
+public enum PinRefusal
+{
+    /// <summary>The post is not there for the reader: deleted, or someone else's draft.</summary>
+    NotFound = 1,
+
+    /// <summary>Someone else's post.</summary>
+    NotAuthor = 2,
+
+    /// <summary>A draft: only a published post is pinned.</summary>
+    NotPublished = 3,
+
+    /// <summary>The post is not in its author's personal blog (it is in a topic).</summary>
+    NotOwnBlog = 4,
 }
 
 /// <summary>Why a repost is refused (E10-08, ADR-0117).</summary>
