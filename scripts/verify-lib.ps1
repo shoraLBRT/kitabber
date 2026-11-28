@@ -3,6 +3,8 @@
 $script:VerifyResults = [System.Collections.Generic.List[object]]::new()
 
 function Step($name, [scriptblock]$body) {
+    # verify.ps1 -List: only name the step.
+    if ($script:VerifyListOnly) { Write-Output $name; return }
     Write-Host "== $name"
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $status = 'ok'

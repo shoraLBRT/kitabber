@@ -1,5 +1,7 @@
 # The same single command developers and sessions run locally: pwsh scripts/verify.ps1
 # This file only prepares the machine (tools, caches) and publishes the results; the checks live in the script.
+# CI runs the script in parallel parts (verify.ps1 -Only <part>, #475, ADR-0127); the job verify, the one status
+# branch protection requires (ci / verify), is green only when every part is.
 name: ci
 
 on:
@@ -20,33 +22,47 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
 jobs:
-  verify:
+  part:
+    name: verify ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # E01-02: a run must stay under 30 minutes (raised from 10 in #375, from 20 in #468: the full check grew to about 17-18 minutes).
-    timeout-minutes: 30
+    # E01-02: a run must stay under 30 minutes (raised from 10 in #375, from 20 in #468). Since #475 each part runs
+    # on its own runner; the longest part takes about 7 minutes.
+    timeout-minutes: 20
+    strategy:
+      # Every part reports its failures, not only the first one to fail.
+      fail-fast: false
+      matrix:
+        part: [backend, frontend, e2e-desktop, e2e-mobile, rest]
     steps:
       - uses: actions/checkout@v4
+      # .NET: the backend, and the dotnet format self-test of part rest.
       - uses: actions/setup-dotnet@v4
+        if: matrix.part == 'backend' || matrix.part == 'rest'
         with:
           global-json-file: global.json
       - name: Cache NuGet packages
+        if: matrix.part == 'backend'
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'backend/**/*.csproj', 'backend/Directory.*.props') }}
           restore-keys: nuget-${{ runner.os }}-
       - uses: pnpm/action-setup@v4
+        if: matrix.part != 'backend'
         with:
           package_json_file: frontend/package.json
       - uses: actions/setup-node@v4
+        if: matrix.part != 'backend'
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: |
             frontend/pnpm-lock.yaml
             admin/pnpm-lock.yaml
-      # Playwright's Chromium for the e2e steps of verify.ps1 (E01-16); the script installs the browser itself.
+      # Playwright's Chromium for the e2e steps of verify.ps1 (E01-16): parts e2e-desktop, e2e-mobile and rest (the
+      # admin app); the script installs the browser itself.
       - name: Cache Playwright browsers
+        if: startsWith(matrix.part, 'e2e-') || matrix.part == 'rest'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -56,6 +72,7 @@ jobs:
       # Ubuntu mirror no longer costs minutes on every run. The key is the set of missing packages; see the script.
       - name: Plan Playwright system packages
         id: pw-deps
+        if: startsWith(matrix.part, 'e2e-') || matrix.part == 'rest'
         run: scripts/ci/playwright-deps.sh plan
       - name: Restore Playwright system packages
         if: steps.pw-deps.outputs.missing == 'true'
@@ -73,10 +90,11 @@ jobs:
         with:
           path: ~/.cache/playwright-deps
           key: ${{ steps.pw-deps.outputs.key }}
-      # The secret scan of verify.ps1 needs gitleaks (E01-13); the archive is checked against the release checksums.
-      # Renovate bumps the version through the custom manager in renovate.json (#285); the checksums file comes
-      # from the same release, so the check keeps working after a bump.
+      # The secret scan of verify.ps1 (part rest) needs gitleaks (E01-13); the archive is checked against the release
+      # checksums. Renovate bumps the version through the custom manager in renovate.json (#285); the checksums file
+      # comes from the same release, so the check keeps working after a bump.
       - name: Install gitleaks
+        if: matrix.part == 'rest'
         env:
           # renovate: datasource=github-releases depName=gitleaks/gitleaks
           GITLEAKS_VERSION: 8.28.0
@@ -90,11 +108,26 @@ jobs:
           sudo install gitleaks /usr/local/bin/gitleaks
       - name: Verify
         shell: pwsh
-        run: ./scripts/verify.ps1
+        run: ./scripts/verify.ps1 -Only ${{ matrix.part }}
       - name: Upload test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-results-${{ matrix.part }}
           path: artifacts/test-results
           if-no-files-found: ignore
+
+  # The one required status (branch protection: ci / verify). It runs even when a part failed or was skipped, and
+  # fails unless every part succeeded.
+  verify:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the parts
+        env:
+          RESULT: ${{ needs.part.result }}
+        run: |
+          echo "verify parts: $RESULT"
+          test "$RESULT" = success
