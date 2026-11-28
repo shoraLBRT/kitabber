@@ -355,6 +355,18 @@
   [DEPLOY.md](DEPLOY.md#что-нужно-от-владельца)). API шину и почту ещё не подключает — это сделает первая задача,
   которой нужна почта из API.
 
+- Закреплённый пост в блоге (E04-07, #120, [ADR-0126](adr/0126-pinned-post.md), FR-PROFILE): колонка
+  `posts.posts.pinned_at` (миграция `AddPinnedPosts`), `PUT` и `DELETE /api/v1/posts/{id}/pin` (`PinEndpoints`) —
+  только автор, только опубликованный пост, только в своём личном блоге (`posts.not_author`, `posts.pin_not_published`,
+  `posts.pin_not_own_blog`); новое закрепление снимает прежнее, удаление и перенос поста снимают отметку. `PostView`
+  несёт `pinnedAt`, карточка ленты — `pinned`: лента блога ставит закреплённый пост первым на первой странице и не
+  повторяет ниже. Клиент: вкладка «Посты» личного блога теперь лента блога (`components/blog/BlogFeed.vue`, пустой
+  блог — `BlogTabEmpty`), у закреплённой карточки пометка «Закреплено» (`FeedCard`); в меню «…» своего опубликованного
+  поста в личном блоге — «Закрепить в блоге» / «Открепить» (`utils/post-menu.ts`, `/bff/post-pin`). Фейк API хранит
+  закрепления по адресу клиента. Тесты: `PinRulesTests`, `PinApiTests`, `tests/post/PostMenu.spec.ts`,
+  `tests/post/posts.spec.ts`, `tests/feed/FeedCard.spec.ts`, `e2e/pinned-post.spec.ts`. Нет здесь: закрепления в теме
+  (E11-09, #174) и сортировки постов блога по популярности.
+
 - Фича-флаги (E01-14, [ADR-0125](adr/0125-feature-flags.md)): модуль `FeatureFlags`, схема `feature_flags`, таблица
   `flags` — значения, которые поменял оператор, поверх каталога флагов в коде (`FeatureFlagCatalog`: `postEdit`,
   `postReport`, по умолчанию выкл.). `GET /api/v1/feature-flags` без входа отдаёт все флаги каталога; кэша нет, новое
@@ -498,8 +510,7 @@
   `BlogFeedApiTests`, `PublishApiTests.PostPublishedInATopicIsInItsFeed`, `tests/topic/TopicView.spec.ts`,
   `e2e/topic.spec.ts`. Нет здесь: создания тем (E11-11, #77; инструментов администрации нет), управления темой
   (#114), правил (#186), модераторов и закреплённых (#174), вкладки
-  «Комментарии» и сортировки; вкладка «Посты» личного блога по-прежнему пустая, хотя
-  лента одного блога для неё уже есть.
+  «Комментарии» и сортировки; вкладка «Посты» личного блога показывает ту же ленту блога с E04-07 (#120).
 - Подписки на блоги и темы (E11-03, FR-SUB, [ADR-0085](adr/0085-blog-subscriptions.md)): таблица
   `blogs.subscriptions` (ключ — аккаунт и блог, индекс `ix_subscriptions_subsite`, внешний ключ на `subsites`
   с каскадом). `PUT` и `DELETE /api/v1/blogs/{id}/subscription` — только вошедшему, оба идемпотентны и отвечают
@@ -871,8 +882,7 @@
   страница репоста — текст и «Открыть оригинал», строка уведомления «сделал репост вашего поста». Фейк API хранит
   репосты по адресу клиента, у «Привет, мир» — репост Бориса. Тесты: `RepostRulesTests`, `RepostApiTests`,
   `NotificationRulesTests`, `NotificationGenerationTests`, `tests/reposts/reposts.spec.ts`, `e2e/reposts.spec.ts`.
-  Не сделано: вкладка «Посты» личного блога на клиенте ещё пуста (E04-02), так что в блоге репост виден только через
-  API; счётчика репостов на карточке нет.
+  Не сделано: счётчика репостов на карточке нет (вкладка «Посты» личного блога показывает репосты с E04-07, #120).
 - Выбор реакции из набора (E10-02, #87, [ADR-0101](adr/0101-reaction-choice.md), FR-REACT): `ReactionKind` — семь
   видов по картинкам набора (`ReactionKinds.CodeOf`/`Parse`), все весят 1 (`ReactionWeights`). API лайков заменён
   API реакций (`ReactionEndpoints`): `GET /api/v1/posts/{postId}/reactions`, `PUT` с `{kind}` и `DELETE

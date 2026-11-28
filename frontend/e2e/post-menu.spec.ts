@@ -95,7 +95,7 @@ test.describe('меню поста: сбой', () => {
     // The seeded post is anna's, so she gets the author's menu; the fake keeps it for the other tests and refuses.
     await signIn(page)
     await openPost(page, annas)
-    await press((await openMenu(page)).first())
+    await press((await openMenu(page)).last())
     await press(confirmDialog(page).getByRole('button', { name: 'Удалить' }))
     await expect(page.getByText('Не удалось удалить пост')).toBeVisible()
     await expect(confirmDialog(page)).toBeVisible()
