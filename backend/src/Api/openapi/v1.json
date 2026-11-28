@@ -4297,6 +4297,27 @@
         }
       }
     },
+    "/api/v1/feature-flags": {
+      "get": {
+        "tags": [
+          "FeatureFlags"
+        ],
+        "summary": "Every feature flag with its current value",
+        "operationId": "GetFeatureFlags",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/realtime/tickets": {
       "post": {
         "tags": [
@@ -6764,6 +6785,20 @@
           }
         }
       },
+      "FeatureFlagsResponse": {
+        "required": [
+          "flags"
+        ],
+        "type": "object",
+        "properties": {
+          "flags": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
       "FeedBlogView": {
         "required": [
           "id",
@@ -8922,6 +8957,9 @@
     },
     {
       "name": "Media"
+    },
+    {
+      "name": "FeatureFlags"
     },
     {
       "name": "Realtime"

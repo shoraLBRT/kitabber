@@ -6,6 +6,7 @@ using Platform.Messaging;
 using Platform.Modules.Blogs;
 using Platform.Modules.Comments;
 using Platform.Modules.Editor;
+using Platform.Modules.FeatureFlags;
 using Platform.Modules.Identity.SignIn;
 using Platform.Modules.Media;
 using Platform.Modules.Notifications;
@@ -31,6 +32,7 @@ builder.AddPreferencesModule();
 builder.AddNotificationsModule();
 builder.AddMediaModule();
 builder.AddSearchModule();
+builder.AddFeatureFlagsModule();
 builder.Services.AddPlatformMessaging(
     builder.Configuration,
     bus => bus.AddIdentityOutbox().AddBlogsOutbox().AddCommentsOutbox().AddReactionsOutbox().AddPostsOutbox());
