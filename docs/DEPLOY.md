@@ -140,6 +140,19 @@ pwsh scripts/deploy.ps1 -EnvFile stage.env -Tag <предыдущий тег>
 `rollback <схема>` отменяет одну последнюю миграцию одного модуля (ADR-0004); повторите для каждой миграции,
 которую нужно отменить. Перед откатом схемы на production сделайте резервную копию базы.
 
+## Фича-флаги
+
+Флаг функции (ADR-0125) переключается на работающем стенде мигратором, без выкладки; сайт показывает новое значение
+со следующей загрузки страницы:
+
+```powershell
+docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrator flags
+docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrator flags set postEdit on
+```
+
+Первая команда печатает все флаги со значениями, вторая включает (`on`) или выключает (`off`) один. Список флагов —
+`FeatureFlagCatalog` модуля FeatureFlags.
+
 ## Проверка
 
 - `scripts/deploy-test.ps1` (шаг `deploy config` в `scripts/verify.ps1`): базовые образы закреплены по
