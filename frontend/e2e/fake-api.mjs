@@ -429,6 +429,12 @@ function hiddenRoute(request, response, url) {
   return send(response, 204)
 }
 
+// The flags of features (E01-14, ADR-0125): GET /api/v1/feature-flags, every flag off as in the catalog of the
+// FeatureFlags module. A test switches them for its own client address only: POST /__feature-flags?client=<address>
+// with `{ postEdit: true }` and the like, so the other tests keep the defaults.
+const defaultFeatureFlags = { postEdit: false, postReport: false }
+const featureFlags = new Map() // client address -> flags set by a test
+
 // The set of reactions (E02-12, ADR-0095): GET /api/v1/reactions/set, the default directory of the Reactions module.
 const reactionSet = [
   { code: 'like', title: 'Нравится' },
@@ -2554,6 +2560,10 @@ createServer(async (request, response) => {
     return send(response, 201, notificationArrival(request))
   if (url.pathname === '/__comment-arrival' && request.method === 'POST')
     return send(response, 201, commentArrival(JSON.parse((await readBody(request)) || '{}')))
+  if (url.pathname === '/__feature-flags' && request.method === 'POST') {
+    featureFlags.set(client ?? '', JSON.parse((await readBody(request)) || '{}'))
+    return send(response, 204)
+  }
   if (url.pathname === '/__fresh-arrival' && request.method === 'POST')
     return send(response, 201, freshArrival(client ?? '', JSON.parse((await readBody(request)) || '{}')))
 
@@ -2625,6 +2635,8 @@ createServer(async (request, response) => {
     (url.pathname === '/api/v1/notifications/me/read-all' && request.method === 'POST')
   )
     return notificationsRoute(request, response, url)
+  if (url.pathname === '/api/v1/feature-flags' && request.method === 'GET')
+    return send(response, 200, { flags: { ...defaultFeatureFlags, ...featureFlags.get(clientOf(request)) } })
   if (url.pathname === '/api/v1/reactions/set' && request.method === 'GET')
     return send(response, 200, reactionSet)
   if (url.pathname === '/api/v1/preferences/me' && request.method === 'GET')
