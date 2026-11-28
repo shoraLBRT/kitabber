@@ -88,6 +88,12 @@ public sealed class Post
     public DateTimeOffset? DeletedAt { get; private set; }
 
     /// <summary>
+    /// When the author pinned the post at the top of their blog (E04-07, ADR-0126); <c>null</c> when it is not pinned.
+    /// A blog shows one pinned post: pinning another one unpins this one (the endpoint does it).
+    /// </summary>
+    public DateTimeOffset? PinnedAt { get; private set; }
+
+    /// <summary>
     /// How many people opened the post, each counted once a day (E07-06, ADR-0071). Only <see cref="ViewFlusher"/>
     /// changes it, in the database, so editing the post never overwrites it; it lags the views by one flush (ADR-0083).
     /// </summary>
@@ -161,6 +167,12 @@ public sealed class Post
         }
 
         EnsureBlog(blogId);
+        if (blogId != BlogId)
+        {
+            // A post pinned in its blog is not pinned in another one (ADR-0126).
+            PinnedAt = null;
+        }
+
         BlogId = blogId;
         Title = PostRules.CleanTitle(title);
         Body = EnsureBody(body);
@@ -193,7 +205,26 @@ public sealed class Post
     public void Delete(DateTimeOffset now)
     {
         DeletedAt ??= now;
+        PinnedAt = null;
     }
+
+    /// <summary>
+    /// Pins the published post at the top of its blog (E04-07, ADR-0126); pinning it again keeps the first time. Who may
+    /// pin which post is <see cref="PostRules.PinRefusalOf"/>, checked by the endpoint.
+    /// </summary>
+    public void Pin(DateTimeOffset now)
+    {
+        EnsureNotDeleted();
+        if (Status != PostStatus.Published)
+        {
+            throw new InvalidOperationException("Only a published post is pinned.");
+        }
+
+        PinnedAt ??= now;
+    }
+
+    /// <summary>Takes the pin off; unpinning a post that is not pinned changes nothing.</summary>
+    public void Unpin() => PinnedAt = null;
 
     private static Post Create(
         Guid id,

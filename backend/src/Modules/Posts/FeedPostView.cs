@@ -55,12 +55,17 @@ public sealed record FeedOriginalView(PostView Post, FeedBlogView? Author, FeedB
 /// For a repost (<c>post.repostOfPostId</c>), the post it reposts with its author and topic (E10-08, ADR-0117); a repost
 /// whose original is deleted is not in a feed at all. <c>null</c> for an ordinary post.
 /// </param>
+/// <param name="Pinned">
+/// The post pinned at the top of the blog, first on the blog's feed and marked so (E04-07, ADR-0126); only the feed of
+/// one blog sets it, the other feeds show the post as any other.
+/// </param>
 public sealed record FeedPostView(
     PostView Post,
     FeedBlogView? Author,
     FeedBlogView? Topic,
     FeedCommentView? BestComment,
-    FeedOriginalView? Original = null);
+    FeedOriginalView? Original = null,
+    bool Pinned = false);
 
 /// <summary>What the feeds read of the reposts (E10-08, ADR-0117).</summary>
 internal static class RepostQueries

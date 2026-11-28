@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The empty state of a blog tab (docs/ui/blog.md, «Пусто»). Posts and comments do not exist yet (E05, E07), so every
-// blog shows it for now; the owner gets «Написать первый пост» on the posts tab.
+// The empty state of a blog tab (docs/ui/blog.md, «Пусто»): a blog without posts (BlogFeed) or comments; the owner
+// gets «Написать первый пост» on the posts tab.
 import { writePath } from '../../utils/navigation'
 import type { BlogTab } from './BlogView.vue'
 import { t } from '../../i18n'

@@ -17,7 +17,8 @@ namespace Platform.Modules.Posts;
 /// <c>/api/v1/feeds/blogs/{blogId}</c> (FR-TOPIC, E11-01, ADR-0082): the published posts of one blog — a topic or a
 /// personal blog — newest first, page by page with the cursor of the fresh feed (ADR-0043). Drafts and deleted posts
 /// are never in it; a blog that does not exist is 404. A page read once is given from the cache like a page of the
-/// fresh feed (E08-09, ADR-0080).
+/// fresh feed (E08-09, ADR-0080). The post the author pinned (E04-07, ADR-0126) comes first on the first page, marked
+/// <c>pinned</c>, and is not repeated among the others.
 /// </summary>
 public sealed class BlogFeedEndpoints : IApiEndpoints
 {
@@ -79,9 +80,14 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
             return null;
         }
 
-        var posts = db.Posts.AsNoTracking()
+        var published = db.Posts.AsNoTracking()
             .Where(p => p.BlogId == blogId && p.Status == PostStatus.Published && p.PublishedAt != null)
             .WithShownOriginals(db);
+        // The pinned post (E04-07, ADR-0126) leads the first page and is not among the posts by date on any page.
+        var pinned = await published.Where(p => p.PinnedAt != null)
+            .OrderByDescending(p => p.PinnedAt)
+            .FirstOrDefaultAsync(ct);
+        var posts = pinned is null ? published : published.Where(p => p.Id != pinned.Id);
         if (page.After is { } after)
         {
             posts = posts.Where(p => EF.Functions.LessThan(
@@ -93,7 +99,11 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
             .Take(page.FetchCount)
             .ToListAsync(ct);
         var result = page.ToPage(rows, p => new FreshFeedCursor(p.PublishedAt!.Value, p.Id));
+        var leading = pinned is not null && page.After is null ? pinned : null;
+        var views = await FeedPostViews.BuildAsync(
+            leading is null ? result.Items : [leading, .. result.Items], db, media, blogs, comments, ct);
         return new CursorPage<FeedPostView>(
-            await FeedPostViews.BuildAsync(result.Items, db, media, blogs, comments, ct), result.NextCursor);
+            [.. views.Select(v => leading is not null && v.Post.Id == leading.Id ? v with { Pinned = true } : v)],
+            result.NextCursor);
     }
 }

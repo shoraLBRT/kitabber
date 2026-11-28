@@ -62,6 +62,9 @@ public sealed record PostSourceView(string Channel, string Message, string? Url)
 /// <paramref name="RepostText"/>; <c>null</c> for an ordinary post.
 /// </param>
 /// <param name="RepostText">What the reposter wrote over the repost; <c>null</c> without a text.</param>
+/// <param name="PinnedAt">
+/// When the author pinned the post at the top of their blog (E04-07, ADR-0126); <c>null</c> when it is not pinned.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -79,7 +82,8 @@ public sealed record PostView(
     IReadOnlyDictionary<Guid, ImagePreview> ImagePreviews,
     int ViewCount,
     Guid? RepostOfPostId = null,
-    string? RepostText = null);
+    string? RepostText = null,
+    DateTimeOffset? PinnedAt = null);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -409,7 +413,8 @@ public sealed class PostEndpoints : IApiEndpoints
             .ToDictionary(id => id, id => previews[id]),
         post.ViewCount,
         post.RepostOfPostId,
-        post.RepostText);
+        post.RepostText,
+        post.PinnedAt);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

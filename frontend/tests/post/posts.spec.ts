@@ -4,6 +4,7 @@ import { createApiClient } from '../../api/client'
 import type { Profile } from '../../api/profiles'
 import {
   deletePost,
+  pinPost,
   lookUpPost,
   postIdOf,
   postPath,
@@ -180,6 +181,24 @@ describe('deletePost', () => {
   })
 })
 
+// E04-07 (ADR-0126): pinning asks the API with PUT, unpinning with DELETE, and gives the post or the refusal's status.
+describe('pinPost', () => {
+  it('pins and unpins the post by its id', async () => {
+    const fetch = vi.fn(async (_request: Request) => Response.json({ ...post, pinnedAt: null }))
+    const client = createApiClient({ baseUrl: 'http://api.test', fetch })
+    expect(await pinPost(client, id, true)).toMatchObject({ post: { id: post.id } })
+    expect(await pinPost(client, id, false)).toMatchObject({ post: { id: post.id } })
+    expect(fetch.mock.calls.map(([request]) => request.method)).toEqual(['PUT', 'DELETE'])
+    expect(fetch.mock.calls[0]![0].url).toBe(`http://api.test/api/v1/posts/${id}/pin`)
+  })
+
+  it('gives the status of a refusal', async () => {
+    const fetch = vi.fn(async () => Response.json({ code: 'posts.pin_not_own_blog' }, { status: 403 }))
+    const client = createApiClient({ baseUrl: 'http://api.test', fetch })
+    expect(await pinPost(client, id, true)).toEqual({ status: 403 })
+  })
+})
+
 describe('PostView', () => {
   // The comments read the API themselves; tests/comments covers them.
   const stubs = {
@@ -279,7 +298,7 @@ describe('PostView', () => {
   // E07-05 (ADR-0053): the «…» menu in the header holds the author's items for their own post.
   it('puts the menu of the author or of a reader into the header', async () => {
     for (const [own, item] of [
-      [true, 'Удалить'],
+      [true, 'Закрепить в блоге Удалить'],
       [false, 'Скопировать ссылку'],
     ] as const) {
       const wrapper = mountView({
@@ -294,6 +313,22 @@ describe('PostView', () => {
       expect(wrapper.get('[role="menu"]').text()).toBe(item)
       wrapper.unmount()
     }
+  })
+
+  it('offers the author pinning only for a published post in their own blog (E04-07)', async () => {
+    const menu = async (state: PostLookup) => {
+      const wrapper = mountView(state)
+      await wrapper.get('[data-testid="post-header"] button[aria-label="Меню поста"]').trigger('click')
+      const text = wrapper.get('[role="menu"]').text()
+      wrapper.unmount()
+      return text
+    }
+    const own = { status: 'found', blog: anna, author: anna, path: postPath(anna, post), own: true } as const
+    expect(await menu({ ...own, post: { ...post, pinnedAt: '2026-11-21T10:00:00Z' } })).toBe(
+      'Открепить Удалить',
+    )
+    expect(await menu({ ...own, post: { ...post, status: 'draft' } })).toBe('Удалить')
+    expect(await menu({ ...own, post, blog: books })).toBe('Удалить')
   })
 
   it('moves between the buttons of the panel with the arrow keys', async () => {

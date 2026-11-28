@@ -22,7 +22,7 @@ test.describe('страница блога', () => {
     expect(html).toContain('Анна')
     expect(html).toContain('@anna')
     expect(html).toContain('Пишу о книгах и городах.')
-    expect(html).toContain('Здесь пока нет постов')
+    expect(html).toContain('Привет, мир')
     expect(html).not.toContain('На сайте с')
 
     await page.goto('/u/anna')
@@ -52,7 +52,7 @@ test.describe('страница блога', () => {
 
     await page.goBack()
     await page.waitForURL((url) => url.pathname === '/u/anna')
-    await expect(page.getByTestId('blog-empty-posts')).toContainText('Здесь пока нет постов')
+    await expect(page.getByTestId('feed-card').first()).toBeVisible()
     expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true)
 
     // The tab's address opens the tab directly.
@@ -71,7 +71,6 @@ test.describe('страница блога', () => {
     for (const name of ['Ред.', 'Настройки'])
       await expect(actions.getByRole('link', { name, exact: true })).toHaveAttribute('href', '/settings/blog')
     await expect(actions.getByRole('button', { name: 'Статистика', exact: true })).toBeDisabled()
-    await expect(blog.getByRole('link', { name: 'Написать первый пост' })).toHaveAttribute('href', '/write')
     await expectNoHorizontalScroll(page)
 
     // The tab switch in the browser keeps the owner's view.

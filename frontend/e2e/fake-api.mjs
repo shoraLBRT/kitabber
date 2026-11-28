@@ -914,12 +914,51 @@ const arabicPost = {
   viewCount: 0,
 }
 
-function post(response, url) {
+function post(request, response, url) {
   const [, id] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)$/) ?? []
   const found = posts.find((item) => item.id === id) ?? written.get(id)
   return found
-    ? send(response, 200, found)
+    ? send(response, 200, pinnedView(request, found))
     : send(response, 404, { status: 404, code: 'posts.post_not_found' })
+}
+
+// Pinning (E04-07, ADR-0126): PUT and DELETE /api/v1/posts/{id}/pin of the author's published post in their personal
+// blog, with the API's refusals. The pins are kept per client address (`x-forwarded-for`), so parallel tests never see
+// each other's: the post carries `pinnedAt` for that client, and the blog's feed shows it first marked `pinned`.
+const pins = new Map() // client address -> Map(blog id -> { postId, at })
+
+function pinOf(request, blogId) {
+  return pins.get(clientOf(request))?.get(blogId) ?? null
+}
+
+function pinnedView(request, found) {
+  const pin = pinOf(request, found.blogId)
+  return { ...found, pinnedAt: pin?.postId === found.id ? pin.at : null }
+}
+
+function pinPost(request, response, url) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const [, id] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/pin$/) ?? []
+  const found = posts.find((item) => item.id === id) ?? written.get(id)
+  if (!found || (found.status !== 'published' && found.authorAccountId !== account))
+    return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  if (found.authorAccountId !== account) return send(response, 403, { status: 403, code: 'posts.not_author' })
+  const client = clientOf(request)
+  const own = pins.get(client) ?? new Map()
+  if (request.method === 'DELETE') {
+    if (own.get(found.blogId)?.postId === found.id) own.delete(found.blogId)
+  } else {
+    if (found.status !== 'published')
+      return send(response, 409, { status: 409, code: 'posts.pin_not_published' })
+    const blog = blogs.find((item) => item.id === found.blogId)
+    if (blog?.type !== 'personal' || blog.owner !== account)
+      return send(response, 403, { status: 403, code: 'posts.pin_not_own_blog' })
+    if (own.get(found.blogId)?.postId !== found.id)
+      own.set(found.blogId, { postId: found.id, at: new Date().toISOString() })
+  }
+  pins.set(client, own)
+  return send(response, 200, pinnedView(request, found))
 }
 
 // Comments (E09-02, ADR-0048, ADR-0054): GET /api/v1/posts/{postId}/comments and /api/v1/comments/{id}/branch with
@@ -1403,13 +1442,22 @@ function topicMenu(request, response) {
 // page so the e2e test reaches a second page. The cursor is opaque to the client, as the API's (ADR-0006).
 const feedPageSize = 2
 
-// The feed of one blog (E11-01): GET /api/v1/feeds/blogs/{blogId}, the same pages for the posts of that blog only.
+// The feed of one blog (E11-01): GET /api/v1/feeds/blogs/{blogId}, the same pages for the posts of that blog only;
+// the post the client pinned there (E04-07) leads the first page marked `pinned` and is not repeated below.
 function blogFeed(request, response, url) {
   const [, blogId] = url.pathname.match(/^\/api\/v1\/feeds\/blogs\/([^/]+)$/) ?? []
   const blog = [...blogs, ...createdTopics].find((item) => item.id === blogId)
   if (!blog) return send(response, 404, { status: 404, code: 'posts.blog_not_found' })
   if (blog.nickname === 'outage') return send(response, 500, { status: 500, code: 'internal' })
-  return freshFeed(response, url, (post) => post.blogId === blogId, repostsBy(request))
+  const pin = pinOf(request, blogId)
+  const pinned = pin ? posts.find((item) => item.id === pin.postId) : null
+  return freshFeed(
+    response,
+    url,
+    (post) => post.blogId === blogId && post.id !== pinned?.id,
+    repostsBy(request),
+    pinned ? { ...feedItem({ ...pinned, pinnedAt: pin.at }), pinned: true } : null,
+  )
 }
 
 // The feed of a hashtag (E11-08, ADR-0120): GET /api/v1/feeds/tags/{tag}, the same pages for the posts whose text has
@@ -1481,7 +1529,7 @@ function freshArrival(client, input) {
   return arrived
 }
 
-function freshFeed(response, url, only = () => true, arrived = []) {
+function freshFeed(response, url, only = () => true, arrived = [], leading = null) {
   const sorted = [...posts, ...arrived]
     .filter(only)
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id))
@@ -1491,7 +1539,8 @@ function freshFeed(response, url, only = () => true, arrived = []) {
     return send(response, 400, { status: 400, code: 'invalid_cursor' })
   const end = start + feedPageSize
   const nextCursor = end < sorted.length ? Buffer.from(String(end)).toString('base64url') : null
-  return send(response, 200, { items: sorted.slice(start, end).map(feedItem), nextCursor })
+  const items = sorted.slice(start, end).map(feedItem)
+  return send(response, 200, { items: leading && start === 0 ? [leading, ...items] : items, nextCursor })
 }
 
 // The tops (E08-06, ADR-0104): GET /api/v1/feeds/top/{period}, the posts published within the period by the others'
@@ -2714,7 +2763,10 @@ createServer(async (request, response) => {
     request.method === 'POST'
   )
     return send(response, 204)
-  if (url.pathname.startsWith('/api/v1/posts/') && request.method === 'GET') return post(response, url)
+  if (/^\/api\/v1\/posts\/[^/]+\/pin$/.test(url.pathname) && ['PUT', 'DELETE'].includes(request.method))
+    return pinPost(request, response, url)
+  if (url.pathname.startsWith('/api/v1/posts/') && request.method === 'GET')
+    return post(request, response, url)
   if (url.pathname.startsWith('/api/v1/posts') && ['POST', 'PUT'].includes(request.method))
     return writePost(request, response, url)
   if (url.pathname.startsWith('/api/v1/posts/') && request.method === 'DELETE')
