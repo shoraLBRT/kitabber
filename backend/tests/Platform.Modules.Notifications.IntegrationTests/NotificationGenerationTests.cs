@@ -53,7 +53,7 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
     {
         var database = await postgres.CreateDatabaseAsync();
         var builder = WorkerHost.CreateBuilder(
-            ["--environment", PlatformEnvironments.Test, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory",
+            ["--environment", PlatformEnvironments.Test, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory", "--Media:Storage:Provider", "InMemory",
                 "--Mail:Provider", "InMemory", $"--ConnectionStrings:Platform={database}"]);
         builder.Services.AddSingleton<INotificationSuppression>(_suppression);
         builder.Services.AddSingleton<IRealtimePublisher>(_realtime);

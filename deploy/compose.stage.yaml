@@ -84,6 +84,12 @@ services:
       Mail__Smtp__Username: ${SMTP_USERNAME:?set in the env file}
       Mail__Smtp__Password: ${SMTP_PASSWORD:?set in the env file}
       Mail__From__Address: ${MAIL_FROM:?set in the env file}
+      # The same S3 bucket as the API: the workers read video originals and write their HLS qualities (ADR-0135).
+      Media__Storage__ServiceUrl: ${MEDIA_STORAGE_URL:?set in the env file}
+      Media__Storage__Region: ${MEDIA_STORAGE_REGION:?set in the env file}
+      Media__Storage__Bucket: ${MEDIA_STORAGE_BUCKET:?set in the env file}
+      Media__Storage__AccessKey: ${MEDIA_STORAGE_ACCESS_KEY:?set in the env file}
+      Media__Storage__SecretKey: ${MEDIA_STORAGE_SECRET_KEY:?set in the env file}
       # The search indexes (ADR-0094); `docker compose run --rm workers search-reindex` rebuilds them.
       Search__OpenSearch__Url: http://opensearch:9200
     depends_on:

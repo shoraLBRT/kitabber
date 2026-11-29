@@ -13,7 +13,7 @@ namespace Platform.Configuration.Tests;
 public sealed class WorkerObservabilityTests
 {
     private static readonly string[] _args = HostSettings.Workers(
-        "--environment", PlatformEnvironments.Production, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory", "--Mail:Provider", "InMemory",
+        "--environment", PlatformEnvironments.Production, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory", "--Media:Storage:Provider", "InMemory", "--Mail:Provider", "InMemory",
         "--ConnectionStrings:Platform", "Host=localhost;Database=never_contacted");
 
     [Theory]

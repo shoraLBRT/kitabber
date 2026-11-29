@@ -35,7 +35,7 @@ public sealed class SearchIndexingTests(PostgresFixture postgres) : IAsyncLifeti
     {
         var database = await postgres.CreateDatabaseAsync();
         _host = WorkerHost.CreateBuilder(
-            ["--environment", PlatformEnvironments.Test, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory",
+            ["--environment", PlatformEnvironments.Test, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory", "--Media:Storage:Provider", "InMemory",
                 "--Mail:Provider", "InMemory", "--Search:Provider", "InMemory", $"--ConnectionStrings:Platform={database}"])
             .Build();
         await HostStartGate.RunAsync(async () =>
