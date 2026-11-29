@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      The Polls module (FR-EDITOR, E05-16, ADR-0146): the polls of the «Опрос» blocks of posts and the votes in them.
+      Its tables live in the schema `polls`; a poll knows its post and author, a vote its account, only by their
+      identifiers (FR-ID-1). The poll block itself is part of the post's document in Posts; this module gives it the
+      server's ids on every save (IPostPolls) and erases the votes of a deleted account (ADR-0087).
+    -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Modules.Polls</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../Configuration/Platform.Configuration.csproj" />
+        <ProjectReference Include="../../Http/Platform.Http.csproj" />
+        <ProjectReference Include="../../Messaging/Platform.Messaging.csproj" />
+        <ProjectReference Include="../../Persistence/Platform.Persistence.csproj" />
+        <ProjectReference Include="../Blogs.Contracts/Platform.Modules.Blogs.Contracts.csproj" />
+        <ProjectReference Include="../Identity.Contracts/Platform.Modules.Identity.Contracts.csproj" />
+        <ProjectReference Include="../Media.Contracts/Platform.Modules.Media.Contracts.csproj" />
+        <ProjectReference Include="../Polls.Contracts/Platform.Modules.Polls.Contracts.csproj" />
+        <ProjectReference Include="../Posts.Contracts/Platform.Modules.Posts.Contracts.csproj" />
+    </ItemGroup>
+
+</Project>

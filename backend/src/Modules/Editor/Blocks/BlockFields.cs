@@ -410,3 +410,126 @@ public sealed class CodeTextField(string name, int maxLength) : BlockField(name,
     public override bool HasContent(JsonNode? value) =>
         value is JsonValue text && text.TryGetValue<string>(out var code) && !string.IsNullOrWhiteSpace(code);
 }
+
+/// <summary>A yes or no setting of a block, such as the anonymous mode of a poll (E05-16, ADR-0146).</summary>
+public sealed class BooleanField(string name, bool defaultValue) : BlockField(name, JsonValue.Create(defaultValue))
+{
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return JsonValue.Create(value.GetBoolean());
+        }
+
+        errors.Add(new(path, "Must be true or false."));
+        return null;
+    }
+}
+
+/// <summary>
+/// An identifier the server gave, or an empty string for none yet (a poll and its options, E05-16, ADR-0146). The
+/// schema only checks its form: what it names is decided by the module that gave it, never by the client.
+/// </summary>
+public sealed class OptionalIdField(string name) : BlockField(name, JsonValue.Create(string.Empty))
+{
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind == JsonValueKind.String && value.GetString() is { Length: 0 })
+        {
+            return JsonValue.Create(string.Empty);
+        }
+
+        if (value.ValueKind == JsonValueKind.String && Guid.TryParseExact(value.GetString(), "D", out var id)
+            && id != Guid.Empty)
+        {
+            return JsonValue.Create(id.ToString("D"));
+        }
+
+        errors.Add(new(path, "Must be empty or an identifier."));
+        return null;
+    }
+}
+
+/// <summary>
+/// The options of a poll (E05-16, ADR-0146): an array of <paramref name="minItems"/> to <paramref name="maxItems"/>
+/// objects <c>{"id", "text"}</c> in the order the reader sees. The id is the server's (empty for a new option); the
+/// text is a line of plain text of 1 to <paramref name="maxTextLength"/> characters, and no two options read the same.
+/// </summary>
+public sealed class PollOptionsField(string name, int minItems, int maxItems, int maxTextLength) : BlockField(name, null)
+{
+    private readonly BlockField[] _itemFields = [new OptionalIdField("id"), new PlainTextField("text", maxTextLength)];
+
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() < minItems
+            || value.GetArrayLength() > maxItems)
+        {
+            errors.Add(new(path, $"Must be an array of {minItems} to {maxItems} options."));
+            return null;
+        }
+
+        var before = errors.Count;
+        var items = new JsonArray();
+        var texts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var index = 0;
+        foreach (var item in value.EnumerateArray())
+        {
+            var itemPath = $"{path}[{index++}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new(itemPath, "Must be an object."));
+                continue;
+            }
+
+            var given = JsonObjects.Properties(item, itemPath, errors);
+            foreach (var unknown in given.Keys.Where(key => !_itemFields.Any(f => f.Name == key)))
+            {
+                errors.Add(new(JsonObjects.Child(itemPath, unknown), "Unknown field of a poll option."));
+            }
+
+            var option = new JsonObject();
+            foreach (var field in _itemFields)
+            {
+                if (given.TryGetValue(field.Name, out var fieldValue))
+                {
+                    option[field.Name] = field.Read(fieldValue, JsonObjects.Child(itemPath, field.Name), errors);
+                }
+                else if (field.IsRequired)
+                {
+                    errors.Add(new(JsonObjects.Child(itemPath, field.Name), "Required."));
+                }
+                else
+                {
+                    option[field.Name] = field.DefaultValue!.DeepClone();
+                }
+            }
+
+            if (option["text"]?.GetValue<string>() is { } text)
+            {
+                if (text.Length == 0)
+                {
+                    errors.Add(new(JsonObjects.Child(itemPath, "text"), "An option needs its text."));
+                }
+                else if (!texts.Add(text))
+                {
+                    errors.Add(new(JsonObjects.Child(itemPath, "text"), "Two options cannot read the same."));
+                }
+            }
+
+            if (option["id"]?.GetValue<string>() is { Length: > 0 } id && !ids.Add(id))
+            {
+                errors.Add(new(JsonObjects.Child(itemPath, "id"), "Two options cannot have the same id."));
+            }
+
+            items.Add(option);
+        }
+
+        return errors.Count == before ? items : null;
+    }
+
+    public override bool HasContent(JsonNode? value) => value is JsonArray { Count: > 0 };
+}

@@ -5,6 +5,7 @@ using Platform.Modules.FeatureFlags;
 using Platform.Modules.Identity;
 using Platform.Modules.Media;
 using Platform.Modules.Notifications;
+using Platform.Modules.Polls;
 using Platform.Modules.Posts;
 using Platform.Modules.Preferences;
 using Platform.Modules.Reactions;
@@ -26,6 +27,7 @@ public static class ModuleCatalog
         services.AddModuleDbContext<IdentityDbContext>(connectionString);
         services.AddModuleDbContext<BlogsDbContext>(connectionString);
         services.AddModuleDbContext<PostsDbContext>(connectionString);
+        services.AddModuleDbContext<PollsDbContext>(connectionString);
         services.AddModuleDbContext<CommentsDbContext>(connectionString);
         services.AddModuleDbContext<MediaDbContext>(connectionString);
         services.AddModuleDbContext<ReactionsDbContext>(connectionString);

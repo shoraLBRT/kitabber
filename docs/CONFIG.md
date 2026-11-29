@@ -116,6 +116,9 @@ OpenTelemetry: SDK читает и остальные (`OTEL_EXPORTER_OTLP_PROTO
 | `RateLimiting:Policies:media.from-url:PermitLimit` | `RateLimiting__Policies__media.from-url__PermitLimit` | нет | нет | `10` | политика `media.from-url` — загрузка картинки по ссылке `POST /api/v1/media/from-url` (E06-09, [ADR-0143](adr/0143-upload-by-url.md)): сколько картинок за окно скачивает один аккаунт |
 | `RateLimiting:Policies:media.from-url:WindowSeconds` | `RateLimiting__Policies__media.from-url__WindowSeconds` | нет | нет | `60` | длина окна политики `media.from-url` в секундах |
 | `RateLimiting:Policies:media.from-url:Partition` | `RateLimiting__Policies__media.from-url__Partition` | нет | нет | `Account` | кого считает один счётчик `media.from-url`: `Account` — аккаунт |
+| `RateLimiting:Policies:polls.votes:PermitLimit` | `RateLimiting__Policies__polls.votes__PermitLimit` | нет | нет | `20` | политика `polls.votes` — голоса и их отмена `PUT`/`DELETE /api/v1/polls/{id}/vote` (E05-16, [ADR-0146](adr/0146-poll-block.md)): сколько за окно подаёт один аккаунт |
+| `RateLimiting:Policies:polls.votes:WindowSeconds` | `RateLimiting__Policies__polls.votes__WindowSeconds` | нет | нет | `60` | длина окна политики `polls.votes` в секундах |
+| `RateLimiting:Policies:polls.votes:Partition` | `RateLimiting__Policies__polls.votes__Partition` | нет | нет | `Account` | кого считает один счётчик `polls.votes`: `Account` — аккаунт |
 | `Http:TrustedProxies` | `Http__TrustedProxies` | нет | нет | — | сети обратных прокси, чьему `X-Forwarded-For` верим, через запятую в CIDR: `10.0.0.0/8,172.16.0.0/12`; без настройки доверяем только прокси на той же машине (loopback) |
 
 Политику модуля задают в коде (`AddRateLimitPolicy`), её ключи — `RateLimiting:Policies:<имя>:...` — модуль

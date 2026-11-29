@@ -120,7 +120,10 @@ public sealed class Post
     public static Post CreateDraft(Guid authorAccountId, Guid blogId, string? title, string body, DateTimeOffset now) =>
         Create(Guid.CreateVersion7(now), authorAccountId, blogId, title, body, now, source: null);
 
-    /// <summary>A native draft with a given identifier: for the demo data, whose identifiers come from the seed (ADR-0009).</summary>
+    /// <summary>
+    /// A native draft with a given identifier: for the demo data, whose identifiers come from the seed (ADR-0009), and
+    /// for a new post whose polls are saved under its id before it (ADR-0146).
+    /// </summary>
     internal static Post CreateDraft(Guid id, Guid authorAccountId, Guid blogId, string? title, string body, DateTimeOffset now) =>
         Create(id, authorAccountId, blogId, title, body, now, source: null);
 
