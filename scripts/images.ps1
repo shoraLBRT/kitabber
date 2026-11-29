@@ -29,6 +29,8 @@ if ($env:GITHUB_REPOSITORY) {
     $labels += '--label', "org.opencontainers.image.source=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
 }
 if ($env:GITHUB_SHA) { $labels += '--label', "org.opencontainers.image.revision=$env:GITHUB_SHA" }
+# A package mirror for the workers image's apt step (#500); unset keeps the base image's own sources.
+if ($env:APT_MIRROR) { $labels += '--build-arg', "APT_MIRROR=$env:APT_MIRROR" }
 
 foreach ($name in $images.Keys) {
     $file, $target, $context = $images[$name]
