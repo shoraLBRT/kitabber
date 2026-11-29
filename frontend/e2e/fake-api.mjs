@@ -1338,6 +1338,29 @@ written.set('0195f3a0-0000-7000-8000-0000000000ca', {
   body: picturesBody,
   images: imagesOf(picturesBody),
 })
+// A post with a code block far below the first screen (E05-15, ADR-0145, e2e/code.spec.ts): its highlighter loads
+// only once the reader scrolls to it.
+written.set('0195f3a0-0000-7000-8000-0000000000cb', {
+  ...arabicPost,
+  id: '0195f3a0-0000-7000-8000-0000000000cb',
+  title: 'Код внизу',
+  body: {
+    version: 1,
+    blocks: [
+      ...Array.from({ length: 40 }, (_, index) => ({
+        id: `p${index}`,
+        type: 'paragraph',
+        data: { text: `Абзац ${index + 1} перед кодом, чтобы код оказался ниже первого экрана.` },
+      })),
+      {
+        id: 'code1',
+        type: 'code',
+        data: { code: 'function add(a, b) {\n\treturn a + b // сумма\n}', language: 'javascript' },
+      },
+    ],
+  },
+  images: {},
+})
 
 async function writePost(request, response, url) {
   const account = subject(request)

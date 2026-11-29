@@ -14,6 +14,7 @@ import { GalleryTool } from './gallery'
 import { VideoTool, type VideoToolConfig } from './video'
 import { EmbedTool } from './embed'
 import { LinkCardTool } from './link-card'
+import { CodeTool } from './code'
 import { acceptFiles, type FileBlock } from './files'
 import { QuoteTool } from './quote'
 import { TextTool } from './text'
@@ -78,6 +79,7 @@ const messages = {
     Video: t('editor.videoBlock'),
     Embed: t('editor.embedBlock'),
     'Link card': t('editor.linkCardBlock'),
+    Code: t('editor.codeBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -160,6 +162,8 @@ export const createEditorJs: CreateEngine = async ({
       // «Ссылка-карточка», E05-13: a link as a card the server makes, or a plain address (link-card.ts, ADR-0144). The
       // document calls it `link`; this name is taken by the inline link tool below.
       linkCard: { class: LinkCardTool as unknown as ToolConstructable },
+      // «Код», E05-15: plain text in a monospace field and its language; the post page highlights it (code.ts, ADR-0145).
+      code: { class: CodeTool as unknown as ToolConstructable },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.
       link: { class: LinkTool as unknown as ToolConstructable },

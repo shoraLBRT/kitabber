@@ -798,4 +798,57 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   font: inherit;
   cursor: pointer;
 }
+
+/* Code block (E05-15, editor/code.ts): the language picker over a monospace field in the box of the post page's code
+   (components/post/CodeBlock.vue); long lines scroll inside the field, a tab is four spaces wide. */
+.block-editor :deep(.ce-code) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.block-editor :deep(.ce-code__language) {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: var(--size-touch);
+  padding-inline: var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.block-editor :deep(.ce-code__input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-family-mono);
+  /* Not smaller than the body text: a phone zooms into a smaller field on focus. */
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  white-space: pre;
+  overflow-x: auto;
+  overflow-y: hidden;
+  tab-size: 4;
+  resize: none;
+}
+
+.block-editor :deep(.ce-code__language:focus-visible),
+.block-editor :deep(.ce-code__input:focus-visible) {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: 0;
+}
 </style>

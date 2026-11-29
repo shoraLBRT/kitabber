@@ -4,6 +4,7 @@
 // toPostDocument drops and flattens them, toEditorData gives Editor.js back what it needs to render the document.
 import type { OutputBlockData, OutputData } from '@editorjs/editorjs'
 import { galleryMaxItems } from '../utils/gallery-layout'
+import { codeMaxLength, isCodeLanguage, type CodeLanguage } from '../utils/code-languages'
 import { cleanInline } from './inline'
 
 /** The schema version the client writes (ADR-0023, Platform.Modules.Editor BlockSchemas.V1). */
@@ -90,6 +91,17 @@ export type PostBlock =
   | VideoBlock
   | EmbedBlock
   | LinkBlock
+  | CodeBlock
+
+/**
+ * Code in a language of the allow list (E05-15, ADR-0145): plain text exactly as typed, never markup, so indentation,
+ * spaces and tabs stay; `plain` is code without highlighting.
+ */
+export interface CodeBlock {
+  id: string
+  type: 'code'
+  data: { code: string; language: CodeLanguage }
+}
 
 /**
  * The content of an outside service (E05-14, ADR-0140): the service of the allow list and the content's id the server
@@ -184,6 +196,8 @@ export function blockText(block: PostBlock): string {
       return `${block.data.title} ${stripTags(block.data.caption)}`.trim()
     case 'link':
       return block.data.title
+    case 'code':
+      return block.data.code
   }
 }
 
@@ -272,6 +286,19 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
             },
           }
         : []
+    // Code is kept as typed, never cleaned as HTML (ADR-0145); a block of only white space is left out, as an empty
+    // embed is. Line ends are `\n`, as the server stores them.
+    case 'code': {
+      const code =
+        typeof data.code === 'string' ? data.code.replace(/\r\n?/g, '\n').slice(0, codeMaxLength) : ''
+      return code.trim() === ''
+        ? []
+        : {
+            id,
+            type: 'code',
+            data: { code, language: isCodeLanguage(data.language) ? data.language : 'plain' },
+          }
+    }
     default:
       throw new UnsupportedBlockError(block.type, id)
   }

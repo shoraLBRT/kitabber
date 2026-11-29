@@ -309,6 +309,15 @@
   `linkCard`, BFF `bff/link-card`): поле ссылки, загрузка, карточка, простой адрес, ошибка. Ссылку вне списка эмбедов
   блок «Эмбед» заменяет этим блоком. Страница поста — `components/post/LinkCard.vue`. Не сделано: обновление
   хранимой карточки, вставка ссылки в текст сразу карточкой, заголовок карточки в поиске.
+- Блок «Код» (E05-15, #134, [ADR-0145](adr/0145-code-block.md), предложено): тип `code` версии 1 схем — `code`
+  (простой текст как прислан, не HTML: переводы строк — `\n`, управляющие символы, кроме таба, убираются, до 20 000
+  символов, `BlockSchemas.CodeMaxLength`) и `language` из белого списка `BlockSchemas.CodeLanguages` (21 имя
+  highlight.js, по умолчанию `plain`; тот же список — `frontend/utils/code-languages.ts`). Редактор
+  (`frontend/editor/code.ts`, инструмент `code`): выбор языка и `textarea` без переноса строк, Tab — таб. Страница
+  поста — `components/post/CodeBlock.vue`: код простым текстом с сервера, прокрутка длинных строк внутри блока,
+  «Копировать» (Clipboard API); подсветка — highlight.js (зависимость сайта, без CDN) в `utils/highlight.ts`,
+  подгружается `import()`, когда блок у экрана, цвета — классы на токенах темы. Не сделано: подсветка в редакторе,
+  код в быстром посте.
 - Content-Security-Policy (#497, [ADR-0141](adr/0141-content-security-policy.md), предложено): каждая страница сайта
   отдаёт политику с новым nonce (`server/plugins/csp.ts`: nonce — только на скрипты Nuxt в `head` и конце `body`,
   не на разметку приложения; текст — `buildCsp` в `server/utils/csp.ts`): `default-src 'self'`,
