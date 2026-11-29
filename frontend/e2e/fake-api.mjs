@@ -1275,6 +1275,39 @@ const imagesOf = (body) =>
       ]),
   )
 
+// A post of pictures for the full-screen viewer (E06-05, ADR-0134): a photo with a caption and a gallery of three. Like
+// the Arabic post it is one of the `written` posts (found by its id, no slug), out of the seeded feeds.
+const picturesBody = {
+  version: 1,
+  blocks: [
+    { id: 'v1', type: 'paragraph', data: { text: 'Пост с фотографиями.' } },
+    {
+      id: 'v2',
+      type: 'image',
+      data: { media: 'viewer-photo', width: 1600, height: 900, caption: 'Одно фото' },
+    },
+    {
+      id: 'v3',
+      type: 'gallery',
+      data: {
+        items: [
+          { media: 'viewer-g1', width: 1200, height: 800 },
+          { media: 'viewer-g2', width: 800, height: 1200 },
+          { media: 'viewer-g3', width: 1000, height: 1000 },
+        ],
+        caption: 'Три фото',
+      },
+    },
+  ],
+}
+written.set('0195f3a0-0000-7000-8000-0000000000ca', {
+  ...arabicPost,
+  id: '0195f3a0-0000-7000-8000-0000000000ca',
+  title: 'Фотографии',
+  body: picturesBody,
+  images: imagesOf(picturesBody),
+})
+
 async function writePost(request, response, url) {
   const account = subject(request)
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })

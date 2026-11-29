@@ -10,10 +10,13 @@
 // Every block of text and every caption is `dir="auto"` (E02-14, ADR-0068; a quote takes its direction from its text,
 // its caption has its own): a block that starts with Arabic letters is drawn right to left, its line on the right and
 // its punctuation where Arabic puts it, the rest left to right.
-import { computed } from 'vue'
+// A photo or any picture of a gallery is a button that opens the full-screen viewer (E06-05, ADR-0134) over the page:
+// a gallery's pictures are paged in reading order from the one pressed, a photo alone is not paged.
+import { computed, ref } from 'vue'
+import ImageViewer from './ImageViewer.vue'
 import PostList from './PostList.vue'
 import UiImage from '../ui/UiImage.vue'
-import type { ImagePreview, ImageSource } from '../../types/ui'
+import type { ImagePreview, ImageSource, ViewerPicture } from '../../types/ui'
 import { viewBlocks } from '../../utils/post-blocks'
 import { t } from '../../i18n'
 
@@ -36,6 +39,49 @@ const gallerySizes = (size: number) =>
   size <= 1 ? imageSizes : `(max-width: 720px) ${Math.ceil(100 / size)}vw, ${Math.ceil(680 / size)}px`
 
 const blocks = computed(() => viewBlocks(props.document))
+
+type Block = ReturnType<typeof viewBlocks>[number]
+
+const viewerOpen = ref(false)
+const viewerIndex = ref(0)
+const viewerPictures = ref<ViewerPicture[]>([])
+const viewerCaption = ref('')
+
+/** The caption's text without its markup, for the alt text of the picture in the viewer. */
+function plainText(html: string): string {
+  if (!html || typeof document === 'undefined') return ''
+  const node = document.createElement('div')
+  node.innerHTML = html
+  return node.textContent?.trim() ?? ''
+}
+
+function openViewer(block: Block, at = 0) {
+  if (block.kind === 'image') {
+    viewerPictures.value = [
+      {
+        sources: props.images[block.media] ?? [],
+        preview: props.previews[block.media],
+        width: block.width,
+        height: block.height,
+        alt: plainText(block.caption) || t('post.photo'),
+      },
+    ]
+  } else if (block.kind === 'gallery') {
+    viewerPictures.value = block.rows
+      .flat()
+      .sort((a, b) => a.index - b.index)
+      .map((picture) => ({
+        sources: props.images[picture.media] ?? [],
+        preview: props.previews[picture.media],
+        width: picture.width,
+        height: picture.height,
+        alt: t('post.galleryPhoto', { number: picture.index + 1, count: block.count }),
+      }))
+  } else return
+  viewerCaption.value = block.caption
+  viewerIndex.value = at
+  viewerOpen.value = true
+}
 
 // A hashtag (E11-08, ADR-0120) is a link to the feed of the tag drawn by v-html: a plain click moves inside the app,
 // with no reload, as a NuxtLink would; a click to open it elsewhere stays the browser's.
@@ -83,16 +129,24 @@ function openTag(event: MouseEvent) {
       </figure>
       <hr v-else-if="block.kind === 'delimiter'" class="post-blocks__delimiter" />
       <figure v-else-if="block.kind === 'image'" class="post-blocks__image" data-testid="post-block-image">
-        <UiImage
-          class="post-blocks__picture"
-          :sources="images[block.media] ?? []"
-          :preview="previews[block.media]"
-          :sizes="imageSizes"
-          :width="block.width"
-          :height="block.height"
-          :alt="block.caption ? '' : t('post.photo')"
-          fit="contain"
-        />
+        <button
+          type="button"
+          class="post-blocks__open"
+          data-testid="post-image-open"
+          :aria-label="t('viewer.open', { name: t('post.photo') })"
+          @click="openViewer(block)"
+        >
+          <UiImage
+            class="post-blocks__picture"
+            :sources="images[block.media] ?? []"
+            :preview="previews[block.media]"
+            :sizes="imageSizes"
+            :width="block.width"
+            :height="block.height"
+            :alt="block.caption ? '' : t('post.photo')"
+            fit="contain"
+          />
+        </button>
         <figcaption
           v-if="block.caption"
           class="post-blocks__image-caption"
@@ -114,7 +168,19 @@ function openTag(event: MouseEvent) {
             data-testid="post-gallery-row"
             :data-size="row.length"
           >
-            <div v-for="picture in row" :key="picture.index" class="post-blocks__gallery-tile">
+            <button
+              v-for="picture in row"
+              :key="picture.index"
+              type="button"
+              class="post-blocks__open post-blocks__gallery-tile"
+              data-testid="post-gallery-open"
+              :aria-label="
+                t('viewer.open', {
+                  name: t('post.galleryPhoto', { number: picture.index + 1, count: block.count }),
+                })
+              "
+              @click="openViewer(block, picture.index)"
+            >
               <UiImage
                 class="post-blocks__gallery-picture"
                 data-testid="post-gallery-picture"
@@ -126,7 +192,7 @@ function openTag(event: MouseEvent) {
                 :alt="t('post.galleryPhoto', { number: picture.index + 1, count: block.count })"
                 :fit="block.count === 1 ? 'contain' : 'cover'"
               />
-            </div>
+            </button>
           </div>
         </div>
         <figcaption
@@ -146,6 +212,13 @@ function openTag(event: MouseEvent) {
         {{ t('post.unknownBlock') }}
       </p>
     </template>
+    <ImageViewer
+      v-if="viewerPictures.length > 0"
+      v-model:open="viewerOpen"
+      v-model:index="viewerIndex"
+      :pictures="viewerPictures"
+      :caption="viewerCaption"
+    />
   </div>
 </template>
 
@@ -220,6 +293,24 @@ function openTag(event: MouseEvent) {
   border-radius: var(--radius-md);
 }
 
+/* A picture is a button that opens the viewer (E06-05): no button look, the picture's own box. */
+.post-blocks__open {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  cursor: zoom-in;
+}
+
+.post-blocks__open:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: var(--size-focus-ring);
+}
+
 .post-blocks__image-caption {
   color: var(--color-muted);
   font-size: var(--font-size-sm);
@@ -261,6 +352,12 @@ function openTag(event: MouseEvent) {
 .post-blocks__gallery-tile {
   min-width: 0;
   aspect-ratio: 1;
+}
+
+/* The grid clips its corners: a tile's focus ring is drawn inside it. */
+.post-blocks__gallery-tile:focus-visible {
+  border-radius: 0;
+  outline-offset: calc(-2 * var(--size-focus-ring));
 }
 
 .post-blocks__gallery-row[data-size='1'] .post-blocks__gallery-tile {

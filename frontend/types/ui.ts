@@ -29,3 +29,12 @@ export interface ImageSource {
   url: string
   width: number
 }
+
+/** A picture shown by the full-screen viewer (E06-05, ADR-0134): its sources, its stand-in, its size and alt text. */
+export interface ViewerPicture {
+  sources: readonly ImageSource[]
+  preview?: ImagePreview | null
+  width: number
+  height: number
+  alt: string
+}
