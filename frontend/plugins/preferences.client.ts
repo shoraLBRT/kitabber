@@ -4,9 +4,14 @@
 // arriving during hydration would change the theme switch and the «Основные» section under Vue's feet.
 import { preferencesApi } from '~/api/preferences'
 import { connectAccountPreferences } from '~/composables/useAccountPreferences'
+import { adoptAutoplaySetting } from '~/composables/useVideoAutoplay'
 
 export default defineNuxtPlugin((nuxtApp) => {
-  if (!useAccount().value.signedIn) return
+  // A guest's feeds play their videos by themselves; a signed-in person's follow the account (ADR-0137).
+  if (!useAccount().value.signedIn) {
+    adoptAutoplaySetting(true)
+    return
+  }
   let started = false
   const start = () => {
     if (started) return

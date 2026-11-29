@@ -9,6 +9,7 @@ import type { FeedPreferences, HomeFeed, PreferencesApi } from '../../api/prefer
 import { useToast } from '../../composables/useToast'
 import UiButton from '../ui/UiButton.vue'
 import { t } from '../../i18n'
+import { adoptAutoplaySetting } from '../../composables/useVideoAutoplay'
 
 const props = defineProps<{ api: Pick<PreferencesApi, 'load' | 'saveFeeds'> }>()
 const emit = defineEmits<{ saved: [feeds: FeedPreferences] }>()
@@ -20,6 +21,7 @@ const homeOptions: { value: HomeFeed; label: string }[] = [
 ]
 
 const state = ref<'loading' | 'loaded' | 'error'>('loading')
+
 const feeds = ref<FeedPreferences>({ freshMinRating: null, homeFeed: 'popular', autoplayVideo: true })
 const toast = useToast()
 const id = useId()
@@ -37,6 +39,7 @@ async function save(change: Partial<FeedPreferences>): Promise<void> {
   const next = { ...previous, ...change }
   feeds.value = next
   if (await props.api.saveFeeds(next)) {
+    adoptAutoplaySetting(next.autoplayVideo)
     toast.show(t('settings.saved'), { tone: 'success' })
     emit('saved', next)
   } else {

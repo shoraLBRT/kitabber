@@ -118,7 +118,7 @@ test.describe('блок «Видео»', () => {
 
     await page.waitForURL(/\/u\/anna\/[0-9a-f-]{36}$/)
     const video = page.getByTestId('post').getByTestId('post-block-video')
-    await expect(video.getByRole('img', { name: 'Видео' })).toBeVisible()
+    await expect(video.getByRole('button', { name: 'Смотреть' })).toBeVisible()
     await expect(video.getByTestId('post-video-poster')).toHaveAttribute(
       'src',
       /^http:\/\/127\.0\.0\.1:3102\/api\/v1\/media\/[0-9a-f-]{36}\/video\/poster\.jpg$/,

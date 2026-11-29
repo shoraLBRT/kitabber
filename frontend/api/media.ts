@@ -46,6 +46,25 @@ export function videoPosterPath(media: string): string {
   return `/api/v1/media/${encodeURIComponent(media)}/video/poster.jpg`
 }
 
+/** The master playlist of a ready video (E06-07, ADR-0137): the one address the player opens, public (ADR-0135). */
+export function videoMasterPath(media: string): string {
+  return `/api/v1/media/${encodeURIComponent(media)}/video/master.m3u8`
+}
+
+/**
+ * Reads a video's master playlist from its full address (public, no token): the text, or `processing` while the
+ * video is not ready (404), or `failed` (ADR-0137). It is a file, not a call of the generated client.
+ */
+export async function readVideoMaster(url: string): Promise<string | 'processing' | 'failed'> {
+  try {
+    const response = await fetch(url)
+    if (response.status === 404) return 'processing'
+    return response.ok ? await response.text() : 'failed'
+  } catch {
+    return 'failed'
+  }
+}
+
 /** The realtime event of the own account's topic: the processing of one of the person's videos moved (ADR-0135). */
 export const videoEventType = 'media.video'
 

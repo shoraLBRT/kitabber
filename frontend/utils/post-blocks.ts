@@ -7,7 +7,7 @@ import { isolateRtlHtml } from './bidi'
 import { cleanInlineHtml } from './inline-html'
 import { linkHashtags } from './hashtags'
 import { galleryGrid } from './gallery-layout'
-import { videoPosterPath } from '../api/media'
+import { videoMasterPath, videoPosterPath } from '../api/media'
 import type { InjectionKey } from 'vue'
 
 /**
@@ -29,7 +29,7 @@ export type ViewBlock =
   | { kind: 'delimiter'; key: string }
   | { kind: 'image'; key: string; media: string; width: number; height: number; caption: string }
   | { kind: 'gallery'; key: string; rows: GalleryPicture[][]; count: number; caption: string }
-  | { kind: 'video'; key: string; media: string; poster: string; caption: string }
+  | { kind: 'video'; key: string; media: string; poster: string; master: string; caption: string }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
@@ -129,6 +129,7 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         key,
         media,
         poster: videoPosterPath(media),
+        master: videoMasterPath(media),
         caption: isString(caption) ? inlineHtml(caption) : '',
       }
     }

@@ -12,11 +12,11 @@
 // its punctuation where Arabic puts it, the rest left to right.
 // A photo or any picture of a gallery is a button that opens the full-screen viewer (E06-05, ADR-0134) over the page:
 // a gallery's pictures are paged in reading order from the one pressed, a photo alone is not paged.
-// A video (E06-14, ADR-0136) is a `figure` with its poster in a 16:9 frame (the whole poster shown, the frame's
-// background around it) and its caption; the player is a task of its own (#128). The poster of a video still being
-// processed does not load yet, and the frame stays empty with the play mark.
+// A video (E06-14, ADR-0136) is a `figure` with its player (E06-07, ADR-0137: the poster in a 16:9 frame, then HLS
+// with its controls) and its caption; in a feed (`feed`) the most visible video plays muted while in view.
 import { computed, inject, ref } from 'vue'
 import ImageViewer from './ImageViewer.vue'
+import VideoPlayer from './VideoPlayer.vue'
 import PostList from './PostList.vue'
 import UiImage from '../ui/UiImage.vue'
 import type { ImagePreview, ImageSource, ViewerPicture } from '../../types/ui'
@@ -30,8 +30,10 @@ const props = withDefaults(
     images?: Readonly<Record<string, readonly ImageSource[]>>
     /** The blurred stand-ins of the pictures by file id (PostView.imagePreviews). */
     previews?: Readonly<Record<string, ImagePreview>>
+    /** Drawn in a feed: a video may play by itself, muted, while in view (ADR-0137). */
+    feed?: boolean
   }>(),
-  { images: () => ({}), previews: () => ({}) },
+  { images: () => ({}), previews: () => ({}), feed: false },
 )
 
 /** The text column is at most --size-measure (680 px) wide; on a phone the picture takes the screen's width. */
@@ -208,24 +210,7 @@ function openTag(event: MouseEvent) {
         />
       </figure>
       <figure v-else-if="block.kind === 'video'" class="post-blocks__video" data-testid="post-block-video">
-        <div class="post-blocks__video-frame" role="img" :aria-label="t('post.video')">
-          <svg
-            class="post-blocks__video-mark"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M8 5v14l11-7z" fill="currentColor" />
-          </svg>
-          <img
-            class="post-blocks__video-poster"
-            data-testid="post-video-poster"
-            :src="apiBase + block.poster"
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        </div>
+        <VideoPlayer :master="apiBase + block.master" :poster="apiBase + block.poster" :feed="feed" />
         <figcaption
           v-if="block.caption"
           class="post-blocks__image-caption"
@@ -349,37 +334,12 @@ function openTag(event: MouseEvent) {
   overflow-wrap: anywhere;
 }
 
-/* Video (E06-14, ADR-0136): the poster in a 16:9 frame, all of it shown; the play mark under it shows while the
-   poster is not there. */
+/* Video (E06-14, ADR-0136): the player (VideoPlayer, ADR-0137) over its caption. */
 .post-blocks__video {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   margin: 0;
-}
-
-.post-blocks__video-frame {
-  position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
-  color: var(--color-muted);
-}
-
-.post-blocks__video-mark {
-  width: var(--space-8);
-  height: var(--space-8);
-}
-
-.post-blocks__video-poster {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
 }
 
 /* Gallery (E05-12, ADR-0133): rows of equal tiles; a wide tile over a row of two or three, squares in a row of two or

@@ -4,6 +4,7 @@
 import { ref } from 'vue'
 import type { Preferences, PreferencesApi } from '../api/preferences'
 import { adoptAccountTheme, saveThemeWith, type ThemeChoice } from './useTheme'
+import { adoptAutoplaySetting } from './useVideoAutoplay'
 import { useToast } from './useToast'
 import { t } from '../i18n'
 
@@ -18,6 +19,8 @@ async function load(): Promise<Preferences | null> {
   const preferences = await source.load()
   state.value = preferences ? 'loaded' : 'error'
   if (preferences) adoptAccountTheme(preferences.general.theme as ThemeChoice)
+  // The video autoplay of the feeds (ADR-0137): unknown settings play nothing by themselves.
+  adoptAutoplaySetting(preferences ? preferences.feeds.autoplayVideo : false)
   return preferences
 }
 
