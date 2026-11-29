@@ -831,7 +831,7 @@ test('filters the block menu by typing and adds the block picked with the keyboa
     await press(menuSearch(page))
   }
   await expect(menuSearch(page)).toBeFocused()
-  await expect(menuItems(page)).toHaveCount(11)
+  await expect(menuItems(page)).toHaveCount(12)
 
   await page.keyboard.type('спис')
   await expect(menuItems(page)).toHaveText(['Маркированный список', 'Нумерованный список'])

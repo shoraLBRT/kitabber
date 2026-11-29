@@ -51,6 +51,8 @@ public sealed class LinkCardPostsApi : IntegrationApiFactory
             public int Count => Volatile.Read(ref _count);
 
             public void Add() => Interlocked.Increment(ref _count);
+
+            public void Reset() => Interlocked.Exchange(ref _count, 0);
         }
     }
 }
@@ -71,6 +73,7 @@ public sealed class PostLinkCardApiTests(LinkCardPostsApi api) : IClassFixture<L
     {
         await api.ResetAsync();
         api.Fetcher.Clear();
+        api.Services.GetRequiredService<LinkCardPostsApi.CountingImports.Counter>().Reset();
         _client = api.CreateClient();
         _author = Guid.CreateVersion7(api.Time.GetUtcNow());
     }
