@@ -36,7 +36,11 @@ public sealed record CommentEditInput(string? Text);
 /// <summary>The comments of the signed-in account under a post, for the actions only its author has (E09-05).</summary>
 /// <param name="PostId">The post.</param>
 /// <param name="Ids">The account's comments under it that are not deleted.</param>
-public sealed record OwnCommentsView(Guid PostId, IReadOnlyList<Guid> Ids);
+/// <param name="Closed">
+/// Why the account may not write under the post (E05-24, ADR-0150), as <see cref="CommentTreeView.Closed"/> tells it
+/// for this account: the site reads the tree without the person's token, so the person's own answer comes here.
+/// </param>
+public sealed record OwnCommentsView(Guid PostId, IReadOnlyList<Guid> Ids, string? Closed = null);
 
 /// <summary>The outside author of a guest comment.</summary>
 /// <param name="Name">The name shown instead of a blog.</param>
@@ -282,6 +286,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         CommentsDbContext db,
         IPostDirectory posts,
+        IBlogDirectory blogs,
+        IBlogSubscriptions subscriptions,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
@@ -289,17 +295,18 @@ public sealed class CommentEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (await posts.FindPublishedAsync(postId, ct) is null)
+        if (await posts.FindPublishedAsync(postId, ct) is not { } post)
         {
             return ApiProblems.NotFound(PostNotFoundCode);
         }
 
+        var closed = await CommentPermissions.ClosedAsync(post, account, blogs, subscriptions, ct);
         var ids = await db.Comments.AsNoTracking()
             .Where(c => c.PostId == postId && c.AuthorAccountId == account && c.DeletedAt == null)
             .OrderBy(c => c.Path)
             .Select(c => c.Id)
             .ToListAsync(ct);
-        return TypedResults.Ok(new OwnCommentsView(postId, ids));
+        return TypedResults.Ok(new OwnCommentsView(postId, ids, closed));
     }
 
     private static async Task<IResult> EditAsync(

@@ -87,6 +87,18 @@ public sealed class CommentPermissionApiTests(CommentsApi api) : IClassFixture<C
         Assert.Equal("subscribers", (await TreeAsync(post.Id, _reader)).GetProperty("closed").GetString());
         Assert.Equal("subscribers", (await TreeAsync(post.Id, account: null)).GetProperty("closed").GetString());
         Assert.Equal(JsonValueKind.Null, (await TreeAsync(post.Id, _subscriber)).GetProperty("closed").ValueKind);
+
+        // The site reads the tree without the person's token: their own answer comes with their own comments.
+        Assert.Equal("subscribers", (await MineAsync(post.Id, _reader)).GetProperty("closed").GetString());
+        Assert.Equal(JsonValueKind.Null, (await MineAsync(post.Id, _subscriber)).GetProperty("closed").ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await MineAsync(post.Id, _author)).GetProperty("closed").ValueKind);
+    }
+
+    private async Task<JsonElement> MineAsync(Guid postId, Guid account)
+    {
+        using var response = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{postId}/comments/mine", null, account);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
     }
 
     [Fact]

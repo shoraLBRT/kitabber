@@ -3,6 +3,7 @@
 // answer is the editor's outcome (published with the post's address, field errors, a confirmed email needed), not the
 // API's.
 import type { PostDocument } from '~/editor/document'
+import { commentPolicies } from '~/api/posts'
 import { publishPost } from '~/api/publish'
 
 const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null)
@@ -16,5 +17,8 @@ export default defineEventHandler(async (event) => {
     title: text(body.title),
     blogId: text(body.blogId),
     body: body.body as PostDocument,
+    // The settings of publishing (E05-24, ADR-0150): the cover's file and who may comment; the API checks both.
+    cover: text(body.cover),
+    comments: commentPolicies.find((policy) => policy === body.comments),
   })
 })

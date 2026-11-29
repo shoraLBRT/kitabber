@@ -37,7 +37,9 @@ const expanded = ref(true)
 const comment = computed(() => props.node.comment)
 const sending = computed(() => tree.pending.value[comment.value.id] === true)
 const replying = ref(tree.resume.value === props.node.comment.id)
-const replyable = computed(() => !sending.value && canReply(comment.value, tree.maxDepth.value))
+const replyable = computed(
+  () => !sending.value && !tree.closed.value && canReply(comment.value, tree.maxDepth.value),
+)
 const editing = ref(false)
 // A comment of an author the reader blocked comes folded, with «Показать» (E11-06, ADR-0091).
 const revealed = ref(false)

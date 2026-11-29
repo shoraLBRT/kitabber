@@ -116,6 +116,7 @@ provide(commentTreeKey, {
   postId: toRef(props, 'postId'),
   signedIn: toRef(props, 'signedIn'),
   maxDepth: computed(() => (props.state.status === 'found' ? props.state.maxDepth : 0)),
+  closed: computed(() => closed.value !== null),
   authors: toRef(props, 'authors'),
   branches: toRef(props, 'branches'),
   pending: toRef(props, 'pending'),
@@ -140,6 +141,8 @@ provide(commentTreeKey, {
 })
 
 const comments = computed(() => (props.state.status === 'found' ? props.state.comments : []))
+// Why the reader may not write (E05-24, ADR-0150): the form gives way to the reason, the comments stay.
+const closed = computed(() => (props.state.status === 'found' ? (props.state.closed ?? null) : null))
 const roots = computed(() => nestComments(comments.value))
 // The heading counts the comments that came meanwhile too, before they are shown (E09-09).
 const count = computed(() => commentCount(comments.value) + props.arrived)
@@ -205,7 +208,16 @@ const sortable = computed(() => props.state.status !== 'found' || roots.value.le
     </p>
 
     <template v-else>
-      <CommentForm v-if="!branch" :inviting="roots.length === 0" />
+      <p
+        v-if="!branch && closed"
+        class="comments__closed"
+        role="status"
+        :data-closed="closed"
+        data-testid="comments-closed"
+      >
+        {{ closed === 'nobody' ? t('comments.closedNobody') : t('comments.closedSubscribers') }}
+      </p>
+      <CommentForm v-else-if="!branch" :inviting="roots.length === 0" />
       <div
         v-if="!branch"
         class="comments__arrived shell-sticky"
@@ -383,6 +395,15 @@ const sortable = computed(() => props.state.status !== 'found' || roots.value.le
 .comments__muted {
   margin: 0;
   color: var(--color-muted);
+}
+
+.comments__closed {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
 }
 
 .comments__error {

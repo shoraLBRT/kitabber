@@ -2384,6 +2384,7 @@ export interface components {
             /** Format: uuid */
             postId: string;
             ids: string[];
+            closed?: null | string;
         };
         PasswordResetConfirmation: {
             code: null | string;

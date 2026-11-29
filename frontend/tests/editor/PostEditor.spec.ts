@@ -158,6 +158,8 @@ describe('PostEditor', () => {
       title: null,
       blogId: null,
       body: { version: 1, blocks: [{ id: 'b0', type: 'paragraph', data: { text: 'Короткий пост' } }] },
+      cover: null,
+      comments: 'everyone',
     })
     expect(wrapper.emitted('published')).toEqual([['/u/anna/0195f3a0-0000-7000-8000-0000000000c9']])
   })
@@ -293,10 +295,11 @@ describe('PostEditor with autosave', () => {
 
   async function mountWithDrafts(
     saveDraft: (input: DraftSaveInput) => Promise<DraftSaveOutcome>,
-    draft: Draft | null = null,
+    opened: (Omit<Draft, 'cover' | 'comments'> & Partial<Draft>) | null = null,
     publish = vi.fn(async (_: PublishInput) => published()),
   ) {
     document.body.innerHTML = '<div id="teleports"></div><div id="app"></div>'
+    const draft: Draft | null = opened ? { cover: null, comments: 'everyone', ...opened } : null
     wrapper = mount(PostEditor, {
       props: { topics, publish, createEngine, saveDraft, draft, draftKey: draft?.id ?? null },
       attachTo: '#app',

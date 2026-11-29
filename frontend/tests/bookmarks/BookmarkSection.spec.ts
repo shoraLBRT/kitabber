@@ -47,6 +47,7 @@ function bookmarkedPost(id: string, title: string | null, gone = false): Bookmar
     mentions: {},
     viewCount: 0,
     revision: 1,
+    comments: 'everyone',
   }
   return {
     postId: id,

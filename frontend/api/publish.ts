@@ -4,7 +4,7 @@
 // back in `draftId`, so trying again does not make a second draft. An autosaved draft (E05-22, ADR-0131) is saved
 // naming its revision: a draft another tab changed since is not overwritten (`conflict`).
 import type { ApiClient } from './client'
-import { postPath, type Post } from './posts'
+import { postPath, type CommentPolicy, type Post } from './posts'
 import type { PostDocument } from '../editor/document'
 
 export interface PublishInput {
@@ -16,6 +16,10 @@ export interface PublishInput {
   /** A topic, or `null` for «Без темы»: the author's own blog. */
   blogId: string | null
   body: PostDocument
+  /** The cover (E05-24, ADR-0150): an uploaded image of the author's, `null` for none. */
+  cover?: string | null
+  /** Who may comment (E05-24, ADR-0150); missing keeps the draft's choice. */
+  comments?: CommentPolicy
 }
 
 export type PublishOutcome =
@@ -42,7 +46,13 @@ export async function publishPost(client: ApiClient, input: PublishInput): Promi
   let draftId = input.draftId
   let revision = input.revision ?? null
   try {
-    const body = { title: input.title, blogId: input.blogId, body: input.body }
+    const body = {
+      title: input.title,
+      blogId: input.blogId,
+      body: input.body,
+      cover: input.cover ?? null,
+      comments: input.comments,
+    }
     const saved = draftId
       ? await client.PUT('/api/v1/posts/{id}', {
           params: { path: { id: draftId } },

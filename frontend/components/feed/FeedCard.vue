@@ -9,6 +9,8 @@
 // A repost (E10-08, ADR-0117) is the reposter, «сделал репост», the date and their text over the original's card in a
 // frame: the original's author, topic, title and blocks, leading to the original; the counters are the original's.
 // The post pinned at the top of a blog (E04-07, ADR-0126) is marked «Закреплено» over everything on the blog's feed.
+// A post with its own cover (E05-24, ADR-0150) shows it under the title, cut to 1.91 : 1 and leading to the post; the
+// post's own pictures then wait for «Показать полностью».
 import { computed, ref } from 'vue'
 import { Eye, Pin } from 'lucide-vue-next'
 import FeedBestComment from './FeedBestComment.vue'
@@ -17,6 +19,7 @@ import type { Bookmarks } from '../../composables/useBookmarks'
 import { useCardImpression } from '../../composables/useViews'
 import PostBlocks from '../post/PostBlocks.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
+import UiImage from '../ui/UiImage.vue'
 import { feedCommentPath, feedItemPath, feedPreview, type FeedPost } from '../../api/feeds'
 import { blogTitle } from '../../api/profiles'
 import { isRepost } from '../../api/reposts'
@@ -67,7 +70,8 @@ const formatted = (at: string | null | undefined) => (at ? dateFormat.format(new
 const date = computed(() => formatted(shownPost.value.publishedAt))
 const reposter = computed(() => props.item.author)
 const reposterName = computed(() => (reposter.value ? blogTitle(reposter.value) : t('common.author')))
-const preview = computed(() => feedPreview(shownPost.value.body))
+const cover = computed(() => shownPost.value.cover ?? null)
+const preview = computed(() => feedPreview(shownPost.value.body, { cover: cover.value !== null }))
 const shown = computed(() => (expanded.value ? shownPost.value.body : preview.value.document))
 const views = computed(() => t('views.count', { count: shownPost.value.viewCount }))
 
@@ -133,6 +137,23 @@ useCardImpression(card, () => shownPost.value.id)
 
       <NuxtLink v-if="shownPost.title" :to="path" class="feed-card__link" data-testid="feed-card-title">
         <h2 class="feed-card__title" dir="auto">{{ isolateRtlText(shownPost.title) }}</h2>
+      </NuxtLink>
+
+      <NuxtLink
+        v-if="cover && !expanded"
+        :to="path"
+        class="feed-card__cover"
+        :aria-label="shownPost.title ?? t('post.post')"
+        data-testid="feed-card-cover"
+      >
+        <UiImage
+          :sources="cover.sources"
+          :preview="cover.preview"
+          sizes="(max-width: 720px) 100vw, 680px"
+          :width="1200"
+          :height="630"
+          alt=""
+        />
       </NuxtLink>
 
       <PostBlocks
@@ -265,6 +286,12 @@ useCardImpression(card, () => shownPost.value.id)
 
 .feed-card__link:hover .feed-card__title {
   text-decoration: underline;
+}
+
+.feed-card__cover {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-md);
 }
 
 .feed-card__title {

@@ -10,13 +10,15 @@
 // `draft` reopens a saved draft, an unsaved text from the browser comes back over it, and a draft changed in another
 // tab is not overwritten — the text here becomes a separate draft and the editor says so. «Предпросмотр» (E05-23,
 // ADR-0149) saves the text first and shows the saved draft as the post page draws it, in the views of a computer and a
-// phone (PostPreview); a guest gets the sign-in window instead, a failed save a toast.
+// phone (PostPreview); a guest gets the sign-in window instead, a failed save a toast. Over the title, the settings of
+// publishing (E05-24, ADR-0150, PostSettings): the post's own cover and who may comment, saved with the draft.
 import { ChevronDown, Redo2, Undo2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import BlockEditor from './BlockEditor.vue'
 import EditorKeyboardBar from './EditorKeyboardBar.vue'
 import EditorWindow from './EditorWindow.vue'
 import PostPreview from './PostPreview.vue'
+import PostSettings from './PostSettings.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiMenu from '../ui/UiMenu.vue'
 import { emptyDocument, isEmptyDocument, type PostDocument } from '../../editor/document'
@@ -28,6 +30,7 @@ import { useDraftAutosave, type DraftContent } from '../../composables/useDraftA
 import { draftStorage } from '../../utils/comment-draft'
 import { forgetPostDraft, newPostDraftTab, recoverPostDrafts, savePostDraft } from '../../utils/post-draft'
 import type { Topic } from '../../api/topics'
+import type { CommentPolicy } from '../../api/posts'
 import type { ImageUpload } from '../../editor/image'
 import type { VideoToolConfig } from '../../editor/video'
 import type { QuickPostHandoff } from '../../editor/quick-post'
@@ -86,6 +89,12 @@ const title = ref(props.draft?.title ?? '')
 const topicId = ref<string | null>(
   props.draft ? props.draft.blogId : (props.initial?.topicId ?? props.topicId ?? null),
 )
+// The settings of publishing (ADR-0150): a saved draft keeps its own; the browser's copy wins once mounted.
+const cover = ref<string | null>(props.draft?.cover?.media ?? null)
+const comments = ref<CommentPolicy>(props.draft?.comments ?? 'everyone')
+const coverSources = computed(() =>
+  props.draft?.cover && props.draft.cover.media === cover.value ? props.draft.cover.sources : [],
+)
 const autosave = props.saveDraft
   ? useDraftAutosave({
       save: props.saveDraft,
@@ -127,7 +136,13 @@ const titleErrorId = useId()
 let draftId: string | null = null
 const toast = useToast()
 
-const content = (): DraftContent => ({ title: title.value, topicId: topicId.value, body: document.value })
+const content = (): DraftContent => ({
+  title: title.value,
+  topicId: topicId.value,
+  body: document.value,
+  cover: cover.value,
+  comments: comments.value,
+})
 // What the editor shows once it is ready is the start, not a change: the engine's own form of the document (an empty
 // paragraph, say) is not saved. A text that came back from the browser is sent to the server then.
 let shown: string | null = null
@@ -140,7 +155,7 @@ watch(
   },
 )
 watch(
-  [title, topicId, document],
+  [title, topicId, document, cover, comments],
   () => {
     if (!autosave || editor.value?.state !== 'ready') return
     const next = JSON.stringify(content())
@@ -210,6 +225,8 @@ async function submit() {
       title: title.value.trim() || null,
       blogId: topicId.value,
       body: document.value,
+      cover: cover.value,
+      comments: comments.value,
     })
     if (outcome.status === 'published') {
       published = true
@@ -228,6 +245,13 @@ async function submit() {
     }
     draftId = outcome.draftId
     if (draftId) autosave?.adopt(draftId, outcome.revision ?? null)
+    if (outcome.status === 'invalid' && (outcome.errors.cover || outcome.errors.comments)) {
+      // The cover is no longer the author's upload (ADR-0150): it is taken off, the text stays.
+      if (outcome.errors.cover) cover.value = null
+      errors.value = {}
+      toast.show(outcome.errors.cover ?? outcome.errors.comments!, { tone: 'error' })
+      return
+    }
     if (outcome.status === 'invalid' && Object.keys(outcome.errors).some((field) => field !== 'blogId'))
       return showErrors(outcome.errors)
     errors.value = {}
@@ -281,7 +305,13 @@ function onKeydown(event: KeyboardEvent) {
 // Another tab's copy that lost to the one in the editor goes to the server as a draft of its own, the way a tab that
 // lost a conflict keeps its text; the browser keeps it until the server has it.
 async function keepApart({ tab: from, draft }: (typeof recovered.apart)[number]) {
-  const outcome = await autosave?.saveApart({ title: draft.title, topicId: draft.topicId, body: draft.body })
+  const outcome = await autosave?.saveApart({
+    title: draft.title,
+    topicId: draft.topicId,
+    body: draft.body,
+    cover: draft.cover ?? null,
+    comments: draft.comments,
+  })
   if (outcome?.status === 'saved') forgetPostDraft(storage, draft.draftId, from)
 }
 
@@ -290,6 +320,8 @@ onMounted(() => {
   if (restored) {
     title.value = restored.title
     topicId.value = restored.topicId
+    if (restored.cover !== undefined) cover.value = restored.cover
+    if (restored.comments) comments.value = restored.comments
   }
   for (const record of recovered.apart) void keepApart(record)
 })
@@ -344,6 +376,12 @@ onBeforeUnmount(() => {
         {{ t('editor.draftForkedOpen') }}
       </a>
     </p>
+    <PostSettings
+      v-model:cover="cover"
+      v-model:comments="comments"
+      :upload="uploadImage"
+      :sources="coverSources"
+    />
     <textarea
       ref="titleField"
       v-model="title"

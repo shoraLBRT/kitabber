@@ -123,6 +123,22 @@ useHead(() => ({
           ? t('post.signInRequired')
           : t('post.post'),
 }))
+
+// The preview of a link to the post (E05-24, ADR-0150): rendered on the server, where link readers look. The cover
+// is the picture, a 1200 by 630 JPEG on an absolute imgproxy link; a post without one has no og:image.
+const shared = computed(() =>
+  state.value.status === 'found' && state.value.post.status === 'published' ? state.value.post : null,
+)
+const origin = useRequestURL().origin
+useSeoMeta({
+  ogType: () => (shared.value ? 'article' : undefined),
+  ogTitle: () => (shared.value ? (shared.value.title ?? t('post.post')) : undefined),
+  ogUrl: () => (shared.value && data.value?.status === 'found' ? `${origin}${data.value.path}` : undefined),
+  ogImage: () => shared.value?.cover?.openGraphImage,
+  ogImageWidth: () => (shared.value?.cover ? 1200 : undefined),
+  ogImageHeight: () => (shared.value?.cover ? 630 : undefined),
+  twitterCard: () => (shared.value?.cover ? 'summary_large_image' : undefined),
+})
 </script>
 
 <template>

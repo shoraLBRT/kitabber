@@ -9323,6 +9323,12 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "closed": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
