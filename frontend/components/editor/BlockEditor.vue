@@ -12,6 +12,7 @@ import { useToast } from '../../composables/useToast'
 import EditorSuggestions from './EditorSuggestions.vue'
 import type { ImageUpload } from '../../editor/image'
 import type { VideoToolConfig } from '../../editor/video'
+import type { AttachmentToolConfig } from '../../editor/attachment'
 import { t } from '../../i18n'
 
 const props = withDefaults(
@@ -23,8 +24,10 @@ const props = withDefaults(
     uploadImage?: (file: File) => Promise<ImageUpload>
     /** Uploads a video of the «Видео» block and follows its processing (E06-14). */
     video?: VideoToolConfig
+    /** Uploads the file of an «Аудио» or «Файл» block (E05-18). */
+    attachment?: AttachmentToolConfig
   }>(),
-  { createEngine: createEditorJs, now: undefined, uploadImage: undefined, video: undefined },
+  { createEngine: createEditorJs, now: undefined, uploadImage: undefined, video: undefined, attachment: undefined },
 )
 
 const document = defineModel<PostDocument>('document', { required: true })
@@ -70,6 +73,7 @@ async function start() {
       onChange: () => void enqueue(capture),
       uploadImage: props.uploadImage,
       video: props.video,
+      attachment: props.attachment,
       onRefused: (message) => toast.show(message, { tone: 'error' }),
     })
     if (disposed) {
@@ -379,6 +383,7 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
    The video block (E06-14, editor/video.ts) is drawn alike: the poster, the progress or the failure, the caption. */
 .block-editor :deep(.ce-image),
 .block-editor :deep(.ce-video),
+.block-editor :deep(.ce-attachment),
 .block-editor :deep(.ce-embed) {
   display: flex;
   flex-direction: column;
@@ -420,6 +425,7 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 }
 
 .block-editor :deep(.ce-image[data-state='empty']),
+.block-editor :deep(.ce-attachment[data-state='empty']),
 .block-editor :deep(.ce-video[data-state='empty']) {
   align-items: center;
   padding: var(--space-6);
@@ -429,6 +435,7 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 
 .block-editor :deep(.ce-image__status),
 .block-editor :deep(.ce-video__status),
+.block-editor :deep(.ce-attachment__status),
 .block-editor :deep(.ce-embed__status) {
   display: flex;
   align-items: center;
@@ -440,6 +447,7 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 
 .block-editor :deep(.ce-image[data-state='error'] .ce-image__status),
 .block-editor :deep(.ce-video[data-state='error'] .ce-video__status),
+.block-editor :deep(.ce-attachment[data-state='error'] .ce-attachment__status),
 .block-editor :deep(.ce-embed[data-state='error'] .ce-embed__status) {
   color: var(--color-danger);
 }
@@ -466,6 +474,7 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 }
 
 .block-editor :deep(.ce-image__actions),
+.block-editor :deep(.ce-attachment__actions),
 .block-editor :deep(.ce-video__actions) {
   display: flex;
   flex-wrap: wrap;
@@ -485,6 +494,7 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 
 .block-editor :deep(.ce-image__caption),
 .block-editor :deep(.ce-video__caption),
+.block-editor :deep(.ce-attachment__caption),
 .block-editor :deep(.ce-embed__caption) {
   color: var(--color-muted);
   font-size: var(--font-size-sm);
@@ -494,11 +504,54 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 
 .block-editor :deep(.ce-image__caption:empty::before),
 .block-editor :deep(.ce-video__caption:empty::before),
+.block-editor :deep(.ce-attachment__caption:empty::before),
 .block-editor :deep(.ce-embed__caption:empty::before),
 .block-editor :deep(.ce-gallery__caption:empty::before) {
   content: attr(data-placeholder);
   color: var(--color-muted);
   opacity: 0.6;
+}
+
+/* Audio and file blocks (E05-18, editor/attachment.ts): the browser's player at the column's width; the file as the
+   post page shows it, its type's badge, its name and its size. */
+.block-editor :deep(.ce-audio__player) {
+  width: 100%;
+  min-height: var(--size-touch);
+}
+
+.block-editor :deep(.ce-file .ce-attachment__body) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.block-editor :deep(.ce-file__type) {
+  display: grid;
+  place-items: center;
+  width: var(--size-touch);
+  height: var(--size-touch);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.block-editor :deep(.ce-file__name) {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.block-editor :deep(.ce-file__size) {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
 }
 
 /* Embed block (E05-14, editor/embed.ts): the link field, then the service and the title in a box of the site's own

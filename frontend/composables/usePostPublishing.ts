@@ -11,6 +11,7 @@ import type { Topic } from '~/api/topics'
 import { isVideoState, videoEventType, videoProgressOf, type MediaUpload, type VideoState } from '~/api/media'
 import type { ImageUpload } from '~/editor/image'
 import type { VideoToolConfig } from '~/editor/video'
+import type { AttachmentToolConfig } from '~/editor/attachment'
 import type { QuickPostHandoff } from '~/editor/quick-post'
 
 export function usePostPublishing() {
@@ -98,7 +99,24 @@ export function usePostPublishing() {
     void navigateTo(path, { replace })
   }
 
-  return { account, publish, saveDraft, saveEdit, uploadImage, video, openPublished }
+  // The «Аудио» and «Файл» blocks (E05-18, ADR-0158): the upload through server/routes/bff/attachment.post.ts; the
+  // block checks the kind the media service recognised by content.
+  const attachment: AttachmentToolConfig = {
+    apiBase,
+    async upload(file) {
+      if (!account.value.signedIn) return { status: 'unauthorized' }
+      const form = new FormData()
+      form.append('file', file, file.name)
+      const outcome = await $fetch<MediaUpload>('/bff/attachment', { method: 'POST', body: form }).catch(
+        (): MediaUpload => ({ status: 'error' }),
+      )
+      if (outcome.status !== 'uploaded') return outcome
+      const { id, kind, fileName, size } = outcome.media
+      return { status: 'uploaded', media: id, kind, name: fileName ?? '', size }
+    },
+  }
+
+  return { account, publish, saveDraft, saveEdit, uploadImage, video, attachment, openPublished }
 }
 
 /** The topics a post can go to; an unavailable list leaves «Без темы» only. Read once per page and shared. */

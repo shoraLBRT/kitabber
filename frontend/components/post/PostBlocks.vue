@@ -244,6 +244,38 @@ function openTag(event: MouseEvent) {
           v-html="block.caption"
         />
       </figure>
+      <figure v-else-if="block.kind === 'audio'" class="post-blocks__audio" data-testid="post-block-audio">
+        <audio
+          class="post-blocks__audio-player"
+          :src="apiBase + block.src"
+          controls
+          preload="none"
+          :aria-label="t('post.audio')"
+          data-testid="post-audio-player"
+        />
+        <figcaption
+          v-if="block.caption"
+          class="post-blocks__image-caption"
+          dir="auto"
+          v-html="block.caption"
+        />
+      </figure>
+      <div v-else-if="block.kind === 'file'" class="post-blocks__file" data-testid="post-block-file">
+        <span class="post-blocks__file-type" :data-type="block.type" aria-hidden="true">{{ block.label }}</span>
+        <span class="post-blocks__file-text">
+          <span class="post-blocks__file-name" dir="auto" data-testid="post-file-name">{{ block.name }}</span>
+          <span class="post-blocks__file-size" data-testid="post-file-size">{{ block.size }}</span>
+        </span>
+        <a
+          class="post-blocks__file-download"
+          :href="apiBase + block.href"
+          :download="block.name"
+          rel="nofollow"
+          :aria-label="t('post.fileDownloadLabel', { name: block.name, size: block.size })"
+          data-testid="post-file-download"
+          >{{ t('post.fileDownload') }}</a
+        >
+      </div>
       <figure v-else-if="block.kind === 'embed'" class="post-blocks__video" data-testid="post-block-embed">
         <EmbedFrame
           :service="block.service"
@@ -405,6 +437,78 @@ function openTag(event: MouseEvent) {
   flex-direction: column;
   gap: var(--space-1);
   margin: 0;
+}
+
+/* Audio (E05-18, ADR-0158): the browser's own player at the column's width over its caption. */
+.post-blocks__audio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.post-blocks__audio-player {
+  width: 100%;
+  min-height: var(--size-touch);
+}
+
+/* File (E05-18, ADR-0158): the type's badge, the name and size, «Скачать»; on a phone the name wraps, the button stays. */
+.post-blocks__file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.post-blocks__file-type {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--size-touch);
+  height: var(--size-touch);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.post-blocks__file-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.post-blocks__file-name {
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.post-blocks__file-size {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.post-blocks__file-download {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-touch);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+}
+
+.post-blocks__file-download:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 /* Gallery (E05-12, ADR-0133): rows of equal tiles; a wide tile over a row of two or three, squares in a row of two or
