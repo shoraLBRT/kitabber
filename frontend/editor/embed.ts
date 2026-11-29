@@ -19,6 +19,7 @@ import type { EmbedResolution } from '../api/embeds'
 import { t } from '../i18n'
 import { embedServiceOf, linkHost } from '../utils/embeds'
 import { captionHtmlOf, limitCaption } from './image'
+import { ownPostIdOf } from './embedded-post'
 
 export interface EmbedData {
   service: string
@@ -203,6 +204,13 @@ export class EmbedTool implements BlockTool {
   async submit(): Promise<void> {
     const url = this.input.value.trim()
     if (url === '') return this.input.focus()
+    // A post of this site is a «Встроенный пост» in this block's place (ADR-0160): the server never reads its own pages.
+    const own = ownPostIdOf(url)
+    const at = this.block ? this.api.blocks.getBlockIndex(this.block.id) : -1
+    if (own && at >= 0) {
+      this.api.blocks.insert('embeddedPost', { post: own }, undefined, at, true, true)
+      return
+    }
     this.asked = url
     this.show('loading')
     const outcome = await this.config.resolve(url).catch((): EmbedResolution => ({ status: 'error' }))

@@ -11,6 +11,7 @@ import { normalizeTable } from '../utils/table'
 import { cleanInline } from './inline'
 import { reconcileFootnotes } from './footnotes'
 import { numberValueMaxLength, personNameMaxLength, plainText } from './person'
+import { postIdPattern } from './embedded-post'
 import { footnoteEntries, footnotesMaxItems, withoutMarkers, type FootnoteEntry } from '../utils/footnotes'
 
 /** The schema version the client writes (ADR-0023, Platform.Modules.Editor BlockSchemas.V1). */
@@ -122,7 +123,15 @@ export interface NumberBlock {
   data: { value: string; caption: string }
 }
 
+/** A card of another post of the platform (E05-20, ADR-0160): the post's id alone; the server draws the card. */
+export interface EmbeddedPostBlock {
+  id: string
+  type: 'embeddedPost'
+  data: { post: string }
+}
+
 export type PostBlock =
+  | EmbeddedPostBlock
   | ParagraphBlock
   | HeaderBlock
   | ListBlock
@@ -328,6 +337,9 @@ export function blockText(block: PostBlock): string {
       return `${block.data.name} ${stripTags(block.data.caption)}`.trim()
     case 'number':
       return `${block.data.value} ${stripTags(block.data.caption)}`.trim()
+    // The embedded post's text is its own (ADR-0160).
+    case 'embeddedPost':
+      return ''
   }
 }
 
@@ -496,6 +508,11 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
       const value = plainText(data.value, numberValueMaxLength)
       return value === '' ? [] : { id, type: 'number', data: { value, caption: text(data.caption) } }
     }
+    // An embedded post keeps only the post's id (ADR-0160); a block without one is left out.
+    case 'embeddedPost':
+      return typeof data.post === 'string' && postIdPattern.test(data.post)
+        ? { id, type: 'embeddedPost', data: { post: data.post.toLowerCase() } }
+        : []
     default:
       throw new UnsupportedBlockError(block.type, id)
   }

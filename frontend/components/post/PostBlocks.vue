@@ -25,6 +25,7 @@
 // A formula (E05-26, ADR-0151) is FormulaBlock: the MathML the site's server drew, or the LaTeX source as text.
 // A person (E05-19, ADR-0159) is PersonBlock: a `figure` with the round photo and the name and caption in its
 // `figcaption`; a number is NumberBlock: the value in large type over its caption.
+// An embedded post (E05-20, ADR-0160) is EmbeddedPostCard: the card PostView.embeddedPosts holds for it, or a placeholder.
 // A table (E05-28, ADR-0153) is TableBlock: a `<table>` with its heading row in `thead`, scrolling sideways inside the block.
 // Footnotes (E05-27, ADR-0152): a marker is its number in `sup`, a link to the footnote; the list at the end is
 // FootnoteList, each footnote with a link back to its marker.
@@ -35,6 +36,8 @@ import NoteBlock from './NoteBlock.vue'
 import FormulaBlock from './FormulaBlock.vue'
 import TableBlock from './TableBlock.vue'
 import PersonBlock from './PersonBlock.vue'
+import EmbeddedPostCard from './EmbeddedPostCard.vue'
+import type { components } from '../../api/schema'
 import NumberBlock from './NumberBlock.vue'
 import FootnoteList from './FootnoteList.vue'
 import ImageViewer from './ImageViewer.vue'
@@ -57,10 +60,12 @@ const props = withDefaults(
     previews?: Readonly<Record<string, ImagePreview>>
     /** The blogs the text mentions, as they are now (PostView.mentions, ADR-0148). */
     mentions?: Mentions
+    /** The cards of the posts the body embeds, as the server drew them for the reader (PostView.embeddedPosts, ADR-0160). */
+    embeddedPosts?: Readonly<Record<string, components['schemas']['EmbeddedPostView']>> | null
     /** Drawn in a feed: a video may play by itself, muted, while in view (ADR-0137). */
     feed?: boolean
   }>(),
-  { images: () => ({}), previews: () => ({}), mentions: () => ({}), feed: false },
+  { images: () => ({}), previews: () => ({}), mentions: () => ({}), embeddedPosts: null, feed: false },
 )
 
 /** The text column is at most --size-measure (680 px) wide; on a phone the picture takes the screen's width. */
@@ -322,6 +327,10 @@ function openTag(event: MouseEvent) {
         :preview="block.photo ? (previews[block.photo] ?? null) : null"
       />
       <NumberBlock v-else-if="block.kind === 'number'" :value="block.value" :caption="block.caption" />
+      <EmbeddedPostCard
+        v-else-if="block.kind === 'embeddedPost'"
+        :card="embeddedPosts?.[block.post] ?? null"
+      />
       <FootnoteList v-else-if="block.kind === 'footnotes'" :items="block.items" :anchors="block.anchors" />
       <p
         v-else

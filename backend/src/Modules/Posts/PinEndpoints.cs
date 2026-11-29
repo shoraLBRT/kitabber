@@ -87,7 +87,7 @@ public sealed class PinEndpoints : IApiEndpoints
             await feed.InvalidateAsync(ct);
         }
 
-        return TypedResults.Ok(await PostEndpoints.ViewAsync(post, media, blogs, ct));
+        return TypedResults.Ok(await PostEndpoints.ViewAsync(post, db, media, blogs, ct));
     }
 
     private static async Task<IResult> UnpinAsync(
@@ -122,6 +122,6 @@ public sealed class PinEndpoints : IApiEndpoints
             await feed.InvalidateAsync(ct);
         }
 
-        return TypedResults.Ok(await PostEndpoints.ViewAsync(post, media, blogs, ct));
+        return TypedResults.Ok(await PostEndpoints.ViewAsync(post, db, media, blogs, ct));
     }
 }

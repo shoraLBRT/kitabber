@@ -104,6 +104,11 @@ export type ViewBlock =
   | { kind: 'person'; key: string; photo: string; name: string; caption: string }
   /** A big number (E05-19, ADR-0159): the value as plain text and its caption in cleaned inline HTML (NumberBlock.vue). */
   | { kind: 'number'; key: string; value: string; caption: string }
+  /**
+   * Another post of the platform (E05-20, ADR-0160): its id; the card is PostView.embeddedPosts by that id, drawn by
+   * EmbeddedPostCard.vue, and a post without one is deleted.
+   */
+  | { kind: 'embeddedPost'; key: string; post: string }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A footnote drawn in the list at the end of a post. */
@@ -357,6 +362,11 @@ function readBlock(
         value,
         caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
       }
+    }
+    // E05-20, ADR-0160: the id alone; the card is PostView.embeddedPosts[post].
+    case 'embeddedPost': {
+      const { post } = data
+      return isString(post) && post !== '' ? { kind: 'embeddedPost', key, post: post.toLowerCase() } : null
     }
     default:
       return null

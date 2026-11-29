@@ -335,6 +335,7 @@ async function goFromSheet(id: string) {
       :images="found.post.images"
       :previews="found.post.imagePreviews"
       :mentions="found.post.mentions"
+      :embedded-posts="found.post.embeddedPosts"
     />
     <div v-if="!preview" id="comments" class="post__comments">
       <PostComments

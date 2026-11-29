@@ -122,6 +122,10 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// When the author last changed the text after the post was first published (E07-09, ADR-0156); <c>null</c> while it is
 /// as published. Readers see «изменено» by the date.
 /// </param>
+/// <param name="EmbeddedPosts">
+/// The cards of the posts the body embeds (E05-20, ADR-0160), keyed by the id an <c>embeddedPost</c> block holds, as
+/// they are now for the reader; a deleted post has no entry and is drawn as «Пост удалён».
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -146,7 +150,8 @@ public sealed record PostView(
     PostCoverView? Cover = null,
     string Comments = "everyone",
     int ReadingMinutes = 0,
-    DateTimeOffset? EditedAt = null);
+    DateTimeOffset? EditedAt = null,
+    IReadOnlyDictionary<Guid, EmbeddedPostView>? EmbeddedPosts = null);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -276,11 +281,17 @@ public sealed class PostEndpoints : IApiEndpoints
         post.Configure(input.Cover, commentPolicy);
         db.Posts.Add(post);
         await db.SaveChangesAsync(ct);
-        return TypedResults.Created($"/api/v1/posts/{post.Id}", await ViewAsync(post, media, blogs, ct));
+        return TypedResults.Created($"/api/v1/posts/{post.Id}", await ViewAsync(post, db, media, blogs, ct));
     }
 
     private static async Task<IResult> GetAsync(
-        Guid id, ClaimsPrincipal user, PostsDbContext db, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct)
+        Guid id,
+        ClaimsPrincipal user,
+        PostsDbContext db,
+        IMediaLibrary media,
+        IBlogDirectory blogs,
+        IEnumerable<IFeedExclusionSource> exclusionSources,
+        CancellationToken ct)
     {
         var post = await db.Posts.AsNoTracking().Where(p => p.Id == id).WithShownOriginals(db).SingleOrDefaultAsync(ct);
         if (post is not null && PostRules.IsGoneFor(post, AccountOf(user)))
@@ -301,7 +312,15 @@ public sealed class PostEndpoints : IApiEndpoints
             return ApiProblems.Forbidden(SignInRequiredCode, "Автор показывает посты только вошедшим.");
         }
 
-        return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
+        var view = await ViewAsync(post, db, media, blogs, ct);
+        if (view.EmbeddedPosts is { Count: > 0 })
+        {
+            // The cards of the embedded posts follow the reader's rules, as the feeds do (ADR-0160).
+            var excluded = await ReaderExclusions.ForAsync(user, exclusionSources, ct);
+            view = PostEmbeds.ForReader(view, excluded.Authors.ToHashSet());
+        }
+
+        return TypedResults.Ok(view);
     }
 
     private static async Task<IResult> UpdateAsync(
@@ -446,7 +465,7 @@ public sealed class PostEndpoints : IApiEndpoints
             await feed.InvalidateAsync(ct);
         }
 
-        return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
+        return TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct));
     }
 
     private static async Task<IResult> PublishAsync(
@@ -474,7 +493,7 @@ public sealed class PostEndpoints : IApiEndpoints
 
         if (post!.Status == PostStatus.Published)
         {
-            return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
+            return TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct));
         }
 
         if (PostChecks.Problems(post.Title, post.Body, validator) is { Count: > 0 } problems)
@@ -504,7 +523,7 @@ public sealed class PostEndpoints : IApiEndpoints
 
         await db.SaveChangesAsync(ct);
         await feed.InvalidateAsync(ct);
-        return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
+        return TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct));
     }
 
     // E07-08, ADR-0155: the author takes the published post off. It is a draft again, in «Черновики», with its address
@@ -540,7 +559,7 @@ public sealed class PostEndpoints : IApiEndpoints
         if (post.Status != PostStatus.Published)
         {
             return post.IsUnpublished
-                ? TypedResults.Ok(await ViewAsync(post, media, blogs, ct))
+                ? TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct))
                 : ApiProblems.Conflict(NotPublishedCode, "Only a published post is taken off.");
         }
 
@@ -549,7 +568,7 @@ public sealed class PostEndpoints : IApiEndpoints
         await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
         await db.SaveChangesAsync(ct);
         await feed.InvalidateAsync(ct);
-        return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
+        return TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct));
     }
 
     private static async Task<IResult> DeleteAsync(
@@ -706,27 +725,40 @@ public sealed class PostEndpoints : IApiEndpoints
             : null;
 
     internal static async Task<PostView> ViewAsync(
-        Post post, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct) =>
-        (await ViewsAsync([post], media, blogs, ct))[0];
+        Post post, PostsDbContext db, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct) =>
+        (await ViewsAsync([post], db, media, blogs, ct))[0];
 
     /// <summary>
-    /// The views of <paramref name="posts"/>, with the sources of all their pictures fetched at once and the blogs all
-    /// their mentions name read at once (ADR-0148).
+    /// The views of <paramref name="posts"/>, with the sources of all their pictures fetched at once, the blogs all
+    /// their mentions name read at once (ADR-0148) and the posts they embed read at once (ADR-0160): a page costs the
+    /// same queries whatever its size.
     /// </summary>
     internal static async Task<IReadOnlyList<PostView>> ViewsAsync(
-        IReadOnlyList<Post> posts, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct)
+        IReadOnlyList<Post> posts, PostsDbContext db, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct)
     {
         var bodies = posts.Select(p => JsonNode.Parse(p.Body)!.AsObject()).ToList();
+        var embeds = bodies.Select(b => PostEmbeds.IdsOf(b).Distinct().ToList()).ToList();
+        var embedded = await PostEmbeds.RowsAsync([.. embeds.SelectMany(e => e).Distinct()], db, ct);
         var sources = await PostImages.SourcesAsync(bodies, media, ct);
         var previews = await PostImages.PreviewsAsync(bodies, media, ct);
-        var covers = await PostImages.CoversAsync(posts.Select(p => p.CoverMediaId).OfType<Guid>(), media, ct);
+        var covers = await PostImages.CoversAsync(
+            posts.Select(p => p.CoverMediaId)
+                .Concat(embedded.Values.Where(p => p.Status == PostStatus.Published).Select(PostEmbeds.ImageOf))
+                .OfType<Guid>(),
+            media,
+            ct);
         var mentioned = bodies.Select(PostMentions.OfBody).ToList();
-        var ids = mentioned.SelectMany(m => m).Distinct().ToList();
-        var cards = ids.Count == 0
-            ? new Dictionary<Guid, PostMentionView>()
-            : (await blogs.CardsAsync(ids, [], ct))
-                .DistinctBy(c => c.Id)
-                .ToDictionary(c => c.Id, c => new PostMentionView(c.Id, c.Name, c.Nickname));
+        var ids = mentioned.SelectMany(m => m).Concat(embedded.Values.Select(p => p.BlogId)).Distinct().ToList();
+        var owners = embedded.Values.Select(p => p.AuthorAccountId).Distinct().ToList();
+        var found = ids.Count == 0 ? [] : await blogs.CardsAsync(ids, owners, ct);
+        var blogsById = found.DistinctBy(c => c.Id).ToDictionary(c => c.Id);
+        var personalByOwner = found
+            .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
+            .GroupBy(c => c.OwnerAccountId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+        var cards = blogsById.ToDictionary(c => c.Key, c => new PostMentionView(c.Key, c.Value.Name, c.Value.Nickname));
+        var embeddedCards = embedded.ToDictionary(
+            e => e.Key, e => PostEmbeds.Card(e.Value, blogsById, personalByOwner, covers));
         return
         [
             .. posts.Select((post, i) => View(
@@ -735,7 +767,8 @@ public sealed class PostEndpoints : IApiEndpoints
                 sources,
                 previews,
                 mentioned[i].Where(cards.ContainsKey).ToDictionary(id => id, id => cards[id]),
-                post.CoverMediaId is { } cover ? covers.GetValueOrDefault(cover) : null)),
+                post.CoverMediaId is { } cover ? covers.GetValueOrDefault(cover) : null,
+                embeds[i].Where(embeddedCards.ContainsKey).ToDictionary(id => id, id => embeddedCards[id]))),
         ];
     }
 
@@ -745,7 +778,8 @@ public sealed class PostEndpoints : IApiEndpoints
         IReadOnlyDictionary<Guid, IReadOnlyList<ImageSource>> sources,
         IReadOnlyDictionary<Guid, ImagePreview> previews,
         IReadOnlyDictionary<Guid, PostMentionView> mentions,
-        PostCoverView? cover) => new(
+        PostCoverView? cover,
+        IReadOnlyDictionary<Guid, EmbeddedPostView> embedded) => new(
         post.Id,
         post.BlogId,
         post.AuthorAccountId,
@@ -777,7 +811,8 @@ public sealed class PostEndpoints : IApiEndpoints
         cover,
         PostRules.CommentPolicyNames[post.CommentPolicy],
         ReadingTime.Minutes(body),
-        post.EditedAt);
+        post.EditedAt,
+        embedded);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

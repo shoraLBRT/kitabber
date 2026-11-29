@@ -390,7 +390,8 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 .block-editor :deep(.ce-image),
 .block-editor :deep(.ce-video),
 .block-editor :deep(.ce-attachment),
-.block-editor :deep(.ce-embed) {
+.block-editor :deep(.ce-embed),
+.block-editor :deep(.ce-embedded-post) {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -580,7 +581,8 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   font: inherit;
 }
 
-.block-editor :deep(.ce-embed__preview) {
+.block-editor :deep(.ce-embed__preview),
+.block-editor :deep(.ce-embedded-post__card) {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
