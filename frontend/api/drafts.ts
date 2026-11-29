@@ -5,6 +5,7 @@
 import type { ApiClient, components } from './client'
 import { ownProfile } from './profiles'
 import type { PostDocument } from '../editor/document'
+import { withMentionLabels } from '../editor/mentions'
 
 export interface DraftSaveInput {
   /** The server's draft; `null` makes a new one. */
@@ -83,7 +84,8 @@ export async function loadDraft(client: ApiClient, id: string): Promise<DraftLoo
               revision: data.revision,
               title: data.title ?? null,
               blogId: data.blogId,
-              body: data.body as unknown as PostDocument,
+              // The server keeps a mention's blog id alone (ADR-0148): the editor shows the blog's name now.
+              body: withMentionLabels(data.body as unknown as PostDocument, data.mentions),
             },
           }
         : { status: 'missing' }

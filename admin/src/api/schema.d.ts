@@ -913,6 +913,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tags/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tags of published posts that begin with a prefix, the most used first */
+        get: operations["SuggestTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts/{id}/open": {
         parameters: {
             query?: never;
@@ -2447,6 +2464,12 @@ export interface components {
             /** Format: int32 */
             expectedRevision?: null | number;
         };
+        PostMentionView: {
+            /** Format: uuid */
+            id: string;
+            name: null | string;
+            nickname: null | string;
+        };
         PostReactionsView: {
             /** Format: uuid */
             postId: string;
@@ -2482,6 +2505,9 @@ export interface components {
             };
             imagePreviews: {
                 [key: string]: components["schemas"]["ImagePreview"];
+            };
+            mentions: {
+                [key: string]: components["schemas"]["PostMentionView"];
             };
             /** Format: int32 */
             viewCount: number;
@@ -2679,6 +2705,11 @@ export interface components {
             excerpt: string;
             /** Format: date-time */
             publishedAt: string;
+        };
+        TagSuggestionView: {
+            name: string;
+            /** Format: int32 */
+            posts: number;
         };
         TopicCard: {
             /** Format: uuid */
@@ -5482,6 +5513,37 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SuggestTags: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagSuggestionView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };

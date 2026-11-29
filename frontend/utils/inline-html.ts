@@ -4,6 +4,9 @@
 // same shape on the server and in the browser. A tag outside the whitelist is dropped and its text kept, loose `<` and
 // `>` are escaped, every opened tag is closed.
 
+// A mention (E05-21, ADR-0148) is `<a data-mention="<blog id>"></a>`: it is drawn from the id and PostView.mentions.
+import { t } from '../i18n'
+
 const plainTags = new Set(['b', 'strong', 'i', 'em', 'mark'])
 
 /** The `rel` of every link in a post (ADR-0023). */
@@ -27,18 +30,68 @@ function allowedHref(tag: string): string | null {
   return /^(https?|mailto):/i.test(href) ? href : null
 }
 
-export function cleanInlineHtml(html: string): string {
+/** A blog a post mentions, as it is now (PostView.mentions, E05-21, ADR-0148). */
+export interface MentionedBlog {
+  id: string
+  name: string | null
+  nickname: string | null
+}
+
+/** The blogs a post mentions by the id each mention holds. */
+export type Mentions = Readonly<Record<string, MentionedBlog>>
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The blog id of a mention's `<a data-mention="…">` tag, or null when the tag is not a mention. */
+export function mentionId(tag: string): string | null {
+  const match = /\sdata-mention\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag)
+  const id = (match?.[1] ?? match?.[2] ?? match?.[3] ?? '').trim()
+  return uuid.test(id) ? id.toLowerCase() : null
+}
+
+/** The name a mention shows: `@` and the blog's name as it is now, else its nickname. */
+export function mentionLabel(blog: Pick<MentionedBlog, 'name' | 'nickname'>): string {
+  return `@${blog.name?.trim() || blog.nickname || t('mention.untitled')}`
+}
+
+function escapeText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/**
+ * A mention drawn from the blog's id alone (ADR-0148): the text inside the stored tag is never shown. A blog of
+ * `mentions` is a link to it with its current name; a blog that is gone is «удалённый аккаунт», not a link.
+ */
+function mentionHtml(id: string, mentions: Mentions): string {
+  const blog = mentions[id]
+  if (!blog) return `<span class="mention mention--gone">${escapeText(t('mention.gone'))}</span>`
+  const href = `/u/${encodeURIComponent(blog.nickname ?? blog.id)}`
+  return `<a href="${href}" class="mention" data-mention="${id}">${escapeText(mentionLabel(blog))}</a>`
+}
+
+export function cleanInlineHtml(html: string, mentions: Mentions = {}): string {
   const out: string[] = []
   const open: string[] = []
+  /** Inside a mention: its text is skipped up to its `</a>`. */
+  let inMention = false
   // A tag is `<` and a letter (or `/` and a letter); anything else with `<` is text.
   const tokens = html.split(/(<\/?[a-zA-Z][^<>]*>)/)
   tokens.forEach((token, index) => {
+    if (inMention) {
+      if (index % 2 === 1 && /^<\/a\s*>/i.test(token)) inMention = false
+      return
+    }
     if (index % 2 === 0) {
       out.push(token.replace(/</g, '&lt;').replace(/>/g, '&gt;'))
       return
     }
     const [, slash, rawName] = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)/.exec(token)!
     const name = rawName!.toLowerCase()
+    if (name === 'a' && !slash && !open.includes('a') && mentionId(token) !== null) {
+      out.push(mentionHtml(mentionId(token)!, mentions))
+      inMention = true
+      return
+    }
     if (name === 'br') {
       if (!slash) out.push('<br>')
       return

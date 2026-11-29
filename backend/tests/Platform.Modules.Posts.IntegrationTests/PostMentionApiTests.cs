@@ -114,7 +114,7 @@ public sealed class PostMentionApiTests(PostsApi api) : IClassFixture<PostsApi>,
         var id = await CreateAsync(
             $$$"""{"id": "c1", "type": "code", "data": {"code": {{{JsonSerializer.Serialize($"<a data-mention=\"{_anna.Id}\"></a>")}}}, "language": "xml"}}""");
 
-        Assert.Equal(0, (await ReadAsync(id)).GetProperty("mentions").EnumerateObject().Count());
+        Assert.Empty((await ReadAsync(id)).GetProperty("mentions").EnumerateObject());
     }
 
     [Fact]

@@ -61,6 +61,7 @@ function post(extra: Partial<Post> = {}): Post {
     publishedAt: '2026-11-20T10:00:00Z',
     images: {},
     imagePreviews: {},
+    mentions: {},
     viewCount: 7,
     revision: 1,
     ...extra,

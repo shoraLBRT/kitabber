@@ -119,6 +119,8 @@ export function actionText(
       return t('notifications.subscriptionPost')
     case 'topic_transfer_offer':
       return t('notifications.topicTransferOffer')
+    case 'post_mention':
+      return t('notifications.postMention')
     default:
       return t('notifications.unknownType')
   }

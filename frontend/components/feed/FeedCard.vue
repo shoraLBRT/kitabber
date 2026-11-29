@@ -135,7 +135,13 @@ useCardImpression(card, () => shownPost.value.id)
         <h2 class="feed-card__title" dir="auto">{{ isolateRtlText(shownPost.title) }}</h2>
       </NuxtLink>
 
-      <PostBlocks :document="shown" :images="shownPost.images" :previews="shownPost.imagePreviews" feed />
+      <PostBlocks
+        :document="shown"
+        :images="shownPost.images"
+        :previews="shownPost.imagePreviews"
+        :mentions="shownPost.mentions"
+        feed
+      />
 
       <button
         v-if="preview.cut && !expanded"

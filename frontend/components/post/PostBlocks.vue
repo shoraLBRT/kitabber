@@ -34,6 +34,7 @@ import PostList from './PostList.vue'
 import UiImage from '../ui/UiImage.vue'
 import type { ImagePreview, ImageSource, ViewerPicture } from '../../types/ui'
 import { apiBaseKey, viewBlocks } from '../../utils/post-blocks'
+import type { Mentions } from '../../utils/inline-html'
 import { t } from '../../i18n'
 
 const props = withDefaults(
@@ -43,10 +44,12 @@ const props = withDefaults(
     images?: Readonly<Record<string, readonly ImageSource[]>>
     /** The blurred stand-ins of the pictures by file id (PostView.imagePreviews). */
     previews?: Readonly<Record<string, ImagePreview>>
+    /** The blogs the text mentions, as they are now (PostView.mentions, ADR-0148). */
+    mentions?: Mentions
     /** Drawn in a feed: a video may play by itself, muted, while in view (ADR-0137). */
     feed?: boolean
   }>(),
-  { images: () => ({}), previews: () => ({}), feed: false },
+  { images: () => ({}), previews: () => ({}), mentions: () => ({}), feed: false },
 )
 
 /** The text column is at most --size-measure (680 px) wide; on a phone the picture takes the screen's width. */
@@ -56,7 +59,7 @@ const imageSizes = '(max-width: 720px) 100vw, 680px'
 const gallerySizes = (size: number) =>
   size <= 1 ? imageSizes : `(max-width: 720px) ${Math.ceil(100 / size)}vw, ${Math.ceil(680 / size)}px`
 
-const blocks = computed(() => viewBlocks(props.document))
+const blocks = computed(() => viewBlocks(props.document, props.mentions))
 
 const apiBase = inject(apiBaseKey, '')
 
@@ -103,10 +106,10 @@ function openViewer(block: Block, at = 0) {
   viewerOpen.value = true
 }
 
-// A hashtag (E11-08, ADR-0120) is a link to the feed of the tag drawn by v-html: a plain click moves inside the app,
+// A hashtag (E11-08, ADR-0120) and a mention (E05-21, ADR-0148) are links drawn by v-html: a plain click moves inside the app,
 // with no reload, as a NuxtLink would; a click to open it elsewhere stays the browser's.
 function openTag(event: MouseEvent) {
-  const link = (event.target as Element | null)?.closest?.('a.hashtag')
+  const link = (event.target as Element | null)?.closest?.('a.hashtag, a.mention')
   if (!link || event.defaultPrevented || event.button !== 0) return
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
@@ -482,5 +485,14 @@ function openTag(event: MouseEvent) {
 .post-blocks :deep(mark) {
   background: color-mix(in srgb, var(--color-warning) 30%, transparent);
   color: inherit;
+}
+
+/* A mention (ADR-0148): the blog's current name; a blog that is gone is plain muted text. */
+.post-blocks :deep(.mention) {
+  text-decoration: none;
+}
+
+.post-blocks :deep(.mention--gone) {
+  color: var(--color-muted);
 }
 </style>

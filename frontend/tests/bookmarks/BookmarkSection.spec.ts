@@ -44,6 +44,7 @@ function bookmarkedPost(id: string, title: string | null, gone = false): Bookmar
     publishedAt: '2026-11-20T10:05:00Z',
     images: {},
     imagePreviews: {},
+    mentions: {},
     viewCount: 0,
     revision: 1,
   }

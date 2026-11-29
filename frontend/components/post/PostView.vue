@@ -175,6 +175,7 @@ const inBlog = computed(() =>
       :document="found.post.body"
       :images="found.post.images"
       :previews="found.post.imagePreviews"
+      :mentions="found.post.mentions"
     />
     <div id="comments" class="post__comments">
       <PostComments

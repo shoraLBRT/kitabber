@@ -4,7 +4,7 @@
 // through cleanInlineHtml before v-html, then through isolateRtlHtml (utils/bidi.ts).
 import { headerAnchor } from '../editor/document'
 import { isolateRtlHtml } from './bidi'
-import { cleanInlineHtml } from './inline-html'
+import { cleanInlineHtml, type Mentions } from './inline-html'
 import { linkHashtags } from './hashtags'
 import { galleryGrid } from './gallery-layout'
 import { videoMasterPath, videoPosterPath } from '../api/media'
@@ -81,14 +81,15 @@ type Data = Record<string, unknown>
 const isString = (value: unknown): value is string => typeof value === 'string'
 
 /** A text field cleaned against the whitelist, its hashtags links (ADR-0120), its right-to-left runs isolated (ADR-0068). */
-const inlineHtml = (text: string) => isolateRtlHtml(linkHashtags(cleanInlineHtml(text)))
+const inlineHtml = (text: string, mentions: Mentions) =>
+  isolateRtlHtml(linkHashtags(cleanInlineHtml(text, mentions)))
 
 /** Flat items with levels (ADR-0033) as a tree: an item of level n + 1 goes under the closest item above it. */
-export function listTree(items: string[], levels: number[]): ListNode[] {
+export function listTree(items: string[], levels: number[], mentions: Mentions = {}): ListNode[] {
   const top: ListNode[] = []
   const path: ListNode[] = []
   items.forEach((text, index) => {
-    const node: ListNode = { html: inlineHtml(text), children: [] }
+    const node: ListNode = { html: inlineHtml(text, mentions), children: [] }
     const level = Math.min(Math.max(0, levels[index] ?? 0), path.length)
     path.length = level
     ;(level === 0 ? top : path[level - 1]!.children).push(node)
@@ -97,18 +98,18 @@ export function listTree(items: string[], levels: number[]): ListNode[] {
   return top
 }
 
-function readBlock(type: string, data: Data, key: string): ViewBlock | null {
+function readBlock(type: string, data: Data, key: string, mentions: Mentions): ViewBlock | null {
   switch (type) {
     case 'paragraph':
       if (!isString(data.text)) return null
-      return { kind: 'paragraph', key, html: inlineHtml(data.text) }
+      return { kind: 'paragraph', key, html: inlineHtml(data.text, mentions) }
     case 'header':
       if (!isString(data.text) || (data.level !== 2 && data.level !== 3)) return null
       return {
         kind: 'header',
         key,
         level: data.level,
-        html: inlineHtml(data.text),
+        html: inlineHtml(data.text, mentions),
         anchor: headerAnchor(key),
       }
     case 'list': {
@@ -116,15 +117,20 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
       if (style !== 'ordered' && style !== 'unordered') return null
       if (!Array.isArray(items) || !items.every(isString) || !Array.isArray(levels)) return null
       if (!levels.every((level) => typeof level === 'number')) return null
-      return { kind: 'list', key, ordered: style === 'ordered', items: listTree(items, levels as number[]) }
+      return {
+        kind: 'list',
+        key,
+        ordered: style === 'ordered',
+        items: listTree(items, levels as number[], mentions),
+      }
     }
     case 'quote':
       if (!isString(data.text)) return null
       return {
         kind: 'quote',
         key,
-        html: inlineHtml(data.text),
-        caption: isString(data.caption) ? inlineHtml(data.caption) : '',
+        html: inlineHtml(data.text, mentions),
+        caption: isString(data.caption) ? inlineHtml(data.caption, mentions) : '',
       }
     case 'delimiter':
       return { kind: 'delimiter', key }
@@ -137,7 +143,7 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         media,
         width,
         height,
-        caption: isString(caption) ? inlineHtml(caption) : '',
+        caption: isString(caption) ? inlineHtml(caption, mentions) : '',
       }
     }
     case 'gallery': {
@@ -154,7 +160,7 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         key,
         rows: galleryGrid(pictures),
         count: pictures.length,
-        caption: isString(caption) ? inlineHtml(caption) : '',
+        caption: isString(caption) ? inlineHtml(caption, mentions) : '',
       }
     }
     case 'video': {
@@ -166,7 +172,7 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         media,
         poster: videoPosterPath(media),
         master: videoMasterPath(media),
-        caption: isString(caption) ? inlineHtml(caption) : '',
+        caption: isString(caption) ? inlineHtml(caption, mentions) : '',
       }
     }
     // E05-14, ADR-0140: the player only from a service of the allow list and an id of its pattern; anything else with
@@ -185,7 +191,7 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         url,
         host: linkHost(url),
         title: isString(title) ? title : '',
-        caption: isString(caption) ? inlineHtml(caption) : '',
+        caption: isString(caption) ? inlineHtml(caption, mentions) : '',
       }
     }
     // E05-13, ADR-0144: a card of plain text the server read, or a plain address when it has none; without an http(s)
@@ -220,7 +226,7 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
     case 'warning':
     case 'spoiler':
       if (!isString(data.text) || data.text.trim() === '') return null
-      return { kind: 'note', key, note: type, html: inlineHtml(data.text) }
+      return { kind: 'note', key, note: type, html: inlineHtml(data.text, mentions) }
     default:
       return null
   }
@@ -232,14 +238,14 @@ function isSide(value: unknown): value is number {
 }
 
 /** The blocks of a stored document in order; anything that is not a document gives no blocks. */
-export function viewBlocks(document: unknown): ViewBlock[] {
+export function viewBlocks(document: unknown, mentions: Mentions = {}): ViewBlock[] {
   const blocks = (document as { blocks?: unknown } | null)?.blocks
   if (!Array.isArray(blocks)) return []
   return blocks.map((block: unknown, index) => {
     const { id, type, data } = (block ?? {}) as { id?: unknown; type?: unknown; data?: unknown }
     const key = isString(id) && id.length > 0 ? id : `block-${index}`
     const kind = isString(type) ? type : ''
-    const read = data && typeof data === 'object' ? readBlock(kind, data as Data, key) : null
+    const read = data && typeof data === 'object' ? readBlock(kind, data as Data, key, mentions) : null
     return read ?? { kind: 'unknown', key, type: kind }
   })
 }
