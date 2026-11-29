@@ -12,6 +12,12 @@
 // ADR-0149) saves the text first and shows the saved draft as the post page draws it, in the views of a computer and a
 // phone (PostPreview); a guest gets the sign-in window instead, a failed save a toast. Over the title, the settings of
 // publishing (E05-24, ADR-0150, PostSettings): the post's own cover and who may comment, saved with the draft.
+// With `edit` and `saveEdit` the editor changes a published post (E07-16, ADR-0157): nothing goes to the server while
+// the author types — the browser keeps the unsaved edit (utils/post-edit.ts) and brings it back after a closed tab —
+// and «Сохранить» saves it once, naming the revision it was written from. A post changed meanwhile elsewhere is not
+// overwritten: the editor says so, keeps the text and offers to copy it or open the current version. The topic stays,
+// there is no preview, and leaving with unsaved edits asks first (`beforeunload` here, the page's route guard reads
+// `unsaved`).
 import { ChevronDown, Redo2, Undo2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import BlockEditor from './BlockEditor.vue'
@@ -26,6 +32,8 @@ import type { CreateEngine } from '../../editor/engine'
 import { postTitleMaxLength, titleLength } from '../../editor/publish'
 import type { PublishInput, PublishOutcome } from '../../api/publish'
 import type { Draft, DraftSaveInput, DraftSaveOutcome } from '../../api/drafts'
+import type { EditablePost, PostEditInput, PostEditOutcome } from '../../api/post-edit'
+import { editText, forgetPostEdit, keepPostEdit, recoverPostEdit } from '../../utils/post-edit'
 import { useDraftAutosave, type DraftContent } from '../../composables/useDraftAutosave'
 import { draftStorage } from '../../utils/comment-draft'
 import { forgetPostDraft, newPostDraftTab, recoverPostDrafts, savePostDraft } from '../../utils/post-draft'
@@ -55,14 +63,25 @@ const props = defineProps<{
   draft?: Draft | null
   /** The draft the address names, also when the server no longer has it. */
   draftKey?: string | null
+  /** The author's published post opened for editing (/write?post=<id>, E07-16, ADR-0157). */
+  edit?: EditablePost | null
+  /** Saves the edit of `edit` with «Сохранить»; with both the editor edits instead of publishing. */
+  saveEdit?: (input: PostEditInput) => Promise<PostEditOutcome>
 }>()
 
-const emit = defineEmits<{ close: []; published: [path: string]; unauthorized: []; draft: [id: string] }>()
+const emit = defineEmits<{
+  close: []
+  published: [path: string]
+  unauthorized: []
+  draft: [id: string]
+  saved: [path: string]
+}>()
 
 // The browser's copy of a text not yet on the server (utils/post-draft.ts) wins over the server's draft; the quick
 // post's hand-off is a new start. Every editor keeps its own copy (`tab`); of the copies other tabs left, the newest
 // one written from the server's revision comes back here and the others are kept as separate drafts once mounted.
-const storage = props.saveDraft ? draftStorage() : undefined
+const editing = Boolean(props.edit && props.saveEdit)
+const storage = props.saveDraft || editing ? draftStorage() : undefined
 const tab = newPostDraftTab()
 const recovered =
   props.saveDraft && !props.initial
@@ -75,25 +94,36 @@ if (recovered.restored && restored) {
   if (restored.draftId && !props.draft) Object.assign(restored, { draftId: null, revision: null })
   savePostDraft(storage, restored, tab)
 }
+// An unsaved edit of the published post left in the browser comes back here, with the revision it was written from.
+const editRecord = editing ? recoverPostEdit(storage, props.edit!.id) : null
+const editRestored = editRecord ? { ...editRecord.edit } : null
+if (editRecord && editRestored) {
+  forgetPostEdit(storage, editRestored.postId, editRecord.tab)
+  keepPostEdit(storage, editRestored, tab)
+}
+const editRevision = editRestored?.revision ?? props.edit?.revision ?? 0
+// The edit differs from the saved post (or came back from the browser) and has not been saved yet.
+const unsaved = ref(Boolean(editRestored))
+const editConflict = ref(false)
+// What the editor opened: the published post to edit, or the saved draft.
+const opened = editing ? props.edit! : (props.draft ?? null)
 
 const noTopic = 'none'
 // A copy through JSON: the hand-off comes from the page's reactive state, which structuredClone cannot copy.
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
 const document = ref<PostDocument>(
-  copy(restored?.body ?? props.draft?.body ?? props.initial?.document ?? emptyDocument()),
+  copy(editRestored?.body ?? restored?.body ?? opened?.body ?? props.initial?.document ?? emptyDocument()),
 )
 // The blocks start in the browser only; the title and the topic of the browser's copy come back once the page is
 // mounted, so the server's render matches the first one here.
-const title = ref(props.draft?.title ?? '')
+const title = ref(opened?.title ?? '')
 // A saved draft keeps its blog, a topic or the author's own one (shown as «Без темы»).
-const topicId = ref<string | null>(
-  props.draft ? props.draft.blogId : (props.initial?.topicId ?? props.topicId ?? null),
-)
+const topicId = ref<string | null>(opened ? opened.blogId : (props.initial?.topicId ?? props.topicId ?? null))
 // The settings of publishing (ADR-0150): a saved draft keeps its own; the browser's copy wins once mounted.
-const cover = ref<string | null>(props.draft?.cover?.media ?? null)
-const comments = ref<CommentPolicy>(props.draft?.comments ?? 'everyone')
+const cover = ref<string | null>(opened?.cover?.media ?? null)
+const comments = ref<CommentPolicy>(opened?.comments ?? 'everyone')
 const coverSources = computed(() =>
-  props.draft?.cover && props.draft.cover.media === cover.value ? props.draft.cover.sources : [],
+  opened?.cover && opened.cover.media === cover.value ? opened.cover.sources : [],
 )
 const autosave = props.saveDraft
   ? useDraftAutosave({
@@ -117,15 +147,18 @@ const autosave = props.saveDraft
   : null
 const saveState = computed(() => autosave?.state.value ?? 'idle')
 const forkedFrom = computed(() => autosave?.forkedFrom.value ?? null)
-const saveLabel = computed(
-  () =>
-    ({
-      idle: '',
-      saving: t('editor.draftSaving'),
-      saved: t('editor.draftSaved'),
-      local: t('editor.draftLocal'),
-      failed: t('editor.draftFailed'),
-    })[saveState.value],
+const saveLabel = computed(() =>
+  editing
+    ? unsaved.value
+      ? t('editor.editUnsaved')
+      : ''
+    : {
+        idle: '',
+        saving: t('editor.draftSaving'),
+        saved: t('editor.draftSaved'),
+        local: t('editor.draftLocal'),
+        failed: t('editor.draftFailed'),
+      }[saveState.value],
 )
 const publishing = ref(false)
 const errors = ref<Record<string, string>>({})
@@ -149,23 +182,98 @@ let shown: string | null = null
 watch(
   () => editor.value?.state,
   (state) => {
-    if (state !== 'ready' || !autosave) return
+    if (state !== 'ready' || (!autosave && !editing)) return
     shown = JSON.stringify(content())
-    if (restored) autosave.change(copy(content()))
+    if (restored) autosave?.change(copy(content()))
   },
 )
 watch(
   [title, topicId, document, cover, comments],
   () => {
-    if (!autosave || editor.value?.state !== 'ready') return
+    if ((!autosave && !editing) || editor.value?.state !== 'ready') return
     const next = JSON.stringify(content())
     const first = shown === null
     if (next === shown) return
     shown = next
-    if (!first) autosave.change(JSON.parse(next))
+    if (first) return
+    if (autosave) autosave.change(JSON.parse(next))
+    else keepEdit()
   },
   { deep: true },
 )
+
+// An edit of the published post stays in the browser only until «Сохранить» (ADR-0157).
+function keepEdit() {
+  unsaved.value = true
+  keepPostEdit(
+    storage,
+    {
+      postId: props.edit!.id,
+      revision: editRevision,
+      title: title.value,
+      body: copy(document.value),
+      cover: cover.value,
+      comments: comments.value,
+    },
+    tab,
+  )
+}
+
+async function submitEdit() {
+  const post = props.edit!
+  publishing.value = true
+  try {
+    const outcome = await props.saveEdit!({
+      postId: post.id,
+      revision: editRevision,
+      title: title.value.trim() || null,
+      blogId: post.blogId,
+      body: document.value,
+      cover: cover.value,
+      comments: comments.value,
+    })
+    if (outcome.status === 'saved') {
+      forgetPostEdit(storage, post.id, tab)
+      unsaved.value = false
+      errors.value = {}
+      emit('saved', outcome.path)
+      return
+    }
+    if (outcome.status === 'unauthorized') return emit('unauthorized')
+    if (outcome.status === 'conflict') {
+      // Changed elsewhere since: nothing is overwritten, the text stays here and in the browser.
+      editConflict.value = true
+      return
+    }
+    if (outcome.status === 'invalid' && (outcome.errors.cover || outcome.errors.comments)) {
+      if (outcome.errors.cover) cover.value = null
+      errors.value = {}
+      toast.show(outcome.errors.cover ?? outcome.errors.comments!, { tone: 'error' })
+      return
+    }
+    if (outcome.status === 'invalid' && Object.keys(outcome.errors).length > 0)
+      return showErrors(outcome.errors)
+    toast.show(t('editor.editSaveFailed'), { tone: 'error' })
+  } finally {
+    publishing.value = false
+  }
+}
+
+async function copyEdit() {
+  try {
+    await navigator.clipboard.writeText(editText(title.value, document.value))
+    toast.show(t('editor.editCopied'), { tone: 'success' })
+  } catch {
+    toast.show(t('editor.editCopyFailed'), { tone: 'error' })
+  }
+}
+
+// Closing the tab or reloading with unsaved edits asks first; the edit stays in the browser either way.
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (!unsaved.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
 
 const topicName = computed(
   () => props.topics.find((topic) => topic.id === topicId.value)?.name ?? t('editor.noTopic'),
@@ -212,6 +320,7 @@ async function submit() {
   if (isEmptyDocument(document.value)) return
   if (titleLength(title.value) > postTitleMaxLength)
     return showErrors({ title: t('editor.titleTooLong', { max: postTitleMaxLength }) })
+  if (editing) return submitEdit()
 
   publishing.value = true
   let published = false
@@ -317,6 +426,12 @@ async function keepApart({ tab: from, draft }: (typeof recovered.apart)[number])
 
 onMounted(() => {
   window.document.addEventListener('keydown', onKeydown, true)
+  if (editing) window.addEventListener('beforeunload', onBeforeUnload)
+  if (editRestored) {
+    title.value = editRestored.title
+    cover.value = editRestored.cover
+    comments.value = editRestored.comments
+  }
   if (restored) {
     title.value = restored.title
     topicId.value = restored.topicId
@@ -327,14 +442,18 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.document.removeEventListener('keydown', onKeydown, true)
+  window.removeEventListener('beforeunload', onBeforeUnload)
   autosave?.dispose()
 })
+
+defineExpose({ unsaved })
 </script>
 
 <template>
-  <EditorWindow :title="t('post.new')" @close="emit('close')">
+  <EditorWindow :title="editing ? t('editor.editTitle') : t('post.new')" @close="emit('close')">
     <template #actions>
       <UiMenu
+        v-if="!editing"
         :items="topicItems"
         :label="t('editor.topic', { name: topicName })"
         class="post-editor__topic"
@@ -370,6 +489,22 @@ onBeforeUnmount(() => {
       </button>
     </template>
 
+    <p
+      v-if="editConflict && edit"
+      class="post-editor__notice"
+      role="alert"
+      data-testid="editor-edit-conflict"
+    >
+      {{ t('editor.editConflict') }}
+      <span class="post-editor__notice-actions">
+        <UiButton variant="secondary" data-testid="editor-edit-copy" @click="copyEdit">
+          {{ t('editor.editCopy') }}
+        </UiButton>
+        <a :href="edit.path" target="_blank" rel="noopener" data-testid="editor-edit-current">
+          {{ t('editor.editOpenCurrent') }}
+        </a>
+      </span>
+    </p>
     <p v-if="forkedFrom" class="post-editor__notice" role="alert" data-testid="editor-draft-forked">
       {{ t('editor.draftForked') }}
       <a :href="`/write?draft=${forkedFrom}`" target="_blank" rel="noopener" data-testid="editor-draft-other">
@@ -422,7 +557,7 @@ onBeforeUnmount(() => {
     </template>
     <template #footer>
       <span
-        v-if="autosave"
+        v-if="autosave || editing"
         class="post-editor__save"
         role="status"
         :data-state="saveState"
@@ -442,11 +577,11 @@ onBeforeUnmount(() => {
       <UiButton
         :disabled="empty"
         :loading="publishing"
-        :title="t('editor.publishHint')"
+        :title="editing ? t('editor.saveHint') : t('editor.publishHint')"
         data-testid="editor-publish"
         @click="submit"
       >
-        {{ t('editor.publish') }}
+        {{ editing ? t('editor.save') : t('editor.publish') }}
       </UiButton>
     </template>
   </EditorWindow>
@@ -518,6 +653,14 @@ onBeforeUnmount(() => {
   background: var(--color-surface-subtle);
   color: var(--color-text);
   font-size: var(--font-size-sm);
+}
+
+.post-editor__notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-2);
 }
 
 .post-editor__error:focus-visible {

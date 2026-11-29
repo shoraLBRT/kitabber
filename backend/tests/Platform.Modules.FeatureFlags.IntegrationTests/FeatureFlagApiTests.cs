@@ -43,14 +43,13 @@ public sealed class FeatureFlagApiTests(FeatureFlagsApi api) : IClassFixture<Fea
     public async Task FlagSetExplicitlyIsWhatTheNextRequestGets()
     {
         using var client = api.CreateClient();
-        Assert.False((await GetAsync(client))[FeatureFlagCatalog.PostEdit]);
-
-        await SetAsync(FeatureFlagCatalog.PostEdit, true);
-        Assert.True((await GetAsync(client))[FeatureFlagCatalog.PostEdit]);
         Assert.False((await GetAsync(client))[FeatureFlagCatalog.PostReport]);
 
-        await SetAsync(FeatureFlagCatalog.PostEdit, false);
-        Assert.False((await GetAsync(client))[FeatureFlagCatalog.PostEdit]);
+        await SetAsync(FeatureFlagCatalog.PostReport, true);
+        Assert.True((await GetAsync(client))[FeatureFlagCatalog.PostReport]);
+
+        await SetAsync(FeatureFlagCatalog.PostReport, false);
+        Assert.False((await GetAsync(client))[FeatureFlagCatalog.PostReport]);
 
         await using var scope = api.Services.CreateAsyncScope();
         var row = await scope.ServiceProvider.GetRequiredService<FeatureFlagsDbContext>().Flags.SingleAsync(Ct);
@@ -74,7 +73,6 @@ public sealed class FeatureFlagApiTests(FeatureFlagsApi api) : IClassFixture<Fea
         using var list = new StringWriter();
         Assert.Equal(0, await MigratorApp.RunAsync(["flags", database], list, error));
         Assert.Contains("postReport: on", list.ToString(), StringComparison.Ordinal);
-        Assert.Contains("postEdit: off", list.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

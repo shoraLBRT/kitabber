@@ -2,8 +2,10 @@
 // above the feed (E05-29, ADR-0055): the topics to choose from, publishing (server/routes/bff/publish.post.ts) and
 // uploading a photo to the media service (server/routes/bff/media.post.ts). A guest gets `unauthorized` without a
 // request; the page opens the sign-in window for it (ADR-0032). The full editor autosaves its draft through
-// server/routes/bff/draft.put.ts (E05-22, ADR-0131); a guest's draft stays in the browser.
+// server/routes/bff/draft.put.ts (E05-22, ADR-0131); a guest's draft stays in the browser. «Сохранить» of a published
+// post's edit goes through server/routes/bff/post-edit.put.ts (E07-16, ADR-0157).
 import type { DraftSaveInput, DraftSaveOutcome } from '~/api/drafts'
+import type { PostEditInput, PostEditOutcome } from '~/api/post-edit'
 import type { PublishInput, PublishOutcome } from '~/api/publish'
 import type { Topic } from '~/api/topics'
 import { isVideoState, videoEventType, videoProgressOf, type MediaUpload, type VideoState } from '~/api/media'
@@ -29,6 +31,14 @@ export function usePostPublishing() {
       ? { status: 'unauthorized' }
       : $fetch<DraftSaveOutcome>('/bff/draft', { method: 'PUT', body: input }).catch(
           (error: { statusCode?: number }): DraftSaveOutcome =>
+            error.statusCode === 401 ? { status: 'unauthorized' } : { status: 'error' },
+        )
+
+  const saveEdit = async (input: PostEditInput): Promise<PostEditOutcome> =>
+    !account.value.signedIn
+      ? { status: 'unauthorized' }
+      : $fetch<PostEditOutcome>('/bff/post-edit', { method: 'PUT', body: input }).catch(
+          (error: { statusCode?: number }): PostEditOutcome =>
             error.statusCode === 401 ? { status: 'unauthorized' } : { status: 'error' },
         )
 
@@ -88,7 +98,7 @@ export function usePostPublishing() {
     void navigateTo(path, { replace })
   }
 
-  return { account, publish, saveDraft, uploadImage, video, openPublished }
+  return { account, publish, saveDraft, saveEdit, uploadImage, video, openPublished }
 }
 
 /** The topics a post can go to; an unavailable list leaves «Без темы» only. Read once per page and shared. */

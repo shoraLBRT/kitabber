@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PostEditor from '../../components/editor/PostEditor.vue'
 import type { PublishInput, PublishOutcome } from '../../api/publish'
 import type { Draft, DraftSaveInput, DraftSaveOutcome } from '../../api/drafts'
+import type { EditablePost, PostEditInput, PostEditOutcome } from '../../api/post-edit'
 import type { CreateEngine, EngineOptions } from '../../editor/engine'
 import { postTitleMaxLength } from '../../editor/publish'
 import type { QuickPostHandoff } from '../../editor/quick-post'
@@ -519,5 +520,174 @@ describe('PostEditor with autosave', () => {
       expect(frame().exists()).toBe(false)
       expect(wrapper.emitted('close')).toBeUndefined()
     })
+  })
+})
+
+// Editing a published post (E07-16, ADR-0157): typing sends nothing, the browser keeps the edit, «Сохранить» sends one
+// edit naming the revision, a conflict keeps the text and offers to copy it or open the current version.
+describe('PostEditor editing a published post', () => {
+  const postId = '0195f3a0-0000-7000-8000-0000000000e1'
+  const blogId = '0195f3a0-0000-7000-8000-0000000000b1'
+  const path = `/u/anna/${postId}`
+  const post: EditablePost = {
+    id: postId,
+    revision: 3,
+    title: 'Коты',
+    blogId,
+    body: { version: 1, blocks: [{ id: 'b0', type: 'paragraph', data: { text: 'Коты спят.' } }] },
+    cover: null,
+    comments: 'everyone',
+    path,
+  }
+
+  async function mountEditing(saveEdit: (input: PostEditInput) => Promise<PostEditOutcome>) {
+    document.body.innerHTML = '<div id="teleports"></div><div id="app"></div>'
+    const publish = vi.fn(async (_: PublishInput) => published())
+    wrapper = mount(PostEditor, {
+      props: { topics, publish, createEngine, edit: post, saveEdit },
+      attachTo: '#app',
+    })
+    await flushPromises()
+    return publish
+  }
+
+  const saveState = () => page().get('[data-testid="editor-save-state"]')
+  const unsaved = () => (wrapper.vm as unknown as { unsaved: boolean }).unsaved
+  const editKeys = () => Object.keys(localStorage).filter((key) => key.startsWith(`posts.edit.${postId}:`))
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('opens the post with «Сохранить», without a topic menu or a preview', async () => {
+    await mountEditing(vi.fn())
+    expect(engine.options.data.blocks[0]?.data).toEqual({ text: 'Коты спят.' })
+    expect((page().get('[data-testid="editor-title"]').element as HTMLTextAreaElement).value).toBe('Коты')
+    expect(button().text()).toBe('Сохранить')
+    expect(page().find('[data-testid="editor-topic"]').exists()).toBe(false)
+    expect(page().find('[data-testid="editor-preview"]').exists()).toBe(false)
+    expect(page().text()).toContain('Правка поста')
+  })
+
+  it('sends nothing while the author types and keeps the edit in the browser', async () => {
+    const saveEdit = vi.fn(async (_: PostEditInput): Promise<PostEditOutcome> => ({ status: 'saved', path }))
+    const publish = await mountEditing(saveEdit)
+    await type('Коты спят весь день.')
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
+
+    expect(saveEdit).not.toHaveBeenCalled()
+    expect(publish).not.toHaveBeenCalled()
+    expect(saveState().text()).toBe('Есть несохранённые правки — они в этом браузере')
+    expect(unsaved()).toBe(true)
+    expect(editKeys()).toHaveLength(1)
+    expect(JSON.parse(localStorage.getItem(editKeys()[0]!)!)).toMatchObject({ revision: 3, title: 'Коты' })
+    // An edit is never taken for a draft of the drafts' autosave.
+    expect(Object.keys(localStorage).some((key) => key.startsWith('posts.draft'))).toBe(false)
+  })
+
+  it('saves once with «Сохранить», naming the revision, and forgets the browser’s copy', async () => {
+    const saveEdit = vi.fn(async (_: PostEditInput): Promise<PostEditOutcome> => ({ status: 'saved', path }))
+    await mountEditing(saveEdit)
+    await type('Коты спят весь день.')
+    await clickPublish()
+
+    expect(saveEdit).toHaveBeenCalledTimes(1)
+    expect(saveEdit.mock.calls[0]![0]).toMatchObject({
+      postId,
+      revision: 3,
+      blogId,
+      title: 'Коты',
+      comments: 'everyone',
+      cover: null,
+    })
+    expect(saveEdit.mock.calls[0]![0].body.blocks[0]?.data).toEqual({ text: 'Коты спят весь день.' })
+    expect(wrapper.emitted('saved')).toEqual([[path]])
+    expect(unsaved()).toBe(false)
+    expect(editKeys()).toHaveLength(0)
+  })
+
+  it('on a conflict keeps the text, overwrites nothing and offers to copy it or open the current version', async () => {
+    const writeText = vi.fn(async (_: string) => undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    const saveEdit = vi.fn(async (_: PostEditInput): Promise<PostEditOutcome> => ({ status: 'conflict' }))
+    await mountEditing(saveEdit)
+    await type('Моя правка')
+    await clickPublish()
+
+    expect(page().get('[data-testid="editor-edit-conflict"]').text()).toContain(
+      'Пост изменили в другой вкладке',
+    )
+    expect(page().get('[data-testid="editor-edit-current"]').attributes('href')).toBe(path)
+    expect(wrapper.emitted('saved')).toBeUndefined()
+    expect(unsaved()).toBe(true)
+    expect(editKeys()).toHaveLength(1)
+
+    await page().get('[data-testid="editor-edit-copy"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('Коты\n\nМоя правка')
+    expect(useToast().toasts.map((toast) => toast.message)).toContain('Текст правки скопирован')
+  })
+
+  it('brings an unsaved edit back from the browser with the revision it was written from', async () => {
+    localStorage.setItem(
+      `posts.edit.${postId}:other-tab`,
+      JSON.stringify({
+        postId,
+        revision: 2,
+        title: 'Старая правка',
+        body: { version: 1, blocks: [{ id: 'b0', type: 'paragraph', data: { text: 'Из браузера' } }] },
+        cover: null,
+        comments: 'nobody',
+        savedAt: 1,
+      }),
+    )
+    const saveEdit = vi.fn(async (_: PostEditInput): Promise<PostEditOutcome> => ({ status: 'conflict' }))
+    await mountEditing(saveEdit)
+
+    expect(engine.options.data.blocks[0]?.data).toEqual({ text: 'Из браузера' })
+    expect((page().get('[data-testid="editor-title"]').element as HTMLTextAreaElement).value).toBe(
+      'Старая правка',
+    )
+    expect(unsaved()).toBe(true)
+    // The record moved to this editor.
+    expect(editKeys()).toHaveLength(1)
+    expect(editKeys()[0]).not.toBe(`posts.edit.${postId}:other-tab`)
+    await clickPublish()
+    // Written from revision 2, the edit meets the server's conflict instead of overwriting revision 3.
+    expect(saveEdit.mock.calls[0]![0]).toMatchObject({ revision: 2, comments: 'nobody' })
+  })
+
+  it('shows the field errors of the checks of publishing and keeps the window open', async () => {
+    const saveEdit = vi.fn(async (_: PostEditInput): Promise<PostEditOutcome> => ({
+      status: 'invalid',
+      errors: { title: 'Заголовок слишком длинный.' },
+    }))
+    await mountEditing(saveEdit)
+    await type('Текст')
+    await clickPublish()
+    expect(page().get('[data-testid="editor-title-error"]').text()).toBe('Заголовок слишком длинный.')
+    expect(wrapper.emitted('saved')).toBeUndefined()
+  })
+
+  it('asks before the tab closes with unsaved edits, not after they are saved', async () => {
+    const saveEdit = vi.fn(async (_: PostEditInput): Promise<PostEditOutcome> => ({ status: 'saved', path }))
+    await mountEditing(saveEdit)
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(leave()).toBe(false)
+    await type('Правка')
+    expect(leave()).toBe(true)
+    await clickPublish()
+    expect(leave()).toBe(false)
   })
 })

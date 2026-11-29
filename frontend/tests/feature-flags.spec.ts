@@ -10,12 +10,12 @@ const answer = (data: unknown) => ({ GET: vi.fn().mockResolvedValue({ data }) })
 
 describe('feature flags', () => {
   it('are all off by default', () => {
-    expect(defaultFeatureFlags).toEqual({ postEdit: false, postReport: false })
+    expect(defaultFeatureFlags).toEqual({ postReport: false })
   })
 
   it('take the values the API gives', async () => {
-    const client = answer({ flags: { postEdit: true, postReport: false } })
-    expect(await loadFeatureFlags(client)).toEqual({ postEdit: true, postReport: false })
+    const client = answer({ flags: { postReport: true } })
+    expect(await loadFeatureFlags(client)).toEqual({ postReport: true })
     expect(client.GET).toHaveBeenCalledWith('/api/v1/feature-flags')
   })
 
@@ -23,23 +23,21 @@ describe('feature flags', () => {
     const broken = { GET: vi.fn().mockRejectedValue(new Error('offline')) } as unknown as ApiClient
     expect(await loadFeatureFlags(broken)).toEqual(defaultFeatureFlags)
     expect(await loadFeatureFlags(answer(undefined))).toEqual(defaultFeatureFlags)
-    expect(await loadFeatureFlags(answer({ flags: { postReport: true } }))).toEqual({
-      postEdit: false,
-      postReport: true,
+    expect(await loadFeatureFlags(answer({ flags: { postReport: false } }))).toEqual({
+      postReport: false,
     })
   })
 
   it('ignore names the site does not read', () => {
+    // A flag removed once its feature was built (postEdit, E07-16) is ignored like any unknown name.
     expect(featureFlagsFrom({ postEdit: true, somethingElse: true })).toEqual({
-      postEdit: true,
       postReport: false,
     })
   })
 
   it('set explicitly decide the items of the post menu', () => {
-    const on = featureFlagsFrom({ postEdit: true, postReport: true })
-    expect(postMenuItems(true, on).map((item) => item.id)).toEqual(['edit', 'delete'])
-    expect(postMenuItems(true, defaultFeatureFlags).map((item) => item.id)).toEqual(['delete'])
+    const on = featureFlagsFrom({ postReport: true })
     expect(postMenuItems(false, on).map((item) => item.id)).toContain('report')
+    expect(postMenuItems(false, defaultFeatureFlags).map((item) => item.id)).not.toContain('report')
   })
 })

@@ -6,7 +6,7 @@ import { noPostMenuFeatures, postMenuItems, type PostMenuFeatures } from '../../
 
 // The «…» menu of a post (E07-05, ADR-0053): its items by role and by flag, the confirmation before deleting, a failed
 // deletion, copying the link, and the bottom sheet on a phone. The page against the fake API is in e2e/post-menu.spec.ts.
-const allOn: PostMenuFeatures = { postEdit: true, postReport: true }
+const allOn: PostMenuFeatures = { postReport: true }
 const postId = '0195f3a0-0000-7000-8000-0000000000c1'
 const path = '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-privet-mir'
 
@@ -46,7 +46,10 @@ afterEach(() => {
 
 describe('postMenuItems', () => {
   it('gives the author edit and delete, a reader report, hide and the link', () => {
-    expect(postMenuItems(true, allOn, true, true).map((item) => item.id)).toEqual(['edit', 'delete'])
+    expect(postMenuItems(true, allOn, true, true, null, false, false, true).map((item) => item.id)).toEqual([
+      'edit',
+      'delete',
+    ])
     expect(postMenuItems(false, allOn, false, true).map((item) => item.id)).toEqual([
       'report',
       'hide',
@@ -94,6 +97,23 @@ describe('postMenuItems', () => {
     expect(ids(true, false)).toEqual(['copy-link'])
   })
 
+  it('offers the author «Редактировать» only for a post they may edit (E07-16)', () => {
+    const ids = (canEdit: boolean, own = true) =>
+      postMenuItems(own, noPostMenuFeatures, false, false, null, false, false, canEdit).map((item) => item.id)
+    expect(ids(true)).toEqual(['edit', 'delete'])
+    expect(ids(false)).toEqual(['delete'])
+    expect(ids(true, false)).toEqual(['copy-link'])
+  })
+
+  it('passes «Редактировать» on to the page', async () => {
+    phone(false)
+    mountMenu({ own: true, path, edit: true })
+    await open()
+    expect(labels()).toEqual(['Редактировать', 'Удалить'])
+    await choose('edit')
+    expect(wrapper.emitted('action')).toEqual([['edit']])
+  })
+
   it('passes «История версий» on to the page', async () => {
     phone(false)
     mountMenu({ own: true, path, history: true })
@@ -112,7 +132,7 @@ describe('postMenuItems', () => {
 describe('PostMenu', () => {
   it('shows the author their items and a reader theirs', async () => {
     phone(false)
-    mountMenu({ own: true, path, features: allOn })
+    mountMenu({ own: true, path, features: allOn, edit: true })
     await open()
     expect(labels()).toEqual(['Редактировать', 'Удалить'])
     wrapper.unmount()

@@ -5,14 +5,11 @@ import type { ApiClient } from './client'
 
 /** The flags the site reads; each is off until the API says it is on. */
 export interface FeatureFlags {
-  /** «Редактировать» in the post's menu (ADR-0053). */
-  postEdit: boolean
   /** «Пожаловаться» in the post's menu (ADR-0053, E15-02). */
   postReport: boolean
 }
 
 export const defaultFeatureFlags: Readonly<FeatureFlags> = Object.freeze({
-  postEdit: false,
   postReport: false,
 })
 

@@ -11,6 +11,8 @@
 // layout provides postTocKey), else in a sheet the action panel opens. A post edited after its first publication shows
 // «изменено» by the date, the time of the last edit in its title (E07-09, ADR-0156); its author opens «История версий»
 // (PostVersions) from the menu, and a version brought back is passed up (`updated`) for the page to show.
+// «Редактировать» of the author's post, not a repost (E07-16, ADR-0157), passes up (`edit`) the editor's address:
+// /write?post=<id> of a published post, /write?draft=<id> of a draft.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { postPreviewKey } from '../../utils/post-preview'
 import UiAvatar from '../ui/UiAvatar.vue'
@@ -24,6 +26,8 @@ import PostToc from './PostToc.vue'
 import PostVersions from './PostVersions.vue'
 import UiSheet from '../ui/UiSheet.vue'
 import { hasHistory } from '../../api/post-versions'
+import { draftEditorPath } from '../../api/drafts'
+import { postEditorPath } from '../../api/post-edit'
 import {
   READING_LINE,
   activeHeading,
@@ -74,7 +78,7 @@ const props = defineProps<{
 
 provide(postPreviewKey, Boolean(props.preview))
 
-const emit = defineEmits<{ retry: []; updated: [post: Post] }>()
+const emit = defineEmits<{ retry: []; updated: [post: Post]; edit: [address: string] }>()
 
 // A fixed time zone keeps the server and the browser on the same text, so hydration does not differ.
 const dateFormat = new Intl.DateTimeFormat(locale, {
@@ -123,8 +127,17 @@ const takenOff = computed(() => (found.value ? isUnpublished(found.value.post) :
 // The history of versions (E07-09, ADR-0156): the author's, for a post published once; not a repost.
 const historyOpen = ref(false)
 const withHistory = computed(() => Boolean(found.value?.own && hasHistory(found.value.post)))
+// The author edits their post (E07-16, ADR-0157): a published one without autosave, a draft as a draft.
+const editable = computed(() => Boolean(found.value?.own && !repostOf.value))
 function onMenuAction(action: string) {
   if (action === 'history') historyOpen.value = true
+  else if (action === 'edit' && found.value)
+    emit(
+      'edit',
+      found.value.post.status === 'published'
+        ? postEditorPath(found.value.post.id)
+        : draftEditorPath(found.value.post.id),
+    )
 }
 // «изменено» by the date of a published post edited after its first publication.
 const editedAt = computed(() =>
@@ -294,6 +307,7 @@ async function goFromSheet(id: string) {
         :pin="pin"
         :unpublish="unpublishable ? unpublish : undefined"
         :history="withHistory"
+        :edit="editable"
         @action="onMenuAction"
       />
       <PostVersions

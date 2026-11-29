@@ -1,7 +1,7 @@
 // The «…» menu of a post (E07-05, FR-POST, docs/ui/post.md, ADR-0053): what it holds depends on who reads. The author
 // edits and deletes their post; a reader (a guest too) reports it and copies its link. There is no promotion, no
 // donation and no gift (no monetization). A signed-in reader also hides the post from their feeds (E11-07) and blocks
-// the author (E11-06). An item
+// the author (E11-06). The author opens their post in the editor (E07-16, ADR-0157). An item
 // whose feature is not built yet stays hidden behind its flag (E01-14, ADR-0125: composables/useFeatureFlags.ts)
 // until its own task turns it on.
 import { Ban, EyeOff, Flag, History, Link, Pencil, Pin, PinOff, Trash2, Undo2 } from 'lucide-vue-next'
@@ -10,13 +10,12 @@ import type { MenuItem } from '../types/ui'
 import { canonicalUrl } from './share'
 import { t } from '../i18n'
 
-/** The flags of the menu items that wait for their own tasks: editing (#146 and the editor), reporting (E15-02). */
+/** The flags of the menu items that wait for their own tasks: reporting (E15-02). */
 export interface PostMenuFeatures {
-  postEdit: boolean
   postReport: boolean
 }
 
-export const noPostMenuFeatures: PostMenuFeatures = { postEdit: false, postReport: false }
+export const noPostMenuFeatures: PostMenuFeatures = { postReport: false }
 
 export type PostMenuAction =
   'edit' | 'history' | 'pin' | 'unpin' | 'unpublish' | 'delete' | 'report' | 'hide' | 'copy-link' | 'block'
@@ -37,7 +36,8 @@ export interface PostMenuItem extends MenuItem {
  * «Скрыть» (E11-07, ADR-0119) only when the reader may hide the post from their feeds (`canHide`: signed in, published).
  * The author pins their post in the blog or takes the pin off (E04-07, ADR-0126) when `pin` says the post may be pinned,
  * and takes their published post off (E07-08, ADR-0155) when `canUnpublish` says so (published, not a repost).
- * The author opens the history of versions (E07-09, ADR-0156) when `canViewHistory` says so (published once, not a repost).
+ * The author opens the history of versions (E07-09, ADR-0156) when `canViewHistory` says so (published once, not a repost),
+ * and opens the post in the editor (E07-16, ADR-0157) when `canEdit` says so (not a repost).
  */
 export function postMenuItems(
   own: boolean,
@@ -47,10 +47,11 @@ export function postMenuItems(
   pin: PostPinState = null,
   canUnpublish = false,
   canViewHistory = false,
+  canEdit = false,
 ): PostMenuItem[] {
   const items: (PostMenuItem | false)[] = own
     ? [
-        features.postEdit && { id: 'edit', label: t('actions.edit'), icon: Pencil },
+        canEdit && { id: 'edit', label: t('actions.edit'), icon: Pencil },
         pin === 'unpinned' && { id: 'pin', label: t('post.pin'), icon: Pin },
         pin === 'pinned' && { id: 'unpin', label: t('post.unpin'), icon: PinOff },
         canViewHistory && { id: 'history', label: t('versions.open'), icon: History },

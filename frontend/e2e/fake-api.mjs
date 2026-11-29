@@ -431,8 +431,8 @@ function hiddenRoute(request, response, url) {
 
 // The flags of features (E01-14, ADR-0125): GET /api/v1/feature-flags, every flag off as in the catalog of the
 // FeatureFlags module. A test switches them for its own client address only: POST /__feature-flags?client=<address>
-// with `{ postEdit: true }` and the like, so the other tests keep the defaults.
-const defaultFeatureFlags = { postEdit: false, postReport: false }
+// with `{ postReport: true }` and the like, so the other tests keep the defaults.
+const defaultFeatureFlags = { postReport: false }
 const featureFlags = new Map() // client address -> flags set by a test
 
 // The set of reactions (E02-12, ADR-0095): GET /api/v1/reactions/set, the default directory of the Reactions module.

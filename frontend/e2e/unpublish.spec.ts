@@ -60,8 +60,14 @@ test.describe('снятие с публикации', () => {
     await waitForHydration(page)
 
     const items = await openMenu(page)
-    await expect(items).toHaveText(['Закрепить в блоге', 'История версий', 'Снять с публикации', 'Удалить'])
-    await press(items.nth(2))
+    await expect(items).toHaveText([
+      'Редактировать',
+      'Закрепить в блоге',
+      'История версий',
+      'Снять с публикации',
+      'Удалить',
+    ])
+    await press(items.nth(3))
     await expect(confirmDialog(page)).toBeVisible()
     await expectNoHorizontalScroll(page)
     await press(confirmDialog(page).getByRole('button', { name: 'Снять с публикации' }))

@@ -147,7 +147,7 @@ pwsh scripts/deploy.ps1 -EnvFile stage.env -Tag <предыдущий тег>
 
 ```powershell
 docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrator flags
-docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrator flags set postEdit on
+docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrator flags set postReport on
 ```
 
 Первая команда печатает все флаги со значениями, вторая включает (`on`) или выключает (`off`) один. Список флагов —

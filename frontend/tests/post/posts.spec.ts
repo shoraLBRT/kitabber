@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { createApiClient } from '../../api/client'
 import type { Profile } from '../../api/profiles'
@@ -380,7 +380,7 @@ describe('PostView', () => {
   // E07-05 (ADR-0053): the «…» menu in the header holds the author's items for their own post.
   it('puts the menu of the author or of a reader into the header', async () => {
     for (const [own, item] of [
-      [true, 'Закрепить в блоге История версий Удалить'],
+      [true, 'Редактировать Закрепить в блоге История версий Удалить'],
       [false, 'Скопировать ссылку'],
     ] as const) {
       const wrapper = mountView({
@@ -434,10 +434,32 @@ describe('PostView', () => {
     }
     const own = { status: 'found', blog: anna, author: anna, path: postPath(anna, post), own: true } as const
     expect(await menu({ ...own, post: { ...post, pinnedAt: '2026-11-21T10:00:00Z' } })).toBe(
-      'Открепить История версий Удалить',
+      'Редактировать Открепить История версий Удалить',
     )
-    expect(await menu({ ...own, post: { ...post, status: 'draft' } })).toBe('История версий Удалить')
-    expect(await menu({ ...own, post, blog: books })).toBe('История версий Удалить')
+    expect(await menu({ ...own, post: { ...post, status: 'draft' } })).toBe(
+      'Редактировать История версий Удалить',
+    )
+    expect(await menu({ ...own, post, blog: books })).toBe('Редактировать История версий Удалить')
+  })
+
+  it('opens the author’s post in the editor: a published one to edit, a draft as a draft (E07-16)', async () => {
+    const own = { status: 'found', blog: anna, author: anna, path: postPath(anna, post), own: true } as const
+    const edit = async (state: PostLookup) => {
+      const wrapper = mountView(state)
+      await wrapper.get('[data-testid="post-header"] button[aria-label="Меню поста"]').trigger('click')
+      await wrapper.get('[data-id="edit"]').trigger('click')
+      await flushPromises()
+      const emitted = wrapper.emitted('edit')
+      wrapper.unmount()
+      return emitted
+    }
+    expect(await edit({ ...own, post })).toEqual([[`/write?post=${post.id}`]])
+    expect(await edit({ ...own, post: { ...post, status: 'draft' } })).toEqual([[`/write?draft=${post.id}`]])
+
+    const repost = mountView({ ...own, post: { ...post, repostOfPostId: post.id } })
+    await repost.get('[data-testid="post-header"] button[aria-label="Меню поста"]').trigger('click')
+    expect(repost.find('[data-id="edit"]').exists()).toBe(false)
+    repost.unmount()
   })
 
   it('moves between the buttons of the panel with the arrow keys', async () => {
