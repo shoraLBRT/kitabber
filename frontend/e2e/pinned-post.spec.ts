@@ -33,10 +33,17 @@ test('автор закрепляет свой пост, и в блоге он �
   await page.goto(shortPost)
   await waitForHydration(page)
   const items = await openMenu(page)
-  await expect(items).toHaveText(['Закрепить в блоге', 'История версий', 'Снять с публикации', 'Удалить'])
-  await press(items.first())
+  await expect(items).toHaveText([
+    'Редактировать',
+    'Закрепить в блоге',
+    'История версий',
+    'Снять с публикации',
+    'Удалить',
+  ])
+  await press(items.nth(1))
   await expect(page.getByText('Пост закреплён в блоге')).toBeVisible()
   await expect(await openMenu(page)).toHaveText([
+    'Редактировать',
     'Открепить',
     'История версий',
     'Снять с публикации',

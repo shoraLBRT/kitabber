@@ -205,5 +205,6 @@ useHead(() => {
     :signed-in="account.signedIn"
     @retry="refresh()"
     @updated="onUpdated"
+    @edit="navigateTo($event)"
   />
 </template>

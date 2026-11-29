@@ -6,23 +6,26 @@
 // text, photos and topic. Closing goes back. The post is a draft with autosave (E05-22, ADR-0131): once the server
 // keeps it, the address becomes /write?draft=<id>, so a closed tab opened again (or a reload) finds the text; a text
 // not yet on the server (a guest's, one written without the network) comes back from the browser.
+// /write?post=<id> edits the author's published post (E07-16, ADR-0157): no autosave, «Сохранить» saves the edit and
+// opens the post; leaving with unsaved edits asks first. Someone else's post, a draft or a missing one is not edited.
 import PostEditor from '~/components/editor/PostEditor.vue'
 import { loadDraft, type DraftLookup } from '~/api/drafts'
+import { loadPostForEdit, type PostEditLookup } from '~/api/post-edit'
 import { t } from '../i18n'
-
-useHead({ title: t('pages.write') })
 
 const router = useRouter()
 const route = useRoute()
 // «Написать в тему» on a topic page (E11-01) opens /write?topic=<id> with that topic chosen.
 const topicId = typeof route.query.topic === 'string' ? route.query.topic : null
 const draftKey = typeof route.query.draft === 'string' && route.query.draft !== '' ? route.query.draft : null
+const postKey = typeof route.query.post === 'string' && route.query.post !== '' ? route.query.post : null
+useHead({ title: postKey ? t('pages.editPost') : t('pages.write') })
 const authWindow = useAuthWindow()
-const { account, publish, saveDraft, uploadImage, video, openPublished } = usePostPublishing()
+const { account, publish, saveDraft, saveEdit, uploadImage, video, openPublished } = usePostPublishing()
 const { data: topics } = await useTopics()
 const { $api } = useNuxtApp()
 const { data: lookup } = await useAsyncData(`draft:${draftKey}`, (): Promise<DraftLookup> =>
-  !draftKey || !account.value.signedIn
+  !draftKey || postKey || !account.value.signedIn
     ? Promise.resolve({ status: 'missing' })
     : import.meta.server
       ? loadDraft($api, draftKey)
@@ -31,11 +34,23 @@ const { data: lookup } = await useAsyncData(`draft:${draftKey}`, (): Promise<Dra
         })),
 )
 const draft = computed(() => (lookup.value?.status === 'found' ? lookup.value.draft : null))
+const { data: editLookup } = await useAsyncData(`post-edit:${postKey}`, (): Promise<PostEditLookup> =>
+  !postKey || !account.value.signedIn
+    ? Promise.resolve({ status: 'missing' })
+    : import.meta.server
+      ? loadPostForEdit($api, postKey, useRequestEvent()?.context.auth?.accountId ?? null)
+      : $fetch<PostEditLookup>('/bff/post-edit', { query: { id: postKey } }).catch((): PostEditLookup => ({
+          status: 'error',
+        })),
+)
+const edited = computed(() => (editLookup.value?.status === 'found' ? editLookup.value.post : null))
 
 // The quick post's hand-off is taken once: coming back to /write later starts empty.
 const { handoff } = useQuickPost()
-const initial = handoff.value
+const initial = postKey ? null : handoff.value
 handoff.value = null
+
+const editor = ref<InstanceType<typeof PostEditor>>()
 
 function close() {
   if (window.history.state?.back) router.back()
@@ -50,15 +65,32 @@ function onUnauthorized() {
 function onDraft(id: string) {
   void router.replace({ query: { ...route.query, draft: id } })
 }
+
+// The saved edit opens on the post's page, read again with the new text.
+function onSaved(path: string) {
+  clearNuxtData((key) => key.startsWith('post:'))
+  openPublished(path, true)
+}
+
+// Leaving the edit of a published post with unsaved changes asks first; the edit stays in the browser anyway.
+onBeforeRouteLeave(() => !editor.value?.unsaved || window.confirm(t('editor.editLeave')))
 </script>
 
 <template>
+  <section v-if="postKey && !edited" class="write-missing" data-testid="edit-missing">
+    <p>{{ editLookup?.status === 'error' ? t('editor.editLoadFailed') : t('editor.editMissing') }}</p>
+    <NuxtLink to="/">{{ t('common.home') }}</NuxtLink>
+  </section>
   <PostEditor
+    v-else
+    ref="editor"
     :topics="topics"
     :publish="publish"
-    :save-draft="saveDraft"
+    :save-draft="postKey ? undefined : saveDraft"
     :draft="draft"
     :draft-key="draftKey"
+    :edit="edited"
+    :save-edit="saveEdit"
     :upload-image="uploadImage"
     :video="video"
     :initial="initial"
@@ -66,6 +98,14 @@ function onDraft(id: string) {
     @close="close"
     @draft="onDraft"
     @published="openPublished($event, true)"
+    @saved="onSaved"
     @unauthorized="onUnauthorized"
   />
 </template>
+
+<style scoped>
+.write-missing {
+  padding: var(--space-6) var(--space-4);
+  color: var(--color-text);
+}
+</style>

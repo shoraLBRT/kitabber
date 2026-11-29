@@ -32,7 +32,7 @@ public sealed class FeatureFlagCommandTests
     [Fact]
     public async Task ListShowsEveryFlagOfTheCatalogWithItsValue()
     {
-        var flags = new InMemoryFeatureFlags((FeatureFlagCatalog.PostEdit, true));
+        var flags = new InMemoryFeatureFlags((FeatureFlagCatalog.PostReport, true));
         using var output = new StringWriter();
 
         var exit = await FeatureFlagCommand.RunAsync(flags, [], output, TextWriter.Null, Ct);
@@ -40,8 +40,7 @@ public sealed class FeatureFlagCommandTests
         Assert.Equal(0, exit);
         var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(FeatureFlagCatalog.All.Count, lines.Length);
-        Assert.StartsWith("postEdit: on", lines.Single(l => l.StartsWith("postEdit", StringComparison.Ordinal)), StringComparison.Ordinal);
-        Assert.StartsWith("postReport: off", lines.Single(l => l.StartsWith("postReport", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.StartsWith("postReport: on", lines.Single(l => l.StartsWith("postReport", StringComparison.Ordinal)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -62,18 +61,18 @@ public sealed class FeatureFlagCommandTests
         var flags = new InMemoryFeatureFlags();
         using var error = new StringWriter();
 
-        var exit = await FeatureFlagCommand.RunAsync(flags, ["set", "postEditt", "on"], TextWriter.Null, error, Ct);
+        var exit = await FeatureFlagCommand.RunAsync(flags, ["set", "postReportt", "on"], TextWriter.Null, error, Ct);
 
         Assert.Equal(2, exit);
-        Assert.Contains("Unknown flag 'postEditt'", error.ToString(), StringComparison.Ordinal);
-        Assert.Contains("postEdit", error.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("postEditt", flags.Values.Keys);
+        Assert.Contains("Unknown flag 'postReportt'", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("postReport", error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("postReportt", flags.Values.Keys);
     }
 
     [Theory]
-    [InlineData("set", "postEdit")]
-    [InlineData("set", "postEdit", "yes")]
-    [InlineData("toggle", "postEdit", "on")]
+    [InlineData("set", "postReport")]
+    [InlineData("set", "postReport", "yes")]
+    [InlineData("toggle", "postReport", "on")]
     public async Task WrongCommandPrintsTheUsage(params string[] words)
     {
         var flags = new InMemoryFeatureFlags();

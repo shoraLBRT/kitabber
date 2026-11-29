@@ -13,15 +13,11 @@ public sealed record FeatureFlagDefinition(string Name, bool Default, string Des
 /// </summary>
 public static class FeatureFlagCatalog
 {
-    /// <summary>The «Редактировать» item of the post's menu (ADR-0053) until editing a published post is built.</summary>
-    public const string PostEdit = "postEdit";
-
     /// <summary>The «Пожаловаться» item of the post's menu (ADR-0053) until reports are built (E15-02).</summary>
     public const string PostReport = "postReport";
 
     public static IReadOnlyList<FeatureFlagDefinition> All { get; } =
     [
-        new(PostEdit, false, "«Редактировать» в меню поста"),
         new(PostReport, false, "«Пожаловаться» в меню поста"),
     ];
 

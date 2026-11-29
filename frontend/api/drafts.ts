@@ -3,7 +3,7 @@
 // tab saved it, or published it) is refused with 409 and nothing is overwritten; the editor then keeps its text as a
 // separate draft. Reading a draft back is GET /posts/{id}: only its author sees it.
 import type { ApiClient, components } from './client'
-import { commentPolicyOf, type CommentPolicy, type PostCover } from './posts'
+import { commentPolicyOf, type CommentPolicy, type Post, type PostCover } from './posts'
 import { ownProfile } from './profiles'
 import type { PostDocument } from '../editor/document'
 import { withMentionLabels } from '../editor/mentions'
@@ -86,24 +86,26 @@ export async function saveDraft(client: ApiClient, input: DraftSaveInput): Promi
   }
 }
 
+/** What the editor opens of a post: a draft (ADR-0131), or a published post to edit (E07-16, ADR-0157). */
+export function editableOf(data: Post): Draft {
+  return {
+    id: data.id,
+    revision: data.revision,
+    title: data.title ?? null,
+    blogId: data.blogId,
+    // The server keeps a mention's blog id alone (ADR-0148): the editor shows the blog's name now.
+    body: withMentionLabels(data.body as unknown as PostDocument, data.mentions),
+    cover: data.cover ?? null,
+    comments: commentPolicyOf(data.comments),
+  }
+}
+
 export async function loadDraft(client: ApiClient, id: string): Promise<DraftLookup> {
   try {
     const { data, response } = await client.GET('/api/v1/posts/{id}', { params: { path: { id } } })
     if (data)
       return data.status === 'draft' && !data.repostOfPostId
-        ? {
-            status: 'found',
-            draft: {
-              id: data.id,
-              revision: data.revision,
-              title: data.title ?? null,
-              blogId: data.blogId,
-              // The server keeps a mention's blog id alone (ADR-0148): the editor shows the blog's name now.
-              body: withMentionLabels(data.body as unknown as PostDocument, data.mentions),
-              cover: data.cover ?? null,
-              comments: commentPolicyOf(data.comments),
-            },
-          }
+        ? { status: 'found', draft: editableOf(data) }
         : { status: 'missing' }
     return response.status === 404 || response.status === 403 ? { status: 'missing' } : { status: 'error' }
   } catch {
