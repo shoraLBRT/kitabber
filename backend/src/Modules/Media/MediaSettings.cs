@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Platform.Configuration;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkPreviews;
+using Platform.Modules.Media.Loops;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
 using Platform.Modules.Media.UrlImports;
@@ -93,7 +94,42 @@ public static class MediaSettings
         {
             Default = VideoSettings.DefaultMaxDurationSeconds.ToString(CultureInfo.InvariantCulture),
         },
+        new(GifVideoMaxFramesKey, "most frames of a GIF converted into a looping video; one with more stays an image")
+        {
+            Default = GifVideoSettings.DefaultMaxFrames.ToString(CultureInfo.InvariantCulture),
+        },
+        new(GifVideoMaxDurationKey, "longest pass of a GIF in seconds converted into a looping video; a longer one stays an image")
+        {
+            Default = GifVideoSettings.DefaultMaxDurationSeconds.ToString(CultureInfo.InvariantCulture),
+        },
     ];
+
+    public const string GifVideoMaxFramesKey = "Media:GifVideo:MaxFrames";
+    public const string GifVideoMaxDurationKey = "Media:GifVideo:MaxDurationSeconds";
+
+    /// <summary>
+    /// The limits of the conversion of GIFs (ADR-0164); a value that is not a positive whole number stops the host.
+    /// </summary>
+    public static GifVideoSettings ReadGifVideo(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return new GifVideoSettings(
+            ReadPositive(configuration, GifVideoMaxFramesKey, GifVideoSettings.DefaultMaxFrames),
+            TimeSpan.FromSeconds(ReadPositive(configuration, GifVideoMaxDurationKey, GifVideoSettings.DefaultMaxDurationSeconds)));
+    }
+
+    private static int ReadPositive(IConfiguration configuration, string key, int fallback)
+    {
+        var value = configuration[key];
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return fallback;
+        }
+
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0
+            ? number
+            : throw new InvalidOperationException($"{key}: '{value}' is not a positive whole number.");
+    }
 
     public const string VideoTranscoderKey = "Media:Video:Transcoder";
     public const string FfmpegPathKey = "Media:Video:FfmpegPath";

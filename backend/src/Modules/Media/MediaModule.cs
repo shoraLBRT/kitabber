@@ -12,6 +12,7 @@ using Platform.Modules.Media.Gifs;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.LinkPreviews;
+using Platform.Modules.Media.Loops;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
 using Platform.Modules.Media.UrlImports;
@@ -42,6 +43,7 @@ public static class MediaModule
         services.AddScoped<IMediaLibrary, MediaLibrary>();
         services.AddApiEndpoints<UploadEndpoints>();
         services.AddApiEndpoints<VideoEndpoints>();
+        services.AddApiEndpoints<LoopEndpoints>();
         services.AddApiEndpoints<AttachmentEndpoints>();
         AddLinkPreviews(services, configuration);
         AddUrlImports(services, configuration);
@@ -157,15 +159,21 @@ public static class MediaModule
         ArgumentNullException.ThrowIfNull(configuration);
         AddDatabaseAndStorage(services, configuration);
         services.TryAddSingleton(_ => MediaSettings.ReadVideo(configuration));
+        services.TryAddSingleton(_ => MediaSettings.ReadGifVideo(configuration));
+
+        // The GIFs are converted by the same FFmpeg as the videos, or by the fake with the fake transcoder (ADR-0164).
         if (MediaSettings.ReadTranscoder(configuration) == VideoTranscoderProvider.Fake)
         {
             services.TryAddSingleton<FakeVideoTranscoder>();
             services.TryAddSingleton<IVideoTranscoder>(sp => sp.GetRequiredService<FakeVideoTranscoder>());
+            services.TryAddSingleton<FakeGifToVideo>();
+            services.TryAddSingleton<IGifToVideo>(sp => sp.GetRequiredService<FakeGifToVideo>());
         }
         else
         {
             services.TryAddSingleton(_ => MediaSettings.ReadFfmpeg(configuration));
             services.TryAddSingleton<IVideoTranscoder, FfmpegVideoTranscoder>();
+            services.TryAddSingleton<IGifToVideo, FfmpegGifToVideo>();
         }
 
         services.AddPlatformRealtimePublisher(configuration);
@@ -180,6 +188,7 @@ public static class MediaModule
     {
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<TranscodeVideoConsumer, TranscodeVideoConsumerDefinition>();
+        bus.AddConsumer<ConvertGifToVideoConsumer, ConvertGifToVideoConsumerDefinition>();
         bus.AddConsumer<MediaAccountDeletedConsumer, MediaAccountDeletedConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<MediaDbContext>(outbox =>
         {

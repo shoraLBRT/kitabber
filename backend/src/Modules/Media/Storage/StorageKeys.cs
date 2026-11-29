@@ -25,4 +25,11 @@ public static class StorageKeys
     /// <summary>A new folder for a transcoded video: <c>videos/</c> and 32 lower-case hex digits, unrelated to its original.</summary>
     public static string NewVideo() =>
         VideosPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(RandomBytes));
+
+    /// <summary>The prefix of the looping videos of animated GIFs (ADR-0164): a folder of an MP4 and a WebM.</summary>
+    public const string LoopsPrefix = "loops/";
+
+    /// <summary>A new folder for the videos of a GIF: <c>loops/</c> and 32 lower-case hex digits, unrelated to its original.</summary>
+    public static string NewLoop() =>
+        LoopsPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(RandomBytes));
 }

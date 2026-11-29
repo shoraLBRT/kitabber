@@ -134,5 +134,9 @@ public sealed class CommentAttachmentRulesTests
         public Task<IReadOnlyDictionary<Guid, ImagePreview>> ImagePreviewsAsync(
             IReadOnlyCollection<Guid> mediaIds, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<Guid, ImageLoop>> ImageLoopsAsync(
+            IReadOnlyCollection<Guid> mediaIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

@@ -5771,6 +5771,52 @@
         }
       }
     },
+    "/api/v1/media/{id}/loop/{name}": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "The looping video of an animated GIF: loop.mp4 (H.264) or loop.webm (VP9), muted",
+        "operationId": "GetGifLoopFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "206": {
+            "description": "Partial Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/media/{id}/audio": {
       "get": {
         "tags": [
@@ -8645,6 +8691,16 @@
                 "$ref": "#/components/schemas/ImagePreview"
               }
             ]
+          },
+          "loop": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImageLoop"
+              }
+            ]
           }
         }
       },
@@ -10009,6 +10065,24 @@
         "type": "string",
         "format": "binary"
       },
+      "ImageLoop": {
+        "required": [
+          "mp4Url",
+          "webmUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "mp4Url": {
+            "type": "string"
+          },
+          "webmUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ImagePreview": {
         "required": [
           "color",
@@ -11169,6 +11243,15 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "imageLoops": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ImageLoop"
+            }
           }
         }
       },

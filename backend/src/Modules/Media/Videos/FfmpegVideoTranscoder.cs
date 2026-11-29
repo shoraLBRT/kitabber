@@ -159,7 +159,8 @@ public sealed class FfmpegVideoTranscoder(FfmpegOptions options) : IVideoTransco
         }
     }
 
-    private static async Task<(int ExitCode, string Output)> RunAsync(
+    /// <summary>Runs <paramref name="program"/> with <paramref name="arguments"/>, giving each line of its output to <paramref name="onLine"/>.</summary>
+    internal static async Task<(int ExitCode, string Output)> RunAsync(
         string program, IReadOnlyList<string> arguments, Action<string>? onLine, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(program)

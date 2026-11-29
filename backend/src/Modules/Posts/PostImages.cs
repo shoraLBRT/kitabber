@@ -246,6 +246,20 @@ public static class PostImages
             .ToDictionary(id => id, id => new PostCoverView(id, sources[id], previews.GetValueOrDefault(id), shared[id]));
     }
 
+    /// <summary>
+    /// The looping videos of the animated GIFs in <paramref name="bodies"/> (E06-08, ADR-0164), one query for all of
+    /// them, keyed by file id.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, ImageLoop>> LoopsAsync(
+        IEnumerable<JsonObject> bodies, IMediaLibrary media, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        var ids = bodies.SelectMany(b => MediaIds(b).Select(m => m.MediaId)).ToHashSet();
+        return ids.Count == 0
+            ? new Dictionary<Guid, ImageLoop>()
+            : await media.ImageLoopsAsync(ids, cancellationToken);
+    }
+
     /// <summary>The sources of every picture in <paramref name="bodies"/>, one query for all of them, keyed by file id.</summary>
     public static async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ImageSource>>> SourcesAsync(
         IEnumerable<JsonObject> bodies, IMediaLibrary media, CancellationToken cancellationToken)

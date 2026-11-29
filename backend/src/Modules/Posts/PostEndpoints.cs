@@ -136,6 +136,10 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// The post this one replies to (E07-10, ADR-0163); <c>null</c> for a post that replies to nothing. Its card is in
 /// <paramref name="EmbeddedPosts"/> under this id, or missing when the original is deleted.
 /// </param>
+/// <param name="ImageLoops">
+/// The looping videos of the animated GIFs among <paramref name="Images"/> (E06-08, ADR-0164), by the same key: the page
+/// plays one muted in a loop over the picture, which stays the fallback. A picture without a ready video has no entry.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -162,7 +166,8 @@ public sealed record PostView(
     int ReadingMinutes = 0,
     DateTimeOffset? EditedAt = null,
     IReadOnlyDictionary<Guid, EmbeddedPostView>? EmbeddedPosts = null,
-    Guid? ReplyToPostId = null);
+    Guid? ReplyToPostId = null,
+    IReadOnlyDictionary<Guid, ImageLoop>? ImageLoops = null);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -776,6 +781,7 @@ public sealed class PostEndpoints : IApiEndpoints
         var embedded = await PostEmbeds.RowsAsync([.. embeds.SelectMany(e => e).Distinct()], db, ct);
         var sources = await PostImages.SourcesAsync(bodies, media, ct);
         var previews = await PostImages.PreviewsAsync(bodies, media, ct);
+        var loops = await PostImages.LoopsAsync(bodies, media, ct);
         var covers = await PostImages.CoversAsync(
             posts.Select(p => p.CoverMediaId)
                 .Concat(embedded.Values.Where(p => p.Status == PostStatus.Published).Select(PostEmbeds.ImageOf))
@@ -801,6 +807,7 @@ public sealed class PostEndpoints : IApiEndpoints
                 bodies[i],
                 sources,
                 previews,
+                loops,
                 mentioned[i].Where(cards.ContainsKey).ToDictionary(id => id, id => cards[id]),
                 post.CoverMediaId is { } cover ? covers.GetValueOrDefault(cover) : null,
                 embeds[i].Where(embeddedCards.ContainsKey).ToDictionary(id => id, id => embeddedCards[id]))),
@@ -812,6 +819,7 @@ public sealed class PostEndpoints : IApiEndpoints
         JsonObject body,
         IReadOnlyDictionary<Guid, IReadOnlyList<ImageSource>> sources,
         IReadOnlyDictionary<Guid, ImagePreview> previews,
+        IReadOnlyDictionary<Guid, ImageLoop> loops,
         IReadOnlyDictionary<Guid, PostMentionView> mentions,
         PostCoverView? cover,
         IReadOnlyDictionary<Guid, EmbeddedPostView> embedded) => new(
@@ -848,7 +856,12 @@ public sealed class PostEndpoints : IApiEndpoints
         ReadingTime.Minutes(body),
         post.EditedAt,
         embedded,
-        post.ReplyToPostId);
+        post.ReplyToPostId,
+        PostImages.MediaIds(body)
+            .Select(m => m.MediaId)
+            .Distinct()
+            .Where(loops.ContainsKey)
+            .ToDictionary(id => id, id => loops[id]));
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

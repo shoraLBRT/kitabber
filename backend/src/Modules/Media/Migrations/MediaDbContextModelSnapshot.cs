@@ -353,6 +353,58 @@ namespace Platform.Modules.Media.Migrations
                     b.ToTable("media_link_cards", "media");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Media.Loops.MediaLoop", b =>
+                {
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("file_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<int?>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("Failure")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("failure");
+
+                    b.Property<int?>("Frames")
+                        .HasColumnType("integer")
+                        .HasColumnName("frames");
+
+                    b.Property<long?>("Mp4Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("mp4size");
+
+                    b.Property<string>("OutputKey")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("output_key");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("WebmSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("webm_size");
+
+                    b.HasKey("FileId")
+                        .HasName("pk_media_loops");
+
+                    b.ToTable("media_loops", "media");
+                });
+
             modelBuilder.Entity("Platform.Modules.Media.MediaFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -489,6 +541,16 @@ namespace Platform.Modules.Media.Migrations
                         .HasForeignKey("InboxMessageId", "InboxConsumerId")
                         .HasPrincipalKey("MessageId", "ConsumerId")
                         .HasConstraintName("fk_outbox_message_inbox_state_inbox_message_id_inbox_consumer_");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Media.Loops.MediaLoop", b =>
+                {
+                    b.HasOne("Platform.Modules.Media.MediaFile", null)
+                        .WithOne()
+                        .HasForeignKey("Platform.Modules.Media.Loops.MediaLoop", "FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_media_loops_media_files_file_id");
                 });
 
             modelBuilder.Entity("Platform.Modules.Media.Videos.MediaVideo", b =>
