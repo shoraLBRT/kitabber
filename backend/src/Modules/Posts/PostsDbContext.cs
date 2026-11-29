@@ -32,6 +32,15 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
 
     public DbSet<Post> Posts => Set<Post>();
 
+    /// <summary>
+    /// The versions of the published content of posts (E07-09, ADR-0156): one row per post and number. A post is never
+    /// deleted for good (deleting is soft), so its versions stay with it and are hidden with it.
+    /// </summary>
+    public DbSet<PostVersion> PostVersions => Set<PostVersion>();
+
+    /// <summary>One number per version of a post (E07-09, ADR-0156).</summary>
+    public const string PostVersionIndex = "ux_post_versions_post_number";
+
     /// <summary>Who opened a post or saw its card in a period (ADR-0071): one row per post, kind, viewer and day.</summary>
     public DbSet<PostViewMark> ViewMarks => Set<PostViewMark>();
 
@@ -87,6 +96,16 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             post.HasIndex(p => new { p.PublishedAt, p.Id }).IsDescending()
                 .HasDatabaseName(FreshFeedIndex)
                 .HasFilter("status = 'Published' AND deleted_at IS NULL");
+        });
+        modelBuilder.Entity<PostVersion>(version =>
+        {
+            version.ToTable("post_versions");
+            version.HasKey(v => v.Id);
+            version.Property(v => v.Id).ValueGeneratedNever();
+            version.Property(v => v.Body).HasColumnType("jsonb");
+            version.Property(v => v.Kind).HasConversion<string>().HasMaxLength(16);
+            version.Property(v => v.CommentPolicy).HasConversion<string>().HasMaxLength(16);
+            version.HasIndex(v => new { v.PostId, v.Number }).IsUnique().HasDatabaseName(PostVersionIndex);
         });
         modelBuilder.Entity<PostViewMark>(mark =>
         {
