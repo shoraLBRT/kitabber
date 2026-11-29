@@ -45,7 +45,7 @@ const canonical = (found: PostLookup | null | undefined) =>
     : undefined
 
 if (import.meta.server) {
-  // 404 for a missing post, 500 when the API failed (E02-07, ADR-0057).
+  // 404 for a missing post, 410 for one taken off (ADR-0155), 500 when the API failed (E02-07, ADR-0057).
   const code = responseStatus(data.value)
   if (code) setResponseStatus(useRequestEvent()!, code)
   await canonical(data.value)
@@ -114,6 +114,22 @@ async function pin(pinned: boolean): Promise<boolean> {
   return true
 }
 
+// «Снять с публикации» (E07-08, ADR-0155): the site's server takes the author's post off
+// (server/routes/bff/post-unpublish.post.ts); the page stays at its address and shows the draft it answers with. The
+// feeds' pages in the browser are read again without it.
+async function unpublish(): Promise<boolean> {
+  const found = data.value
+  if (found?.status !== 'found') return false
+  try {
+    const post = await $fetch<Post>('/bff/post-unpublish', { method: 'POST', body: { id: found.post.id } })
+    data.value = { ...found, post }
+  } catch {
+    return false
+  }
+  clearNuxtData((key) => key.startsWith('feed:'))
+  return true
+}
+
 useHead(() => ({
   title:
     state.value.status === 'found'
@@ -122,7 +138,9 @@ useHead(() => ({
         ? t('post.notFound')
         : state.value.status === 'sign-in'
           ? t('post.signInRequired')
-          : t('post.post'),
+          : state.value.status === 'gone'
+            ? t('post.gone')
+            : t('post.post'),
 }))
 
 // The preview of a link to the post (E05-24, ADR-0150): rendered on the server, where link readers look. The cover
@@ -172,6 +190,7 @@ useHead(() => {
     :features="features"
     :remove="remove"
     :pin="pin"
+    :unpublish="unpublish"
     :likes="likes"
     :bookmarks="bookmarks"
     :signed-in="account.signedIn"

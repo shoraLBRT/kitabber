@@ -5,7 +5,10 @@ namespace Platform.Modules.Posts;
 /// <summary>Where a post is in its life (FR-POST, ADR-0029).</summary>
 public enum PostStatus
 {
-    /// <summary>Only its author sees it.</summary>
+    /// <summary>
+    /// Only its author sees it. A post that was published and then taken off (E07-08, ADR-0155) is a draft again, with
+    /// its <see cref="Post.PublishedAt"/> kept: see <see cref="Post.IsUnpublished"/>.
+    /// </summary>
     Draft = 1,
 
     /// <summary>Everyone sees it.</summary>
@@ -85,6 +88,10 @@ public sealed class Post
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>
+    /// When the post was first published; <c>null</c> for a post never published. Taking the post off keeps it, and
+    /// publishing it again does not move it (E07-08, ADR-0155).
+    /// </summary>
     public DateTimeOffset? PublishedAt { get; private set; }
 
     public DateTimeOffset? DeletedAt { get; private set; }
@@ -120,6 +127,12 @@ public sealed class Post
     public PostCommentPolicy CommentPolicy { get; private set; } = PostCommentPolicy.Everyone;
 
     public bool IsDeleted => DeletedAt is not null;
+
+    /// <summary>
+    /// Whether the author took the published post off (E07-08, ADR-0155): a draft again, one that was published. Its
+    /// address answers 410 to everyone but the author until it is published again.
+    /// </summary>
+    public bool IsUnpublished => Status == PostStatus.Draft && PublishedAt is not null;
 
     /// <summary>The source of a carried-over post; <c>null</c> for a native one.</summary>
     public PostSource? Source => SourceChannel is not null && SourceMessage is not null
@@ -229,6 +242,7 @@ public sealed class Post
     /// Makes the post visible to everyone; publishing again changes nothing. The checks before publishing (an empty
     /// post, the size limits) are <see cref="PostChecks"/>, run by the endpoint (ADR-0046). Publishing is a new
     /// revision: an autosave of the draft from another tab is then refused instead of editing the post live (ADR-0131).
+    /// Publishing a post that was taken off keeps the date of its first publication (E07-08, ADR-0155).
     /// </summary>
     public void Publish(DateTimeOffset now)
     {
@@ -240,7 +254,32 @@ public sealed class Post
 
         Status = PostStatus.Published;
         Tags = [.. Hashtags.OfBody(Body)];
-        PublishedAt = now;
+        PublishedAt ??= now;
+        UpdatedAt = now;
+        Revision++;
+    }
+
+    /// <summary>
+    /// Takes the published post off (E07-08, ADR-0155): it is the author's draft again, with its address and the date
+    /// of its first publication kept; like any draft it has no tags, so it leaves every feed, and it loses its pin.
+    /// Taking off a post that is not published changes nothing; a repost is only deleted.
+    /// </summary>
+    public void Unpublish(DateTimeOffset now)
+    {
+        EnsureNotDeleted();
+        if (IsRepost)
+        {
+            throw new InvalidOperationException("A repost is only deleted.");
+        }
+
+        if (Status != PostStatus.Published)
+        {
+            return;
+        }
+
+        Status = PostStatus.Draft;
+        Tags = [];
+        PinnedAt = null;
         UpdatedAt = now;
         Revision++;
     }

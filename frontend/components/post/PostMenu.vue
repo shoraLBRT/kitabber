@@ -7,6 +7,7 @@
 // «Заблокировать автора» (E11-06, ADR-0091), for a signed-in reader with the author known, asks first in BlockDialog.
 // «Скрыть» (E11-07, ADR-0119), for a signed-in reader of a published post, hides it from their feeds with a toast.
 // «Закрепить в блоге» and «Открепить» (E04-07, ADR-0126), for the author's published post in their blog, call `pin`.
+// «Снять с публикации» (E07-08, ADR-0155), for the author's published post, asks first in a dialog and calls `unpublish`.
 import { Ellipsis } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
 import BlockDialog from '../blocks/BlockDialog.vue'
@@ -44,6 +45,8 @@ const props = withDefaults(
     pinState?: PostPinState
     /** Pins the post (`true`) or takes the pin off (`false`); `true` once done, `false` when it failed. */
     pin?: (pinned: boolean) => Promise<boolean>
+    /** Takes the author's published post off; `true` once done, `false` when it failed. Missing offers no item. */
+    unpublish?: () => Promise<boolean>
   }>(),
   {
     features: () => noPostMenuFeatures,
@@ -53,18 +56,31 @@ const props = withDefaults(
     hidden: undefined,
     pinState: null,
     pin: undefined,
+    unpublish: undefined,
   },
 )
 
 const emit = defineEmits<{
-  action: [action: Exclude<PostMenuAction, 'delete' | 'copy-link' | 'block' | 'hide' | 'pin' | 'unpin'>]
+  action: [
+    action: Exclude<
+      PostMenuAction,
+      'delete' | 'copy-link' | 'block' | 'hide' | 'pin' | 'unpin' | 'unpublish'
+    >,
+  ]
 }>()
 
 const label = t('post.menu')
 const toast = useToast()
 const isPhone = useMediaQuery(phoneQuery)
 const items = computed(() =>
-  postMenuItems(props.own, props.features, props.author !== null, props.hidePostId !== null, props.pinState),
+  postMenuItems(
+    props.own,
+    props.features,
+    props.author !== null,
+    props.hidePostId !== null,
+    props.pinState,
+    props.unpublish !== undefined,
+  ),
 )
 
 // «Скрыть» (E11-07, ADR-0119): the post leaves the reader's feeds; the page stays, and the settings bring it back.
@@ -86,6 +102,8 @@ const sheetOpen = ref(false)
 const confirmOpen = ref(false)
 const blockOpen = ref(false)
 const deleting = ref(false)
+const unpublishOpen = ref(false)
+const unpublishing = ref(false)
 
 // The link is copied at once, while the tap still counts as the person's gesture; the confirmation opens only once the
 // sheet is gone, so one dialog closes (and gives focus back) before the next one takes it.
@@ -95,6 +113,7 @@ async function choose(id: string) {
   sheetOpen.value = false
   await nextTick()
   if (action === 'delete') confirmOpen.value = true
+  else if (action === 'unpublish') unpublishOpen.value = true
   else if (action === 'block') blockOpen.value = true
   else if (action === 'hide') await hide()
   else if (action === 'pin' || action === 'unpin') await togglePin(action === 'pin')
@@ -109,6 +128,20 @@ async function confirmDelete() {
     else toast.show(t('post.deleteFailed'), { tone: 'error' })
   } finally {
     deleting.value = false
+  }
+}
+
+// «Снять с публикации» (E07-08, ADR-0155): the page takes the post off and shows it as the author's draft again.
+async function confirmUnpublish() {
+  if (!props.unpublish || unpublishing.value) return
+  unpublishing.value = true
+  try {
+    if (await props.unpublish()) {
+      unpublishOpen.value = false
+      toast.show(t('post.unpublishDone'), { tone: 'success' })
+    } else toast.show(t('post.unpublishFailed'), { tone: 'error' })
+  } finally {
+    unpublishing.value = false
   }
 }
 </script>
@@ -161,6 +194,17 @@ async function confirmDelete() {
           @click="confirmDelete"
         >
           {{ t('actions.delete') }}
+        </UiButton>
+      </template>
+    </UiModal>
+    <UiModal v-model:open="unpublishOpen" :title="t('post.unpublishConfirm')">
+      <p class="post-menu__text">{{ t('post.unpublishConfirmText') }}</p>
+      <template #footer>
+        <UiButton variant="secondary" data-autofocus @click="unpublishOpen = false">{{
+          t('actions.cancel')
+        }}</UiButton>
+        <UiButton :loading="unpublishing" data-testid="post-unpublish-confirm" @click="confirmUnpublish">
+          {{ t('post.unpublish') }}
         </UiButton>
       </template>
     </UiModal>

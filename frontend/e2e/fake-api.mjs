@@ -919,9 +919,34 @@ const arabicPost = {
 function post(request, response, url) {
   const [, id] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)$/) ?? []
   const found = posts.find((item) => item.id === id) ?? written.get(id)
+  // A post its author took off (E07-08, ADR-0155) is gone for everyone else.
+  if (found?.status === 'draft' && found.publishedAt && found.authorAccountId !== subject(request))
+    return send(response, 410, { status: 410, code: 'posts.post_unpublished' })
   return found
     ? send(response, 200, pinnedView(request, found))
     : send(response, 404, { status: 404, code: 'posts.post_not_found' })
+}
+
+// Taking a post off (E07-08, ADR-0155): POST /api/v1/posts/{id}/unpublish of a written published post by its author
+// makes it a draft again with its first date kept, in «Черновики»; a seeded post of another author is refused as by
+// the API (posts.not_author), and the seeded posts stay for the other tests.
+function unpublishPost(request, response, url) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const [, id] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/unpublish$/) ?? []
+  if (posts.some((item) => item.id === id))
+    return send(response, 403, { status: 403, code: 'posts.not_author' })
+  const existing = written.get(id)
+  if (!existing || existing.authorAccountId !== account)
+    return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  if (existing.status === 'published')
+    Object.assign(existing, {
+      status: 'draft',
+      updatedAt: new Date().toISOString(),
+      revision: (existing.revision ?? 1) + 1,
+    })
+  else if (!existing.publishedAt) return send(response, 409, { status: 409, code: 'posts.not_published' })
+  return send(response, 200, pinnedView(request, existing))
 }
 
 // Pinning (E04-07, ADR-0126): PUT and DELETE /api/v1/posts/{id}/pin of the author's published post in their personal
@@ -1640,7 +1665,8 @@ async function writePost(request, response, url) {
     if (existing.status !== 'published')
       Object.assign(existing, {
         status: 'published',
-        publishedAt: new Date().toISOString(),
+        // Publishing again a post taken off keeps its first date (E07-08, ADR-0155).
+        publishedAt: existing.publishedAt ?? new Date().toISOString(),
         revision: (existing.revision ?? 1) + 1,
       })
     return send(response, 200, existing)
@@ -1733,6 +1759,7 @@ function ownDrafts(request, response, url) {
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
     revision: p.revision ?? 1,
+    publishedAt: p.publishedAt ?? null,
   }))
   const next = offset + limit < drafts.length ? String(offset + limit) : null
   return send(response, 200, { items, nextCursor: next })
@@ -3505,6 +3532,8 @@ createServer(async (request, response) => {
     return send(response, 204)
   if (/^\/api\/v1\/posts\/[^/]+\/pin$/.test(url.pathname) && ['PUT', 'DELETE'].includes(request.method))
     return pinPost(request, response, url)
+  if (/^\/api\/v1\/posts\/[^/]+\/unpublish$/.test(url.pathname) && request.method === 'POST')
+    return unpublishPost(request, response, url)
   if (url.pathname === '/api/v1/posts/drafts' && request.method === 'GET')
     return ownDrafts(request, response, url)
   if (url.pathname.startsWith('/api/v1/posts/') && request.method === 'GET')

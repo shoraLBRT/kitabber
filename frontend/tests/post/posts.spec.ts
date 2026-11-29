@@ -4,7 +4,9 @@ import { createApiClient } from '../../api/client'
 import type { Profile } from '../../api/profiles'
 import {
   deletePost,
+  isUnpublished,
   pinPost,
+  unpublishPost,
   lookUpPost,
   postIdOf,
   postPath,
@@ -212,6 +214,35 @@ describe('pinPost', () => {
   })
 })
 
+// E07-08 (ADR-0155): taking a post off asks the API with POST and gives the draft or the refusal's status; a post taken
+// off is gone for other readers and marked for its author.
+describe('unpublishPost', () => {
+  it('takes the post off by its id and gives the draft', async () => {
+    const draft = { ...post, status: 'draft' }
+    const fetch = vi.fn(async (_request: Request) => Response.json(draft))
+    const client = createApiClient({ baseUrl: 'http://api.test', fetch })
+    expect(await unpublishPost(client, id)).toEqual({ post: draft })
+    expect(fetch.mock.calls[0]![0].method).toBe('POST')
+    expect(fetch.mock.calls[0]![0].url).toBe(`http://api.test/api/v1/posts/${id}/unpublish`)
+    expect(isUnpublished(draft)).toBe(true)
+    expect(isUnpublished(post)).toBe(false)
+    expect(isUnpublished({ status: 'draft', publishedAt: null })).toBe(false)
+  })
+
+  it('gives the status of a refusal', async () => {
+    const fetch = vi.fn(async () => Response.json({ code: 'posts.not_published' }, { status: 409 }))
+    const client = createApiClient({ baseUrl: 'http://api.test', fetch })
+    expect(await unpublishPost(client, id)).toEqual({ status: 409 })
+  })
+
+  it('looks a post taken off up as gone', async () => {
+    const gone = clientAnswering({
+      [`/api/v1/posts/${id}`]: { status: 410, body: { code: 'posts.post_unpublished' } },
+    })
+    expect(await lookUpPost(gone.client, id)).toEqual({ status: 'gone' })
+  })
+})
+
 describe('PostView', () => {
   // The comments read the API themselves; tests/comments covers them.
   const stubs = {
@@ -255,7 +286,7 @@ describe('PostView', () => {
   })
 
   it('shows a post without a title without a heading, and a draft as a draft', () => {
-    const draft = { ...post, title: null, slug: null, status: 'draft' }
+    const draft = { ...post, title: null, slug: null, status: 'draft', publishedAt: null }
     const wrapper = mountView({
       status: 'found',
       post: draft,
@@ -269,6 +300,24 @@ describe('PostView', () => {
     expect(wrapper.get('[data-testid="post-blog"]').attributes('href')).toBe('/books')
     expect(wrapper.get('[data-testid="post-draft"]').text()).toContain('черновик')
     expect(wrapper.find('[data-testid="post-date"]').exists()).toBe(false)
+  })
+
+  // E07-08 (ADR-0155): the author sees their post taken off marked so; anyone else gets the page that says it is gone.
+  it('marks the author’s post taken off and tells another reader it is gone', () => {
+    const takenOff = { ...post, status: 'draft' }
+    const own = mountView({
+      status: 'found',
+      post: takenOff,
+      blog: anna,
+      author: anna,
+      path: postPath(anna, takenOff),
+      own: true,
+    })
+    expect(own.get('[data-testid="post-draft"]').text()).toBe('снят с публикации')
+
+    const gone = mountView({ status: 'gone' })
+    expect(gone.get('[data-testid="post-gone"] h1').text()).toBe('Пост снят с публикации')
+    expect(gone.find('[data-testid="post"]').exists()).toBe(false)
   })
 
   it('goes without the author when their blog cannot be read', () => {
@@ -330,7 +379,7 @@ describe('PostView', () => {
 
   // E05-23 (ADR-0149): the preview draws the same header, title and blocks, and nothing that acts on the post.
   it('in the preview shows the post without the menu, the comments, the reposts and the action panel', () => {
-    const draft = { ...post, status: 'draft' }
+    const draft = { ...post, status: 'draft', publishedAt: null }
     const found: PostLookup = {
       status: 'found',
       post: draft,

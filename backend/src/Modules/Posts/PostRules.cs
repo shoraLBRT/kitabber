@@ -91,6 +91,17 @@ public static class PostRules
         return !post.IsDeleted && (post.Status == PostStatus.Published || post.AuthorAccountId == accountId);
     }
 
+    /// <summary>
+    /// Whether <paramref name="post"/> is gone for <paramref name="accountId"/> (E07-08, ADR-0155): its author took it
+    /// off, so its address answers 410 to everyone else, a guest too, and search engines drop it. The author still
+    /// sees it as a draft.
+    /// </summary>
+    public static bool IsGoneFor(Post post, Guid? accountId)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+        return !post.IsDeleted && post.IsUnpublished && post.AuthorAccountId != accountId;
+    }
+
     /// <summary>Whether <paramref name="accountId"/> may edit or delete <paramref name="post"/>: only its author.</summary>
     public static bool MayChange(Post post, Guid accountId)
     {

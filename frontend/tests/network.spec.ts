@@ -42,6 +42,8 @@ describe('watchNetwork', () => {
 describe('responseStatus', () => {
   it('answers 404 for missing content, 500 for a failure and nothing for the content', () => {
     expect(responseStatus({ status: 'not-found' })).toBe(404)
+    // A post its author took off (E07-08, ADR-0155) is gone.
+    expect(responseStatus({ status: 'gone' })).toBe(410)
     expect(responseStatus({ status: 'error' })).toBe(500)
     expect(responseStatus({ status: 'found' })).toBeUndefined()
     expect(responseStatus(null)).toBeUndefined()

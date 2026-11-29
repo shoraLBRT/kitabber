@@ -78,6 +78,14 @@ describe('postMenuItems', () => {
     expect(ids('unpinned', false)).toEqual(['copy-link'])
   })
 
+  it('offers the author «Снять с публикации» only for a post that may be taken off (E07-08)', () => {
+    const ids = (canUnpublish: boolean, own = true) =>
+      postMenuItems(own, noPostMenuFeatures, false, false, 'unpinned', canUnpublish).map((item) => item.id)
+    expect(ids(true)).toEqual(['pin', 'unpublish', 'delete'])
+    expect(ids(false)).toEqual(['pin', 'delete'])
+    expect(ids(true, false)).toEqual(['copy-link'])
+  })
+
   it('never offers promotion, donations or gifts', () => {
     const labels = [...postMenuItems(true, allOn), ...postMenuItems(false, allOn)].map((item) => item.label)
     expect(labels.join(' ')).not.toMatch(/продвин|донат|подар/i)
@@ -124,6 +132,30 @@ describe('PostMenu', () => {
     await flushPromises()
     expect(remove).toHaveBeenCalledTimes(1)
     expect(dialog().exists()).toBe(false)
+  })
+
+  it('asks before taking the post off, then says so, or keeps the dialog when it failed (E07-08)', async () => {
+    phone(false)
+    const unpublish = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    mountMenu({ own: true, path, unpublish })
+    await open()
+    expect(labels()).toEqual(['Снять с публикации', 'Удалить'])
+    await choose('unpublish')
+    expect(dialog().text()).toContain('Снять пост с публикации?')
+    expect(unpublish).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="post-unpublish-confirm"]').trigger('click')
+    await flushPromises()
+    expect(dialog().exists()).toBe(true)
+    expect(useToast().toasts.map((toast) => toast.message)).toContain('Не удалось снять пост с публикации')
+
+    await wrapper.get('[data-testid="post-unpublish-confirm"]').trigger('click')
+    await flushPromises()
+    expect(unpublish).toHaveBeenCalledTimes(2)
+    expect(dialog().exists()).toBe(false)
+    expect(useToast().toasts.map((toast) => toast.message)).toContain(
+      'Пост снят с публикации и лежит в черновиках',
+    )
   })
 
   it('keeps the dialog and says so when deleting fails', async () => {
