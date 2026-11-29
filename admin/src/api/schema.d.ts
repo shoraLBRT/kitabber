@@ -2158,6 +2158,8 @@ export interface components {
             /** Format: uuid */
             blogId?: null | string;
             title?: null | string;
+            /** Format: int32 */
+            expectedRevision?: null | number;
         };
         PostReactionsView: {
             /** Format: uuid */
@@ -2202,6 +2204,11 @@ export interface components {
             repostText?: null | string;
             /** Format: date-time */
             pinnedAt?: null | string;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            revision: number;
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];
@@ -4881,6 +4888,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

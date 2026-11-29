@@ -64,6 +64,8 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             post.Property(p => p.SourceMessage).HasMaxLength(SourceKeyMaxLength);
             post.Property(p => p.SourceUrl).HasMaxLength(SourceUrlMaxLength);
             post.Property(p => p.RepostText).HasMaxLength(PostRules.RepostTextMaxLength);
+            // Two edits made from one revision race: the later save finds the row changed (ADR-0131).
+            post.Property(p => p.Revision).HasDefaultValue(1).IsConcurrencyToken();
             post.Ignore(p => p.IsDeleted);
             post.Ignore(p => p.IsRepost);
             post.Ignore(p => p.Source);

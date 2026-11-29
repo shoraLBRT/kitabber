@@ -52,6 +52,7 @@ function item(
     images: {},
     imagePreviews: {},
     viewCount: 0,
+    revision: 1,
   }
   return { post, author: anna, topic: null, bestComment: null, pinned: false, ...extra }
 }

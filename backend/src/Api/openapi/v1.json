@@ -3021,6 +3021,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -8360,6 +8370,13 @@
               "null",
               "string"
             ]
+          },
+          "expectedRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -8524,6 +8541,11 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
           }
         }
       },

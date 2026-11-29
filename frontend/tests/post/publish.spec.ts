@@ -80,7 +80,7 @@ describe('publishPost', () => {
     })
     expect(
       await publishPost(clientAnswering([400, { errors: { blogId: ['Такого блога нет.'] } }]).client, input),
-    ).toEqual({ status: 'invalid', errors: { blogId: 'Такого блога нет.' }, draftId: null })
+    ).toEqual({ status: 'invalid', errors: { blogId: 'Такого блога нет.' }, draftId: null, revision: null })
   })
 
   it('leads to the post by its id when the blog cannot be read', async () => {

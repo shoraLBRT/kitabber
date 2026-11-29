@@ -45,6 +45,7 @@ function bookmarkedPost(id: string, title: string | null, gone = false): Bookmar
     images: {},
     imagePreviews: {},
     viewCount: 0,
+    revision: 1,
   }
   return {
     postId: id,

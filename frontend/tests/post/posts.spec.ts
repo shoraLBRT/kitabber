@@ -67,6 +67,7 @@ const post: Post = {
   images: {},
   imagePreviews: {},
   viewCount: 0,
+  revision: 1,
 }
 
 describe('post address', () => {

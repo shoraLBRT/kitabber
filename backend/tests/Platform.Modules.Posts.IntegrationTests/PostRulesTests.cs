@@ -27,6 +27,20 @@ public sealed class PostRulesTests
         Assert.False(post.IsDeleted);
     }
 
+    [Fact]
+    public void EveryEditMovesTheRevisionOn()
+    {
+        var post = Post.CreateDraft(_author, _blog, null, _body, _now);
+        Assert.Equal(1, post.Revision);
+
+        post.Edit(_blog, "Первый", _body, _now.AddSeconds(5));
+        post.Edit(_blog, "Второй", _body, _now.AddSeconds(10));
+        post.Publish(_now.AddSeconds(15));
+        post.Publish(_now.AddSeconds(20));
+
+        Assert.Equal(4, post.Revision);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
