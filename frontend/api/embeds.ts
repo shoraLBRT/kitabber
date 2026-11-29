@@ -1,6 +1,6 @@
 // What a link pasted into the «Эмбед» block becomes (E05-14, ADR-0140). GET /editor/embeds says whether the link is on
 // the server's allow list and gives the service, the content's id and the canonical link; GET /link-preview (ADR-0138)
-// gives the title. A link off the list becomes a card; the title is a nicety, so a link without a preview still is one.
+// gives the title. A link off the list is `card`: the editor makes it a «Ссылка-карточка» block (ADR-0144).
 import type { ApiClient } from './client'
 
 export type EmbedResolution =
@@ -22,7 +22,8 @@ export async function resolveEmbed(client: ApiClient, url: string): Promise<Embe
         title: await titleOf(client, data.url),
       }
     }
-    if (response.status === 422) return { status: 'card', url, title: await titleOf(client, url) }
+    // The editor turns it into a «Ссылка-карточка» block, which asks for the whole card itself (ADR-0144).
+    if (response.status === 422) return { status: 'card', url, title: '' }
     return { status: 'error' }
   } catch {
     return { status: 'error' }

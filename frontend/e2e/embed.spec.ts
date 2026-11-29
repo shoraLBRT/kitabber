@@ -58,12 +58,12 @@ test.describe('блок «Эмбед»', () => {
     await expect(video.getByTestId('embed-preview')).toContainText('YouTube')
     await expect(video.locator('iframe')).toHaveCount(0)
 
-    const card = await addEmbed(page, 'https://example.com/article')
+    // A link off the list becomes a «Ссылка-карточка» block in the embed's place (ADR-0144).
+    await addEmbed(page, 'https://example.com/article')
+    const card = page.getByTestId('link-card-block')
     await expect(card).toHaveAttribute('data-state', 'card')
-    await expect(card.getByRole('status')).toHaveText(
-      'Этот сервис нельзя встроить: ссылка будет показана карточкой.',
-    )
-    await expect(card.getByTestId('embed-preview')).toContainText('Страница example.com')
+    await expect(card.getByTestId('link-card-preview')).toContainText('Страница example.com')
+    await expect(blocks(page)).toHaveCount(1)
 
     await press(page.getByTestId('editor-publish'))
     await page.waitForURL(/\/u\/anna\/[0-9a-f-]{36}$/)
@@ -71,7 +71,7 @@ test.describe('блок «Эмбед»', () => {
     const embed = post.getByTestId('post-block-embed').first()
     await expect(embed.getByTestId('embed-facade')).toBeVisible()
     await expect(post.locator('iframe')).toHaveCount(0)
-    await expect(post.getByTestId('embed-card')).toHaveAttribute('href', 'https://example.com/article')
+    await expect(post.getByTestId('post-block-link')).toHaveAttribute('href', 'https://example.com/article')
 
     await press(embed.getByRole('button', { name: 'Загрузить содержимое YouTube' }))
     const frame = embed.getByTestId('embed-iframe')

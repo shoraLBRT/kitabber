@@ -89,6 +89,7 @@ export type PostBlock =
   | GalleryBlock
   | VideoBlock
   | EmbedBlock
+  | LinkBlock
 
 /**
  * The content of an outside service (E05-14, ADR-0140): the service of the allow list and the content's id the server
@@ -100,6 +101,20 @@ export interface EmbedBlock {
   type: 'embed'
   data: { service: string; id: string; url: string; title: string; caption: string }
 }
+
+/**
+ * A link as a card (E05-13, ADR-0144): the title, description, site name and picture (an upload of the author, '' for
+ * none) are what the server read for the link when the post was saved, never what the editor sent; a link without a
+ * preview keeps only its address. Editor.js calls the tool `linkCard` (its inline link tool is `link`).
+ */
+export interface LinkBlock {
+  id: string
+  type: 'link'
+  data: { url: string; title: string; description: string; siteName: string; image: string }
+}
+
+/** The Editor.js tool of a document block type, where the two names differ. */
+const toolOf: Partial<Record<string, string>> = { link: 'linkCard' }
 
 export type BlockType = PostBlock['type']
 
@@ -131,6 +146,7 @@ export function isEmptyDocument(document: PostDocument): boolean {
       block.type !== 'gallery' &&
       block.type !== 'video' &&
       block.type !== 'embed' &&
+      block.type !== 'link' &&
       blockText(block).trim() === '',
   )
 }
@@ -166,6 +182,8 @@ export function blockText(block: PostBlock): string {
       return stripTags(block.data.caption)
     case 'embed':
       return `${block.data.title} ${stripTags(block.data.caption)}`.trim()
+    case 'link':
+      return block.data.title
   }
 }
 
@@ -235,6 +253,22 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
               url: data.url,
               title: typeof data.title === 'string' ? data.title : '',
               caption: text(data.caption),
+            },
+          }
+        : []
+    // A link card without a link (still empty, on its way, or its link failed) is left out (link-card.ts). The card's
+    // fields go as the tool has them: the server fills them again on saving (ADR-0144).
+    case 'linkCard':
+      return typeof data.url === 'string' && data.url !== ''
+        ? {
+            id,
+            type: 'link',
+            data: {
+              url: data.url,
+              title: typeof data.title === 'string' ? data.title : '',
+              description: typeof data.description === 'string' ? data.description : '',
+              siteName: typeof data.siteName === 'string' ? data.siteName : '',
+              image: typeof data.image === 'string' ? data.image : '',
             },
           }
         : []
@@ -311,7 +345,7 @@ export function toEditorData(document: PostDocument): OutputData {
   return {
     blocks: document.blocks.map((block) => ({
       id: block.id,
-      type: block.type,
+      type: toolOf[block.type] ?? block.type,
       data: JSON.parse(JSON.stringify(block.data)) as Record<string, unknown>,
     })),
   }

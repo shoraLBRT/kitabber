@@ -44,6 +44,17 @@ export type ViewBlock =
       title: string
       caption: string
     }
+  | {
+      kind: 'link'
+      key: string
+      url: string
+      host: string
+      title: string
+      description: string
+      siteName: string
+      /** The picture the server copied for the card, a file id of PostView.images; '' for none. */
+      image: string
+    }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
@@ -164,6 +175,22 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         host: linkHost(url),
         title: isString(title) ? title : '',
         caption: isString(caption) ? inlineHtml(caption) : '',
+      }
+    }
+    // E05-13, ADR-0144: a card of plain text the server read, or a plain address when it has none; without an http(s)
+    // link nothing at all.
+    case 'link': {
+      const { url, title, description, siteName, image } = data
+      if (!isString(url) || !/^https?:\/\//i.test(url)) return null
+      return {
+        kind: 'link',
+        key,
+        url,
+        host: linkHost(url),
+        title: isString(title) ? title : '',
+        description: isString(description) ? description : '',
+        siteName: isString(siteName) ? siteName : '',
+        image: isString(image) ? image : '',
       }
     }
     default:

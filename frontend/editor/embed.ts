@@ -1,8 +1,9 @@
 // The «Эмбед» block of the editor (E05-14, ADR-0140): the content of an outside service by its link. The author pastes
 // a link into the block (or pastes a link of a known service into the text, which makes the block); the server says
 // whether the link is on its allow list (YouTube, RuTube, VK Видео, Telegram, Vimeo) and gives the service and the
-// content's id, which is all the block keeps with the canonical link and the title. A link off the list becomes a card
-// with its title and host. States, on the figure as data-state: `empty` (the link field), `loading`, `embed` (the
+// content's id, which is all the block keeps with the canonical link and the title. A link off the list becomes a
+// «Ссылка-карточка» block in its place (link-card.ts, ADR-0144); the `card` state is left for embeds saved as cards
+// before it. States, on the figure as data-state: `empty` (the link field), `loading`, `embed` (the
 // service and the title: the editor never loads the service's player), `card` (with a note that the service cannot be
 // embedded) and `error` (the reason, with the link field to fix it). A block without a link is left out of the saved
 // document (document.ts).
@@ -210,6 +211,13 @@ export class EmbedTool implements BlockTool {
       this.data = { service: outcome.service, id: outcome.id, url: outcome.url, title: outcome.title }
       this.show('embed')
     } else if (outcome.status === 'card') {
+      // A link the server does not embed becomes a «Ссылка-карточка» block in this one's place (ADR-0144), which asks
+      // the server for its card; the embed's own card is only read from documents saved before.
+      const index = this.block ? this.api.blocks.getBlockIndex(this.block.id) : -1
+      if (index >= 0) {
+        this.api.blocks.insert('linkCard', { url: outcome.url, resolve: true }, undefined, index, true, true)
+        return
+      }
       this.data = { service: 'link', id: '', url: outcome.url, title: outcome.title }
       this.show('card')
     } else {

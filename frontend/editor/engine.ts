@@ -13,6 +13,7 @@ import { ImageTool, type ImageToolConfig, type ImageUpload } from './image'
 import { GalleryTool } from './gallery'
 import { VideoTool, type VideoToolConfig } from './video'
 import { EmbedTool } from './embed'
+import { LinkCardTool } from './link-card'
 import { acceptFiles, type FileBlock } from './files'
 import { QuoteTool } from './quote'
 import { TextTool } from './text'
@@ -76,6 +77,7 @@ const messages = {
     Gallery: t('editor.galleryBlock'),
     Video: t('editor.videoBlock'),
     Embed: t('editor.embedBlock'),
+    'Link card': t('editor.linkCardBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -155,6 +157,9 @@ export const createEditorJs: CreateEngine = async ({
         class: EmbedTool as unknown as ToolConstructable,
         inlineToolbar: ['bold', 'italic', 'marker', 'link'],
       },
+      // «Ссылка-карточка», E05-13: a link as a card the server makes, or a plain address (link-card.ts, ADR-0144). The
+      // document calls it `link`; this name is taken by the inline link tool below.
+      linkCard: { class: LinkCardTool as unknown as ToolConstructable },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.
       link: { class: LinkTool as unknown as ToolConstructable },
