@@ -1,6 +1,8 @@
-// Uploading a file through the media service (E06-01, ADR-0030), here for the avatar (E04-03, ADR-0034). The API
-// checks the type by content and the size; the outcome is what the form tells the person.
+// Uploading a file through the media service (E06-01, ADR-0030), here for the avatar (E04-03, ADR-0034), the pictures
+// of a post (E05-06) and its videos (E06-14, ADR-0136). The API checks the type by content and the size; the outcome is
+// what the form tells the person.
 import type { ApiClient, components } from './client'
+import type { VideoProgress } from '../editor/video'
 
 export type UploadedMedia = components['schemas']['UploadedMedia']
 
@@ -29,5 +31,54 @@ export async function uploadMedia(client: ApiClient, file: Blob, fileName: strin
     return { status: 'error' }
   } catch {
     return { status: 'error' }
+  }
+}
+
+export type VideoState = components['schemas']['VideoState']
+
+/** The poster of a ready video (E06-14, ADR-0136): GET /api/v1/media/{id}/video/poster.jpg, public (ADR-0135). */
+export function videoPosterPath(media: string): string {
+  return `/api/v1/media/${encodeURIComponent(media)}/video/poster.jpg`
+}
+
+/** The realtime event of the own account's topic: the processing of one of the person's videos moved (ADR-0135). */
+export const videoEventType = 'media.video'
+
+/**
+ * The processing of a video for the editor's «Видео» block (E06-14, ADR-0136): the API's state, with the poster's API
+ * path made a link the browser opens from `apiBase` (public.apiBase, '' behind the stand's proxy).
+ */
+export function videoProgressOf(state: VideoState, apiBase: string): VideoProgress {
+  const status = (['pending', 'processing', 'ready', 'failed'] as const).find(
+    (known) => known === state.status,
+  )
+  return {
+    media: state.mediaId,
+    status: status ?? 'processing',
+    progress: state.progress,
+    failure: state.failure,
+    poster: state.posterUrl ? `${apiBase}${state.posterUrl}` : null,
+    width: state.width,
+    height: state.height,
+  }
+}
+
+/** True for the data of a `media.video` event that reads as a VideoState. */
+export function isVideoState(data: unknown): data is VideoState {
+  const state = data as Partial<VideoState> | null
+  return (
+    typeof state?.mediaId === 'string' &&
+    typeof state.status === 'string' &&
+    typeof state.progress === 'number'
+  )
+}
+
+/** GET /media/{id}/video: the processing of the caller's own video; `null` when it is not theirs or cannot be read. */
+export async function loadVideoState(client: ApiClient, mediaId: string): Promise<VideoState | null> {
+  try {
+    const { data } = await client.GET('/api/v1/media/{id}/video', { params: { path: { id: mediaId } } })
+    return data ?? null
+  } catch {
+    return null
   }
 }

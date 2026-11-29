@@ -42,7 +42,7 @@ public sealed class BlockDocumentValidatorTests
     }
 
     [Theory]
-    [InlineData("""{"id": "a", "type": "video", "data": {}}""", "blocks[0].type")]
+    [InlineData("""{"id": "a", "type": "audio", "data": {}}""", "blocks[0].type")]
     [InlineData("""{"id": "a", "type": "Paragraph", "data": {"text": ""}}""", "blocks[0].type")]
     [InlineData("""{"id": "a", "data": {"text": ""}}""", "blocks[0].type")]
     [InlineData("""{"id": "a", "type": "paragraph", "data": {"text": "", "html": "x"}}""", "blocks[0].data.html")]
@@ -110,7 +110,7 @@ public sealed class BlockDocumentValidatorTests
             {"version": 1, "blocks": [
               {"id": "a", "type": "delimiter", "data": {}},
               {"id": "b", "type": "delimiter", "data": {}},
-              {"id": "c", "type": "video", "data": {}}
+              {"id": "c", "type": "audio", "data": {}}
             ]}
             """);
 
@@ -324,6 +324,50 @@ public sealed class BlockDocumentValidatorTests
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.Path == path);
     }
+
+    [Fact]
+    public void VideoKeepsItsFileAndACleanCaption()
+    {
+        var result = Validate("""
+            {"version": 1, "blocks": [{"id": "v1", "type": "video", "data": {
+              "caption": "Закат <b>у моря</b><script>x</script>", "media": "0192F0A1-2B3C-7D4E-8F90-A1B2C3D4E5F6"}}]}
+            """);
+
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+        Assert.Equal(
+            """{"version":1,"blocks":[{"id":"v1","type":"video","data":{"media":"0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6","""
+            + "\"caption\":\"Закат <b>у моря</b>\"}}]}",
+            result.Document!.ToJsonString(_readable));
+        Assert.True(_validator.HasContent(result.Document!));
+    }
+
+    [Theory]
+    [InlineData("""{}""", "blocks[0].data.media")]
+    [InlineData("""{"media": "x"}""", "blocks[0].data.media")]
+    [InlineData("""{"media": "00000000-0000-0000-0000-000000000000"}""", "blocks[0].data.media")]
+    [InlineData("""{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "poster": "x"}""", "blocks[0].data.poster")]
+    public void VideoWithoutAValidFileIsRejected(string data, string path)
+    {
+        var result = Validate($$$"""{"version": 1, "blocks": [{"id": "v1", "type": "video", "data": {{{data}}}}]}""");
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.Path == path);
+    }
+
+    [Fact]
+    public void VideoCaptionIsAtMostThreeHundredCharacters()
+    {
+        var ok = Validate(VideoWithCaption(new string('я', BlockSchemas.ImageCaptionMaxLength)));
+        var tooLong = Validate(VideoWithCaption(new string('я', BlockSchemas.ImageCaptionMaxLength + 1)));
+
+        Assert.True(ok.IsValid);
+        Assert.Contains(tooLong.Errors, e => e.Path == "blocks[0].data.caption");
+    }
+
+    private static string VideoWithCaption(string caption) => $$$"""
+        {"version": 1, "blocks": [{"id": "v1", "type": "video", "data": {
+          "media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "caption": "{{{caption}}}"}}]}
+        """;
 
     private static string GalleryOf(int count)
     {

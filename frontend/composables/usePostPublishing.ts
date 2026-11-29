@@ -6,8 +6,9 @@
 import type { DraftSaveInput, DraftSaveOutcome } from '~/api/drafts'
 import type { PublishInput, PublishOutcome } from '~/api/publish'
 import type { Topic } from '~/api/topics'
-import type { MediaUpload } from '~/api/media'
+import { isVideoState, videoEventType, videoProgressOf, type MediaUpload, type VideoState } from '~/api/media'
 import type { ImageUpload } from '~/editor/image'
+import type { VideoToolConfig } from '~/editor/video'
 import type { QuickPostHandoff } from '~/editor/quick-post'
 
 export function usePostPublishing() {
@@ -41,13 +42,53 @@ export function usePostPublishing() {
     return outcome.status === 'uploaded' ? { status: 'uploaded', media: outcome.media.id } : outcome
   }
 
+  // The «Видео» block (E06-14, ADR-0136): the upload through server/routes/bff/video.post.ts, the processing from the
+  // account's `media.video` events and, after a reconnect or when a block is drawn again, from bff/video-state.
+  const apiBase = useRuntimeConfig().public.apiBase as string
+  const channel = useRealtime()
+  const video: VideoToolConfig = {
+    async upload(file) {
+      if (!account.value.signedIn) return { status: 'unauthorized' }
+      const form = new FormData()
+      form.append('file', file, file.name)
+      const outcome = await $fetch<MediaUpload>('/bff/video', { method: 'POST', body: form }).catch(
+        (): MediaUpload => ({ status: 'error' }),
+      )
+      if (outcome.status !== 'uploaded') return outcome
+      const state = outcome.media.video
+      return {
+        status: 'uploaded',
+        media: outcome.media.id,
+        video: state ? videoProgressOf(state, apiBase) : null,
+      }
+    },
+    async state(media) {
+      const answer = await $fetch<{ video: VideoState | null }>('/bff/video-state', {
+        query: { media },
+      }).catch(() => null)
+      return answer?.video ? videoProgressOf(answer.video, apiBase) : null
+    },
+    follow(onProgress, onReconnect) {
+      if (!channel) return () => undefined
+      const offEvent = channel.on((event) => {
+        if (event.type === videoEventType && event.topic.startsWith('account:') && isVideoState(event.data))
+          onProgress(videoProgressOf(event.data, apiBase))
+      })
+      const offReconnect = channel.onReconnect(onReconnect)
+      return () => {
+        offEvent()
+        offReconnect()
+      }
+    },
+  }
+
   /** A published post opens on its page; the feeds ask again when they open next, so the new post is there. */
   function openPublished(path: string, replace = false) {
     clearNuxtData((key) => key.startsWith('feed'))
     void navigateTo(path, { replace })
   }
 
-  return { account, publish, saveDraft, uploadImage, openPublished }
+  return { account, publish, saveDraft, uploadImage, video, openPublished }
 }
 
 /** The topics a post can go to; an unavailable list leaves «Без темы» only. Read once per page and shared. */

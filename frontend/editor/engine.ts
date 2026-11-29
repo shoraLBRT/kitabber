@@ -11,6 +11,7 @@ import { searchOnPhone } from './menu'
 import { moveBlocks } from './move'
 import { ImageTool, type ImageToolConfig, type ImageUpload } from './image'
 import { GalleryTool } from './gallery'
+import { VideoTool, type VideoToolConfig } from './video'
 import { QuoteTool } from './quote'
 import { TextTool } from './text'
 import { LinkTool, MarkerTool } from './tools'
@@ -24,6 +25,8 @@ export interface EngineOptions {
   onChange: () => void
   /** Uploads a picked picture for the «Фото» block (E05-06); without it the block reports every upload failed. */
   uploadImage?: (file: File) => Promise<ImageUpload>
+  /** Uploads a video for the «Видео» block and follows its processing (E06-14); without it every upload fails. */
+  video?: VideoToolConfig
 }
 
 export interface EditorEngine {
@@ -67,6 +70,7 @@ const messages = {
     Delimiter: t('editor.delimiter'),
     Image: t('editor.image'),
     Gallery: t('editor.galleryBlock'),
+    Video: t('editor.videoBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -80,7 +84,14 @@ const messages = {
 }
 
 /** Editor.js, loaded on demand: it touches the DOM, so it never runs on the server. */
-export const createEditorJs: CreateEngine = async ({ holder, data, placeholder, onChange, uploadImage }) => {
+export const createEditorJs: CreateEngine = async ({
+  holder,
+  data,
+  placeholder,
+  onChange,
+  uploadImage,
+  video,
+}) => {
   const { default: EditorJS } = await import('@editorjs/editorjs')
   const editor = new EditorJS({
     holder,
@@ -126,6 +137,12 @@ export const createEditorJs: CreateEngine = async ({ holder, data, placeholder, 
         class: GalleryTool as unknown as ToolConstructable,
         inlineToolbar: ['bold', 'italic', 'marker', 'link'],
         config: { upload: uploadImage ?? (async () => ({ status: 'error' })) } satisfies ImageToolConfig,
+      },
+      // «Видео», E06-14: one uploaded video, its processing and then its poster, with a caption (video.ts).
+      video: {
+        class: VideoTool as unknown as ToolConstructable,
+        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        ...(video ? { config: video } : {}),
       },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.
