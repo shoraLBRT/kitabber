@@ -81,6 +81,23 @@ public sealed class SearchIndexingTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Empty(await Index.SearchAsync(SearchIndexKind.Posts, "воспитывать", 10, Ct));
     }
 
+    // E07-08, ADR-0155: a post its author took off leaves the index, and comes back once it is published again.
+    [Fact]
+    public async Task UnpublishedPostLeavesTheIndexAndComesBackWhenPublishedAgain()
+    {
+        var post = await SavePostAsync("Про звёзды", "Звёзды светят ночью.", publish: true);
+        await PublishAsync(new PostChanged(post.Id, _at));
+        Assert.Contains(Index.Documents(SearchIndexKind.Posts), d => d.Id == post.Id);
+
+        await ChangePostAsync(post.Id, p => p.Unpublish(_at.AddHours(1)));
+        await PublishAsync(new PostChanged(post.Id, _at.AddHours(1)));
+        Assert.DoesNotContain(Index.Documents(SearchIndexKind.Posts), d => d.Id == post.Id);
+
+        await ChangePostAsync(post.Id, p => p.Publish(_at.AddHours(2)));
+        await PublishAsync(new PostChanged(post.Id, _at.AddHours(2)));
+        Assert.Equal([post.Id], await Index.SearchAsync(SearchIndexKind.Posts, "звёзды", 10, Ct));
+    }
+
     [Fact]
     public async Task EditedPostIsIndexedAsItIsNowWhateverTheOrderOfTheEvents()
     {

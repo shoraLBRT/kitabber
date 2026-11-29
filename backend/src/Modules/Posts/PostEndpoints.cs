@@ -78,7 +78,10 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// <param name="Source">Where a carried-over post came from; <c>null</c> for a native post.</param>
 /// <param name="CreatedAt">When it was created.</param>
 /// <param name="UpdatedAt">When it last changed.</param>
-/// <param name="PublishedAt">When it was published; <c>null</c> for a draft.</param>
+/// <param name="PublishedAt">
+/// When it was first published; <c>null</c> for a post never published. A <c>draft</c> with a date is a post its author
+/// took off (E07-08, ADR-0155).
+/// </param>
 /// <param name="Images">
 /// The pictures of the image blocks (ADR-0049), keyed by the file id the block names: signed sources of a responsive
 /// picture (ADR-0040), widest last. A file that is no longer an uploaded image has no entry.
@@ -155,6 +158,12 @@ public sealed class PostEndpoints : IApiEndpoints
     public const string RepostNotEditableCode = "posts.repost_not_editable";
     public const string RevisionConflictCode = "posts.revision_conflict";
 
+    /// <summary>The author took the post off (E07-08, ADR-0155): its address answers 410 to everyone else.</summary>
+    public const string PostUnpublishedCode = "posts.post_unpublished";
+
+    /// <summary>Only a published post is taken off (E07-08, ADR-0155).</summary>
+    public const string NotPublishedCode = "posts.not_published";
+
     public void MapV1(IEndpointRouteBuilder v1)
     {
         var posts = v1.MapGroup("/posts").WithTags("Posts");
@@ -170,6 +179,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .Produces<PostView>()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status410Gone)
             .WithName("GetPost")
             .WithSummary("A published post, or the signed-in author's own draft");
         posts.MapPut("/{id:guid}", UpdateAsync)
@@ -199,6 +209,15 @@ public sealed class PostEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("PublishPost")
             .WithSummary("Publishes the author's draft once it passes the checks; a published post stays as it is");
+        posts.MapPost("/{id:guid}/unpublish", UnpublishAsync)
+            .RequireAuthorization()
+            .Produces<PostView>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("UnpublishPost")
+            .WithSummary("Takes the author's published post off: a draft again, its address kept; taking it off again changes nothing");
     }
 
     private static async Task<IResult> CreateAsync(
@@ -258,6 +277,13 @@ public sealed class PostEndpoints : IApiEndpoints
         Guid id, ClaimsPrincipal user, PostsDbContext db, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct)
     {
         var post = await db.Posts.AsNoTracking().Where(p => p.Id == id).WithShownOriginals(db).SingleOrDefaultAsync(ct);
+        if (post is not null && PostRules.IsGoneFor(post, AccountOf(user)))
+        {
+            // The author took the post off (ADR-0155): gone, not missing, so search engines drop the address.
+            return ApiProblems.Problem(
+                StatusCodes.Status410Gone, PostUnpublishedCode, "Gone", "Автор снял пост с публикации.");
+        }
+
         if (post is null || !PostRules.MaySee(post, AccountOf(user)))
         {
             return ApiProblems.NotFound(PostNotFoundCode);
@@ -407,17 +433,68 @@ public sealed class PostEndpoints : IApiEndpoints
             return ApiProblems.Validation(problems, "The post does not pass the checks of publishing.");
         }
 
+        // A post taken off and published again (ADR-0155) was announced the first time: no one is notified twice.
+        var first = post.PublishedAt is null;
         post.Publish(time.GetUtcNow());
         // The post and its events are one change (ADR-0094): search finds it from then on, and the subscribers who
         // asked for it are notified (ADR-0118).
         await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
-        await outbox.Publish(new PostPublished(post.Id, post.BlogId, post.AuthorAccountId, post.PublishedAt!.Value), ct);
-        if (PostMentions.Notified(post.Body) is { Count: > 0 } mentioned)
+        if (first)
+        {
+            await outbox.Publish(new PostPublished(post.Id, post.BlogId, post.AuthorAccountId, post.PublishedAt!.Value), ct);
+        }
+
+        if (first && PostMentions.Notified(post.Body) is { Count: > 0 } mentioned)
         {
             // The blogs the post mentions are told (ADR-0148).
             await outbox.Publish(new PostMentioned(post.Id, post.AuthorAccountId, mentioned, post.PublishedAt!.Value), ct);
         }
 
+        await db.SaveChangesAsync(ct);
+        await feed.InvalidateAsync(ct);
+        return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
+    }
+
+    // E07-08, ADR-0155: the author takes the published post off. It is a draft again, in «Черновики», with its address
+    // and the date of its first publication; search drops it and every cached feed page goes.
+    private static async Task<IResult> UnpublishAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        PostsDbContext db,
+        IModuleOutbox<PostsDbContext> outbox,
+        IMediaLibrary media,
+        IBlogDirectory blogs,
+        FeedPageCache feed,
+        TimeProvider time,
+        CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == id, ct);
+        if (ChangeProblem(post, account) is { } refused)
+        {
+            return refused;
+        }
+
+        if (post!.IsRepost)
+        {
+            // A repost is only deleted (ADR-0117).
+            return ApiProblems.Conflict(RepostNotEditableCode, "A repost is only deleted.");
+        }
+
+        if (post.Status != PostStatus.Published)
+        {
+            return post.IsUnpublished
+                ? TypedResults.Ok(await ViewAsync(post, media, blogs, ct))
+                : ApiProblems.Conflict(NotPublishedCode, "Only a published post is taken off.");
+        }
+
+        post.Unpublish(time.GetUtcNow());
+        // A post taken off leaves search (ADR-0094), in the same change as the post.
+        await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
         await db.SaveChangesAsync(ct);
         await feed.InvalidateAsync(ct);
         return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));

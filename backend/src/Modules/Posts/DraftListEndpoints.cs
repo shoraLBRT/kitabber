@@ -19,6 +19,10 @@ namespace Platform.Modules.Posts;
 /// <param name="CreatedAt">When it was created.</param>
 /// <param name="UpdatedAt">When it was last edited: the section is in this order, newest first.</param>
 /// <param name="Revision">The version of the text (ADR-0131).</param>
+/// <param name="PublishedAt">
+/// When it was first published: a post its author took off (E07-08, ADR-0155), marked «снят с публикации»; <c>null</c>
+/// for a draft never published.
+/// </param>
 public sealed record DraftView(
     Guid Id,
     Guid BlogId,
@@ -26,7 +30,8 @@ public sealed record DraftView(
     string Excerpt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    int Revision);
+    int Revision,
+    DateTimeOffset? PublishedAt);
 
 /// <summary>The position in the section «Черновики»: the last edit time, then the id (ADR-0006, ADR-0132).</summary>
 public sealed record DraftListCursor(DateTimeOffset UpdatedAt, Guid Id);
@@ -84,7 +89,7 @@ public sealed class DraftListEndpoints : IApiEndpoints
         var result = page.ToPage(rows, p => new DraftListCursor(p.UpdatedAt, p.Id));
         return TypedResults.Ok(new CursorPage<DraftView>(
             [.. result.Items.Select(p => new DraftView(
-                p.Id, p.BlogId, p.Title, ExcerptOf(p.Body), p.CreatedAt, p.UpdatedAt, p.Revision))],
+                p.Id, p.BlogId, p.Title, ExcerptOf(p.Body), p.CreatedAt, p.UpdatedAt, p.Revision, p.PublishedAt))],
             result.NextCursor));
     }
 
