@@ -28,6 +28,7 @@ import {
   withEdited,
   type Comment,
   type CommentArrival,
+  type CommentAttachmentInput,
   type CommentEdit,
   type CommentSend,
   type CommentSort,
@@ -41,6 +42,7 @@ import {
   type FormTarget,
 } from '../components/comments/context'
 import { commentDraftKey, draftStorage, forgetCommentDraft } from '../utils/comment-draft'
+import { attachmentInputs, localAttachments, type CommentAttachmentDraft } from '../utils/comment-attachments'
 import { readCommentSort, saveCommentSort } from '../utils/comment-sort'
 import { phoneQuery } from './useMediaQuery'
 import { useRealtimeTopic } from './useRealtime'
@@ -54,9 +56,17 @@ const editFailure = t('comments.editFailed')
 const editSignedOut = t('comments.editSignedOut')
 
 /** The send goes through the site's own server, which holds the access token (server/routes/bff/comments.post.ts). */
-async function post(postId: string, text: string, parentId: string | null): Promise<CommentSend> {
+async function post(
+  postId: string,
+  text: string,
+  parentId: string | null,
+  attachments: CommentAttachmentInput[],
+): Promise<CommentSend> {
   try {
-    return await $fetch<CommentSend>('/bff/comments', { method: 'POST', body: { postId, text, parentId } })
+    return await $fetch<CommentSend>('/bff/comments', {
+      method: 'POST',
+      body: { postId, text, parentId, attachments },
+    })
   } catch {
     return { status: 'error' }
   }
@@ -228,8 +238,9 @@ export function useComments(postId: () => string, branchId: () => string | null 
       state.value = { ...state.value, comments: change(state.value.comments) }
   }
 
-  async function send(text: string, parentId: string | null) {
+  async function send(text: string, parentId: string | null, drafts: CommentAttachmentDraft[] = []) {
     if (state.value.status !== 'found') return
+    const attachments = attachmentInputs(drafts)
     const target = formTarget(parentId)
     const parent = parentId === null ? undefined : state.value.comments.find((c) => c.id === parentId)
     const local: Comment = {
@@ -247,12 +258,13 @@ export function useComments(postId: () => string, branchId: () => string | null 
       deleted: false,
       replies: 0,
       authorBlocked: false,
+      attachments: localAttachments(drafts),
     }
     failures.value = Object.fromEntries(Object.entries(failures.value).filter(([key]) => key !== target))
     pending.value = { ...pending.value, [local.id]: true }
     update((comments) => withComment(comments, local, sort.value))
 
-    const request = post(postId(), local.text, parentId)
+    const request = post(postId(), local.text, parentId, attachments)
     sending = Promise.all([sending, request])
     const result = await request
     pending.value = Object.fromEntries(Object.entries(pending.value).filter(([id]) => id !== local.id))
@@ -265,7 +277,10 @@ export function useComments(postId: () => string, branchId: () => string | null 
     }
     update((comments) => withoutComment(comments, local.id))
     if (result.status === 'blocked') {
-      failures.value = { ...failures.value, [target]: { text, message: blockedByAuthor, blocked: true } }
+      failures.value = {
+        ...failures.value,
+        [target]: { text, message: blockedByAuthor, blocked: true, attachments: drafts },
+      }
       return
     }
     const message =
@@ -274,7 +289,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
         : result.status === 'unauthorized'
           ? signedOut
           : sendFailure
-    failures.value = { ...failures.value, [target]: { text, message } }
+    failures.value = { ...failures.value, [target]: { text, message, attachments: drafts } }
   }
 
   /** Changes the text of an own comment; `null` once the server keeps it, otherwise the reason shown under the form. */

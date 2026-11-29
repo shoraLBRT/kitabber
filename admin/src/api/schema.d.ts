@@ -1861,6 +1861,25 @@ export interface components {
             currentPassword: null | string;
             newPassword: null | string;
         };
+        CommentAttachmentInput: {
+            /** Format: uuid */
+            media: string;
+            /** Format: int32 */
+            width?: null | number;
+            /** Format: int32 */
+            height?: null | number;
+        };
+        CommentAttachmentView: {
+            /** Format: uuid */
+            media: string;
+            kind: string;
+            /** Format: int32 */
+            width: null | number;
+            /** Format: int32 */
+            height: null | number;
+            sources: components["schemas"]["ImageSource"][];
+            preview: null | components["schemas"]["ImagePreview"];
+        };
         CommentEditInput: {
             text: null | string;
         };
@@ -1868,6 +1887,7 @@ export interface components {
             text: null | string;
             /** Format: uuid */
             parentId?: null | string;
+            attachments?: null | components["schemas"]["CommentAttachmentInput"][];
         };
         CommentPlaceView: {
             /** Format: uuid */
@@ -1915,6 +1935,7 @@ export interface components {
             /** Format: int32 */
             replies: number;
             authorBlocked: boolean;
+            attachments: components["schemas"]["CommentAttachmentView"][];
         };
         CommentVisitView: {
             /** Format: uuid */

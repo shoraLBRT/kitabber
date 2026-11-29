@@ -215,6 +215,7 @@ describe('the comment menu', () => {
     kind: 'native',
     authorAccountId: 'a2',
     authorBlocked: false,
+    attachments: [],
     guest: null,
     text: 'Комментарий',
     deleted: false,

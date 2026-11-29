@@ -28,6 +28,12 @@ import type { Profile } from '../../api/profiles'
 import type { Likes } from '../../composables/useLikes'
 import { commentTreeKey, type BranchStatus, type CommentFailure, type FormTarget } from './context'
 import { formatNumber, t } from '../../i18n'
+import {
+  uploadCommentFile,
+  type AttachmentKind,
+  type AttachmentUpload,
+  type CommentAttachmentDraft,
+} from '../../utils/comment-attachments'
 
 const props = withDefaults(
   defineProps<{
@@ -61,6 +67,8 @@ const props = withDefaults(
     freshLeft?: number
     /** How many comments others wrote meanwhile wait behind «N новых» (E09-09, ADR-0112); none hides it. */
     arrived?: number
+    /** Uploads a file picked as a comment's attachment (E09-10); through the site's server by default. */
+    upload?: (file: File, kind: AttachmentKind) => Promise<AttachmentUpload>
   }>(),
   {
     pending: () => ({}),
@@ -79,6 +87,7 @@ const props = withDefaults(
     fresh: () => ({}),
     freshLeft: 0,
     arrived: 0,
+    upload: uploadCommentFile,
   },
 )
 
@@ -86,7 +95,7 @@ const emit = defineEmits<{
   retry: []
   sort: [sort: CommentSort]
   more: [commentId: string]
-  send: [text: string, parentId: string | null]
+  send: [text: string, parentId: string | null, attachments: CommentAttachmentDraft[]]
   dismiss: [target: FormTarget]
   'sign-in': [target: FormTarget]
   blocked: [accountId: string]
@@ -119,7 +128,8 @@ provide(commentTreeKey, {
   edit: (id, text) => props.edit(id, text),
   remove: (id) => props.remove(id),
   more: (commentId) => emit('more', commentId),
-  send: (text, parentId) => emit('send', text, parentId),
+  send: (text, parentId, attachments) => emit('send', text, parentId, attachments),
+  upload: (file, kind) => props.upload(file, kind),
   dismiss: (target) => emit('dismiss', target),
   signIn: (target) => emit('sign-in', target),
   canBlock: toRef(props, 'canBlock'),

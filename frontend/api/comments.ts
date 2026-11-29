@@ -9,6 +9,12 @@ import { t } from '../i18n'
 export type Comment = components['schemas']['CommentView']
 export type CommentTree = components['schemas']['CommentTreeView']
 
+/** A picture or a video of a comment (E09-10, ADR-0139): its file, and for a picture its size, sources and preview. */
+export type CommentAttachment = components['schemas']['CommentAttachmentView']
+
+/** An uploaded file a new comment attaches; a picture with its size. */
+export type CommentAttachmentInput = components['schemas']['CommentAttachmentInput']
+
 export type CommentsLookup = { status: 'found'; tree: CommentTree } | { status: 'error' }
 
 /**
@@ -243,17 +249,18 @@ export type CommentSend =
 /** The problem code of a comment its author's black list does not let through (CommentEndpoints.BlockedCode). */
 export const commentBlockedCode = 'comments.blocked'
 
-/** Writes a comment under the post, or a reply to `parentId`: POST /posts/{postId}/comments. */
+/** Writes a comment under the post, or a reply to `parentId`, with its attachments (E09-10): POST /posts/{postId}/comments. */
 export async function sendComment(
   client: ApiClient,
   postId: string,
   text: string,
   parentId: string | null,
+  attachments: readonly CommentAttachmentInput[] = [],
 ): Promise<CommentSend> {
   try {
     const { data, error, response } = await client.POST('/api/v1/posts/{postId}/comments', {
       params: { path: { postId } },
-      body: { text, parentId },
+      body: { text, parentId, attachments: attachments.length > 0 ? [...attachments] : null },
     })
     if (data) return { status: 'sent', comment: data }
     if (response.status === 400) {
@@ -468,6 +475,7 @@ export function withDeleted(comments: readonly Comment[], id: string): Comment[]
       guest: null,
       editedAt: null,
       editableUntil: null,
+      attachments: [],
     }
     return comments.map((comment) => (comment.id === id ? { ...comment, ...stub } : comment))
   }

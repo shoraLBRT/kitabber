@@ -9,6 +9,7 @@ using Platform.Http;
 using Platform.Http.Problems;
 using Platform.Messaging;
 using Platform.Modules.Comments.Contracts;
+using Platform.Modules.Media.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Preferences.Contracts;
 using Platform.Modules.Reactions.Contracts;
@@ -17,12 +18,18 @@ using Platform.Realtime;
 namespace Platform.Modules.Comments;
 
 /// <summary>A new comment.</summary>
-/// <param name="Text">The text; trimmed, from 1 to 5000 characters.</param>
+/// <param name="Text">
+/// The text; trimmed, from 1 to 5000 characters; may be empty when the comment has attachments (E09-10, ADR-0139).
+/// </param>
 /// <param name="ParentId">The comment of the same post it replies to; missing for a reply to the post.</param>
-public sealed record CommentInput(string? Text, Guid? ParentId = null);
+/// <param name="Attachments">
+/// Up to 4 images (a GIF too) or one video, the author's own uploads, in the order shown (E09-10, ADR-0139).
+/// </param>
+public sealed record CommentInput(
+    string? Text, Guid? ParentId = null, IReadOnlyList<CommentAttachmentInput>? Attachments = null);
 
-/// <summary>The new text of a comment (E09-05).</summary>
-/// <param name="Text">The text; trimmed, from 1 to 5000 characters.</param>
+/// <summary>The new text of a comment (E09-05); its attachments stay as they are (ADR-0139).</summary>
+/// <param name="Text">The text; trimmed, from 1 to 5000 characters; may be empty for a comment with attachments.</param>
 public sealed record CommentEditInput(string? Text);
 
 /// <summary>The comments of the signed-in account under a post, for the actions only its author has (E09-05).</summary>
@@ -74,7 +81,8 @@ public sealed record CommentView(
     DateTimeOffset? EditableUntil,
     bool Deleted,
     int Replies,
-    bool AuthorBlocked);
+    bool AuthorBlocked,
+    IReadOnlyList<CommentAttachmentView> Attachments);
 
 /// <summary>A tree or a branch of comments, in the order of the tree.</summary>
 /// <param name="PostId">The post the comments are under.</param>
@@ -175,6 +183,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         CommentLimits limits,
         ClaimsPrincipal user,
         IBlockList blocks,
+        IMediaLibrary media,
         CancellationToken ct)
     {
         if (LevelsProblem(levels) is { } problem)
@@ -199,7 +208,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         var rated = order == CommentSort.Popular ? await ratings.CommentRatingsAsync([postId], ct) : null;
         var shown = CommentTree.Sorted(CommentTree.Shown(tree, 0, levels), order, rated);
         var blocked = await BlockedByReaderAsync(user, blocks, ct);
-        return TypedResults.Ok(new CommentTreeView(postId, limits.MaxDepth, Views(shown, limits, blocked)));
+        var attachments = await AttachmentsAsync(db, media, shown, ct);
+        return TypedResults.Ok(new CommentTreeView(postId, limits.MaxDepth, Views(shown, limits, blocked, attachments)));
     }
 
     private static async Task<IResult> GetBranchAsync(
@@ -210,6 +220,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         CommentLimits limits,
         ClaimsPrincipal user,
         IBlockList blocks,
+        IMediaLibrary media,
         CancellationToken ct)
     {
         if (LevelsProblem(levels) is { } problem)
@@ -225,7 +236,9 @@ public sealed class CommentEndpoints : IApiEndpoints
 
         var shown = CommentTree.Shown(branch, branch[0].Depth, levels);
         var blocked = await BlockedByReaderAsync(user, blocks, ct);
-        return TypedResults.Ok(new CommentTreeView(branch[0].PostId, limits.MaxDepth, Views(shown, limits, blocked)));
+        var attachments = await AttachmentsAsync(db, media, shown, ct);
+        return TypedResults.Ok(
+            new CommentTreeView(branch[0].PostId, limits.MaxDepth, Views(shown, limits, blocked, attachments)));
     }
 
     private static async Task<IResult> GetPlaceAsync(
@@ -280,6 +293,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         IPostDirectory posts,
         CommentLimits limits,
         TimeProvider time,
+        IMediaLibrary media,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
@@ -299,8 +313,9 @@ public sealed class CommentEndpoints : IApiEndpoints
             return refused;
         }
 
+        var rows = await db.Attachments.AsNoTracking().Where(a => a.CommentId == id).ToListAsync(ct);
         var text = CommentRules.CleanText(input.Text);
-        if (TextProblem(text) is { } problem)
+        if (TextProblem(text, attached: rows.Count > 0) is { } problem)
         {
             return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
             {
@@ -308,11 +323,12 @@ public sealed class CommentEndpoints : IApiEndpoints
             });
         }
 
-        comment.Edit(text!, now);
+        comment.Edit(text ?? string.Empty, now, attached: rows.Count > 0);
         await db.SaveChangesAsync(ct);
         var under = comment.Path + CommentPath.Separator;
         var replies = await db.Comments.CountAsync(c => c.PostId == comment.PostId && c.Path.StartsWith(under), ct);
-        return TypedResults.Ok(View(comment, replies, limits));
+        var attachments = await CommentAttachments.ViewsAsync(rows, media, ct);
+        return TypedResults.Ok(View(comment, replies, limits, attachments: attachments.GetValueOrDefault(comment.Id)));
     }
 
     // A comment with replies stays as their stub; one without them goes, and so does every stub above it that is left
@@ -350,6 +366,12 @@ public sealed class CommentEndpoints : IApiEndpoints
             .OrderBy(c => c.Path)
             .ToListAsync(ct);
         db.Comments.RemoveRange(CommentTree.Delete(thread, comment.Id, now));
+        // A stub keeps no attachments (ADR-0139); a removed comment takes its own with it (the foreign key cascades).
+        if (comment.IsDeleted)
+        {
+            db.Attachments.RemoveRange(await db.Attachments.Where(a => a.CommentId == comment.Id).ToListAsync(ct));
+        }
+
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }
@@ -366,6 +388,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         IBlockList blocks,
         IRealtimePublisher realtime,
         ILogger<CommentEndpoints> logger,
+        IMediaLibrary media,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
@@ -378,9 +401,11 @@ public sealed class CommentEndpoints : IApiEndpoints
             return ApiProblems.NotFound(PostNotFoundCode);
         }
 
-        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        // The attachments are the author's own uploads, within the limits (E09-10, ADR-0139).
+        var (errors, kept) = await CommentAttachments.CheckAsync(input.Attachments ?? [], account, media, ct);
+        var attached = (input.Attachments?.Count ?? 0) > 0;
         var text = CommentRules.CleanText(input.Text);
-        if (TextProblem(text) is { } textProblem)
+        if (TextProblem(text, attached) is { } textProblem)
         {
             errors["text"] = [textProblem];
         }
@@ -411,8 +436,10 @@ public sealed class CommentEndpoints : IApiEndpoints
             return ApiProblems.Forbidden(BlockedCode, "Автор заблокировал вас: отвечать ему нельзя.");
         }
 
-        var comment = Comment.CreateNative(account, postId, parent, text!, time.GetUtcNow());
+        var comment = Comment.CreateNative(account, postId, parent, text ?? string.Empty, time.GetUtcNow(), attached);
         db.Comments.Add(comment);
+        var rows = CommentAttachments.Rows(comment.Id, kept).ToList();
+        db.Attachments.AddRange(rows);
         // The comment and its event are one change (ADR-0092): the notifications of the people it concerns follow it.
         await outbox.Publish(
             new CommentPosted(
@@ -428,11 +455,15 @@ public sealed class CommentEndpoints : IApiEndpoints
         await db.SaveChangesAsync(ct);
         // Those reading the post learn of it once it is kept (ADR-0112).
         await CommentEvents.PublishPostedAsync(realtime, logger, comment, ct);
-        return TypedResults.Created($"/api/v1/comments/{comment.Id}/branch", View(comment, replies: 0, limits));
+        var attachments = await CommentAttachments.ViewsAsync(rows, media, ct);
+        return TypedResults.Created(
+            $"/api/v1/comments/{comment.Id}/branch",
+            View(comment, replies: 0, limits, attachments: attachments.GetValueOrDefault(comment.Id)));
     }
 
-    private static string? TextProblem(string? text) =>
-        text is null ? "Напишите текст комментария."
+    // A comment with attachments may go without text (ADR-0139).
+    private static string? TextProblem(string? text, bool attached) =>
+        text is null ? attached ? null : "Напишите текст комментария."
         : text.Length > CommentRules.MaxTextLength ? $"Комментарий не длиннее {CommentRules.MaxTextLength} символов."
         : null;
 
@@ -463,8 +494,17 @@ public sealed class CommentEndpoints : IApiEndpoints
     };
 
     private static CommentView[] Views(
-        IReadOnlyList<ShownComment> shown, CommentLimits limits, IReadOnlySet<Guid> blocked) =>
-        [.. shown.Select(s => View(s.Comment, s.Replies, limits, blocked))];
+        IReadOnlyList<ShownComment> shown,
+        CommentLimits limits,
+        IReadOnlySet<Guid> blocked,
+        IReadOnlyDictionary<Guid, IReadOnlyList<CommentAttachmentView>> attachments) =>
+        [.. shown.Select(s => View(s.Comment, s.Replies, limits, blocked, attachments.GetValueOrDefault(s.Comment.Id)))];
+
+    // The attachments of the shown comments that are not deleted: a stub shows none (ADR-0139).
+    private static Task<IReadOnlyDictionary<Guid, IReadOnlyList<CommentAttachmentView>>> AttachmentsAsync(
+        CommentsDbContext db, IMediaLibrary media, IReadOnlyList<ShownComment> shown, CancellationToken ct) =>
+        CommentAttachments.ViewsAsync(
+            db, media, [.. shown.Where(s => !s.Comment.IsDeleted).Select(s => s.Comment.Id)], ct);
 
     // The accounts the signed-in reader blocked (ADR-0091); none for a guest.
     private static async Task<IReadOnlySet<Guid>> BlockedByReaderAsync(
@@ -473,7 +513,11 @@ public sealed class CommentEndpoints : IApiEndpoints
 
     // A stub names no author: the comment is gone, only the place of its replies stays (ADR-0059).
     internal static CommentView View(
-        Comment comment, int replies, CommentLimits limits, IReadOnlySet<Guid>? blocked = null) => new(
+        Comment comment,
+        int replies,
+        CommentLimits limits,
+        IReadOnlySet<Guid>? blocked = null,
+        IReadOnlyList<CommentAttachmentView>? attachments = null) => new(
         comment.Id,
         comment.PostId,
         comment.ParentId,
@@ -487,7 +531,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         CommentRules.EditableUntil(comment, limits.EditWindow),
         comment.IsDeleted,
         replies,
-        !comment.IsDeleted && comment.AuthorAccountId is { } author && blocked?.Contains(author) == true);
+        !comment.IsDeleted && comment.AuthorAccountId is { } author && blocked?.Contains(author) == true,
+        comment.IsDeleted ? [] : attachments ?? []);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

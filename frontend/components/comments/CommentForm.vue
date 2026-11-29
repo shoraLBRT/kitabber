@@ -3,10 +3,22 @@
 // «Комментарий…» that opens on a press; under a comment it is the reply form, open at once. A guest's press opens the
 // sign-in window instead. The text waits in a local draft while it is written; on «Отправить» (or Ctrl+Enter) the
 // comment goes into the tree at once and the form empties. A failed send gives the text back with the reason.
+// The buttons «Фото или GIF» and «Видео» attach files (E09-10, ADR-0139): each is uploaded at once and shown under
+// the field with «Убрать»; up to four pictures or one video, as the server allows. A comment of attachments alone may
+// go without text. Attachments are not kept in the draft: a reload drops them, the uploaded files stay the person's.
 import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import { commentTreeKey, formTarget } from './context'
 import { commentDraftKey, draftStorage, readCommentDraft, saveCommentDraft } from '../../utils/comment-draft'
+import {
+  attachable,
+  maxCommentImages,
+  measureImage,
+  uploadMessage,
+  type AttachmentKind,
+  type CommentAttachmentDraft,
+} from '../../utils/comment-attachments'
+import { videoAccept } from '../../editor/video'
 import { t } from '../../i18n'
 
 const props = withDefaults(defineProps<{ parentId?: string | null; inviting?: boolean }>(), {
@@ -34,17 +46,68 @@ const open = ref(
     (props.inviting && tree.signedIn.value),
 )
 const field = ref<HTMLTextAreaElement>()
-const blank = computed(() => text.value.trim() === '')
+const attachments = ref<CommentAttachmentDraft[]>(failure.value?.attachments ?? [])
+const uploading = computed(() => attachments.value.some((draft) => draft.status === 'uploading'))
+const ready = computed(() => attachments.value.filter((draft) => draft.status === 'ready'))
+const blank = computed(() => text.value.trim() === '' && ready.value.length === 0)
+const allowed = computed(() => attachable(attachments.value))
+const imageInput = ref<HTMLInputElement>()
+const videoInput = ref<HTMLInputElement>()
+let picked = 0
 
-// A send that failed after the form emptied: its text comes back unless a new one is being written.
+// A send that failed after the form emptied: its text and attachments come back unless a new one is being written.
 watch(failure, (next) => {
   if (!next) return
-  if (blank.value) {
+  if (blank.value && attachments.value.length === 0) {
     text.value = next.text
+    attachments.value = next.attachments ?? []
     saveCommentDraft(draftStorage(), draftKey.value, next.text)
   }
   open.value = true
 })
+
+function pick(kind: AttachmentKind) {
+  ;(kind === 'image' ? imageInput : videoInput).value?.click()
+}
+
+function change(draft: CommentAttachmentDraft, patch: Partial<CommentAttachmentDraft>) {
+  attachments.value = attachments.value.map((item) => (item.key === draft.key ? { ...item, ...patch } : item))
+}
+
+async function attach(kind: AttachmentKind, file: File) {
+  const preview =
+    kind === 'image' && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : ''
+  const draft: CommentAttachmentDraft = { key: `a${++picked}`, kind, preview, status: 'uploading' }
+  attachments.value = [...attachments.value, draft]
+  const [size, outcome] = await Promise.all([
+    kind === 'image' ? measureImage(file) : null,
+    tree.upload(file, kind),
+  ])
+  if (!attachments.value.some((item) => item.key === draft.key)) return
+  if (outcome.status === 'uploaded')
+    change(draft, {
+      status: 'ready',
+      media: outcome.media,
+      width: size?.width ?? 1,
+      height: size?.height ?? 1,
+    })
+  else change(draft, { status: 'error', message: uploadMessage(kind, outcome.status) })
+}
+
+function onPicked(kind: AttachmentKind, event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = [...(input.files ?? [])]
+  input.value = ''
+  for (const file of files) {
+    if (!attachable(attachments.value)[kind]) break
+    void attach(kind, file)
+  }
+  if (failure.value && !blocked.value) tree.dismiss(target.value)
+}
+
+function detach(draft: CommentAttachmentDraft) {
+  attachments.value = attachments.value.filter((item) => item.key !== draft.key)
+}
 
 async function unfold() {
   if (!tree.signedIn.value) {
@@ -65,14 +128,15 @@ function onInput() {
 }
 
 function submit() {
-  if (blank.value || blocked.value) return
+  if (blank.value || blocked.value || uploading.value) return
   if (!tree.signedIn.value) {
     tree.signIn(target.value)
     return
   }
   // The draft stays until the server keeps the comment; the field empties without wiping it out.
-  tree.send(text.value, props.parentId)
+  tree.send(text.value, props.parentId, ready.value)
   text.value = ''
+  attachments.value = []
   if (reply.value) emit('close')
   else open.value = false
 }
@@ -130,7 +194,91 @@ onMounted(() => {
       >
         {{ failure.message }}
       </p>
+      <ul
+        v-if="attachments.length > 0"
+        class="comment-form__attachments"
+        :aria-label="t('comments.attachments')"
+        data-testid="comment-form-attachments"
+      >
+        <li
+          v-for="(draft, index) in attachments"
+          :key="draft.key"
+          class="comment-form__attachment"
+          :data-state="draft.status"
+          data-testid="comment-form-attachment"
+        >
+          <img
+            v-if="draft.kind === 'image' && draft.preview"
+            :src="draft.preview"
+            alt=""
+            class="comment-form__thumb"
+          />
+          <span class="comment-form__attachment-name">{{
+            draft.kind === 'image'
+              ? t('comments.attachmentImage', { number: index + 1 })
+              : t('comments.attachmentVideo')
+          }}</span>
+          <span v-if="draft.status === 'uploading'" class="comment-form__attachment-note" role="status">{{
+            t('comments.attachmentUploading')
+          }}</span>
+          <span
+            v-else-if="draft.status === 'error'"
+            class="comment-form__attachment-error"
+            role="alert"
+            data-testid="comment-form-attachment-error"
+            >{{ draft.message }}</span
+          >
+          <button
+            type="button"
+            class="comment-form__remove"
+            :aria-label="t('comments.attachmentRemove')"
+            data-testid="comment-form-attachment-remove"
+            @click="detach(draft)"
+          >
+            ×
+          </button>
+        </li>
+      </ul>
       <div class="comment-form__actions">
+        <div class="comment-form__attach">
+          <input
+            ref="imageInput"
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            data-testid="comment-form-photo-input"
+            @change="onPicked('image', $event)"
+          />
+          <input
+            ref="videoInput"
+            type="file"
+            :accept="videoAccept"
+            hidden
+            data-testid="comment-form-video-input"
+            @change="onPicked('video', $event)"
+          />
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :disabled="!allowed.image || blocked"
+            :title="allowed.image ? undefined : t('comments.attachmentLimit', { max: maxCommentImages })"
+            data-testid="comment-form-photo"
+            @click="pick('image')"
+          >
+            {{ t('comments.attachPhoto') }}
+          </UiButton>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :disabled="!allowed.video || blocked"
+            :title="allowed.video ? undefined : t('comments.attachmentLimit', { max: maxCommentImages })"
+            data-testid="comment-form-video"
+            @click="pick('video')"
+          >
+            {{ t('comments.attachVideo') }}
+          </UiButton>
+        </div>
         <UiButton
           v-if="reply"
           variant="ghost"
@@ -140,9 +288,13 @@ onMounted(() => {
         >
           {{ t('actions.cancel') }}
         </UiButton>
-        <UiButton type="submit" size="sm" :disabled="blank || blocked" data-testid="comment-form-send">{{
-          t('actions.send')
-        }}</UiButton>
+        <UiButton
+          type="submit"
+          size="sm"
+          :disabled="blank || blocked || uploading"
+          data-testid="comment-form-send"
+          >{{ t('actions.send') }}</UiButton
+        >
       </div>
     </form>
   </div>
@@ -211,7 +363,70 @@ onMounted(() => {
 
 .comment-form__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+/* The attach buttons stand at the start of the row, the send at its end (E09-10). */
+.comment-form__attach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-right: auto;
+}
+
+.comment-form__attachments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment-form__attachment {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-size-sm);
+}
+
+.comment-form__thumb {
+  width: var(--size-touch);
+  height: var(--size-touch);
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.comment-form__attachment-name {
+  flex: none;
+}
+
+.comment-form__attachment-note {
+  color: var(--color-muted);
+}
+
+.comment-form__attachment-error {
+  min-width: 0;
+  color: var(--color-danger);
+}
+
+.comment-form__remove {
+  flex: none;
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.comment-form__remove:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus);
 }
 </style>

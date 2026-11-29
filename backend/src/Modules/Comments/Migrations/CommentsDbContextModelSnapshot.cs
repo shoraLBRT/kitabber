@@ -338,6 +338,40 @@ namespace Platform.Modules.Comments.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Platform.Modules.Comments.CommentAttachment", b =>
+                {
+                    b.Property<Guid>("CommentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("comment_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("MediaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("media_id");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("CommentId", "Position")
+                        .HasName("pk_comment_attachments");
+
+                    b.ToTable("comment_attachments", "comments");
+                });
+
             modelBuilder.Entity("Platform.Modules.Comments.CommentVisit", b =>
                 {
                     b.Property<Guid>("AccountId")
@@ -370,6 +404,16 @@ namespace Platform.Modules.Comments.Migrations
                         .HasForeignKey("InboxMessageId", "InboxConsumerId")
                         .HasPrincipalKey("MessageId", "ConsumerId")
                         .HasConstraintName("fk_outbox_message_inbox_state_inbox_message_id_inbox_consumer_");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Comments.CommentAttachment", b =>
+                {
+                    b.HasOne("Platform.Modules.Comments.Comment", null)
+                        .WithMany()
+                        .HasForeignKey("CommentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_comment_attachments_comments_comment_id");
                 });
 #pragma warning restore 612, 618
         }

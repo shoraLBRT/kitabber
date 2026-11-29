@@ -6,6 +6,11 @@
 import type { InjectionKey, Ref } from 'vue'
 import type { Profile } from '../../api/profiles'
 import type { Likes } from '../../composables/useLikes'
+import type {
+  AttachmentKind,
+  AttachmentUpload,
+  CommentAttachmentDraft,
+} from '../../utils/comment-attachments'
 
 export type BranchStatus = 'loading' | 'error'
 
@@ -24,7 +29,13 @@ export function formTarget(parentId: string | null): FormTarget {
  * author of the post or of the comment replied to blocked the person (E11-06, `403 comments.blocked`), so sending
  * again will not help.
  */
-export type CommentFailure = { text: string; message: string; blocked?: boolean }
+export type CommentFailure = {
+  text: string
+  message: string
+  blocked?: boolean
+  /** The attachments of the send (E09-10), given back to the form with the text. */
+  attachments?: CommentAttachmentDraft[]
+}
 
 export type CommentTreeContext = {
   postId: Readonly<Ref<string>>
@@ -50,7 +61,9 @@ export type CommentTreeContext = {
    */
   branchLink: Readonly<Ref<((commentId: string) => string) | null>>
   more: (commentId: string) => void
-  send: (text: string, parentId: string | null) => void
+  send: (text: string, parentId: string | null, attachments: CommentAttachmentDraft[]) => void
+  /** Uploads a file picked as an attachment of a form (E09-10, ADR-0139). */
+  upload: (file: File, kind: AttachmentKind) => Promise<AttachmentUpload>
   /** Changes an own comment's text: `null` once kept, otherwise the reason to show under the form. */
   edit: (id: string, text: string) => Promise<string | null>
   /** Deletes an own comment: `false` when it failed. */

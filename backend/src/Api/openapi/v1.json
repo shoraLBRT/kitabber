@@ -7087,6 +7087,82 @@
           }
         }
       },
+      "CommentAttachmentInput": {
+        "required": [
+          "media"
+        ],
+        "type": "object",
+        "properties": {
+          "media": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "width": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "CommentAttachmentView": {
+        "required": [
+          "media",
+          "kind",
+          "width",
+          "height",
+          "sources",
+          "preview"
+        ],
+        "type": "object",
+        "properties": {
+          "media": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "width": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSource"
+            }
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImagePreview"
+              }
+            ]
+          }
+        }
+      },
       "CommentEditInput": {
         "required": [
           "text"
@@ -7119,6 +7195,15 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "attachments": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CommentAttachmentInput"
+            }
           }
         }
       },
@@ -7217,7 +7302,8 @@
           "editableUntil",
           "deleted",
           "replies",
-          "authorBlocked"
+          "authorBlocked",
+          "attachments"
         ],
         "type": "object",
         "properties": {
@@ -7290,6 +7376,12 @@
           },
           "authorBlocked": {
             "type": "boolean"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAttachmentView"
+            }
           }
         }
       },

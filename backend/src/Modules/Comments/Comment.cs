@@ -87,7 +87,8 @@ public sealed class Comment
     /// <paramref name="parent"/> or, when it is <c>null</c>, to the post. Whether the reply is allowed (the depth, a
     /// guest parent) is <see cref="CommentRules.ReplyProblem"/>, checked by the endpoint.
     /// </summary>
-    public static Comment CreateNative(Guid authorAccountId, Guid postId, Comment? parent, string text, DateTimeOffset now)
+    public static Comment CreateNative(
+        Guid authorAccountId, Guid postId, Comment? parent, string text, DateTimeOffset now, bool attached = false)
     {
         if (authorAccountId == Guid.Empty)
         {
@@ -98,7 +99,7 @@ public sealed class Comment
         {
             Kind = CommentKind.Native,
             AuthorAccountId = authorAccountId,
-        });
+        }, attached);
     }
 
     /// <summary>
@@ -138,14 +139,15 @@ public sealed class Comment
     /// The new text of the comment, trimmed (<see cref="CommentRules.CleanText"/>). Whether the author may still change
     /// it (<see cref="CommentRules.ChangeProblem"/>) is checked by the endpoint.
     /// </summary>
-    public void Edit(string text, DateTimeOffset now)
+    public void Edit(string text, DateTimeOffset now, bool attached = false)
     {
         if (IsDeleted)
         {
             throw new InvalidOperationException("A deleted comment has no text to change.");
         }
 
-        Text = CommentRules.CleanText(text) ?? throw new ArgumentException("A comment needs its text.", nameof(text));
+        Text = CommentRules.CleanText(text)
+            ?? (attached ? string.Empty : throw new ArgumentException("A comment needs its text.", nameof(text)));
         EditedAt = now;
     }
 
@@ -162,7 +164,7 @@ public sealed class Comment
     }
 
     private static Comment Create(
-        Guid id, Guid postId, Comment? parent, string text, DateTimeOffset now, Func<Fields, Fields> author)
+        Guid id, Guid postId, Comment? parent, string text, DateTimeOffset now, Func<Fields, Fields> author, bool attached = false)
     {
         if (postId == Guid.Empty)
         {
@@ -175,7 +177,7 @@ public sealed class Comment
         }
 
         var clean = CommentRules.CleanText(text)
-            ?? throw new ArgumentException("A comment needs its text.", nameof(text));
+            ?? (attached ? string.Empty : throw new ArgumentException("A comment needs its text.", nameof(text)));
         var fields = author(new Fields());
         return new Comment
         {
