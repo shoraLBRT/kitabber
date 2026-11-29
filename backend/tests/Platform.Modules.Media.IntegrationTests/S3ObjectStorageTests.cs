@@ -48,6 +48,22 @@ public sealed class S3ObjectStorageTests(MinioFixture minio)
         Assert.Equal("application/pdf", (await second.FindAsync(key, Ct))?.ContentType);
     }
 
+    [Fact]
+    public async Task ObjectIsReadFromAnOffsetToItsEnd()
+    {
+        using var storage = Create($"media-{Guid.NewGuid():N}");
+        var key = StorageKeys.NewOriginal();
+        var bytes = SampleFiles.Mp3(1000);
+        await storage.PutAsync(key, new MemoryStream(bytes), "audio/mpeg", Ct);
+
+        await using var rest = await storage.OpenReadAsync(key, 600, Ct);
+        using var read = new MemoryStream();
+        await rest!.CopyToAsync(read, Ct);
+
+        Assert.Equal(bytes[600..], read.ToArray());
+        Assert.Null(await storage.OpenReadAsync(StorageKeys.NewOriginal(), 10, Ct));
+    }
+
     private S3ObjectStorage Create(string bucket) => new(new S3StorageOptions(
         minio.ServiceUrl, MediaSettings.DefaultRegion, bucket, MinioFixture.AccessKey, MinioFixture.SecretKey, CreateBucket: true));
 }

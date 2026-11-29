@@ -387,6 +387,20 @@
   в прокручиваемой вбок области с фокусом и именем. Текст ячеек идёт в поиск. Тесты: `TableBlockTests`,
   `PostTextTests`, `PostTableApiTests`, `tests/editor/table.spec.ts`, `e2e/table.spec.ts`. Не сделано: таблица в
   мосте с Telegram, сноски в ячейках.
+- Блоки «Аудио» и «Файл» (E05-18, #150, [ADR-0158](adr/0158-audio-and-file-blocks.md), предложено, FR-EDITOR,
+  FR-MEDIA): в меню блоков «Аудио» и «Файл» (`editor/attachment.ts`, `AudioTool`, `FileTool`); выбор файла
+  открывается сразу, загрузка через `bff/attachment` (до 100 МБ), состояния «Загружаем…», готово, ошибка с причиной
+  и «Повторить» / «Заменить» / «Удалить». Аудио (MP3, M4A, OGG/Opus, WAV, FLAC, до 100 МБ) играет встроенный
+  `<audio controls preload="none">` из `GET /api/v1/media/{id}/audio` (диапазоны, 206); подпись до 300 знаков.
+  Файл (PDF, TXT, DOCX, XLSX, PPTX, ODT, ODS, ODP, EPUB, ZIP, 7Z по содержимому, до 50 МБ; ZIP различается
+  расширением, `.jar`/`.apk`/`.docm` отклоняются; HTML, SVG, XML и программы — нет) — карточка со значком типа,
+  именем, размером и «Скачать»; `GET /api/v1/media/{id}/file` отдаёт его только скачиванием под исходным именем
+  (`Content-Disposition: attachment; filename*=UTF-8''…`, `nosniff`, `Content-Security-Policy: sandbox`). Схема:
+  `audio` `{media, caption}`, `file` `{media, name, size}`; сервер берёт только свои файлы своего вида, имя и размер
+  — как у загрузки. Тесты: `UploadRulesTests`, `AttachmentApiTests`, `S3ObjectStorageTests`, `PostApiTests`,
+  `BlockDocumentValidatorTests`, `tests/editor/attachment.spec.ts`, `tests/post/PostBlocks.spec.ts`,
+  `e2e/attachments.spec.ts`. Не сделано: антивирус, отдельный домен для скачиваний, аудио и файлы в мосте с
+  Telegram, в быстром посте и во вставке файлов из буфера.
 - Блок «Формула» (E05-26, #140, [ADR-0151](adr/0151-formula-block.md), предложено, FR-EDITOR): в меню блоков
   «Формула» — поле LaTeX (`editor/formula.ts`) и под ним живой предпросмотр через 250 мс после ввода
   (`POST /bff/formula`, `server/routes/bff/formula.post.ts`); ошибка разбора — под полем «Ошибка в формуле: …»,

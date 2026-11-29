@@ -60,8 +60,10 @@ public sealed class MediaFile
             throw new ArgumentException("A media file needs its owner's account_id.", nameof(ownerAccountId));
         }
 
-        // Only the last part of a path: some browsers send the full path from Windows, with backslashes.
-        var name = Path.GetFileName(fileName?.Trim().Replace('\\', '/'));
+        // Only the last part of a path: some browsers send the full path from Windows, with backslashes. Control
+        // characters (a line break, a NUL) never reach the name a download is saved under (ADR-0158).
+        var clean = fileName is null ? null : new string([.. fileName.Where(c => !char.IsControl(c))]);
+        var name = Path.GetFileName(clean?.Trim().Replace('\\', '/'));
         return new MediaFile
         {
             Id = Guid.CreateVersion7(createdAt),

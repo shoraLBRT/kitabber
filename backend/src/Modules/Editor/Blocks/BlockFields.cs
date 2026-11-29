@@ -240,6 +240,22 @@ public sealed class PixelSizeField(string name, int max) : BlockField(name, null
     }
 }
 
+/// <summary>The size of an uploaded file in bytes (E05-18, ADR-0158): a whole number from 1.</summary>
+public sealed class FileSizeField(string name) : BlockField(name, null)
+{
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var size) && size >= 1)
+        {
+            return JsonValue.Create(size);
+        }
+
+        errors.Add(new(path, "Must be a whole number of bytes from 1."));
+        return null;
+    }
+}
+
 /// <summary>
 /// The pictures of a gallery (E05-12, ADR-0133): an array of 1 to <paramref name="maxItems"/> objects
 /// <c>{"media", "width", "height"}</c>, each read as the same fields of an image block, in the order the reader sees.

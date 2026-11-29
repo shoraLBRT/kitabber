@@ -37,6 +37,18 @@ public static class SampleFiles
 
     public static byte[] Pdf(int size = 256) => Pad([.. "%PDF-1.7\n"u8], size);
 
+    /// <summary>A ZIP container: an archive, or an office document inside (E05-18, ADR-0158).</summary>
+    public static byte[] Zip(int size = 256) => Pad([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00], size);
+
+    public static byte[] SevenZip(int size = 256) => Pad([0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0x00, 0x04], size);
+
+    /// <summary>Plain UTF-8 text, Cyrillic included: no signature and no binary bytes.</summary>
+    public static byte[] Text(int size = 256)
+    {
+        var line = Encoding.UTF8.GetBytes("Строка текста.\r\n");
+        return [.. Enumerable.Range(0, (size / line.Length) + 1).SelectMany(_ => line).Take(Math.Max(size, line.Length))];
+    }
+
     /// <summary>A Windows program: what a renamed malicious "photo" usually is.</summary>
     public static byte[] Executable(int size = 256) => Pad([.. "MZ"u8, 0x90, 0x00, 0x03, 0x00], size);
 

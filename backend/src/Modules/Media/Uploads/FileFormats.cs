@@ -43,9 +43,49 @@ public static class FileFormats
     public static readonly FileFormat Flac = new("audio/flac", MediaKind.Audio, ["flac"]);
     public static readonly FileFormat Pdf = new("application/pdf", MediaKind.File, ["pdf"]);
 
+    // The attached files of the «Файл» block (E05-18, ADR-0158): documents and archives, never a page, a script or a
+    // program. A ZIP container is told apart by the name's extension (an office document is a ZIP inside), plain text
+    // by having no signature and no binary bytes; anything else a ZIP could be (a .jar, an .apk) is refused.
+    public static readonly FileFormat Text = new("text/plain", MediaKind.File, ["txt"]);
+    public static readonly FileFormat Zip = new("application/zip", MediaKind.File, ["zip"]);
+    public static readonly FileFormat SevenZip = new("application/x-7z-compressed", MediaKind.File, ["7z"]);
+    public static readonly FileFormat Docx =
+        new("application/vnd.openxmlformats-officedocument.wordprocessingml.document", MediaKind.File, ["docx"]);
+    public static readonly FileFormat Xlsx =
+        new("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", MediaKind.File, ["xlsx"]);
+    public static readonly FileFormat Pptx =
+        new("application/vnd.openxmlformats-officedocument.presentationml.presentation", MediaKind.File, ["pptx"]);
+    public static readonly FileFormat Odt = new("application/vnd.oasis.opendocument.text", MediaKind.File, ["odt"]);
+    public static readonly FileFormat Ods = new("application/vnd.oasis.opendocument.spreadsheet", MediaKind.File, ["ods"]);
+    public static readonly FileFormat Odp = new("application/vnd.oasis.opendocument.presentation", MediaKind.File, ["odp"]);
+    public static readonly FileFormat Epub = new("application/epub+zip", MediaKind.File, ["epub"]);
+
     /// <summary>Every accepted format.</summary>
     public static IReadOnlyList<FileFormat> All { get; } =
-        [Jpeg, Png, Gif, WebP, Mp4, QuickTime, WebM, Mp3, M4a, Ogg, Wav, Flac, Pdf];
+    [
+        Jpeg, Png, Gif, WebP, Mp4, QuickTime, WebM, Mp3, M4a, Ogg, Wav, Flac, Pdf,
+        Text, Zip, SevenZip, Docx, Xlsx, Pptx, Odt, Ods, Odp, Epub,
+    ];
+
+    // The formats that are a ZIP container inside, told apart by the name's extension.
+    private static readonly FileFormat[] _zipBased = [Docx, Xlsx, Pptx, Odt, Ods, Odp, Epub];
+
+    /// <summary>
+    /// The format of a file by its first <see cref="HeaderLength"/> bytes (or all of a shorter file) and, for the
+    /// formats the bytes alone do not tell apart (ADR-0158), the <paramref name="extension"/> of its name: a ZIP named
+    /// <c>.docx</c> is a Word document, bytes without a signature and without binary bytes named <c>.txt</c> are plain
+    /// text. <c>null</c> when none matches.
+    /// </summary>
+    public static FileFormat? Detect(ReadOnlySpan<byte> header, string? extension)
+    {
+        var format = Detect(header);
+        if (format == Zip && extension is not null)
+        {
+            return _zipBased.FirstOrDefault(f => HasExtension(f, extension)) ?? Zip;
+        }
+
+        return format is null && extension is not null && HasExtension(Text, extension) && IsText(header) ? Text : format;
+    }
 
     /// <summary>The format of a file by its first <see cref="HeaderLength"/> bytes (or all of a shorter file); <c>null</c> when none matches.</summary>
     public static FileFormat? Detect(ReadOnlySpan<byte> header)
@@ -97,7 +137,61 @@ public static class FileFormats
             return Flac;
         }
 
+        if (header.StartsWith((ReadOnlySpan<byte>)[0x50, 0x4B, 0x03, 0x04]))
+        {
+            return Zip;
+        }
+
+        if (header.StartsWith((ReadOnlySpan<byte>)[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]))
+        {
+            return SevenZip;
+        }
+
         return header.StartsWith("%PDF-"u8) ? Pdf : null;
+    }
+
+    /// <summary>
+    /// Whether the bytes read as text: UTF-8 (a sequence cut at the end of the header is fine) without NUL and other
+    /// control characters but tab, line breaks and form feed.
+    /// </summary>
+    public static bool IsText(ReadOnlySpan<byte> header)
+    {
+        if (header.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (var b in header)
+        {
+            if (b < 0x20 && b is not (0x09 or 0x0A or 0x0D or 0x0C))
+            {
+                return false;
+            }
+        }
+
+        // A multi-byte sequence the header cut in two is no reason to refuse: only the complete part is decoded.
+        var end = header.Length;
+        for (var back = 1; back <= Math.Min(3, header.Length); back++)
+        {
+            var b = header[^back];
+            if ((b & 0xC0) == 0xC0)
+            {
+                var need = (b & 0xE0) == 0xC0 ? 2 : (b & 0xF0) == 0xE0 ? 3 : 4;
+                if (need > back)
+                {
+                    end = header.Length - back;
+                }
+
+                break;
+            }
+
+            if ((b & 0x80) == 0)
+            {
+                break;
+            }
+        }
+
+        return System.Text.Unicode.Utf8.IsValid(header[..end]);
     }
 
     /// <summary>Whether <paramref name="extension"/> (with or without the dot, any case) belongs to <paramref name="format"/>.</summary>

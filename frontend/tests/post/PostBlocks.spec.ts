@@ -270,6 +270,53 @@ describe('PostBlocks: a video (E06-14)', () => {
   })
 })
 
+describe('PostBlocks: audio and a file (E05-18)', () => {
+  const provide = { provide: { [apiBaseKey as symbol]: 'http://api.test' } }
+
+  it('plays audio in the browser player that loads nothing until played', () => {
+    const wrapper = mount(PostBlocks, {
+      props: {
+        document: doc({ id: 'a1', type: 'audio', data: { media: 'm-a', caption: 'Голос <i>автора</i>' } }),
+      },
+      global: provide,
+    })
+    const player = wrapper.get('figure[data-testid="post-block-audio"] audio')
+    expect(player.attributes('src')).toBe('http://api.test/api/v1/media/m-a/audio')
+    expect(player.attributes('preload')).toBe('none')
+    expect(player.attributes()).toHaveProperty('controls')
+    expect(wrapper.get('figcaption').html()).toContain('Голос <i>автора</i>')
+  })
+
+  it('shows a file with its name, size and type and downloads it under its name', () => {
+    const wrapper = mount(PostBlocks, {
+      props: {
+        document: doc({
+          id: 'f1',
+          type: 'file',
+          data: { media: 'm-f', name: 'Статья.pdf', size: 2_621_440 },
+        }),
+      },
+      global: provide,
+    })
+    const card = wrapper.get('[data-testid="post-block-file"]')
+    expect(card.get('[data-testid="post-file-name"]').text()).toBe('Статья.pdf')
+    expect(card.get('[data-testid="post-file-size"]').text()).toBe('2,5 МБ')
+    expect(card.get('.post-blocks__file-type').text()).toBe('PDF')
+    const link = card.get('a[data-testid="post-file-download"]')
+    expect(link.text()).toBe('Скачать')
+    expect(link.attributes('href')).toBe('http://api.test/api/v1/media/m-f/file')
+    expect(link.attributes('download')).toBe('Статья.pdf')
+    expect(link.attributes('aria-label')).toBe('Скачать файл «Статья.pdf», 2,5 МБ')
+  })
+
+  it('without a file or a size is unknown', () => {
+    expect(viewBlocks(doc({ id: 'a', type: 'audio', data: { media: '' } }))[0]!.kind).toBe('unknown')
+    expect(viewBlocks(doc({ id: 'f', type: 'file', data: { media: 'm', name: 'a.pdf' } }))[0]!.kind).toBe(
+      'unknown',
+    )
+  })
+})
+
 describe('viewBlocks', () => {
   it('reads anything that is not a document as no blocks', () => {
     for (const value of [null, undefined, 'text', {}, { blocks: 'x' }]) expect(viewBlocks(value)).toEqual([])

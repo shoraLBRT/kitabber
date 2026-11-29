@@ -21,7 +21,8 @@ const draftKey = typeof route.query.draft === 'string' && route.query.draft !== 
 const postKey = typeof route.query.post === 'string' && route.query.post !== '' ? route.query.post : null
 useHead({ title: postKey ? t('pages.editPost') : t('pages.write') })
 const authWindow = useAuthWindow()
-const { account, publish, saveDraft, saveEdit, uploadImage, video, openPublished } = usePostPublishing()
+const { account, publish, saveDraft, saveEdit, uploadImage, video, attachment, openPublished } =
+  usePostPublishing()
 const { data: topics } = await useTopics()
 const { $api } = useNuxtApp()
 const { data: lookup } = await useAsyncData(`draft:${draftKey}`, (): Promise<DraftLookup> =>
@@ -93,6 +94,7 @@ onBeforeRouteLeave(() => !editor.value?.unsaved || window.confirm(t('editor.edit
     :save-edit="saveEdit"
     :upload-image="uploadImage"
     :video="video"
+    :attachment="attachment"
     :initial="initial"
     :topic-id="topicId"
     @close="close"

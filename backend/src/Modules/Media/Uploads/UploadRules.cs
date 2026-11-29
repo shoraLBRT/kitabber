@@ -58,12 +58,12 @@ public static class UploadRules
             return new UploadCheck(null, UploadRefusal.Empty);
         }
 
-        if (FileFormats.Detect(header) is not { } format)
+        var extension = Path.GetExtension(fileName ?? string.Empty);
+        if (FileFormats.Detect(header, extension.Length > 1 ? extension : null) is not { } format)
         {
             return new UploadCheck(null, UploadRefusal.UnsupportedType);
         }
 
-        var extension = Path.GetExtension(fileName ?? string.Empty);
         if (extension.Length > 1 && !FileFormats.HasExtension(format, extension))
         {
             return new UploadCheck(format, UploadRefusal.ExtensionMismatch);

@@ -5538,7 +5538,7 @@
         "tags": [
           "Media"
         ],
-        "summary": "Upload a file: an image, a video, audio or a PDF, checked by its content",
+        "summary": "Upload a file: an image, a video, audio or a document, checked by its content",
         "operationId": "UploadMedia",
         "requestBody": {
           "content": {
@@ -5684,6 +5684,79 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/{id}/audio": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "An uploaded audio file for the player, in byte ranges",
+        "operationId": "GetAudioFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "206": {
+            "description": "Partial Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media/{id}/file": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "An attached file as a download under its original name",
+        "operationId": "DownloadFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],

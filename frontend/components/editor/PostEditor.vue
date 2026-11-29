@@ -41,6 +41,7 @@ import type { Topic } from '../../api/topics'
 import type { CommentPolicy } from '../../api/posts'
 import type { ImageUpload } from '../../editor/image'
 import type { VideoToolConfig } from '../../editor/video'
+import type { AttachmentToolConfig } from '../../editor/attachment'
 import type { QuickPostHandoff } from '../../editor/quick-post'
 import { useToast } from '../../composables/useToast'
 import { t } from '../../i18n'
@@ -53,6 +54,8 @@ const props = defineProps<{
   uploadImage?: (file: File) => Promise<ImageUpload>
   /** Uploads a video of the «Видео» block and follows its processing (E06-14, ADR-0136). */
   video?: VideoToolConfig
+  /** Uploads the file of an «Аудио» or «Файл» block (E05-18, ADR-0158). */
+  attachment?: AttachmentToolConfig
   /** What the quick post above the feed hands over with «Развернуть» (E05-29, ADR-0055): the start of the post. */
   initial?: QuickPostHandoff | null
   /** The topic chosen at the start, such as «Написать в тему» on a topic page (E11-01); the quick post's wins. */
@@ -550,6 +553,7 @@ defineExpose({ unsaved })
       :create-engine="createEngine"
       :upload-image="uploadImage"
       :video="video"
+      :attachment="attachment"
     />
 
     <template #toolbar>

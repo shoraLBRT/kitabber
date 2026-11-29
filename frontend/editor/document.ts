@@ -85,6 +85,25 @@ export interface VideoBlock {
   data: { media: string; caption: string }
 }
 
+/**
+ * One uploaded audio file and its caption (E05-18, ADR-0158): the page plays it from the API in the browser's player.
+ */
+export interface AudioBlock {
+  id: string
+  type: 'audio'
+  data: { media: string; caption: string }
+}
+
+/**
+ * One attached file (E05-18, ADR-0158): its id, and the name and size of the upload (the server refuses others), shown
+ * with a type icon and «Скачать»; the download goes under the same name.
+ */
+export interface AttachedFileBlock {
+  id: string
+  type: 'file'
+  data: { media: string; name: string; size: number }
+}
+
 export type PostBlock =
   | ParagraphBlock
   | HeaderBlock
@@ -94,6 +113,8 @@ export type PostBlock =
   | ImageBlock
   | GalleryBlock
   | VideoBlock
+  | AudioBlock
+  | AttachedFileBlock
   | EmbedBlock
   | LinkBlock
   | CodeBlock
@@ -225,6 +246,8 @@ export function isEmptyDocument(document: PostDocument): boolean {
       block.type !== 'image' &&
       block.type !== 'gallery' &&
       block.type !== 'video' &&
+      block.type !== 'audio' &&
+      block.type !== 'file' &&
       block.type !== 'embed' &&
       block.type !== 'link' &&
       blockText(block).trim() === '',
@@ -259,7 +282,10 @@ export function blockText(block: PostBlock): string {
     case 'image':
     case 'gallery':
     case 'video':
+    case 'audio':
       return stripTags(block.data.caption)
+    case 'file':
+      return block.data.name
     case 'embed':
       return `${block.data.title} ${stripTags(block.data.caption)}`.trim()
     case 'link':
@@ -331,6 +357,27 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
     case 'video':
       return typeof data.media === 'string' && data.media !== ''
         ? { id, type: 'video', data: { media: data.media, caption: text(data.caption) } }
+        : []
+    // An audio or file block without an uploaded file (still empty, on its way, or failed) is left out (attachment.ts).
+    case 'audio':
+      return typeof data.media === 'string' && data.media !== ''
+        ? { id, type: 'audio', data: { media: data.media, caption: text(data.caption) } }
+        : []
+    case 'file':
+      return typeof data.media === 'string' &&
+        data.media !== '' &&
+        typeof data.size === 'number' &&
+        Number.isInteger(data.size) &&
+        data.size > 0
+        ? {
+            id,
+            type: 'file',
+            data: {
+              media: data.media,
+              name: typeof data.name === 'string' ? data.name : '',
+              size: data.size,
+            },
+          }
         : []
     // An embed block without a recognised link (still empty, on its way, or its link failed) is left out (embed.ts).
     case 'embed':

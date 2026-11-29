@@ -28,6 +28,11 @@ public sealed class InMemoryObjectStorage : IObjectStorage
     public Task<Stream?> OpenReadAsync(string key, CancellationToken cancellationToken) =>
         Task.FromResult<Stream?>(_objects.TryGetValue(key, out var o) ? new MemoryStream(o.Bytes, writable: false) : null);
 
+    public Task<Stream?> OpenReadAsync(string key, long offset, CancellationToken cancellationToken) =>
+        Task.FromResult<Stream?>(_objects.TryGetValue(key, out var o)
+            ? new MemoryStream(o.Bytes, (int)Math.Min(offset, o.Bytes.Length), o.Bytes.Length - (int)Math.Min(offset, o.Bytes.Length), writable: false)
+            : null);
+
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
         _objects.TryRemove(key, out _);

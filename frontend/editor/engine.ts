@@ -12,6 +12,7 @@ import { moveBlocks } from './move'
 import { ImageTool, type ImageToolConfig, type ImageUpload } from './image'
 import { GalleryTool } from './gallery'
 import { VideoTool, type VideoToolConfig } from './video'
+import { AudioTool, FileTool, type AttachmentToolConfig } from './attachment'
 import { EmbedTool } from './embed'
 import { LinkCardTool } from './link-card'
 import { CodeTool } from './code'
@@ -39,6 +40,8 @@ export interface EngineOptions {
   uploadImage?: (file: File) => Promise<ImageUpload>
   /** Uploads a video for the «Видео» block and follows its processing (E06-14); without it every upload fails. */
   video?: VideoToolConfig
+  /** Uploads the file of an «Аудио» or «Файл» block (E05-18); without it every upload fails. */
+  attachment?: AttachmentToolConfig
   /** Says that pasted or dropped files were refused (E05-11): the editor shows it as a toast. */
   onRefused?: (message: string) => void
 }
@@ -85,6 +88,8 @@ const messages = {
     Image: t('editor.image'),
     Gallery: t('editor.galleryBlock'),
     Video: t('editor.videoBlock'),
+    Audio: t('editor.audioBlock'),
+    File: t('editor.fileBlock'),
     Embed: t('editor.embedBlock'),
     'Link card': t('editor.linkCardBlock'),
     Code: t('editor.codeBlock'),
@@ -115,6 +120,7 @@ export const createEditorJs: CreateEngine = async ({
   onChange,
   uploadImage,
   video,
+  attachment,
   onRefused,
 }) => {
   const { default: EditorJS } = await import('@editorjs/editorjs')
@@ -168,6 +174,17 @@ export const createEditorJs: CreateEngine = async ({
         class: VideoTool as unknown as ToolConstructable,
         inlineToolbar: inlineTools,
         ...(video ? { config: video } : {}),
+      },
+      // «Аудио» and «Файл», E05-18: one uploaded audio file in the browser's player with a caption, or one attached
+      // document shown with its name, size and type (attachment.ts, ADR-0158).
+      audio: {
+        class: AudioTool as unknown as ToolConstructable,
+        inlineToolbar: inlineTools,
+        ...(attachment ? { config: attachment } : {}),
+      },
+      file: {
+        class: FileTool as unknown as ToolConstructable,
+        ...(attachment ? { config: attachment } : {}),
       },
       // «Эмбед», E05-14: the content of a service of the allow list by its link, or a card (embed.ts, ADR-0140).
       embed: {

@@ -16,7 +16,10 @@ public enum MediaFileKind
 /// <param name="OwnerAccountId">The account that uploaded it.</param>
 /// <param name="Kind">Its kind, recognised by content.</param>
 /// <param name="ContentType">Its MIME type, recognised by content.</param>
-public sealed record MediaFileSummary(Guid Id, Guid OwnerAccountId, MediaFileKind Kind, string ContentType);
+/// <param name="FileName">The name it had on the uploader's device, without a path, or <c>null</c>.</param>
+/// <param name="Size">Its size in bytes.</param>
+public sealed record MediaFileSummary(
+    Guid Id, Guid OwnerAccountId, MediaFileKind Kind, string ContentType, string? FileName = null, long Size = 0);
 
 /// <summary>
 /// The uploaded files other modules may ask about (ADR-0034): the Media module implements it over its own tables, so

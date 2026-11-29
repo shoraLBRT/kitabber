@@ -1336,6 +1336,8 @@ const hasText = (body) =>
       block?.type === 'image' ||
       block?.type === 'gallery' ||
       block?.type === 'video' ||
+      block?.type === 'audio' ||
+      block?.type === 'file' ||
       block?.type === 'embed' ||
       block?.type === 'link' ||
       String(block?.data?.text ?? block?.data?.code ?? '')
@@ -3242,6 +3244,8 @@ async function uploadMedia(request, response) {
   const start = body.indexOf('\r\n\r\n') + 4
   const jpeg = body[start] === 0xff && body[start + 1] === 0xd8 && body[start + 2] === 0xff
   if (isVideo(body, start)) return uploadVideo(request, response, body.length)
+  const attachment = attachmentOf(body, start)
+  if (attachment) return uploadAttachment(request, response, body, start, attachment)
   if (!jpeg) return send(response, 415, { status: 415, code: 'media_type_unsupported' })
   const file = { client: clientOf(request), id: randomUUID(), jpeg, size: body.length }
   uploads.push(file)
@@ -3263,6 +3267,50 @@ async function uploadMedia(request, response) {
 // state in the body ({ status, progress, failure }) and tells the address's open tabs `media.video`, unless the body
 // says `silent` (an event lost in a break of the channel).
 const videos = new Map() // id -> { client, state }
+
+// Audio and attached files (E05-18, ADR-0158): POST /api/v1/media takes an MP3 (`ID3`) as audio and a PDF (`%PDF-`) as
+// a file, with the name of the multipart part; GET /api/v1/media/{id}/file gives the file back as a download under that
+// name. The type and size checks themselves are the backend's (UploadRulesTests, AttachmentApiTests).
+const attachments = new Map() // id -> { name, contentType, bytes }
+
+function attachmentOf(body, start) {
+  const head = body.subarray(start, start + 5).toString('latin1')
+  if (head.startsWith('ID3')) return { kind: 'audio', contentType: 'audio/mpeg' }
+  if (head === '%PDF-') return { kind: 'file', contentType: 'application/pdf' }
+  return null
+}
+
+function uploadAttachment(request, response, body, start, { kind, contentType }) {
+  const headers = body.subarray(0, start).toString('utf8')
+  const fileName = /filename="([^"]*)"/.exec(headers)?.[1] ?? null
+  const end = body.lastIndexOf('\r\n--')
+  const bytes = body.subarray(start, end > start ? end : body.length)
+  const id = randomUUID()
+  uploads.push({ client: clientOf(request), id, jpeg: false, size: bytes.length })
+  attachments.set(id, { name: fileName, contentType, bytes })
+  return send(response, 201, {
+    id,
+    kind,
+    contentType,
+    size: bytes.length,
+    fileName,
+    createdAt: new Date().toISOString(),
+    preview: null,
+  })
+}
+
+function attachmentFile(response, id) {
+  const file = attachments.get(id)
+  if (!file || file.contentType !== 'application/pdf')
+    return send(response, 404, { status: 404, code: 'not_found' })
+  response.writeHead(200, {
+    ...cors,
+    'content-type': file.contentType,
+    'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name ?? 'file.pdf')}`,
+    'x-content-type-options': 'nosniff',
+  })
+  return response.end(file.bytes)
+}
 
 function isVideo(body, start) {
   return body.subarray(start + 4, start + 8).toString('latin1') === 'ftyp'
@@ -3678,6 +3726,8 @@ createServer(async (request, response) => {
   if (url.pathname.startsWith('/api/v1/feeds/tags/') && request.method === 'GET')
     return tagFeed(request, response, url)
   if (url.pathname === '/api/v1/media' && request.method === 'POST') return uploadMedia(request, response)
+  const download = /^\/api\/v1\/media\/([^/]+)\/file$/.exec(url.pathname)
+  if (download && request.method === 'GET') return attachmentFile(response, download[1])
   if (url.pathname === '/api/v1/editor/embeds' && request.method === 'GET')
     return recognizeEmbed(request, response, url)
   if (url.pathname === '/api/v1/link-preview' && request.method === 'GET')

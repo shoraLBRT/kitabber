@@ -10,7 +10,7 @@ internal sealed class MediaLibrary(MediaDbContext db, ImgproxyUrls images) : IMe
 {
     public async Task<MediaFileSummary?> FindAsync(Guid mediaId, CancellationToken cancellationToken) =>
         await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == mediaId, cancellationToken) is { } file
-            ? new MediaFileSummary(file.Id, file.OwnerAccountId, (MediaFileKind)(int)file.Kind, file.ContentType)
+            ? new MediaFileSummary(file.Id, file.OwnerAccountId, (MediaFileKind)(int)file.Kind, file.ContentType, file.FileName, file.Size)
             : null;
 
     public async Task<IReadOnlyDictionary<Guid, Uri>> ImageUrlsAsync(

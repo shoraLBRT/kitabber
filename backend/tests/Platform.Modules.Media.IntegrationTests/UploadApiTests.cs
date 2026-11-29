@@ -18,11 +18,15 @@ public sealed class MediaApi : IntegrationApiFactory
 {
     public const int ImageLimit = 4096;
 
+    /// <summary>The attached-file limit here: room for the samples, small enough to cross in a test (ADR-0158).</summary>
+    public const int FileLimit = 65536;
+
     public MediaApi(PostgresFixture postgres, RedisFixture redis)
         : base(postgres, redis)
     {
         WithModule(services => services.AddTestAuthentication());
         WithSetting(MediaSettings.ImageMaxBytesKey, ImageLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        WithSetting(MediaSettings.FileMaxBytesKey, FileLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     public InMemoryObjectStorage Storage => Services.GetRequiredService<InMemoryObjectStorage>();

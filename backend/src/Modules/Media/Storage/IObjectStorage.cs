@@ -22,6 +22,12 @@ public interface IObjectStorage
     /// <summary>The object's bytes, or <c>null</c> when there is no object with <paramref name="key"/>. Dispose the stream.</summary>
     Task<Stream?> OpenReadAsync(string key, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The object's bytes from <paramref name="offset"/> to its end, or <c>null</c> when there is no object with
+    /// <paramref name="key"/>: a byte range of an audio file or a download (ADR-0158). Dispose the stream.
+    /// </summary>
+    Task<Stream?> OpenReadAsync(string key, long offset, CancellationToken cancellationToken);
+
     /// <summary>Removes the object; removing a missing one is not an error.</summary>
     Task DeleteAsync(string key, CancellationToken cancellationToken);
 }

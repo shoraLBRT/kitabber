@@ -10,6 +10,7 @@ import { t } from '../i18n'
 import { linkHashtags } from './hashtags'
 import { galleryGrid } from './gallery-layout'
 import { videoMasterPath, videoPosterPath } from '../api/media'
+import { audioPath, filePath, fileLabelOf, fileSizeText, fileTypeOf, type FileType } from './attachments'
 import { embedPlayerUrl, embedServiceOf, linkHost } from './embeds'
 import { isCodeLanguage, type CodeLanguage } from './code-languages'
 import { pollData, type PollData } from './polls'
@@ -36,6 +37,18 @@ export type ViewBlock =
   | { kind: 'image'; key: string; media: string; width: number; height: number; caption: string }
   | { kind: 'gallery'; key: string; rows: GalleryPicture[][]; count: number; caption: string }
   | { kind: 'video'; key: string; media: string; poster: string; master: string; caption: string }
+  | { kind: 'audio'; key: string; media: string; src: string; caption: string }
+  | {
+      kind: 'file'
+      key: string
+      media: string
+      /** The API path of the download, under the file's original name (ADR-0158). */
+      href: string
+      name: string
+      size: string
+      type: FileType
+      label: string
+    }
   | {
       kind: 'embed'
       key: string
@@ -212,6 +225,33 @@ function readBlock(
         poster: videoPosterPath(media),
         master: videoMasterPath(media),
         caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+      }
+    }
+    // E05-18, ADR-0158: an audio file in the browser's player, an attached file as a card with «Скачать».
+    case 'audio': {
+      const { media, caption } = data
+      if (!isString(media) || media === '') return null
+      return {
+        kind: 'audio',
+        key,
+        media,
+        src: audioPath(media),
+        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+      }
+    }
+    case 'file': {
+      const { media, name, size } = data
+      if (!isString(media) || media === '' || typeof size !== 'number' || size < 1) return null
+      const shown = isString(name) && name !== '' ? name : t('post.fileUnnamed')
+      return {
+        kind: 'file',
+        key,
+        media,
+        href: filePath(media),
+        name: shown,
+        size: fileSizeText(size),
+        type: fileTypeOf(shown),
+        label: fileLabelOf(shown),
       }
     }
     // E05-14, ADR-0140: the player only from a service of the allow list and an id of its pattern; anything else with
