@@ -1318,6 +1318,8 @@ async function writePost(request, response, url) {
         createdAt: now,
         publishedAt: null,
         viewCount: 0,
+        // The section «Черновики» (E04-11) lists a client's drafts only: tests run in parallel against this one fake.
+        client: clientOf(request),
         ...fields,
       }
   written.set(saved.id, saved)
@@ -1337,6 +1339,40 @@ function deletePost(request, response, url) {
     return send(response, 404, { status: 404, code: 'posts.post_not_found' })
   written.delete(id)
   return send(response, 204)
+}
+
+// The section «Черновики» (E04-11, ADR-0132): GET /api/v1/posts/drafts — the signed-in author's drafts written from
+// the same client address, last edited first, page by page with a cursor (an offset here), as DraftListEndpoints.
+const draftTextOf = (body) =>
+  (body?.blocks ?? [])
+    .map((block) =>
+      String(block?.data?.text ?? '')
+        .replace(/<[^>]*>|&nbsp;/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean)
+    .join(' ')
+
+function ownDrafts(request, response, url) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const limit = Number(url.searchParams.get('limit') ?? 20)
+  const offset = Number(url.searchParams.get('cursor') ?? 0)
+  const drafts = [...written.values()]
+    .filter((p) => p.status === 'draft' && p.authorAccountId === account && p.client === clientOf(request))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
+  const items = drafts.slice(offset, offset + limit).map((p) => ({
+    id: p.id,
+    blogId: p.blogId,
+    title: p.title,
+    excerpt: draftTextOf(p.body).slice(0, 200),
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+    revision: p.revision ?? 1,
+  }))
+  const next = offset + limit < drafts.length ? String(offset + limit) : null
+  return send(response, 200, { items, nextCursor: next })
 }
 
 const topics = () =>
@@ -2874,6 +2910,8 @@ createServer(async (request, response) => {
     return send(response, 204)
   if (/^\/api\/v1\/posts\/[^/]+\/pin$/.test(url.pathname) && ['PUT', 'DELETE'].includes(request.method))
     return pinPost(request, response, url)
+  if (url.pathname === '/api/v1/posts/drafts' && request.method === 'GET')
+    return ownDrafts(request, response, url)
   if (url.pathname.startsWith('/api/v1/posts/') && request.method === 'GET')
     return post(request, response, url)
   if (url.pathname.startsWith('/api/v1/posts') && ['POST', 'PUT'].includes(request.method))

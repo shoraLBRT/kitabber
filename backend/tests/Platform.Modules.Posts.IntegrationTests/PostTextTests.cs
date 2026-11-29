@@ -23,4 +23,26 @@ public sealed class PostTextTests
 
     [Fact]
     public void DocumentWithoutBlocksHasNoText() => Assert.Equal(string.Empty, PostText.Of("""{"version": 1}"""));
+
+    [Fact]
+    public void DraftExcerptIsOneLineCutAtItsLength()
+    {
+        // E04-11, ADR-0132: the section «Черновики» shows the start of a draft's text on one line.
+        var words = string.Join(' ', Enumerable.Repeat("слово", 60));
+        var body = $$$"""
+            {"version": 1, "blocks": [
+              {"id": "a", "type": "header", "data": {"text": "Заголовок", "level": 2}},
+              {"id": "b", "type": "paragraph", "data": {"text": "{{{words}}}"}}
+            ]}
+            """;
+
+        var excerpt = DraftListEndpoints.ExcerptOf(body);
+
+        Assert.InRange(excerpt.Length, DraftListEndpoints.ExcerptLength - 1, DraftListEndpoints.ExcerptLength);
+        Assert.StartsWith("Заголовок слово слово", excerpt, StringComparison.Ordinal);
+        Assert.EndsWith("…", excerpt, StringComparison.Ordinal);
+        Assert.Equal("Коротко", DraftListEndpoints.ExcerptOf(
+            """{"version": 1, "blocks": [{"id": "a", "type": "paragraph", "data": {"text": "Коротко"}}]}"""));
+        Assert.Equal(string.Empty, DraftListEndpoints.ExcerptOf("""{"version": 1, "blocks": []}"""));
+    }
 }
