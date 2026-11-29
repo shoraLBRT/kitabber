@@ -56,6 +56,41 @@ export function rememberPreview(media: string, url: string) {
   previews.set(media, url)
 }
 
+/** The link remembered for the uploaded file `media`, if this page has one (the gallery block uses it too). */
+export function previewOf(media: string): string | undefined {
+  return previews.get(media)
+}
+
+/** A caption's HTML, or '' when it holds only line breaks and spaces. */
+export function captionHtmlOf(caption: HTMLElement): string {
+  const html = caption.innerHTML
+  return html
+    .replace(/<br\s*\/?>/gi, '')
+    .replace(/&nbsp;/g, ' ')
+    .trim() === ''
+    ? ''
+    : html
+}
+
+/**
+ * Keeps an editable caption within imageCaptionMaxLength characters a reader sees: typing or pasting past the limit is
+ * refused; what is left over (a drop, an engine's paste) is cut.
+ */
+export function limitCaption(caption: HTMLElement) {
+  caption.addEventListener('beforeinput', (event) => {
+    if (!event.inputType.startsWith('insert')) return
+    const added = event.data ?? event.dataTransfer?.getData('text/plain') ?? ''
+    const selection = window.getSelection()
+    const selected = selection && caption.contains(selection.anchorNode) ? selection.toString().length : 0
+    if (captionLength(captionHtmlOf(caption)) - selected + Math.max(added.length, 1) > imageCaptionMaxLength)
+      event.preventDefault()
+  })
+  caption.addEventListener('input', () => {
+    if (captionLength(captionHtmlOf(caption)) <= imageCaptionMaxLength) return
+    caption.textContent = (caption.textContent ?? '').slice(0, imageCaptionMaxLength)
+  })
+}
+
 /** The characters a reader sees in a caption: no tags, entities decoded, a line break as one (InlineHtml.TextLength). */
 export function captionLength(html: string): number {
   const decoded = html
@@ -149,8 +184,7 @@ export class ImageTool implements BlockTool {
     this.caption.dir = 'auto'
     this.caption.innerHTML = typeof data?.caption === 'string' ? data.caption : ''
     if (!readOnly) {
-      this.caption.addEventListener('beforeinput', (event) => this.limitCaption(event))
-      this.caption.addEventListener('input', () => this.trimCaption())
+      limitCaption(this.caption)
       this.caption.addEventListener('keydown', (event) => this.onCaptionKeydown(event))
     }
 
@@ -257,29 +291,7 @@ export class ImageTool implements BlockTool {
   }
 
   private captionHtml(): string {
-    const html = this.caption.innerHTML
-    return html
-      .replace(/<br\s*\/?>/gi, '')
-      .replace(/&nbsp;/g, ' ')
-      .trim() === ''
-      ? ''
-      : html
-  }
-
-  // Typing or pasting past the limit is refused; what is left over (a drop, an engine's paste) is cut by trimCaption.
-  private limitCaption(event: InputEvent) {
-    if (!event.inputType.startsWith('insert')) return
-    const added = event.data ?? event.dataTransfer?.getData('text/plain') ?? ''
-    const selection = window.getSelection()
-    const selected =
-      selection && this.caption.contains(selection.anchorNode) ? selection.toString().length : 0
-    if (captionLength(this.captionHtml()) - selected + Math.max(added.length, 1) > imageCaptionMaxLength)
-      event.preventDefault()
-  }
-
-  private trimCaption() {
-    if (captionLength(this.captionHtml()) <= imageCaptionMaxLength) return
-    this.caption.textContent = (this.caption.textContent ?? '').slice(0, imageCaptionMaxLength)
+    return captionHtmlOf(this.caption)
   }
 
   // The caption is one line: Enter goes on with a text block after the picture.

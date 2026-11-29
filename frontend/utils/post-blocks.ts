@@ -6,6 +6,7 @@ import { headerAnchor } from '../editor/document'
 import { isolateRtlHtml } from './bidi'
 import { cleanInlineHtml } from './inline-html'
 import { linkHashtags } from './hashtags'
+import { galleryGrid } from './gallery-layout'
 
 export interface ListNode {
   html: string
@@ -19,7 +20,16 @@ export type ViewBlock =
   | { kind: 'quote'; key: string; html: string; caption: string }
   | { kind: 'delimiter'; key: string }
   | { kind: 'image'; key: string; media: string; width: number; height: number; caption: string }
+  | { kind: 'gallery'; key: string; rows: GalleryPicture[][]; count: number; caption: string }
   | { kind: 'unknown'; key: string; type: string }
+
+/** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
+export interface GalleryPicture {
+  media: string
+  width: number
+  height: number
+  index: number
+}
 
 type Data = Record<string, unknown>
 
@@ -82,6 +92,23 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         media,
         width,
         height,
+        caption: isString(caption) ? inlineHtml(caption) : '',
+      }
+    }
+    case 'gallery': {
+      const { items, caption } = data
+      if (!Array.isArray(items) || items.length === 0) return null
+      const pictures: GalleryPicture[] = []
+      for (const item of items as unknown[]) {
+        const { media, width, height } = (item ?? {}) as Data
+        if (!isString(media) || !isSide(width) || !isSide(height)) return null
+        pictures.push({ media, width, height, index: pictures.length })
+      }
+      return {
+        kind: 'gallery',
+        key,
+        rows: galleryGrid(pictures),
+        count: pictures.length,
         caption: isString(caption) ? inlineHtml(caption) : '',
       }
     }

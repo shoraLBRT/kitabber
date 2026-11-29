@@ -10,6 +10,7 @@ import { ListTool } from './list'
 import { searchOnPhone } from './menu'
 import { moveBlocks } from './move'
 import { ImageTool, type ImageToolConfig, type ImageUpload } from './image'
+import { GalleryTool } from './gallery'
 import { QuoteTool } from './quote'
 import { TextTool } from './text'
 import { LinkTool, MarkerTool } from './tools'
@@ -65,6 +66,7 @@ const messages = {
     Quote: t('editor.quote'),
     Delimiter: t('editor.delimiter'),
     Image: t('editor.image'),
+    Gallery: t('editor.galleryBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -116,6 +118,12 @@ export const createEditorJs: CreateEngine = async ({ holder, data, placeholder, 
       // «Фото», E05-06: one uploaded image with a caption (image.ts).
       image: {
         class: ImageTool as unknown as ToolConstructable,
+        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        config: { upload: uploadImage ?? (async () => ({ status: 'error' })) } satisfies ImageToolConfig,
+      },
+      // «Галерея», E05-12: several pictures added in a batch, reordered, with one caption (gallery.ts).
+      gallery: {
+        class: GalleryTool as unknown as ToolConstructable,
         inlineToolbar: ['bold', 'italic', 'marker', 'link'],
         config: { upload: uploadImage ?? (async () => ({ status: 'error' })) } satisfies ImageToolConfig,
       },

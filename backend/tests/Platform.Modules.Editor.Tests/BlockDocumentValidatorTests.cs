@@ -42,7 +42,7 @@ public sealed class BlockDocumentValidatorTests
     }
 
     [Theory]
-    [InlineData("""{"id": "a", "type": "gallery", "data": {}}""", "blocks[0].type")]
+    [InlineData("""{"id": "a", "type": "video", "data": {}}""", "blocks[0].type")]
     [InlineData("""{"id": "a", "type": "Paragraph", "data": {"text": ""}}""", "blocks[0].type")]
     [InlineData("""{"id": "a", "data": {"text": ""}}""", "blocks[0].type")]
     [InlineData("""{"id": "a", "type": "paragraph", "data": {"text": "", "html": "x"}}""", "blocks[0].data.html")]
@@ -274,6 +274,63 @@ public sealed class BlockDocumentValidatorTests
         {"version": 1, "blocks": [{"id": "i1", "type": "image", "data": {
           "media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "width": 4, "height": 3, "caption": "{{{caption}}}"}}]}
         """;
+
+    [Fact]
+    public void GalleryKeepsItsPicturesInOrderAndACleanCaption()
+    {
+        var result = Validate("""
+            {"version": 1, "blocks": [{"id": "g1", "type": "gallery", "data": {
+              "caption": "Поход <i>в горы</i><script>x</script>",
+              "items": [
+                {"height": 600, "media": "0192F0A1-2B3C-7D4E-8F90-A1B2C3D4E5F6", "width": 800},
+                {"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f7", "width": 30, "height": 40}]}}]}
+            """);
+
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+        Assert.Equal(
+            """{"version":1,"blocks":[{"id":"g1","type":"gallery","data":{"items":["""
+            + """{"media":"0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6","width":800,"height":600},"""
+            + """{"media":"0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f7","width":30,"height":40}],"""
+            + "\"caption\":\"Поход <i>в горы</i>\"}}]}",
+            result.Document!.ToJsonString(_readable));
+        Assert.True(_validator.HasContent(result.Document!));
+    }
+
+    [Fact]
+    public void GalleryHoldsAtMostTheServersLimitOfPictures()
+    {
+        Assert.Equal(10, BlockSchemas.GalleryMaxItems);
+        Assert.True(Validate(GalleryOf(BlockSchemas.GalleryMaxItems)).IsValid);
+
+        var result = Validate(GalleryOf(BlockSchemas.GalleryMaxItems + 1));
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.Path == "blocks[0].data.items");
+    }
+
+    [Theory]
+    [InlineData("""{"items": []}""", "blocks[0].data.items")]
+    [InlineData("""{"items": "x"}""", "blocks[0].data.items")]
+    [InlineData("""{}""", "blocks[0].data.items")]
+    [InlineData("""{"items": [5]}""", "blocks[0].data.items[0]")]
+    [InlineData("""{"items": [{"width": 1, "height": 1}]}""", "blocks[0].data.items[0].media")]
+    [InlineData("""{"items": [{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "width": 1, "height": 1}, {"media": "x", "width": 1, "height": 1}]}""", "blocks[0].data.items[1].media")]
+    [InlineData("""{"items": [{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "width": 0, "height": 1}]}""", "blocks[0].data.items[0].width")]
+    [InlineData("""{"items": [{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "width": 1, "height": 1, "caption": "x"}]}""", "blocks[0].data.items[0].caption")]
+    [InlineData("""{"items": [{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "width": 1, "height": 1}], "url": "x"}""", "blocks[0].data.url")]
+    public void GalleryWithoutValidPicturesIsRejected(string data, string path)
+    {
+        var result = Validate($$$"""{"version": 1, "blocks": [{"id": "g1", "type": "gallery", "data": {{{data}}}}]}""");
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.Path == path);
+    }
+
+    private static string GalleryOf(int count)
+    {
+        var pictures = Enumerable.Range(0, count)
+            .Select(_ => $$"""{"media": "{{Guid.CreateVersion7():D}}", "width": 4, "height": 3}""");
+        return $$$"""{"version": 1, "blocks": [{"id": "g1", "type": "gallery", "data": {"items": [{{{string.Join(", ", pictures)}}}]}}]}""";
+    }
 
     [Fact]
     public void DocumentOfAnUnknownVersionHasNoContent() =>

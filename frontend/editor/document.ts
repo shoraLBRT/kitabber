@@ -3,6 +3,7 @@
 // fields (`time`, its own `version`, block `tunes`) and keeps some blocks in a richer shape than schema version 1;
 // toPostDocument drops and flattens them, toEditorData gives Editor.js back what it needs to render the document.
 import type { OutputBlockData, OutputData } from '@editorjs/editorjs'
+import { galleryMaxItems } from '../utils/gallery-layout'
 import { cleanInline } from './inline'
 
 /** The schema version the client writes (ADR-0023, Platform.Modules.Editor BlockSchemas.V1). */
@@ -58,7 +59,18 @@ export interface ImageBlock {
   data: { media: string; width: number; height: number; caption: string }
 }
 
-export type PostBlock = ParagraphBlock | HeaderBlock | ListBlock | QuoteBlock | DelimiterBlock | ImageBlock
+/**
+ * Several uploaded pictures in the author's order and one caption (E05-12, ADR-0133): each picture as in an image
+ * block, from 1 to galleryMaxItems of them.
+ */
+export interface GalleryBlock {
+  id: string
+  type: 'gallery'
+  data: { items: { media: string; width: number; height: number }[]; caption: string }
+}
+
+export type PostBlock =
+  ParagraphBlock | HeaderBlock | ListBlock | QuoteBlock | DelimiterBlock | ImageBlock | GalleryBlock
 
 export type BlockType = PostBlock['type']
 
@@ -84,7 +96,9 @@ export function emptyDocument(): PostDocument {
 
 /** True when the document has no block with any text (the "empty post" check of docs/ui/editor.md). */
 export function isEmptyDocument(document: PostDocument): boolean {
-  return document.blocks.every((block) => block.type !== 'image' && blockText(block).trim() === '')
+  return document.blocks.every(
+    (block) => block.type !== 'image' && block.type !== 'gallery' && blockText(block).trim() === '',
+  )
 }
 
 /**
@@ -113,6 +127,7 @@ export function blockText(block: PostBlock): string {
     case 'delimiter':
       return ''
     case 'image':
+    case 'gallery':
       return stripTags(block.data.caption)
   }
 }
@@ -159,6 +174,10 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
             data: { media: data.media, width: data.width, height: data.height, caption: text(data.caption) },
           }
         : []
+    case 'gallery': {
+      const items = galleryItems(data.items)
+      return items.length > 0 ? { id, type: 'gallery', data: { items, caption: text(data.caption) } } : []
+    }
     default:
       throw new UnsupportedBlockError(block.type, id)
   }
@@ -167,6 +186,19 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
 /** A side of a picture: a whole number of pixels from 1 to the schema's maximum (BlockSchemas.ImageMaxSide). */
 function pixels(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 20_000
+}
+
+// The uploaded pictures of a gallery in order, at most galleryMaxItems; one still on its way is not in the data.
+function galleryItems(value: unknown): GalleryBlock['data']['items'] {
+  if (!Array.isArray(value)) return []
+  return value
+    .flatMap((item: unknown) => {
+      const { media, width, height } = (item ?? {}) as Record<string, unknown>
+      return typeof media === 'string' && media !== '' && pixels(width) && pixels(height)
+        ? [{ media, width, height }]
+        : []
+    })
+    .slice(0, galleryMaxItems)
 }
 
 // Text fields hold inline HTML; whatever Editor.js kept outside the allow list of ADR-0023 is cleaned here, so the
