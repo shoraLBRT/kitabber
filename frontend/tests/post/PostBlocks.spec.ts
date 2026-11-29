@@ -176,7 +176,7 @@ describe('PostBlocks: an image (E05-06)', () => {
       },
     })
 
-    const picture = wrapper.get('figure[data-testid="post-block-image"] > img')
+    const picture = wrapper.get('figure[data-testid="post-block-image"] > button > img')
     expect(picture.attributes('width')).toBe('800')
     expect(picture.attributes('height')).toBe('600')
     expect(picture.attributes('srcset')).toBe(
@@ -188,7 +188,9 @@ describe('PostBlocks: an image (E05-06)', () => {
 
   it('without sources holds its place with a placeholder; without a size it is unknown', () => {
     const missing = mount(PostBlocks, { props: { document: image({ media: 'm-2', width: 4, height: 3 }) } })
-    expect(missing.find('[data-testid="post-block-image"] > [data-state="empty"]').exists()).toBe(true)
+    expect(missing.find('[data-testid="post-block-image"] > button > [data-state="empty"]').exists()).toBe(
+      true,
+    )
     expect(missing.find('figcaption').exists()).toBe(false)
 
     const broken = mount(PostBlocks, { props: { document: image({ media: 'm-2', width: 0, height: 3 }) } })

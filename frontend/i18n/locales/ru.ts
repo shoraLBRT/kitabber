@@ -466,6 +466,16 @@ export default {
     loadFailedText: 'Проверьте соединение и попробуйте ещё раз.',
     draft: 'черновик',
   },
+  viewer: {
+    title: 'Просмотр фото',
+    open: 'Открыть на весь экран: {name}',
+    counter: '{number} из {count}',
+    previous: 'Предыдущее фото',
+    next: 'Следующее фото',
+    zoomIn: 'Увеличить',
+    zoomOut: 'Уменьшить',
+    close: 'Закрыть просмотр',
+  },
   editor: {
     placeholder: 'Начните писать…',
     loading: 'Редактор загружается…',
