@@ -265,6 +265,47 @@ describe('PostEditor', () => {
     expect(wrapper.emitted('unauthorized')).toHaveLength(1)
   })
 
+  it('shows «Горячие клавиши» from «?» and on Ctrl+/ with the keys of the platform (E05-25)', async () => {
+    await mountEditor(vi.fn(async () => published()))
+    expect(page().find('[data-testid="editor-shortcuts"]').exists()).toBe(false)
+
+    await page().get('[data-testid="editor-shortcuts-open"]').trigger('click')
+    await flushPromises()
+    const help = page().get('[data-testid="editor-shortcuts"]')
+    expect(help.attributes('data-platform')).toBe('other')
+    expect(help.text()).toContain('##')
+    expect(help.get('[data-testid="shortcuts-blocks"]').text()).toContain('Заголовок')
+    const combos = help
+      .findAll('[data-testid="shortcut-combo"]')
+      .map((combo) => combo.attributes('aria-label'))
+    expect(combos).toContain('Ctrl+Alt+2')
+    expect(combos).toContain('Ctrl+Shift+8')
+    expect(combos).toContain('Ctrl+/')
+
+    await page().get('.ui-dialog__close').trigger('click')
+    await flushPromises()
+    expect(page().find('[data-testid="editor-shortcuts"]').exists()).toBe(false)
+
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    try {
+      page()
+        .get('[data-testid="editor-title"]')
+        .element.dispatchEvent(
+          new KeyboardEvent('keydown', { code: 'Slash', key: '/', metaKey: true, bubbles: true }),
+        )
+      await flushPromises()
+      const mac = page().get('[data-testid="editor-shortcuts"]')
+      expect(mac.attributes('data-platform')).toBe('mac')
+      const labels = mac
+        .findAll('[data-testid="shortcut-combo"]')
+        .map((combo) => combo.attributes('aria-label'))
+      expect(labels).toContain('Cmd+Option+2')
+      expect(mac.text()).toContain('⌘')
+    } finally {
+      platform.mockRestore()
+    }
+  })
+
   it('publishes on Ctrl+Enter', async () => {
     const publish = vi.fn(async () => published())
     await mountEditor(publish)

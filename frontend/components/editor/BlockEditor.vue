@@ -77,6 +77,12 @@ async function start() {
       data: toEditorData(document.value),
       placeholder: t('editor.placeholder'),
       onChange: () => void enqueue(capture),
+      // The literal text of a markdown shortcut is a step of its own before the shortcut changes it (ADR-0161).
+      beforeShortcut: () =>
+        enqueue(async () => {
+          await capture()
+          history?.seal()
+        }),
       uploadImage: props.uploadImage,
       video: props.video,
       attachment: props.attachment,
