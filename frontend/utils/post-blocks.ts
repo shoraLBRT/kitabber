@@ -66,6 +66,11 @@ export type ViewBlock =
    * a spoiler's text is in the DOM only once the reader opens it (NoteBlock.vue).
    */
   | { kind: 'note'; key: string; note: 'callout' | 'warning' | 'spoiler'; html: string }
+  /**
+   * A formula (E05-26, ADR-0151): its LaTeX source and the MathML the site's server drew from it (`html`, '' when the
+   * source does not parse or the answer did not pass the server); the reader's browser never draws it.
+   */
+  | { kind: 'formula'; key: string; latex: string; html: string }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
@@ -227,6 +232,9 @@ function readBlock(type: string, data: Data, key: string, mentions: Mentions): V
     case 'spoiler':
       if (!isString(data.text) || data.text.trim() === '') return null
       return { kind: 'note', key, note: type, html: inlineHtml(data.text, mentions) }
+    case 'formula':
+      if (!isString(data.latex) || data.latex.trim() === '') return null
+      return { kind: 'formula', key, latex: data.latex, html: isString(data.html) ? data.html : '' }
     default:
       return null
   }

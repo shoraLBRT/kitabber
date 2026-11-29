@@ -1444,6 +1444,22 @@ written.set('0195f3a0-0000-7000-8000-0000000000cb', {
   images: {},
 })
 
+// A post with a formula that parses and one that does not (E05-26, ADR-0151, e2e/formula.spec.ts): the site's server
+// draws the first to MathML and shows the second as its source.
+written.set('0195f3a0-0000-7000-8000-0000000000ce', {
+  ...arabicPost,
+  id: '0195f3a0-0000-7000-8000-0000000000ce',
+  title: 'Формулы',
+  body: {
+    version: 1,
+    blocks: [
+      { id: 'f1', type: 'formula', data: { latex: 'e^{i\\pi} + 1 = 0' } },
+      { id: 'f2', type: 'formula', data: { latex: '\\frac{1}{<b>2</b>' } },
+    ],
+  },
+  images: {},
+})
+
 // Polls (E05-16, ADR-0146, e2e/poll.spec.ts): saving a post gives its poll blocks the server's ids — a poll keeps its id
 // only when the author's earlier save gave it — and GET/PUT/DELETE /api/v1/polls/{id}[/vote] keep one vote per account.
 // Tests run in parallel against this one fake, so the votes are kept per client (x-forwarded-for): each test counts

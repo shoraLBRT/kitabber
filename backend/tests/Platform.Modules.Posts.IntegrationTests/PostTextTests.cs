@@ -22,6 +22,20 @@ public sealed class PostTextTests
     }
 
     [Fact]
+    public void FormulaSourceIsNotSearchable()
+    {
+        // E05-26, ADR-0151: LaTeX commands are not words a reader searches for; the text around the formula is.
+        const string body = """
+            {"version": 1, "blocks": [
+              {"id": "a", "type": "paragraph", "data": {"text": "Теорема Пифагора"}},
+              {"id": "b", "type": "formula", "data": {"latex": "a^2 + b^2 = c^2 \\quad \\text{катеты}"}}
+            ]}
+            """;
+
+        Assert.Equal("Теорема Пифагора", PostText.Of(body));
+    }
+
+    [Fact]
     public void CalloutWarningAndSpoilerTextIsSearchable()
     {
         // E05-17, ADR-0147: the boxes are the author's text; a spoiler is found by the site's search too, while the

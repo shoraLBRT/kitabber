@@ -22,10 +22,12 @@
 // A poll (E05-16, ADR-0146) is PollBlock: the question and options from the document, the votes from the Polls API.
 // A callout, a warning and a spoiler (E05-17, ADR-0147) are NoteBlock: a box of its kind; a spoiler's text is drawn only
 // once the reader opens it, so find-in-page does not find it before.
+// A formula (E05-26, ADR-0151) is FormulaBlock: the MathML the site's server drew, or the LaTeX source as text.
 import { computed, inject, ref } from 'vue'
 import CodeBlock from './CodeBlock.vue'
 import PollBlock from './PollBlock.vue'
 import NoteBlock from './NoteBlock.vue'
+import FormulaBlock from './FormulaBlock.vue'
 import ImageViewer from './ImageViewer.vue'
 import VideoPlayer from './VideoPlayer.vue'
 import EmbedFrame from './EmbedFrame.vue'
@@ -264,6 +266,7 @@ function openTag(event: MouseEvent) {
       <CodeBlock v-else-if="block.kind === 'code'" :code="block.code" :language="block.language" />
       <PollBlock v-else-if="block.kind === 'poll'" :poll="block.poll" />
       <NoteBlock v-else-if="block.kind === 'note'" :note="block.note" :html="block.html" />
+      <FormulaBlock v-else-if="block.kind === 'formula'" :latex="block.latex" :html="block.html" />
       <p
         v-else
         class="post-blocks__unknown"

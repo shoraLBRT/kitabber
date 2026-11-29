@@ -25,6 +25,7 @@
     "highlight.js": "11.11.1",
     "hls.js": "1.7.4",
     "ioredis": "5.11.1",
+    "katex": "0.19.1",
     "lucide-vue-next": "1.0.0",
     "nuxt": "3.21.11",
     "openapi-fetch": "0.17.0",
