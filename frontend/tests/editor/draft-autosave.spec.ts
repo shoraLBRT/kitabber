@@ -15,6 +15,7 @@ const content = (text: string, title = ''): DraftContent => ({ title, topicId: n
 const draftId = '0195f3a0-0000-7000-8000-0000000000d1'
 const otherId = '0195f3a0-0000-7000-8000-0000000000d2'
 const blogId = '0195f3a0-0000-7000-8000-0000000000b1'
+const tab = 'tab-1'
 
 const saved = (id = draftId, revision = 1): DraftSaveOutcome => ({
   status: 'saved',
@@ -43,10 +44,10 @@ describe('useDraftAutosave', () => {
   it('keeps the text in the browser at once and on the server once the writing pauses', async () => {
     const save = saving(saved(draftId, 1), saved(draftId, 2))
     const onDraft = vi.fn()
-    const autosave = useDraftAutosave({ save, storage: localStorage, onDraft })
+    const autosave = useDraftAutosave({ save, storage: localStorage, tab, onDraft })
 
     autosave.change(content('Нача'))
-    expect(readPostDraft(localStorage, null)?.body).toEqual(doc('Нача'))
+    expect(readPostDraft(localStorage, null, tab)?.body).toEqual(doc('Нача'))
     await vi.advanceTimersByTimeAsync(1000)
     autosave.change(content('Начало'))
     await vi.advanceTimersByTimeAsync(1000)
@@ -58,18 +59,18 @@ describe('useDraftAutosave', () => {
     expect(onDraft).toHaveBeenCalledWith(draftId)
     expect(autosave.state.value).toBe('saved')
     // The server keeps the text: the browser's copy is gone.
-    expect(localStorage.getItem(postDraftKey(null))).toBeNull()
-    expect(localStorage.getItem(postDraftKey(draftId))).toBeNull()
+    expect(localStorage.getItem(postDraftKey(null, tab))).toBeNull()
+    expect(localStorage.getItem(postDraftKey(draftId, tab))).toBeNull()
 
     autosave.change(content('Начало и продолжение'))
-    expect(readPostDraft(localStorage, draftId)).toMatchObject({ draftId, revision: 1 })
+    expect(readPostDraft(localStorage, draftId, tab)).toMatchObject({ draftId, revision: 1 })
     await vi.advanceTimersByTimeAsync(1500)
     expect(save.mock.calls[1]![0]).toMatchObject({ draftId, revision: 1, body: doc('Начало и продолжение') })
   })
 
   it('saves at least every few seconds while the writing goes on', async () => {
     const save = saving(saved())
-    const autosave = useDraftAutosave({ save, storage: localStorage })
+    const autosave = useDraftAutosave({ save, storage: localStorage, tab })
 
     for (let i = 1; i <= 6; i++) {
       autosave.change(content('Текст'.repeat(i)))
@@ -81,38 +82,42 @@ describe('useDraftAutosave', () => {
 
   it('keeps a title without text in the browser only', async () => {
     const save = saving()
-    const autosave = useDraftAutosave({ save, storage: localStorage })
+    const autosave = useDraftAutosave({ save, storage: localStorage, tab })
 
     autosave.change({ title: 'Только заголовок', topicId: null, body: { version: 1, blocks: [] } })
     await vi.advanceTimersByTimeAsync(5000)
 
     expect(save).not.toHaveBeenCalled()
-    expect(readPostDraft(localStorage, null)?.title).toBe('Только заголовок')
+    expect(readPostDraft(localStorage, null, tab)?.title).toBe('Только заголовок')
   })
 
   it('keeps the text in the browser when the server is unavailable and sends it again later', async () => {
     const save = saving({ status: 'error' }, saved())
-    const autosave = useDraftAutosave({ save, storage: localStorage })
+    const autosave = useDraftAutosave({ save, storage: localStorage, tab })
 
     autosave.change(content('Без сети'))
     await vi.advanceTimersByTimeAsync(1500)
     expect(autosave.state.value).toBe('failed')
-    expect(readPostDraft(localStorage, null)?.body).toEqual(doc('Без сети'))
+    expect(readPostDraft(localStorage, null, tab)?.body).toEqual(doc('Без сети'))
 
     await vi.advanceTimersByTimeAsync(10_000)
     expect(save).toHaveBeenCalledTimes(2)
     expect(autosave.state.value).toBe('saved')
-    expect(localStorage.getItem(postDraftKey(null))).toBeNull()
+    expect(localStorage.getItem(postDraftKey(null, tab))).toBeNull()
   })
 
   it("keeps a guest's text in the browser", async () => {
-    const autosave = useDraftAutosave({ save: saving({ status: 'unauthorized' }), storage: localStorage })
+    const autosave = useDraftAutosave({
+      save: saving({ status: 'unauthorized' }),
+      storage: localStorage,
+      tab,
+    })
 
     autosave.change(content('Гость пишет'))
     await vi.advanceTimersByTimeAsync(1500)
 
     expect(autosave.state.value).toBe('local')
-    expect(readPostDraft(localStorage, null)?.body).toEqual(doc('Гость пишет'))
+    expect(readPostDraft(localStorage, null, tab)?.body).toEqual(doc('Гость пишет'))
   })
 
   it('saves the text as a separate draft when another tab changed the draft: both versions stay', async () => {
@@ -121,6 +126,7 @@ describe('useDraftAutosave', () => {
     const autosave = useDraftAutosave({
       save,
       storage: localStorage,
+      tab,
       draft: { id: draftId, revision: 3, blogId },
       onDraft,
     })
@@ -136,7 +142,7 @@ describe('useDraftAutosave', () => {
     expect(autosave.forkedFrom.value).toBe(draftId)
     expect(autosave.draftId()).toBe(otherId)
     expect(onDraft).toHaveBeenCalledWith(otherId)
-    expect(localStorage.getItem(postDraftKey(draftId))).toBeNull()
+    expect(localStorage.getItem(postDraftKey(draftId, tab))).toBeNull()
   })
 
   it('moves a draft from its topic to «Без темы» by naming the own blog', async () => {
@@ -144,6 +150,7 @@ describe('useDraftAutosave', () => {
     const autosave = useDraftAutosave({
       save,
       storage: localStorage,
+      tab,
       draft: { id: draftId, revision: 1, blogId: 'topic' },
     })
 
@@ -158,6 +165,7 @@ describe('useDraftAutosave', () => {
     const autosave = useDraftAutosave({
       save,
       storage: localStorage,
+      tab,
       draft: { id: draftId, revision: 1, blogId },
     })
 
@@ -166,6 +174,6 @@ describe('useDraftAutosave', () => {
     await vi.advanceTimersByTimeAsync(5000)
 
     expect(save).not.toHaveBeenCalled()
-    expect(localStorage.getItem(postDraftKey(draftId))).toBeNull()
+    expect(localStorage.getItem(postDraftKey(draftId, tab))).toBeNull()
   })
 })

@@ -23,7 +23,7 @@ import type { PublishInput, PublishOutcome } from '../../api/publish'
 import type { Draft, DraftSaveInput, DraftSaveOutcome } from '../../api/drafts'
 import { useDraftAutosave, type DraftContent } from '../../composables/useDraftAutosave'
 import { draftStorage } from '../../utils/comment-draft'
-import { forgetPostDraft, readPostDraft, savePostDraft } from '../../utils/post-draft'
+import { forgetPostDraft, newPostDraftTab, recoverPostDrafts, savePostDraft } from '../../utils/post-draft'
 import type { Topic } from '../../api/topics'
 import type { ImageUpload } from '../../editor/image'
 import type { QuickPostHandoff } from '../../editor/quick-post'
@@ -51,15 +51,20 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; published: [path: string]; unauthorized: []; draft: [id: string] }>()
 
 // The browser's copy of a text not yet on the server (utils/post-draft.ts) wins over the server's draft; the quick
-// post's hand-off is a new start.
+// post's hand-off is a new start. Every editor keeps its own copy (`tab`); of the copies other tabs left, the newest
+// one written from the server's revision comes back here and the others are kept as separate drafts once mounted.
 const storage = props.saveDraft ? draftStorage() : undefined
-const restored =
-  props.saveDraft && !props.initial ? readPostDraft(storage, props.draft?.id ?? props.draftKey ?? null) : null
-if (restored && restored.draftId && !props.draft) {
-  // The server's draft is gone: the text becomes a new one.
-  forgetPostDraft(storage, restored.draftId)
-  Object.assign(restored, { draftId: null, revision: null })
-  savePostDraft(storage, restored)
+const tab = newPostDraftTab()
+const recovered =
+  props.saveDraft && !props.initial
+    ? recoverPostDrafts(storage, props.draft?.id ?? props.draftKey ?? null, props.draft?.revision ?? null)
+    : { restored: null, apart: [] }
+const restored = recovered.restored ? { ...recovered.restored.draft } : null
+if (recovered.restored && restored) {
+  // The copy moves to this editor; the server's draft gone, the text becomes a new one.
+  forgetPostDraft(storage, restored.draftId, recovered.restored.tab)
+  if (restored.draftId && !props.draft) Object.assign(restored, { draftId: null, revision: null })
+  savePostDraft(storage, restored, tab)
 }
 
 const noTopic = 'none'
@@ -79,6 +84,7 @@ const autosave = props.saveDraft
   ? useDraftAutosave({
       save: props.saveDraft,
       storage,
+      tab,
       draft: props.draft
         ? {
             id: props.draft.id,
@@ -241,12 +247,20 @@ function onKeydown(event: KeyboardEvent) {
   void submit()
 }
 
+// Another tab's copy that lost to the one in the editor goes to the server as a draft of its own, the way a tab that
+// lost a conflict keeps its text; the browser keeps it until the server has it.
+async function keepApart({ tab: from, draft }: (typeof recovered.apart)[number]) {
+  const outcome = await autosave?.saveApart({ title: draft.title, topicId: draft.topicId, body: draft.body })
+  if (outcome?.status === 'saved') forgetPostDraft(storage, draft.draftId, from)
+}
+
 onMounted(() => {
   window.document.addEventListener('keydown', onKeydown, true)
   if (restored) {
     title.value = restored.title
     topicId.value = restored.topicId
   }
+  for (const record of recovered.apart) void keepApart(record)
 })
 onBeforeUnmount(() => {
   window.document.removeEventListener('keydown', onKeydown, true)

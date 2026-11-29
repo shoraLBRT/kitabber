@@ -337,7 +337,7 @@ describe('PostEditor with autosave', () => {
 
   it('opens a saved draft and brings back the text the browser kept over it', async () => {
     localStorage.setItem(
-      `posts.draft.${draftId}`,
+      `posts.draft.${draftId}:closed-tab`,
       JSON.stringify({
         draftId,
         revision: 2,
@@ -366,6 +366,43 @@ describe('PostEditor with autosave', () => {
       revision: 2,
       body: paragraph('Не успело'),
     })
+  })
+
+  it('brings back one tab’s text and keeps the text another tab left as a separate draft', async () => {
+    const left = (tab: string, text: string, revision: number, savedAt: number) =>
+      localStorage.setItem(
+        `posts.draft.${draftId}:${tab}`,
+        JSON.stringify({ draftId, revision, title: '', topicId: blogId, body: paragraph(text), savedAt }),
+      )
+    left('first', 'Из первой вкладки', 2, 1000)
+    left('second', 'Из второй вкладки', 1, 2000)
+    const saveDraft = vi.fn(async (input: DraftSaveInput) =>
+      input.draftId ? saved(draftId, 3) : saved(otherId, 1),
+    )
+    await mountWithDrafts(saveDraft, {
+      id: draftId,
+      revision: 2,
+      title: null,
+      blogId,
+      body: paragraph('С сервера'),
+    })
+    await flushPromises()
+
+    expect(engine.options.data.blocks[0]!.data).toEqual({ text: 'Из первой вкладки' })
+    expect(saveDraft.mock.calls[0]![0]).toMatchObject({
+      draftId: null,
+      revision: null,
+      body: paragraph('Из второй вкладки'),
+    })
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+
+    expect(saveDraft.mock.calls[1]![0]).toMatchObject({
+      draftId,
+      revision: 2,
+      body: paragraph('Из первой вкладки'),
+    })
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('posts.draft'))).toEqual([])
   })
 
   it('opens a saved draft as it is and saves nothing until it changes', async () => {

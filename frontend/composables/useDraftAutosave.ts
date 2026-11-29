@@ -25,6 +25,8 @@ export type AutosaveState = 'idle' | 'saving' | 'saved' | 'local' | 'failed'
 export interface AutosaveOptions {
   save: (input: DraftSaveInput) => Promise<DraftSaveOutcome>
   storage: Storage | undefined
+  /** This editor's own record in the browser (utils/post-draft.ts): another tab of the draft keeps its own. */
+  tab: string
   /** The server's draft the editor opened, with its revision and blog; nothing for a new post. */
   draft?: { id: string; revision: number; blogId: string } | null
   /** A pause in the writing before the save, ms. */
@@ -59,7 +61,7 @@ export function useDraftAutosave(options: AutosaveOptions) {
   let stopped = false
 
   const keepLocally = (content: DraftContent) =>
-    savePostDraft(options.storage, { draftId, revision, ...content })
+    savePostDraft(options.storage, { draftId, revision, ...content }, options.tab)
 
   function schedule(wait?: number) {
     clearTimeout(timer)
@@ -74,7 +76,7 @@ export function useDraftAutosave(options: AutosaveOptions) {
     if (stopped) return
     pending = content
     if (!draftId && content.title.trim() === '' && isEmptyDocument(content.body))
-      forgetPostDraft(options.storage, null)
+      forgetPostDraft(options.storage, null, options.tab)
     else keepLocally(content)
     schedule()
   }
@@ -88,6 +90,9 @@ export function useDraftAutosave(options: AutosaveOptions) {
     body: content.body,
   })
 
+  /** A text that lost to another version becomes a draft of its own; the other version stays as it is. */
+  const saveApart = (content: DraftContent) => options.save(inputOf(content, null, null))
+
   async function run(content: DraftContent) {
     // The server keeps a draft once there is text: a title alone waits in the browser.
     if (!draftId && isEmptyDocument(content.body)) return
@@ -96,7 +101,7 @@ export function useDraftAutosave(options: AutosaveOptions) {
     let outcome = await options.save(inputOf(content, draftId, revision))
     if (outcome.status === 'conflict' && from) {
       // The other tab's version stays as it is; this one becomes a draft of its own.
-      outcome = await options.save(inputOf(content, null, null))
+      outcome = await saveApart(content)
       if (outcome.status === 'saved') forkedFrom.value = from
     }
     if (stopped) return
@@ -108,14 +113,14 @@ export function useDraftAutosave(options: AutosaveOptions) {
       return
     }
     if (outcome.draftId !== draftId) {
-      forgetPostDraft(options.storage, draftId)
+      forgetPostDraft(options.storage, draftId, options.tab)
       draftId = outcome.draftId
       options.onDraft?.(draftId)
     }
     revision = outcome.revision
     blogId = outcome.blogId
     if (pending) keepLocally(pending)
-    else forgetPostDraft(options.storage, draftId)
+    else forgetPostDraft(options.storage, draftId, options.tab)
     state.value = 'saved'
   }
 
@@ -138,7 +143,7 @@ export function useDraftAutosave(options: AutosaveOptions) {
   /** A save made elsewhere (publishing) moved the draft on. */
   function adopt(id: string, nextRevision: number | null) {
     if (id !== draftId) {
-      forgetPostDraft(options.storage, draftId)
+      forgetPostDraft(options.storage, draftId, options.tab)
       draftId = id
       options.onDraft?.(id)
     }
@@ -150,7 +155,7 @@ export function useDraftAutosave(options: AutosaveOptions) {
     stopped = true
     clearTimeout(timer)
     pending = null
-    forgetPostDraft(options.storage, draftId)
+    forgetPostDraft(options.storage, draftId, options.tab)
   }
 
   /** The editor closes: the timer goes, what waits stays in the browser and is tried once more. */
@@ -164,6 +169,7 @@ export function useDraftAutosave(options: AutosaveOptions) {
     forkedFrom: readonly(forkedFrom),
     change,
     flush,
+    saveApart,
     adopt,
     stop,
     dispose,

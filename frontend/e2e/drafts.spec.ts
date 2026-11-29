@@ -67,7 +67,14 @@ test.describe('черновики с автосохранением', () => {
   }) => {
     await typeText(page, 'Закрыла вкладку сразу.')
     await expect
-      .poll(() => page.evaluate(() => localStorage.getItem('posts.draft.new') ?? ''))
+      .poll(() =>
+        page.evaluate(() =>
+          Object.keys(localStorage)
+            .filter((key) => key.startsWith('posts.draft.new:'))
+            .map((key) => localStorage.getItem(key))
+            .join(''),
+        ),
+      )
       .toContain('Закрыла вкладку сразу.')
     await page.close()
 
@@ -117,5 +124,52 @@ test.describe('черновики с автосохранением', () => {
     const other = await first.context().newPage()
     await openEditor(other, forked)
     await expect(other.locator('.ce-paragraph').first()).toHaveText('Общее начало. Из второй вкладки.')
+  })
+
+  test('две вкладки, закрытые до сохранения, не теряют ни одного текста', async ({ page }) => {
+    await typeText(page, 'Общее начало.')
+    await expect(saveState(page)).toHaveText('Черновик сохранён')
+    await expect(page).toHaveURL(draftAddress)
+    const shared = page.url()
+    const second = await page.context().newPage()
+    await openEditor(second, shared)
+
+    // The server takes neither save: both texts wait in the browser, each tab in its own record.
+    const offline = (tab: Page) =>
+      tab.route('**/bff/draft**', (route) =>
+        route.request().method() === 'PUT' ? route.fulfill({ json: { status: 'error' } }) : route.continue(),
+      )
+    await offline(page)
+    await offline(second)
+    await second.bringToFront()
+    await typeText(second, ' Из второй вкладки.')
+    await expect(saveState(second)).toHaveAttribute('data-state', 'failed')
+    await page.bringToFront()
+    await typeText(page, ' Из первой вкладки.')
+    await expect(saveState(page)).toHaveAttribute('data-state', 'failed')
+    const records = () =>
+      page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('posts.draft')).length)
+    expect(await records()).toBe(2)
+    await page.close()
+    await second.close()
+
+    // The newest text comes back into the editor, the other one goes to the server as a draft of its own.
+    const again = await second.context().newPage()
+    const apart = again.waitForResponse(
+      (response) =>
+        response.url().includes('/bff/draft') &&
+        response.request().method() === 'PUT' &&
+        (response.request().postData() ?? '').includes('Из второй вкладки.') &&
+        response.ok(),
+    )
+    await openEditor(again, shared)
+    await expect(again.locator('.ce-paragraph').first()).toHaveText('Общее начало. Из первой вкладки.')
+    expect(await (await apart).json()).toMatchObject({ status: 'saved' })
+    await expect(saveState(again)).toHaveText('Черновик сохранён')
+    await expect
+      .poll(() =>
+        again.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('posts.draft')).length),
+      )
+      .toBe(0)
   })
 })
