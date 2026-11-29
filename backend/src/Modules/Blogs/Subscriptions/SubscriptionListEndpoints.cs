@@ -51,12 +51,14 @@ public sealed class SubscriptionListEndpoints : IApiEndpoints
         blog.MapGet("/subscribers", SubscribersAsync)
             .Produces<CursorPage<SubscriptionCard>>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetBlogSubscribers")
             .WithSummary("The accounts that follow a blog or a topic, by their personal blogs, the newest first");
         blog.MapGet("/subscriptions", SubscriptionsAsync)
             .Produces<CursorPage<SubscriptionCard>>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetBlogSubscriptions")
             .WithSummary("The blogs and topics the owner of a personal blog follows, the newest first");
@@ -81,9 +83,16 @@ public sealed class SubscriptionListEndpoints : IApiEndpoints
         CancellationToken ct)
     {
         var page = query.ToRequest<SubscriptionListCursor>();
-        if (!await db.Subsites.AnyAsync(s => s.Id == id, ct))
+        if (await db.Subsites.AsNoTracking().Where(s => s.Id == id).Select(s => (bool?)s.HiddenProfile)
+                .SingleOrDefaultAsync(ct) is not { } hidden)
         {
             return ApiProblems.NotFound(SubscriptionEndpoints.BlogNotFoundCode);
+        }
+
+        // A hidden profile shows its lists to signed-in readers only (ADR-0128, ADR-0099 §6).
+        if (hidden && AccountOf(user) is null)
+        {
+            return ProfileEndpoints.HiddenProblem();
         }
 
         // A subscriber is shown by their personal blog: every account has one from its creation (ADR-0099).
@@ -109,6 +118,11 @@ public sealed class SubscriptionListEndpoints : IApiEndpoints
         if (await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) is not { } blog)
         {
             return ApiProblems.NotFound(SubscriptionEndpoints.BlogNotFoundCode);
+        }
+
+        if (blog.HiddenProfile && AccountOf(user) is null)
+        {
+            return ProfileEndpoints.HiddenProblem();
         }
 
         // A topic follows no one: its profile has no subscription count either (ADR-0085).

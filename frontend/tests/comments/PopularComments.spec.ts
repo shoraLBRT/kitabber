@@ -31,6 +31,7 @@ const anna: Profile = {
   blocked: false,
   onboardingPending: false,
   notifyNewPosts: false,
+  hidden: false,
 }
 
 function comment(extra: Partial<PopularComment> = {}): PopularComment {

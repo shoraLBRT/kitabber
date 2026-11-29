@@ -91,6 +91,7 @@ public static class BlogsModule
         services.AddModuleDbContext<BlogsDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
         services.AddScoped<PersonalBlogs>();
         services.AddScoped<IBlogDirectory, BlogDirectory>();
+        services.AddScoped<Profiles.GuestPrivacyCache>();
         services.AddScoped<IBlogSubscriptions, BlogSubscriptions>();
         services.AddScoped<IBlogSearchSource, BlogSearchSource>();
     }

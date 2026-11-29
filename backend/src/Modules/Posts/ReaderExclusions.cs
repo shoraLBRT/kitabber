@@ -11,10 +11,27 @@ namespace Platform.Modules.Posts;
 /// </summary>
 public static class ReaderExclusions
 {
-    /// <summary>What the signed-in <paramref name="user"/> keeps out; nothing for a guest.</summary>
+    /// <summary>
+    /// What the signed-in <paramref name="user"/> keeps out; for a guest, what no guest sees (ADR-0128: the posts of the
+    /// hidden profiles that are not shown to everyone).
+    /// </summary>
     public static async Task<FeedExclusions> ForAsync(
         ClaimsPrincipal user, IEnumerable<IFeedExclusionSource> sources, CancellationToken ct) =>
-        PostEndpoints.AccountOf(user) is { } reader ? await ForAsync(reader, sources, ct) : FeedExclusions.None;
+        PostEndpoints.AccountOf(user) is { } reader
+            ? await ForAsync(reader, sources, ct)
+            : await ForGuestAsync(sources, ct);
+
+    /// <summary>What no guest sees, by every source (ADR-0128).</summary>
+    public static async Task<FeedExclusions> ForGuestAsync(IEnumerable<IFeedExclusionSource> sources, CancellationToken ct)
+    {
+        var excluded = FeedExclusions.None;
+        foreach (var source in sources)
+        {
+            excluded = excluded.Union(await source.ForGuestAsync(ct));
+        }
+
+        return excluded;
+    }
 
     /// <summary>What <paramref name="reader"/> keeps out, by every source.</summary>
     public static async Task<FeedExclusions> ForAsync(

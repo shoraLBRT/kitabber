@@ -33,6 +33,7 @@ const newcomer: Profile = {
   cover: null,
   onboardingPending: true,
   notifyNewPosts: false,
+  hidden: false,
 }
 
 const topics: TopicCard[] = [

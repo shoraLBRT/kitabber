@@ -7,6 +7,8 @@
 // (E11-03); the page passes their state. A signed-in visitor of someone else's personal blog blocks its owner with
 // «Заблокировать» (E11-06, BlogBlock.vue); the other visitor actions (message, report) come with FR-MSG and FR-MOD.
 // The cover (E04-04, BlogCover.vue) is shown to everyone; the owner's page passes coverActions to change it.
+// A hidden profile (E04-10, ADR-0128) shows a guest only its avatar, name and nickname with «Войти, чтобы посмотреть»:
+// no cover, description, numbers or tabs.
 import { computed } from 'vue'
 import BlogBlock from './BlogBlock.vue'
 import BlogCover, { type CoverActions } from './BlogCover.vue'
@@ -47,6 +49,8 @@ const tabs = computed(() => [
 ])
 
 const found = computed(() => (props.state.status === 'found' ? props.state : null))
+const locked = computed(() => Boolean(found.value?.profile.hidden && !props.signedIn))
+const signInPath = computed(() => `/auth/sign-in?returnTo=${encodeURIComponent(props.base)}`)
 const title = computed(() => (found.value ? blogTitle(found.value.profile) : ''))
 // The owner a signed-in reader may block: only a person's blog, never the reader's own (ADR-0091).
 const blockable = computed(() => {
@@ -104,6 +108,24 @@ const registered = computed(() => {
     <h1 class="blog__title">{{ t('blog.loadFailed') }}</h1>
     <p class="blog__muted" role="alert">{{ t('blog.loadFailedText') }}</p>
     <UiButton variant="secondary" @click="$emit('retry')">{{ t('common.retry') }}</UiButton>
+  </section>
+
+  <section v-else-if="found && locked" class="blog blog__card blog__message" data-testid="blog-hidden">
+    <UiAvatar
+      class="blog__avatar blog__avatar--plain"
+      :name="title"
+      :src="found.profile.avatarUrl ?? undefined"
+      :sources="found.profile.avatarSources"
+      size="lg"
+      decorative
+    />
+    <h1 class="blog__title">{{ title }}</h1>
+    <p v-if="found.profile.nickname" class="blog__muted">@{{ found.profile.nickname }}</p>
+    <h2 class="blog__subtitle">{{ t('blog.hidden') }}</h2>
+    <p class="blog__muted">{{ t('blog.hiddenText') }}</p>
+    <a :href="signInPath" class="blog__action" data-testid="blog-hidden-sign-in">{{
+      t('blog.hiddenSignIn')
+    }}</a>
   </section>
 
   <div v-else-if="found" class="blog" data-testid="blog">
@@ -220,6 +242,17 @@ const registered = computed(() => {
   margin-top: calc(-1 * var(--space-8));
   border: var(--size-focus-ring) solid var(--color-surface);
   border-radius: var(--radius-full);
+}
+
+/* The hidden profile's card has no cover for the avatar to overlap. */
+.blog__avatar--plain {
+  margin-top: 0;
+}
+
+.blog__subtitle {
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
 }
 
 .blog__title {

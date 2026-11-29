@@ -3,8 +3,12 @@
 // failure with «Повторить» there, so the shell stays usable and a search engine or a monitor sees the truth. The
 // addresses no page takes and errors nobody caught are error.vue's, with the same codes.
 
-/** The status for the answer of a page's lookup (api/*.ts), or `undefined` for 200. */
-export function responseStatus(lookup: { status: string } | null | undefined): 404 | 500 | undefined {
+/**
+ * The status for the answer of a page's lookup (api/*.ts), or `undefined` for 200. A post its author keeps from guests
+ * (E04-10, ADR-0128) answers 403.
+ */
+export function responseStatus(lookup: { status: string } | null | undefined): 403 | 404 | 500 | undefined {
+  if (lookup?.status === 'sign-in') return 403
   if (lookup?.status === 'not-found') return 404
   if (lookup?.status === 'error') return 500
   return undefined

@@ -43,6 +43,7 @@ const anna: Profile = {
   blocked: false,
   onboardingPending: false,
   notifyNewPosts: false,
+  hidden: false,
 }
 
 let wrapper: VueWrapper | undefined

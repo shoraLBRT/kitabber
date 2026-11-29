@@ -24,6 +24,7 @@ const anna: Profile = {
   blocked: false,
   onboardingPending: false,
   notifyNewPosts: false,
+  hidden: false,
   cover: null,
 }
 
@@ -36,6 +37,34 @@ function mountView(state: ProfileLookup | { status: 'loading' }, tab: 'posts' | 
 }
 
 describe('BlogView', () => {
+  it('shows a guest only the avatar, name and nickname of a hidden profile, with «Войти» (E04-10)', () => {
+    const profile = { ...anna, hidden: true, description: null }
+    const guest = mountView({ status: 'found', profile, owner: false })
+    const card = guest.get('[data-testid="blog-hidden"]')
+    expect(card.get('h1').text()).toBe('Анна')
+    expect(card.text()).toContain('@anna')
+    expect(card.text()).toContain('Профиль скрыт')
+    expect(card.get('[data-testid="blog-hidden-sign-in"]').attributes('href')).toBe(
+      '/auth/sign-in?returnTo=%2Fu%2Fanna',
+    )
+    expect(guest.find('[data-testid="tab-content"]').exists()).toBe(false)
+    expect(guest.find('[data-testid="subscription"]').exists()).toBe(false)
+
+    const reader = mount(BlogView, {
+      props: {
+        state: { status: 'found', profile: { ...anna, hidden: true }, owner: false },
+        base: '/u/anna',
+        tab: 'posts',
+        signedIn: true,
+      },
+      slots: { default: '<p data-testid="tab-content">содержимое</p>' },
+      global: { stubs },
+    })
+    expect(reader.find('[data-testid="blog-hidden"]').exists()).toBe(false)
+    expect(reader.text()).toContain('Пишу о книгах и городах.')
+    expect(reader.get('[data-testid="tab-content"]').text()).toBe('содержимое')
+  })
+
   it('shows the header of a blog to a visitor: name, nickname, description, no owner controls', () => {
     const wrapper = mountView({ status: 'found', profile: anna, owner: false })
     expect(wrapper.get('header h1').text()).toBe('Анна')

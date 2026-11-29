@@ -58,6 +58,8 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
             subsite.Property(s => s.Description).HasMaxLength(SubsiteRules.DescriptionMaxLength * 8);
             subsite.Property(s => s.Rules).HasMaxLength(SubsiteRules.RulesMaxLength * 8);
             subsite.Property(s => s.Nickname).HasMaxLength(SubsiteRules.NicknameMaxLength);
+            // Every blog that existed before E04-10 shows its posts to everyone (ADR-0128).
+            subsite.Property(s => s.ShowPostsToEveryone).HasDefaultValue(true).HasSentinel(true);
             subsite.HasIndex(s => s.Nickname).IsUnique().HasDatabaseName(NicknameIndex);
             subsite.HasIndex(s => s.OwnerAccountId).IsUnique().HasDatabaseName(PersonalBlogIndex)
                 .HasFilter("type = 'Personal'");

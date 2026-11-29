@@ -1253,6 +1253,76 @@
         }
       }
     },
+    "/api/v1/profiles/me/privacy": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Whether the signed-in account's personal blog is hidden and shows its posts to everyone",
+        "operationId": "GetOwnProfilePrivacy",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePrivacy"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Hides or shows the signed-in account's personal blog and its posts to guests (ADR-0128)",
+        "operationId": "UpdateOwnProfilePrivacy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfilePrivacy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePrivacy"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{id}": {
       "get": {
         "tags": [
@@ -2539,6 +2609,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -2598,6 +2678,16 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2705,6 +2795,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PostView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3030,6 +3130,16 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4526,6 +4636,16 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8258,6 +8378,10 @@
           "notifyNewPosts": {
             "type": "boolean",
             "default": false
+          },
+          "hidden": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -8343,6 +8467,21 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProfilePrivacy": {
+        "required": [
+          "hiddenProfile"
+        ],
+        "type": "object",
+        "properties": {
+          "hiddenProfile": {
+            "type": "boolean"
+          },
+          "showPostsToEveryone": {
+            "type": "boolean",
+            "default": true
           }
         }
       },

@@ -21,6 +21,7 @@ const anna: Profile = {
   blocked: false,
   onboardingPending: false,
   notifyNewPosts: false,
+  hidden: false,
   cover: null,
   nicknameChangeableFrom: null,
 }

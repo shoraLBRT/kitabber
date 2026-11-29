@@ -6,7 +6,8 @@ using Platform.Modules.Media.Contracts;
 namespace Platform.Modules.Blogs;
 
 /// <summary><see cref="IBlogDirectory"/> over the schema <c>blogs</c> (ADR-0029).</summary>
-internal sealed class BlogDirectory(BlogsDbContext db, PersonalBlogs personal, IMediaLibrary media) : IBlogDirectory
+internal sealed class BlogDirectory(
+    BlogsDbContext db, PersonalBlogs personal, IMediaLibrary media, GuestPrivacyCache guestPrivacy) : IBlogDirectory
 {
     public async Task<BlogSummary?> FindAsync(Guid blogId, CancellationToken cancellationToken) =>
         await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == blogId, cancellationToken) is { } blog
@@ -48,8 +49,13 @@ internal sealed class BlogDirectory(BlogsDbContext db, PersonalBlogs personal, I
         ];
     }
 
+    public Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken) =>
+        guestPrivacy.GetAsync(cancellationToken);
+
     private static BlogSummary Summary(Subsite blog) => new(
         blog.Id,
         blog.Type == SubsiteType.Personal ? BlogKind.Personal : BlogKind.Topic,
-        blog.OwnerAccountId);
+        blog.OwnerAccountId,
+        blog.HiddenProfile,
+        blog.PostsHiddenFromGuests);
 }

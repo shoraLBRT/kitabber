@@ -188,6 +188,13 @@ public sealed class FeedBestCommentApiTests(FeedApi api) : IClassFixture<FeedApi
         var blog = Subsite.CreatePersonal(_commenter, api.Time.GetUtcNow());
         await api.SaveAsync<BlogsDbContext>(blog);
         var one = await PublishWithLikedCommentAsync();
+        // What guests do not see (ADR-0128) is read once and then kept in the shared cache: not a cost of the page.
+        using (var scope = api.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<Blogs.Contracts.IBlogDirectory>()
+                .GuestPrivacyAsync(TestContext.Current.CancellationToken);
+        }
+
         api.Commands.Reset();
         var single = await FeedAsync(limit: 1);
         var ofOne = api.Commands.Count;

@@ -92,6 +92,9 @@ public sealed record PostView(
 /// </summary>
 public sealed class PostEndpoints : IApiEndpoints
 {
+    /// <summary>A guest asked for a post its author keeps from guests (E04-10, ADR-0128).</summary>
+    public const string SignInRequiredCode = "posts.sign_in_required";
+
     public const string PostNotFoundCode = "posts.post_not_found";
     public const string NotAuthorCode = "posts.not_author";
     public const string BlogForbiddenCode = "posts.blog_forbidden";
@@ -110,6 +113,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .WithSummary("Creates a draft in the author's personal blog or in a topic");
         posts.MapGet("/{id:guid}", GetAsync)
             .Produces<PostView>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetPost")
             .WithSummary("A published post, or the signed-in author's own draft");
@@ -177,11 +181,22 @@ public sealed class PostEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> GetAsync(
-        Guid id, ClaimsPrincipal user, PostsDbContext db, IMediaLibrary media, CancellationToken ct) =>
-        await db.Posts.AsNoTracking().Where(p => p.Id == id).WithShownOriginals(db).SingleOrDefaultAsync(ct) is { } post
-        && PostRules.MaySee(post, AccountOf(user))
-            ? TypedResults.Ok(await ViewAsync(post, media, ct))
-            : ApiProblems.NotFound(PostNotFoundCode);
+        Guid id, ClaimsPrincipal user, PostsDbContext db, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct)
+    {
+        var post = await db.Posts.AsNoTracking().Where(p => p.Id == id).WithShownOriginals(db).SingleOrDefaultAsync(ct);
+        if (post is null || !PostRules.MaySee(post, AccountOf(user)))
+        {
+            return ApiProblems.NotFound(PostNotFoundCode);
+        }
+
+        // The author hid the profile and keeps the posts from guests (ADR-0128): the post is for signed-in readers.
+        if (AccountOf(user) is null && (await blogs.GuestPrivacyAsync(ct)).AuthorsHiddenFromGuests.Contains(post.AuthorAccountId))
+        {
+            return ApiProblems.Forbidden(SignInRequiredCode, "Автор показывает посты только вошедшим.");
+        }
+
+        return TypedResults.Ok(await ViewAsync(post, media, ct));
+    }
 
     private static async Task<IResult> UpdateAsync(
         Guid id,

@@ -319,6 +319,10 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("character varying(1280)")
                         .HasColumnName("description");
 
+                    b.Property<bool>("HiddenProfile")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hidden_profile");
+
                     b.Property<string>("Name")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -345,6 +349,12 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasMaxLength(16000)
                         .HasColumnType("character varying(16000)")
                         .HasColumnName("rules");
+
+                    b.Property<bool>("ShowPostsToEveryone")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("show_posts_to_everyone");
 
                     b.Property<string>("Type")
                         .IsRequired()

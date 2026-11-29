@@ -18,7 +18,15 @@ public enum BlogKind
 /// <param name="OwnerAccountId">
 /// The owner of the personal blog or of the topic (ADR-0082); <c>null</c> only for a topic made before owners came.
 /// </param>
-public sealed record BlogSummary(Guid Id, BlogKind Kind, Guid? OwnerAccountId);
+/// <param name="Hidden">
+/// The owner hid the profile (E04-10, ADR-0128): a guest gets neither the blog's posts tab, nor its comments tab, nor its
+/// lists. Only a personal blog is ever hidden.
+/// </param>
+/// <param name="PostsHiddenFromGuests">
+/// The profile is hidden and «показывать посты всем» is off (ADR-0128): a guest sees none of the owner's posts.
+/// </param>
+public sealed record BlogSummary(
+    Guid Id, BlogKind Kind, Guid? OwnerAccountId, bool Hidden = false, bool PostsHiddenFromGuests = false);
 
 /// <summary>A blog as a card shows it, such as the author or the topic of a post in a feed (ADR-0052).</summary>
 /// <param name="Id">The blog's identifier.</param>
@@ -58,6 +66,22 @@ public interface IBlogDirectory
         IReadOnlyCollection<Guid> blogIds,
         IReadOnlyCollection<Guid> ownerAccountIds,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What guests do not see (E04-10, ADR-0128), from the shared cache: a cached feed page reads no database.
+    /// </summary>
+    Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>What guests do not see (E04-10, ADR-0128).</summary>
+/// <param name="HiddenBlogs">The hidden profiles: a guest gets neither their tabs nor their lists.</param>
+/// <param name="AuthorsHiddenFromGuests">
+/// The owners of hidden profiles with «показывать посты всем» off: a guest sees none of their posts.
+/// </param>
+public sealed record GuestPrivacy(IReadOnlyCollection<Guid> HiddenBlogs, IReadOnlyCollection<Guid> AuthorsHiddenFromGuests)
+{
+    /// <summary>Nothing is hidden.</summary>
+    public static GuestPrivacy None { get; } = new([], []);
 }
 
 /// <summary>What other modules' demo data may rely on (ADR-0009): the demo blogs the Blogs seeder writes.</summary>
