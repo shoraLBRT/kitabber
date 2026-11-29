@@ -19,6 +19,8 @@ const route = useRoute()
 const topicId = typeof route.query.topic === 'string' ? route.query.topic : null
 const draftKey = typeof route.query.draft === 'string' && route.query.draft !== '' ? route.query.draft : null
 const postKey = typeof route.query.post === 'string' && route.query.post !== '' ? route.query.post : null
+// «Ответить постом» (E07-10, ADR-0163) opens /write?reply=<id>: a new post in reply to that one.
+const replyKey = typeof route.query.reply === 'string' && route.query.reply !== '' ? route.query.reply : null
 useHead({ title: postKey ? t('pages.editPost') : t('pages.write') })
 const authWindow = useAuthWindow()
 const { account, publish, saveDraft, saveEdit, uploadImage, video, attachment, openPublished } =
@@ -97,6 +99,7 @@ onBeforeRouteLeave(() => !editor.value?.unsaved || window.confirm(t('editor.edit
     :attachment="attachment"
     :initial="initial"
     :topic-id="topicId"
+    :reply-to-id="postKey || draftKey ? null : replyKey"
     @close="close"
     @draft="onDraft"
     @published="openPublished($event, true)"

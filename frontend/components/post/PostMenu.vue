@@ -53,6 +53,8 @@ const props = withDefaults(
     history?: boolean
     /** Offers «Редактировать» (E07-16, ADR-0157): passed on as the `edit` action. */
     edit?: boolean
+    /** Offers «Ответить постом» (E07-10, ADR-0163): passed on as the `reply` action. */
+    reply?: boolean
   }>(),
   {
     features: () => noPostMenuFeatures,
@@ -88,6 +90,7 @@ const items = computed(() =>
     props.unpublish !== undefined,
     props.history,
     props.edit,
+    props.reply,
   ),
 )
 

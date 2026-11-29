@@ -377,10 +377,11 @@ describe('PostView', () => {
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/u/anna/${id}-privet-mir`)
   })
 
-  // E07-05 (ADR-0053): the «…» menu in the header holds the author's items for their own post.
+  // E07-05 (ADR-0053): the «…» menu in the header holds the author's items for their own post; a reader's has
+  // «Ответить постом» of a published post (E07-10, ADR-0163).
   it('puts the menu of the author or of a reader into the header', async () => {
-    for (const [own, item] of [
       [true, 'Редактировать Закрепить в блоге История версий Удалить'],
+      [false, 'Ответить постом Скопировать ссылку'],
       [false, 'Скопировать ссылку'],
     ] as const) {
       const wrapper = mountView({

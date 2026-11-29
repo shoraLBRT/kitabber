@@ -923,45 +923,69 @@ function post(request, response, url) {
   if (found?.status === 'draft' && found.publishedAt && found.authorAccountId !== subject(request))
     return send(response, 410, { status: 410, code: 'posts.post_unpublished' })
   return found
-    ? send(response, 200, { ...pinnedView(request, found), embeddedPosts: embeddedOf(found.body) })
+    ? send(response, 200, {
+        ...pinnedView(request, found),
+        embeddedPosts: embeddedOf(found.body, found.replyToPostId),
+      })
     : send(response, 404, { status: 404, code: 'posts.post_not_found' })
 }
 
 // The cards of the embedded posts (E05-20, ADR-0160, e2e/embedded-post.spec.ts), as the server draws them: a post it
 // does not know is deleted and has no card; one taken off is `unpublished`; any other is shown with its blog.
-function embeddedOf(body) {
+// The card of the post a reply answers (E07-10, ADR-0163) is among them, by the same rules.
+function embeddedOf(body, replyTo = null) {
   const cards = {}
-  for (const block of body?.blocks ?? []) {
-    if (block?.type !== 'embeddedPost' || typeof block.data?.post !== 'string') continue
-    const id = block.data.post
-    const target = posts.find((item) => item.id === id) ?? written.get(id)
-    if (!target) continue
-    if (target.status !== 'published') {
-      if (target.publishedAt) cards[id] = { id, state: 'unpublished' }
-      continue
-    }
-    const blog = blogs.find((item) => item.id === target.blogId)
-    const card = blog
-      ? { id: blog.id, type: blog.type, name: blog.name, nickname: blog.nickname, avatarSources: [] }
-      : null
-    const text = (target.body?.blocks ?? [])
-      .map((item) => (typeof item?.data?.text === 'string' ? item.data.text.replace(/<[^>]*>/g, '') : ''))
-      .filter(Boolean)
-      .join(' ')
-    cards[id] = {
-      id,
-      state: 'shown',
-      title: target.title,
-      slug: target.slug ?? null,
-      blog: card,
-      author: card,
-      image: null,
-      excerpt: text.length > 300 ? `${text.slice(0, 300)}…` : text,
-      publishedAt: target.publishedAt,
-      authorAccountId: target.authorAccountId,
-    }
+  const ids = (body?.blocks ?? [])
+    .filter((block) => block?.type === 'embeddedPost' && typeof block.data?.post === 'string')
+    .map((block) => block.data.post)
+  for (const id of replyTo ? [...ids, replyTo] : ids) {
+    const card = cardOf(id)
+    if (card) cards[id] = card
   }
   return cards
+}
+
+/** The card of a post as an embedded post (ADR-0160); `null` for a deleted or never published one. */
+function cardOf(id) {
+  const target = posts.find((item) => item.id === id) ?? written.get(id)
+  if (!target || target.deleted) return null
+  if (target.status !== 'published') return target.publishedAt ? { id, state: 'unpublished' } : null
+  const blog = blogs.find((item) => item.id === target.blogId)
+  const card = blog
+    ? { id: blog.id, type: blog.type, name: blog.name, nickname: blog.nickname, avatarSources: [] }
+    : null
+  const text = (target.body?.blocks ?? [])
+    .map((item) => (typeof item?.data?.text === 'string' ? item.data.text.replace(/<[^>]*>/g, '') : ''))
+    .filter(Boolean)
+    .join(' ')
+  return {
+    id,
+    state: 'shown',
+    title: target.title,
+    slug: target.slug ?? null,
+    blog: card,
+    author: card,
+    image: null,
+    excerpt: text.length > 300 ? `${text.slice(0, 300)}…` : text,
+    publishedAt: target.publishedAt,
+    authorAccountId: target.authorAccountId,
+  }
+}
+
+// The replies to a post (E07-10, ADR-0163): GET /api/v1/posts/{id}/replies lists the client's own published replies,
+// newest first — tests run in parallel against this one fake, so one test's replies stay out of another's list.
+function repliesRoute(request, response, postId) {
+  const original = posts.find((item) => item.id === postId) ?? written.get(postId)
+  if (!original || original.status !== 'published')
+    return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  const items = [...written.values()]
+    .filter(
+      (item) =>
+        item.replyToPostId === postId && item.status === 'published' && item.client === clientOf(request),
+    )
+    .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''))
+    .map((item) => cardOf(item.id))
+  return send(response, 200, { items, nextCursor: null, total: items.length })
 }
 
 // Taking a post off (E07-08, ADR-0155): POST /api/v1/posts/{id}/unpublish of a written published post by its author
@@ -1798,6 +1822,12 @@ async function writePost(request, response, url) {
         viewCount: 0,
         // The section «Черновики» (E04-11) lists a client's drafts only: tests run in parallel against this one fake.
         client: clientOf(request),
+        // A reply names a published post once, when the draft is made (E07-10, ADR-0163).
+        replyToPostId:
+          (posts.find((item) => item.id === input.replyToPostId) ?? written.get(input.replyToPostId))
+            ?.status === 'published'
+            ? input.replyToPostId
+            : null,
         ...fields,
       }
   written.set(saved.id, saved)
@@ -3837,6 +3867,8 @@ createServer(async (request, response) => {
     return unsubscribeFromMany(request, response)
   if (url.pathname === '/api/v1/bookmarks/posts' && request.method === 'GET')
     return feedBookmarks(request, response, url)
+  const [, repliedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/replies$/) ?? []
+  if (repliedPost && request.method === 'GET') return repliesRoute(request, response, repliedPost)
   const [, repostedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/reposts$/) ?? []
   if (repostedPost && ['GET', 'POST'].includes(request.method))
     return repostsRoute(request, response, repostedPost)

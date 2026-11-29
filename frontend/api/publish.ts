@@ -20,6 +20,8 @@ export interface PublishInput {
   cover?: string | null
   /** Who may comment (E05-24, ADR-0150); missing keeps the draft's choice. */
   comments?: CommentPolicy
+  /** The post a new draft replies to (E07-10, ADR-0163); the server sets it once, when the draft is created. */
+  replyToPostId?: string | null
 }
 
 export type PublishOutcome =
@@ -52,6 +54,7 @@ export async function publishPost(client: ApiClient, input: PublishInput): Promi
       body: input.body,
       cover: input.cover ?? null,
       comments: input.comments,
+      ...(input.replyToPostId ? { replyToPostId: input.replyToPostId } : {}),
     }
     const saved = draftId
       ? await client.PUT('/api/v1/posts/{id}', {

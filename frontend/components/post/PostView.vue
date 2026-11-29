@@ -12,7 +12,9 @@
 // «изменено» by the date, the time of the last edit in its title (E07-09, ADR-0156); its author opens «История версий»
 // (PostVersions) from the menu, and a version brought back is passed up (`updated`) for the page to show.
 // «Редактировать» of the author's post, not a repost (E07-16, ADR-0157), passes up (`edit`) the editor's address:
-// /write?post=<id> of a published post, /write?draft=<id> of a draft.
+// /write?post=<id> of a published post, /write?draft=<id> of a draft. A reply post (E07-10, ADR-0163) shows the post it
+// answers as an embedded post's card over its title; a published post lists its replies under the comments
+// (PostReplies), and «Ответить постом» of the menu and of that list opens the editor at /write?reply=<id>.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { postPreviewKey } from '../../utils/post-preview'
 import UiAvatar from '../ui/UiAvatar.vue'
@@ -22,6 +24,9 @@ import PostBlocks from './PostBlocks.vue'
 import PostComments from '../comments/PostComments.vue'
 import PostMenu from './PostMenu.vue'
 import PostRepostsSection from './PostRepostsSection.vue'
+import PostReplies from './PostReplies.vue'
+import EmbeddedPostCard from './EmbeddedPostCard.vue'
+import { replyEditorPath } from '../../api/replies'
 import PostToc from './PostToc.vue'
 import PostVersions from './PostVersions.vue'
 import UiSheet from '../ui/UiSheet.vue'
@@ -93,6 +98,8 @@ const dateFormat = new Intl.DateTimeFormat(locale, {
 const found = computed(() => (props.state.status === 'found' ? props.state : null))
 
 const repostOf = computed(() => found.value?.post.repostOfPostId ?? null)
+// The post a reply answers (E07-10, ADR-0163); its card is among the embedded posts.
+const replyTo = computed(() => found.value?.post.replyToPostId ?? null)
 
 const publishedId = computed(() => (found.value?.post.status === 'published' ? found.value.post.id : null))
 
@@ -131,6 +138,7 @@ const withHistory = computed(() => Boolean(found.value?.own && hasHistory(found.
 const editable = computed(() => Boolean(found.value?.own && !repostOf.value))
 function onMenuAction(action: string) {
   if (action === 'history') historyOpen.value = true
+  else if (action === 'reply' && publishedId.value) emit('edit', replyEditorPath(publishedId.value))
   else if (action === 'edit' && found.value)
     emit(
       'edit',
@@ -308,6 +316,7 @@ async function goFromSheet(id: string) {
         :unpublish="unpublishable ? unpublish : undefined"
         :history="withHistory"
         :edit="editable"
+        :reply="Boolean(publishedId && !repostOf)"
         @action="onMenuAction"
       />
       <PostVersions
@@ -318,6 +327,10 @@ async function goFromSheet(id: string) {
         @restored="emit('updated', $event)"
       />
     </header>
+    <div v-if="replyTo" class="post__reply-to" data-testid="post-reply-to">
+      <p class="post__muted post__reply-label">{{ t('replies.replyTo') }}</p>
+      <EmbeddedPostCard :card="found.post.embeddedPosts?.[replyTo] ?? null" />
+    </div>
     <h1 v-if="found.post.title" class="post__title" data-testid="post-title" dir="auto">
       {{ isolateRtlText(found.post.title) }}
     </h1>
@@ -352,6 +365,12 @@ async function goFromSheet(id: string) {
       class="post__reposts"
       :post-id="publishedId"
       :can-repost="Boolean(signedIn) && !found.own"
+    />
+    <PostReplies
+      v-if="publishedId && !repostOf && !preview"
+      :key="`replies:${publishedId}`"
+      class="post__replies"
+      :post-id="publishedId"
     />
     <PostActions
       v-if="!preview"
@@ -441,6 +460,19 @@ async function goFromSheet(id: string) {
   font-weight: var(--font-weight-medium);
 }
 
+.post__reply-to {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.post__reply-label {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.post__replies,
 .post__reposts {
   margin-top: var(--space-6);
 }
