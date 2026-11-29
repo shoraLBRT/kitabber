@@ -69,6 +69,7 @@ const post: Post = {
   mentions: {},
   viewCount: 0,
   revision: 1,
+  comments: 'everyone',
 }
 
 describe('post address', () => {

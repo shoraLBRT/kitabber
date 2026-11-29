@@ -3,6 +3,7 @@
 // tab saved it, or published it) is refused with 409 and nothing is overwritten; the editor then keeps its text as a
 // separate draft. Reading a draft back is GET /posts/{id}: only its author sees it.
 import type { ApiClient, components } from './client'
+import { commentPolicyOf, type CommentPolicy, type PostCover } from './posts'
 import { ownProfile } from './profiles'
 import type { PostDocument } from '../editor/document'
 import { withMentionLabels } from '../editor/mentions'
@@ -18,6 +19,10 @@ export interface DraftSaveInput {
   /** The draft leaves its topic for «Без темы»: it goes to the author's own blog. */
   toOwnBlog?: boolean
   body: PostDocument
+  /** The cover, an uploaded image of the author's (E05-24, ADR-0150); `null` or missing for none. */
+  cover?: string | null
+  /** Who may comment (E05-24, ADR-0150); missing keeps the draft's choice. */
+  comments?: CommentPolicy
 }
 
 export type DraftSaveOutcome =
@@ -35,6 +40,9 @@ export interface Draft {
   title: string | null
   blogId: string
   body: PostDocument
+  /** The cover with its sources; `null` without one (E05-24, ADR-0150). */
+  cover: PostCover | null
+  comments: CommentPolicy
 }
 
 export type DraftLookup = { status: 'found'; draft: Draft } | { status: 'missing' } | { status: 'error' }
@@ -47,7 +55,13 @@ export async function saveDraft(client: ApiClient, input: DraftSaveInput): Promi
       if (!own) return { status: 'error' }
       blogId = own.id
     }
-    const body = { title: input.title, blogId, body: input.body }
+    const body = {
+      title: input.title,
+      blogId,
+      body: input.body,
+      cover: input.cover ?? null,
+      comments: input.comments,
+    }
     const saved = input.draftId
       ? await client.PUT('/api/v1/posts/{id}', {
           params: { path: { id: input.draftId } },
@@ -86,6 +100,8 @@ export async function loadDraft(client: ApiClient, id: string): Promise<DraftLoo
               blogId: data.blogId,
               // The server keeps a mention's blog id alone (ADR-0148): the editor shows the blog's name now.
               body: withMentionLabels(data.body as unknown as PostDocument, data.mentions),
+              cover: data.cover ?? null,
+              comments: commentPolicyOf(data.comments),
             },
           }
         : { status: 'missing' }

@@ -1094,7 +1094,8 @@ function commentTree(request, response, url) {
       return send(response, 404, { status: 404, code: 'comments.post_not_found' })
     const ordered = comments.filter((comment) => comment.postId === postId)
     const shown = sortedThreads(shownComments(ordered, 0, levels), sort)
-    return send(response, 200, { postId, maxDepth: 8, comments: shown })
+    const closed = commentsClosed(written.get(postId), subject(request))
+    return send(response, 200, { postId, maxDepth: 8, comments: shown, closed })
   }
   const [, id, read] = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)\/(branch|place)$/) ?? []
   const arrival = arrivedComments.get(id)
@@ -1127,8 +1128,20 @@ function commentTree(request, response, url) {
 async function writeComment(request, response, postId) {
   const account = subject(request)
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
-  const post = posts.find((item) => item.id === postId)
+  const post =
+    posts.find((item) => item.id === postId) ??
+    (written.get(postId)?.status === 'published' ? written.get(postId) : undefined)
   if (!post) return send(response, 404, { status: 404, code: 'comments.post_not_found' })
+  const closed = commentsClosed(written.get(postId), account)
+  if (closed)
+    return send(response, 403, {
+      status: 403,
+      code: 'comments.closed',
+      detail:
+        closed === 'nobody'
+          ? 'Автор закрыл комментарии к посту.'
+          : 'Комментировать пост могут только подписчики автора.',
+    })
   if (post.authorAccountId === blogs[1].owner && account !== blogs[1].owner)
     return send(response, 403, {
       status: 403,
@@ -1220,10 +1233,10 @@ function visitComments(request, response, postId) {
 function ownComments(request, response, postId) {
   const account = subject(request)
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
-  if (!posts.some((item) => item.id === postId))
+  if (!posts.some((item) => item.id === postId) && written.get(postId)?.status !== 'published')
     return send(response, 404, { status: 404, code: 'comments.post_not_found' })
   const ids = comments.filter((c) => c.postId === postId && c.authorAccountId === account).map((c) => c.id)
-  return send(response, 200, { postId, ids })
+  return send(response, 200, { postId, ids, closed: commentsClosed(written.get(postId), account) })
 }
 
 async function changeComment(request, response, id) {
@@ -1352,6 +1365,28 @@ const imagesOf = (body) =>
         })),
       ]),
   )
+
+// The own cover of a post (E05-24, ADR-0150), as PostImages.CoversAsync gives it: the card's sources cut to 1.91 : 1
+// and the absolute link of the 1200 by 630 JPEG for og:image; a file this client did not upload is no cover.
+const coverOf = (media) =>
+  media
+    ? {
+        media,
+        sources: [640, 960, 1280, 1920].map((width) => ({
+          url: `http://127.0.0.1:${port}/__images/${media}-cover-${width}.webp`,
+          width,
+        })),
+        preview: null,
+        openGraphImage: `http://127.0.0.1:${port}/__images/${media}-og.jpg`,
+      }
+    : null
+
+// Who may comment under a written post (E05-24, ADR-0150): the author always; `nobody` closes it to everyone else and
+// `subscribers` to everyone else here (the fake keeps no subscriptions of the account that reads).
+const commentsClosed = (post, account) =>
+  !post || post.authorAccountId === account || !['nobody', 'subscribers'].includes(post.comments)
+    ? null
+    : post.comments
 
 // A post of pictures for the full-screen viewer (E06-05, ADR-0134): a photo with a caption and a gallery of three. Like
 // the Arabic post it is one of the `written` posts (found by its id, no slug), out of the seeded feeds.
@@ -1566,6 +1601,9 @@ async function writePost(request, response, url) {
     body: stripMentions(input.body ?? { version: 1, blocks: [] }),
     images: imagesOf(input.body),
     mentions: mentionsOf(input.body),
+    // The settings of publishing (E05-24, ADR-0150): the cover is the author's upload, missing keeps who may comment.
+    cover: coverOf(uploads.some((file) => file.id === input.cover) ? input.cover : null),
+    comments: input.comments ?? existing?.comments ?? 'everyone',
     updatedAt: now,
   }
   const saved = existing

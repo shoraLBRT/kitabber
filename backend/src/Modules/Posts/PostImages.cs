@@ -27,6 +27,27 @@ public static class PostImages
         ImageVariant.ToWidth(1920, ImageFormat.WebP),
     ];
 
+    public const string NotYourCoverMessage = "Обложка — одно из ваших загруженных изображений.";
+
+    /// <summary>
+    /// The widths of a post's cover on its feed card (E05-24, ADR-0150): cut around the centre to the proportions of a
+    /// link preview, 1.91 : 1, so the card reserves its box before a byte arrives and the cover reads the same there and
+    /// in the preview of a link.
+    /// </summary>
+    public static readonly IReadOnlyList<ImageVariant> CoverVariants =
+    [
+        new(640, 336, ImageFormat.WebP),
+        new(960, 504, ImageFormat.WebP),
+        new(1280, 672, ImageFormat.WebP),
+        new(1920, 1008, ImageFormat.WebP),
+    ];
+
+    /// <summary>
+    /// The cover as the preview of a link to the post gives it (Open Graph, E05-24, ADR-0150): 1200 by 630 pixels in
+    /// JPEG, the size and the format every link preview reads.
+    /// </summary>
+    public static readonly ImageVariant OpenGraphVariant = new(1200, 630, ImageFormat.Jpeg);
+
     /// <summary>
     /// The files the image and gallery blocks (E05-12, ADR-0133) and the pictures of link cards (E05-13, ADR-0144) of a
     /// cleaned document name, in reading order, each with the path of its field in the post input:
@@ -138,6 +159,28 @@ public static class PostImages
         return ids.Count == 0
             ? new Dictionary<Guid, ImagePreview>()
             : await media.ImagePreviewsAsync(ids, cancellationToken);
+    }
+
+    /// <summary>
+    /// The covers <paramref name="mediaIds"/> name (E05-24, ADR-0150), keyed by file id, read at once for a page of a
+    /// feed: the card's sources, the preview and the Open Graph link. A file that is no longer an image has no entry.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, PostCoverView>> CoversAsync(
+        IEnumerable<Guid> mediaIds, IMediaLibrary media, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        var ids = mediaIds.ToHashSet();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, PostCoverView>();
+        }
+
+        var sources = await media.ImageSourcesAsync(ids, CoverVariants, cancellationToken);
+        var shared = await media.ImageUrlsAsync(ids, OpenGraphVariant, cancellationToken);
+        var previews = await media.ImagePreviewsAsync(ids, cancellationToken);
+        return ids
+            .Where(id => sources.ContainsKey(id) && shared.ContainsKey(id))
+            .ToDictionary(id => id, id => new PostCoverView(id, sources[id], previews.GetValueOrDefault(id), shared[id]));
     }
 
     /// <summary>The sources of every picture in <paramref name="bodies"/>, one query for all of them, keyed by file id.</summary>

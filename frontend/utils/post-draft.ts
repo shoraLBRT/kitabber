@@ -4,6 +4,7 @@
 // draft never overwrite each other's copy. A record is gone once the server keeps the same text. Opening a draft
 // finds the records of every editor: one comes back into the editor, the others become separate drafts.
 import { isEmptyDocument, type PostDocument } from '../editor/document'
+import type { CommentPolicy } from '../api/posts'
 
 export const postDraftPrefix = 'posts.draft'
 
@@ -16,6 +17,10 @@ export interface LocalPostDraft {
   title: string
   topicId: string | null
   body: PostDocument
+  /** The cover's file (E05-24, ADR-0150); missing in a record written before covers. */
+  cover?: string | null
+  /** Who may comment (E05-24, ADR-0150); missing in a record written before the choice. */
+  comments?: CommentPolicy
   /** When the record was written, ms since the epoch: the newest one wins when several wait. */
   savedAt?: number
 }

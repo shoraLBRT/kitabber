@@ -269,21 +269,28 @@ export const feedPreviewCharacters = 600
 /** What a card shows of a post's document: its first blocks, and whether some are left out. */
 export type FeedPreview = { document: unknown; cut: boolean }
 
+/** The blocks a card with a cover leaves for «Показать полностью»: the cover is the card's picture (ADR-0150). */
+const mediaBlocks = new Set(['image', 'gallery', 'video'])
+
 /**
  * The preview of a document by the rule of ADR-0052: at most `feedPreviewBlocks` blocks, and no block after the one
  * whose text brings the total to `feedPreviewCharacters`; the first block is always shown. A document that fits is
- * given back as it is, so a short post is drawn whole.
+ * given back as it is, so a short post is drawn whole. With a cover (E05-24, ADR-0150) the card shows the cover in
+ * place of the post's pictures: the photo, gallery and video blocks wait for «Показать полностью».
  */
-export function feedPreview(document: unknown): FeedPreview {
-  const blocks = (document as { blocks?: unknown } | null)?.blocks
-  if (!Array.isArray(blocks)) return { document, cut: false }
+export function feedPreview(document: unknown, options: { cover?: boolean } = {}): FeedPreview {
+  const all = (document as { blocks?: unknown } | null)?.blocks
+  if (!Array.isArray(all)) return { document, cut: false }
+  const blocks = options.cover
+    ? all.filter((block) => !mediaBlocks.has(String((block as { type?: unknown } | null)?.type)))
+    : all
   let shown = 0
   let characters = 0
   while (shown < blocks.length && shown < feedPreviewBlocks && characters < feedPreviewCharacters) {
     characters += textLength((blocks[shown] as { data?: unknown } | null)?.data)
     shown += 1
   }
-  if (shown >= blocks.length) return { document, cut: false }
+  if (shown >= all.length) return { document, cut: false }
   return { document: { ...(document as object), blocks: blocks.slice(0, shown) }, cut: true }
 }
 

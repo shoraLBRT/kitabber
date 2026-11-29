@@ -216,14 +216,17 @@ describe('the API of the own comments', () => {
     })
     expect(await editComment(thrown.api, '1', 'Т')).toEqual({ status: 'error' })
     expect(await deleteComment(thrown.api, '1')).toBe(0)
-    expect(await loadOwnComments(thrown.api, 'p1')).toEqual([])
+    expect(await loadOwnComments(thrown.api, 'p1')).toEqual({ ids: [] })
   })
 
   it('deletes and reads the own comments', async () => {
     const deleted = client(async () => ({ response: { status: 204 } }))
     expect(await deleteComment(deleted.api, '1')).toBe(204)
     expect(deleted.calls).toEqual([['DELETE', '/api/v1/comments/{id}', { params: { path: { id: '1' } } }]])
-    const mine = client(async () => ({ data: { postId: 'p1', ids: ['1', '2'] }, response: { status: 200 } }))
-    expect(await loadOwnComments(mine.api, 'p1')).toEqual(['1', '2'])
+    const mine = client(async () => ({
+      data: { postId: 'p1', ids: ['1', '2'], closed: 'subscribers' },
+      response: { status: 200 },
+    }))
+    expect(await loadOwnComments(mine.api, 'p1')).toEqual({ ids: ['1', '2'], closed: 'subscribers' })
   })
 })

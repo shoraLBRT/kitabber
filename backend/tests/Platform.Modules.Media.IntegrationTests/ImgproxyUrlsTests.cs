@@ -39,6 +39,17 @@ public sealed class ImgproxyUrlsTests
     }
 
     [Fact]
+    public void LinkPreviewIsAFixedCropInJpeg()
+    {
+        // The cover of a post as og:image (E05-24, ADR-0150): exactly 1200 by 630, cut around the centre.
+        var link = Urls("https://example.org/img").Build(_storageKey, new ImageVariant(1200, 630, ImageFormat.Jpeg));
+
+        Assert.Contains("/rs:fill:1200:630:0/g:ce/", link.AbsoluteUri, StringComparison.Ordinal);
+        Assert.EndsWith(".jpg", link.AbsoluteUri, StringComparison.Ordinal);
+        Assert.True(link.IsAbsoluteUri);
+    }
+
+    [Fact]
     public void AnotherKeyOrSaltSignsDifferently()
     {
         var path = ImgproxyUrls.Path(_storageKey, ImageVariant.Square(64, ImageFormat.WebP));

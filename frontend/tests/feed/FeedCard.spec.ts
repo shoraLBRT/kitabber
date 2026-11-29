@@ -54,6 +54,7 @@ function item(
     mentions: {},
     viewCount: 0,
     revision: 1,
+    comments: 'everyone',
   }
   return { post, author: anna, topic: null, bestComment: null, pinned: false, ...extra }
 }
@@ -61,6 +62,34 @@ function item(
 const mountCard = (feedItem: FeedPost) => mount(FeedCard, { props: { item: feedItem }, global: { stubs } })
 
 describe('FeedCard', () => {
+  it('shows the own cover under the title, leading to the post; the pictures wait for «Показать полностью» (E05-24)', async () => {
+    const cover = {
+      media: '0195f3a0-0000-7000-8000-0000000000e1',
+      sources: [{ url: 'https://img.test/cover-640.webp', width: 640 }],
+      preview: null,
+      openGraphImage: 'https://img.test/cover.jpg',
+    }
+    const blocks = [
+      {
+        id: 'i0',
+        type: 'image',
+        data: { media: '0195f3a0-0000-7000-8000-0000000000e2', width: 800, height: 600 },
+      },
+      ...paragraphs(1),
+    ]
+    expect(mountCard(item(blocks)).find('[data-testid="feed-card-cover"]').exists()).toBe(false)
+
+    const plain = item(blocks)
+    const covered = mountCard({ ...plain, post: { ...plain.post, cover } })
+    const link = covered.get('[data-testid="feed-card-cover"]')
+    expect(link.attributes('href')).toBe('/u/anna/0195f3a0-0000-7000-8000-0000000000c1-zagolovok')
+    expect(link.get('img').attributes('srcset')).toContain('https://img.test/cover-640.webp 640w')
+    expect(covered.find('[data-testid="post-image-open"]').exists()).toBe(false)
+    await covered.get('[data-testid="feed-card-more"]').trigger('click')
+    expect(covered.find('[data-testid="feed-card-cover"]').exists()).toBe(false)
+    expect(covered.find('[data-testid="post-image-open"]').exists()).toBe(true)
+  })
+
   it('shows the author, the date and the title, leading to the canonical address of the post', () => {
     const wrapper = mountCard(item(paragraphs(1)))
     expect(wrapper.get('[data-testid="feed-card-author"] .feed-card__name').text()).toBe('Анна')

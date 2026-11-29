@@ -361,6 +361,22 @@
   тост. Тесты: `tests/editor/PostPreview.spec.ts`, `tests/editor/PostEditor.spec.ts`, `tests/post/poll-block.spec.ts`,
   `tests/post/posts.spec.ts`, `tests/csp.spec.ts`, `e2e/preview.spec.ts`, `e2e/csp.spec.ts`. Не сделано: вид карточки в
   ленте, предпросмотр в быстром посте и без связи с сервером.
+- Своя обложка и «кто может комментировать» (E05-24, #139, [ADR-0150](adr/0150-post-cover-and-comment-permission.md),
+  предложено, FR-EDITOR): над заголовком в редакторе — `components/editor/PostSettings.vue`: «Добавить обложку»
+  (загрузка как у «Фото», миниатюра, «Заменить», «Убрать обложку») и меню «Комментарии: все / подписчики / никто»;
+  оба поля идут в черновик (автосохранение, копия в браузере, `bff/draft.put.ts`, `bff/publish.post.ts`). Сервер:
+  `Post.CoverMediaId` и `Post.CommentPolicy` (миграция `AddPostCoverAndCommentPolicy`), `PostInput.cover`/`comments`
+  (обложка — только своё изображение, иначе `400 cover`), `PostView.cover` — источники карточки 1,91 : 1 и
+  `openGraphImage` 1200×630 JPEG (`ImageFormat.Jpeg`, `PostImages.CoversAsync`), `PostView.comments`. Карточка ленты
+  показывает обложку под заголовком, фото/галерея/видео поста — под «Показать полностью»; страница поста ставит
+  `og:type`, `og:title`, `og:url`, `og:image` с размерами и `twitter:card`. Комментарии: `CommentPermissions`
+  (автор всегда; `nobody`; `subscribers` — подписчики личного блога автора через `IBlogSubscriptions`), отказ
+  `403 comments.closed` при комментарии и ответе, `CommentTreeView.closed` и `OwnCommentsView.closed` (личный ответ
+  вошедшему через `/bff/own-comments`); вместо формы — причина, без «Ответить». Тесты: `PostSettingsRulesTests`,
+  `PostSettingsApiTests`, `CommentPermissionsTests`, `CommentPermissionApiTests`, `ImgproxyUrlsTests`,
+  `tests/editor/PostSettings.spec.ts`, `tests/comments/comments-closed.spec.ts`, `tests/feed/FeedCard.spec.ts`,
+  `e2e/post-settings.spec.ts`. Не сделано: настройка блога «кто может комментировать» по умолчанию, обложка на
+  странице поста и правка обложки уже опубликованного поста из интерфейса (редактор открывает только черновики).
 - Content-Security-Policy (#497, [ADR-0141](adr/0141-content-security-policy.md), предложено): каждая страница сайта
   отдаёт политику с новым nonce (`server/plugins/csp.ts`: nonce — только на скрипты Nuxt в `head` и конце `body`,
   не на разметку приложения; текст — `buildCsp` в `server/utils/csp.ts`): `default-src 'self'`,

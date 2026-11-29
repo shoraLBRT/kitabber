@@ -8,6 +8,22 @@ import type { ApiClient, components } from './client'
 export type Post = components['schemas']['PostView']
 
 /**
+ * Who may comment under a post (E05-24, ADR-0150), chosen in the editor: everyone, only the subscribers of the
+ * author's blog, or no one. The author always may; the server checks it on every comment.
+ */
+export type CommentPolicy = 'everyone' | 'subscribers' | 'nobody'
+
+export const commentPolicies: readonly CommentPolicy[] = ['everyone', 'subscribers', 'nobody']
+
+/** The policy a post names, `everyone` for anything else. */
+export function commentPolicyOf(value: string | null | undefined): CommentPolicy {
+  return commentPolicies.find((policy) => policy === value) ?? 'everyone'
+}
+
+/** The cover of a post (E05-24, ADR-0150): the card's picture, 1.91 : 1, and the link of the link preview. */
+export type PostCover = components['schemas']['PostCoverView']
+
+/**
  * A found post comes with its blog and its author (E07-04, ADR-0050): the personal blog of the account that wrote it,
  * the blog itself for a post in a personal blog; `null` when the author's blog cannot be read, so the header goes
  * without the author rather than the page failing. `own` says whether the reader wrote it (E07-05, ADR-0053): the «…»

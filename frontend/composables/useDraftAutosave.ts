@@ -6,14 +6,20 @@
 // or the sign-in the text waits in the browser and is sent again later; nothing is overwritten unseen.
 import { readonly, ref } from 'vue'
 import type { DraftSaveInput, DraftSaveOutcome } from '../api/drafts'
+import type { CommentPolicy } from '../api/posts'
 import { isEmptyDocument, type PostDocument } from '../editor/document'
 import { forgetPostDraft, savePostDraft } from '../utils/post-draft'
 
-/** What the editor writes: the title as typed, the topic (`null` for «Без темы») and the blocks. */
+/**
+ * What the editor writes: the title as typed, the topic (`null` for «Без темы»), the blocks and the settings of
+ * publishing (E05-24, ADR-0150) — the cover's file and who may comment.
+ */
 export interface DraftContent {
   title: string
   topicId: string | null
   body: PostDocument
+  cover?: string | null
+  comments?: CommentPolicy
 }
 
 /**
@@ -88,6 +94,8 @@ export function useDraftAutosave(options: AutosaveOptions) {
     blogId: content.topicId,
     toOwnBlog: id !== null && content.topicId === null && blogId !== null,
     body: content.body,
+    cover: content.cover ?? null,
+    comments: content.comments,
   })
 
   /** A text that lost to another version becomes a draft of its own; the other version stays as it is. */

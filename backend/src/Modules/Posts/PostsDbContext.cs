@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Messaging;
+using Platform.Modules.Posts.Contracts;
 using Platform.Persistence;
 
 namespace Platform.Modules.Posts;
@@ -64,6 +65,8 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             post.Property(p => p.SourceMessage).HasMaxLength(SourceKeyMaxLength);
             post.Property(p => p.SourceUrl).HasMaxLength(SourceUrlMaxLength);
             post.Property(p => p.RepostText).HasMaxLength(PostRules.RepostTextMaxLength);
+            post.Property(p => p.CommentPolicy).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(PostCommentPolicy.Everyone);
             // Two edits made from one revision race: the later save finds the row changed (ADR-0131).
             post.Property(p => p.Revision).HasDefaultValue(1).IsConcurrencyToken();
             post.Ignore(p => p.IsDeleted);

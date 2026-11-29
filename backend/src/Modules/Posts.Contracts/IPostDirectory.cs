@@ -1,10 +1,28 @@
 namespace Platform.Modules.Posts.Contracts;
 
+/// <summary>
+/// Who may write comments under a post (E05-24, ADR-0150), chosen by its author among the post's settings. The author
+/// always may; the comments already written stay shown whatever the choice.
+/// </summary>
+public enum PostCommentPolicy
+{
+    /// <summary>Everyone who may comment at all.</summary>
+    Everyone = 1,
+
+    /// <summary>Only the subscribers of the author's personal blog.</summary>
+    Subscribers = 2,
+
+    /// <summary>No one but the author.</summary>
+    Nobody = 3,
+}
+
 /// <summary>A published post as other modules see it.</summary>
 /// <param name="Id">The post's identifier.</param>
 /// <param name="BlogId">The blog (a personal blog or a topic) it is in.</param>
 /// <param name="AuthorAccountId">Its author.</param>
-public sealed record PostSummary(Guid Id, Guid BlogId, Guid AuthorAccountId);
+/// <param name="CommentPolicy">Who may write comments under it (E05-24, ADR-0150); the Comments module enforces it.</param>
+public sealed record PostSummary(
+    Guid Id, Guid BlogId, Guid AuthorAccountId, PostCommentPolicy CommentPolicy = PostCommentPolicy.Everyone);
 
 /// <summary>What a link to a published post needs (E08-12): its address and the words it is shown by.</summary>
 /// <param name="Id">The post's identifier.</param>

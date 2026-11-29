@@ -25,7 +25,18 @@ export type CommentsState =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'not-found' }
-  | { status: 'found'; comments: Comment[]; maxDepth: number }
+  | { status: 'found'; comments: Comment[]; maxDepth: number; closed?: CommentsClosed | null }
+
+/**
+ * Why the reader may not write under the post (E05-24, ADR-0150), as the server tells with the tree: the author closed
+ * the comments (`nobody`) or keeps them for the subscribers of their blog (`subscribers`). The comments written stay.
+ */
+export type CommentsClosed = 'nobody' | 'subscribers'
+
+/** The closed form the tree names; `null` when the reader may write. */
+export function commentsClosedOf(value: string | null | undefined): CommentsClosed | null {
+  return value === 'nobody' || value === 'subscribers' ? value : null
+}
 
 /**
  * How many levels of replies one read brings (docs/ui/comments.md): six on a wide screen, three on a phone, where the
@@ -249,6 +260,9 @@ export type CommentSend =
 /** The problem code of a comment its author's black list does not let through (CommentEndpoints.BlockedCode). */
 export const commentBlockedCode = 'comments.blocked'
 
+/** The problem code of a comment the post's author does not take from the person (CommentEndpoints.ClosedCode). */
+export const commentClosedCode = 'comments.closed'
+
 /** Writes a comment under the post, or a reply to `parentId`, with its attachments (E09-10): POST /posts/{postId}/comments. */
 export async function sendComment(
   client: ApiClient,
@@ -268,8 +282,11 @@ export async function sendComment(
       return { status: 'refused', message: Object.values(errors).flat()[0] ?? t('comments.refused') }
     }
     if (response.status === 401) return { status: 'unauthorized' }
-    if (response.status === 403 && (error as { code?: string } | undefined)?.code === commentBlockedCode)
-      return { status: 'blocked' }
+    const problem = error as { code?: string; detail?: string } | undefined
+    if (response.status === 403 && problem?.code === commentBlockedCode) return { status: 'blocked' }
+    // The author closed the comments meanwhile (ADR-0150): the server's reason goes under the form.
+    if (response.status === 403 && problem?.code === commentClosedCode)
+      return { status: 'refused', message: problem.detail ?? t('comments.closedNobody') }
     return { status: 'error' }
   } catch {
     return { status: 'error' }
@@ -389,14 +406,18 @@ export async function deleteComment(client: ApiClient, id: string): Promise<numb
 }
 
 /** The person's comments under the post, which take «Редактировать» and «Удалить»; none when they cannot be read. */
-export async function loadOwnComments(client: ApiClient, postId: string): Promise<string[]> {
+export async function loadOwnComments(
+  client: ApiClient,
+  postId: string,
+): Promise<{ ids: string[]; closed?: CommentsClosed | null }> {
   try {
     const { data } = await client.GET('/api/v1/posts/{postId}/comments/mine', {
       params: { path: { postId } },
     })
-    return data?.ids ?? []
+    // Whether the person may write (E05-24, ADR-0150): the tree is read without their token, so it comes here.
+    return data ? { ids: data.ids, closed: commentsClosedOf(data.closed) } : { ids: [] }
   } catch {
-    return []
+    return { ids: [] }
   }
 }
 
@@ -510,7 +531,10 @@ export async function loadCommentArrival(
   postId: string,
   commentId: string,
 ): Promise<CommentArrival> {
-  const [found, own] = await Promise.all([loadBranch(client, commentId, 1), loadOwnComments(client, postId)])
+  const [found, { ids: own }] = await Promise.all([
+    loadBranch(client, commentId, 1),
+    loadOwnComments(client, postId),
+  ])
   const comment =
     found.status === 'found' && found.tree.postId === postId
       ? (found.tree.comments.find((c) => c.id === commentId) ?? null)

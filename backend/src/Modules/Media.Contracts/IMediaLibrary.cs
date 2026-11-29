@@ -72,11 +72,14 @@ public sealed record ImagePreview(string Color, string Image)
 /// <param name="Width">The width the link asks for, in pixels.</param>
 public sealed record ImageSource(Uri Url, int Width);
 
-/// <summary>The format an image is delivered in (ADR-0037): always a modern one, whatever the original was.</summary>
+/// <summary>The format an image is delivered in (ADR-0037): a modern one whatever the original was, JPEG only for link previews (ADR-0150).</summary>
 public enum ImageFormat
 {
     WebP = 1,
     Avif = 2,
+
+    /// <summary>Only for the preview of a link (Open Graph, ADR-0150), which not every reader of links takes in WebP.</summary>
+    Jpeg = 3,
 }
 
 /// <summary>

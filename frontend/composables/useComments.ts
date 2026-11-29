@@ -23,6 +23,7 @@ import {
   withAuthorBlocked,
   withBranch,
   withComment,
+  commentsClosedOf,
   withoutComment,
   withDeleted,
   withEdited,
@@ -32,6 +33,7 @@ import {
   type CommentEdit,
   type CommentSend,
   type CommentSort,
+  type CommentsClosed,
   type CommentsState,
 } from '../api/comments'
 import type { Profile } from '../api/profiles'
@@ -88,11 +90,13 @@ async function arrival(postId: string, commentId: string): Promise<CommentArriva
   }
 }
 
-async function ownComments(postId: string): Promise<string[]> {
+async function ownComments(postId: string): Promise<{ ids: string[]; closed?: CommentsClosed | null }> {
   try {
-    return (await $fetch<{ ids: string[] }>('/bff/own-comments', { query: { postId } })).ids
+    return await $fetch<{ ids: string[]; closed?: CommentsClosed | null }>('/bff/own-comments', {
+      query: { postId },
+    })
   } catch {
-    return []
+    return { ids: [] }
   }
 }
 
@@ -130,13 +134,23 @@ export function useComments(postId: () => string, branchId: () => string | null 
     if (root === null) {
       const found = await loadComments($api, postId(), levels, sort.value)
       return found.status === 'found'
-        ? { status: 'found', comments: found.tree.comments, maxDepth: found.tree.maxDepth }
+        ? {
+            status: 'found',
+            comments: found.tree.comments,
+            maxDepth: found.tree.maxDepth,
+            closed: commentsClosedOf(found.tree.closed),
+          }
         : { status: 'error' }
     }
     const found = await loadBranch($api, root, levels)
     if (found.status === 'found' && found.tree.postId !== postId()) return { status: 'not-found' }
     return found.status === 'found'
-      ? { status: 'found', comments: found.tree.comments, maxDepth: found.tree.maxDepth }
+      ? {
+          status: 'found',
+          comments: found.tree.comments,
+          maxDepth: found.tree.maxDepth,
+          closed: commentsClosedOf(found.tree.closed),
+        }
       : found
   }
 
@@ -211,9 +225,11 @@ export function useComments(postId: () => string, branchId: () => string | null 
 
   async function addOwn() {
     if (!account.value.signedIn) return
-    const ids = await ownComments(postId())
+    const { ids, closed } = await ownComments(postId())
     own.value = { ...own.value, ...Object.fromEntries(ids.map((id) => [id, true as const])) }
     ownRead.value = true
+    // The person's own answer to who may write (ADR-0150) replaces the tree's, read without their token.
+    if (closed !== undefined && state.value.status === 'found') state.value = { ...state.value, closed }
   }
 
   /** The reader blocked `accountId` (E11-06): that author's comments fold at once. */

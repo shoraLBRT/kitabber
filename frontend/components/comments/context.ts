@@ -42,6 +42,8 @@ export type CommentTreeContext = {
   signedIn: Readonly<Ref<boolean>>
   /** The deepest level a reply may take; no «Ответить» below it. */
   maxDepth: Readonly<Ref<number>>
+  /** The post's author closed the comments to the reader (E05-24, ADR-0150): no form and no «Ответить». */
+  closed: Readonly<Ref<boolean>>
   authors: Readonly<Ref<ReadonlyMap<string, Profile | null>>>
   branches: Readonly<Ref<Readonly<Record<string, BranchStatus>>>>
   /** The comments shown before the server kept them, by their local id. */

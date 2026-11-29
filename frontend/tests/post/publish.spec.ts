@@ -43,7 +43,12 @@ describe('publishPost', () => {
       `POST /api/v1/posts/${postId}/publish`,
       `GET /api/v1/profiles/${blogId}`,
     ])
-    expect(await fetch.mock.calls[0]![0].json()).toEqual({ title: input.title, blogId, body: input.body })
+    expect(await fetch.mock.calls[0]![0].json()).toEqual({
+      title: input.title,
+      blogId,
+      body: input.body,
+      cover: null,
+    })
   })
 
   it('saves over the draft of an earlier attempt', async () => {

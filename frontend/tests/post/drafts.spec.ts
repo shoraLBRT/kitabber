@@ -52,11 +52,11 @@ describe('saveDraft', () => {
 
     expect(await sent(fetch.mock.calls[0]![0])).toEqual([
       'POST /api/v1/posts',
-      { title: 'Черновик', blogId, body },
+      { title: 'Черновик', blogId, body, cover: null },
     ])
     expect(await sent(fetch.mock.calls[1]![0])).toEqual([
       `PUT /api/v1/posts/${draftId}`,
-      { title: 'Черновик', blogId, body, expectedRevision: 1 },
+      { title: 'Черновик', blogId, body, cover: null, expectedRevision: 1 },
     ])
   })
 
@@ -90,7 +90,7 @@ describe('saveDraft', () => {
 
     expect(await sent(fetch.mock.calls[1]![0])).toEqual([
       `PUT /api/v1/posts/${draftId}`,
-      { title: 'Черновик', blogId: ownBlogId, body, expectedRevision: 4 },
+      { title: 'Черновик', blogId: ownBlogId, body, cover: null, expectedRevision: 4 },
     ])
   })
 })
@@ -99,7 +99,7 @@ describe('loadDraft', () => {
   it('gives the text and the revision of the own draft; a published post or a missing one is missing', async () => {
     expect(await loadDraft(clientAnswering([200, view]).client, draftId)).toEqual({
       status: 'found',
-      draft: { id: draftId, revision: 4, title: 'Черновик', blogId, body },
+      draft: { id: draftId, revision: 4, title: 'Черновик', blogId, body, cover: null, comments: 'everyone' },
     })
     expect(await loadDraft(clientAnswering([200, { ...view, status: 'published' }]).client, draftId)).toEqual(
       {
