@@ -94,6 +94,9 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 `backend/tests/ArchitectureFixtures` — на настоящих собранных сборках. Модули-образцы не подключает ни один хост,
 и в проверку платформы они не попадают.
 
+`ConsumerQueueTests` там же проверяет, что у каждого потребителя сообщений своя очередь (ADR-0005, п. 8): имя
+очереди берётся так же, как у шины, — `EndpointName` определения потребителя или форматтер из `AddPlatformMessaging`.
+
 ## Отчёты о тестах
 
 Тестовые прогоны пишут отчёты в `artifacts/test-results/<часть>/`: `dotnet test` — TRX (это уже настроено в
