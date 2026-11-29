@@ -68,10 +68,20 @@ public interface IBlogDirectory
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// The accounts whose posts a guest does not see (E04-10, ADR-0128): the owners of hidden profiles with
-    /// «показывать посты всем» off.
+    /// What guests do not see (E04-10, ADR-0128), from the shared cache: a cached feed page reads no database.
     /// </summary>
-    Task<IReadOnlyCollection<Guid>> AuthorsHiddenFromGuestsAsync(CancellationToken cancellationToken);
+    Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>What guests do not see (E04-10, ADR-0128).</summary>
+/// <param name="HiddenBlogs">The hidden profiles: a guest gets neither their tabs nor their lists.</param>
+/// <param name="AuthorsHiddenFromGuests">
+/// The owners of hidden profiles with «показывать посты всем» off: a guest sees none of their posts.
+/// </param>
+public sealed record GuestPrivacy(IReadOnlyCollection<Guid> HiddenBlogs, IReadOnlyCollection<Guid> AuthorsHiddenFromGuests)
+{
+    /// <summary>Nothing is hidden.</summary>
+    public static GuestPrivacy None { get; } = new([], []);
 }
 
 /// <summary>What other modules' demo data may rely on (ADR-0009): the demo blogs the Blogs seeder writes.</summary>

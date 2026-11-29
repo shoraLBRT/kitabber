@@ -54,7 +54,7 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
     {
         var page = query.ToRequest<FreshFeedCursor>();
         // The posts tab of a hidden profile is for signed-in readers (ADR-0128); its posts may still be in the feeds.
-        if (PostEndpoints.AccountOf(user) is null && await blogs.FindAsync(blogId, ct) is { Hidden: true })
+        if (PostEndpoints.AccountOf(user) is null && (await blogs.GuestPrivacyAsync(ct)).HiddenBlogs.Contains(blogId))
         {
             return ApiProblems.Forbidden(BlogHiddenCode, "Профиль скрыт: его посты здесь видят только вошедшие.");
         }

@@ -190,7 +190,7 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         // The author hid the profile and keeps the posts from guests (ADR-0128): the post is for signed-in readers.
-        if (AccountOf(user) is null && (await blogs.AuthorsHiddenFromGuestsAsync(ct)).Contains(post.AuthorAccountId))
+        if (AccountOf(user) is null && (await blogs.GuestPrivacyAsync(ct)).AuthorsHiddenFromGuests.Contains(post.AuthorAccountId))
         {
             return ApiProblems.Forbidden(SignInRequiredCode, "Автор показывает посты только вошедшим.");
         }

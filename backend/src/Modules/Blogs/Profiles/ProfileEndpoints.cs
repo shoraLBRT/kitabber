@@ -267,7 +267,12 @@ public sealed class ProfileEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> UpdateOwnPrivacyAsync(
-        ProfilePrivacy input, ClaimsPrincipal user, PersonalBlogs blogs, BlogsDbContext db, CancellationToken ct)
+        ProfilePrivacy input,
+        ClaimsPrincipal user,
+        PersonalBlogs blogs,
+        BlogsDbContext db,
+        GuestPrivacyCache guestPrivacy,
+        CancellationToken ct)
     {
         if (AccountOf(user) is not { } accountId)
         {
@@ -277,6 +282,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
         var blog = await blogs.EnsureAsync(accountId, ct);
         blog.SetPrivacy(input.HiddenProfile, input.ShowPostsToEveryone);
         await db.SaveChangesAsync(ct);
+        await guestPrivacy.DropAsync(ct);
         return TypedResults.Ok(new ProfilePrivacy(blog.HiddenProfile, blog.ShowPostsToEveryone));
     }
 
