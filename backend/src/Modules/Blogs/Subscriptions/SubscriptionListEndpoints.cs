@@ -65,7 +65,7 @@ public sealed class SubscriptionListEndpoints : IApiEndpoints
     }
 
     // Member-initialised, not positional: EF composes the cursor and the order over it in SQL.
-    private sealed class Row
+    internal sealed class Row
     {
         public DateTimeOffset SubscribedAt { get; init; }
 
@@ -142,7 +142,8 @@ public sealed class SubscriptionListEndpoints : IApiEndpoints
     }
 
     // The newest subscriptions first; among equal moments the larger key first, so the order is complete (ADR-0006).
-    private static async Task<CursorPage<SubscriptionCard>> PageAsync(
+    // The section «Подписки» (OwnSubscriptionEndpoints, ADR-0130) pages its rows the same way.
+    internal static async Task<CursorPage<SubscriptionCard>> PageAsync(
         IQueryable<Row> rows,
         PageRequest<SubscriptionListCursor> page,
         Guid? viewer,
