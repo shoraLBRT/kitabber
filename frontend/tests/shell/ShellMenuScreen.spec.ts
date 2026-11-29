@@ -70,8 +70,9 @@ describe('ShellMenuScreen', () => {
     expect(w.find('[data-testid="theme-switch"]').exists()).toBe(true)
   })
 
-  it('shows no collections, subscriptions or monetization', () => {
-    expect(mountMenu({ user: { name: 'Анна' } }).text()).not.toMatch(/Коллекц|Донат|Подписк|Реклам|Оплат/)
+  // «Подписки» is the section of one's own subscriptions (E11-05); the paid «подписка» is not shown.
+  it('shows no collections, paid subscription or monetization', () => {
+    expect(mountMenu({ user: { name: 'Анна' } }).text()).not.toMatch(/Коллекц|Донат|Подписка|Реклам|Оплат/)
   })
 
   it('marks the current screen', () => {
