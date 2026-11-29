@@ -108,7 +108,8 @@ export class EmbedTool implements BlockTool {
   }: BlockToolConstructorOptions<Partial<EmbedData>, EmbedToolConfig>) {
     this.api = api
     this.block = block
-    this.config = config ?? bffEmbedConfig
+    // Editor.js gives an empty object for a tool without a config: the site's own route then.
+    this.config = typeof config?.resolve === 'function' ? config : bffEmbedConfig
     this.readOnly = readOnly
     this.element = document.createElement('figure')
     this.element.classList.add('ce-embed')

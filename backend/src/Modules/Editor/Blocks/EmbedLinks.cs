@@ -34,7 +34,7 @@ public static partial class EmbedLinks
     public static IReadOnlyList<string> Services { get; } = [YouTube, RuTube, Vk, Telegram, Vimeo];
 
     // Telegram's own paths that are not public channels: their posts cannot be embedded.
-    private static readonly HashSet<string> TelegramReserved = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> _telegramReserved = new(StringComparer.OrdinalIgnoreCase)
     {
         "c", "s", "joinchat", "addstickers", "addemoji", "addtheme", "share", "proxy", "socks", "iv", "login", "bg",
         "setlanguage", "confirmphone", "invoice", "boost", "contact",
@@ -128,7 +128,7 @@ public static partial class EmbedLinks
             case Vk when VkVideoId().IsMatch(id):
                 return new(service, id, $"https://vkvideo.ru/video{id}");
             case Telegram when TelegramPost().Match(id) is { Success: true } post
-                && !TelegramReserved.Contains(post.Groups[1].Value):
+                && !_telegramReserved.Contains(post.Groups[1].Value):
                 var telegram = $"{post.Groups[1].Value.ToLowerInvariant()}/{post.Groups[2].Value}";
                 return new(service, telegram, $"https://t.me/{telegram}");
             default:
