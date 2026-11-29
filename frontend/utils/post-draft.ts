@@ -109,6 +109,24 @@ export function savePostDraft(storage: Storage | undefined, draft: LocalPostDraf
   }
 }
 
+/**
+ * Forgets every record of the draft `draftId`, whichever editor wrote it: the draft was deleted in the section
+ * «Черновики» (E04-11, ADR-0132), so no editor brings its text back as a new draft.
+ */
+export function forgetAllPostDrafts(storage: Storage | undefined, draftId: string): void {
+  try {
+    const part = draftPart(draftId)
+    const keys: string[] = []
+    for (let index = 0; index < (storage?.length ?? 0); index++) {
+      const key = storage!.key(index)
+      if (key?.startsWith(part)) keys.push(key)
+    }
+    keys.forEach((key) => storage!.removeItem(key))
+  } catch {
+    // Nothing to forget without storage.
+  }
+}
+
 export function forgetPostDraft(storage: Storage | undefined, draftId: string | null, tab: string): void {
   try {
     storage?.removeItem(postDraftKey(draftId, tab))

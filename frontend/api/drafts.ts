@@ -2,7 +2,7 @@
 // first time, then PUT /posts/{id} naming the revision the text was written from. A draft that moved on since (another
 // tab saved it, or published it) is refused with 409 and nothing is overwritten; the editor then keeps its text as a
 // separate draft. Reading a draft back is GET /posts/{id}: only its author sees it.
-import type { ApiClient } from './client'
+import type { ApiClient, components } from './client'
 import { ownProfile } from './profiles'
 import type { PostDocument } from '../editor/document'
 
@@ -91,4 +91,37 @@ export async function loadDraft(client: ApiClient, id: string): Promise<DraftLoo
   } catch {
     return { status: 'error' }
   }
+}
+
+// The section «Черновики» (E04-11, FR-PROFILE, ADR-0132): GET /api/v1/posts/drafts — the signed-in author's own
+// drafts, last edited first, page by page. Only the author's token sees them.
+
+/** One draft of the section: its title, the start of its text and when it was last edited. */
+export type DraftCard = components['schemas']['DraftView']
+
+export type DraftListPage = components['schemas']['CursorPageOfDraftView']
+
+export type DraftListLookup = { status: 'found'; page: DraftListPage } | { status: 'error' }
+
+export const draftsPath = '/drafts'
+
+/** The address of the editor of the draft `id`. */
+export const draftEditorPath = (id: string) => `/write?draft=${encodeURIComponent(id)}`
+
+/** One page of the person's own drafts after `cursor`. */
+export async function loadOwnDrafts(client: ApiClient, cursor?: string | null): Promise<DraftListLookup> {
+  try {
+    const { data } = await client.GET('/api/v1/posts/drafts', {
+      params: { query: cursor ? { cursor } : {} },
+    })
+    return data ? { status: 'found', page: data } : { status: 'error' }
+  } catch {
+    return { status: 'error' }
+  }
+}
+
+/** The drafts of the next page after the shown ones, without any already shown. */
+export function appendDraftCards(shown: DraftCard[], page: DraftListPage): DraftCard[] {
+  const seen = new Set(shown.map((card) => card.id))
+  return [...shown, ...page.items.filter((card) => !seen.has(card.id))]
 }
