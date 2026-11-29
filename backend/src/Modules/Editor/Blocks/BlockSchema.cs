@@ -96,6 +96,12 @@ public sealed class BlockSchemaSet
     public int Version { get; }
 
     public IReadOnlyDictionary<string, BlockSchema> Blocks { get; }
+
+    /// <summary>
+    /// A check across blocks (the footnotes and their markers, ADR-0152), run on the canonical blocks once every block
+    /// has been read without errors; it may put them right in place and adds its errors with their paths.
+    /// </summary>
+    public Action<BlockSchemaSet, JsonArray, ICollection<BlockDocumentError>>? Check { get; init; }
 }
 
 internal static class JsonObjects

@@ -22,6 +22,22 @@ public sealed class PostTextTests
     }
 
     [Fact]
+    public void FootnoteTextIsSearchable()
+    {
+        // E05-27, ADR-0152: the marker has no text; the footnote's text is the author's, found by the search.
+        const string body = """
+            {"version": 1, "blocks": [
+              {"id": "a", "type": "paragraph", "data": {"text": "Факт<sup data-footnote=\"0198c0de-1111-7222-8333-944455556661\"></sup>"}},
+              {"id": "n", "type": "footnotes", "data": {"items": [
+                {"id": "0198c0de-1111-7222-8333-944455556661", "text": "<i>Книга</i> о котах", "url": "https://example.test/"}
+              ]}}
+            ]}
+            """;
+
+        Assert.Equal("Факт\nКнига о котах", PostText.Of(body));
+    }
+
+    [Fact]
     public void FormulaSourceIsNotSearchable()
     {
         // E05-26, ADR-0151: LaTeX commands are not words a reader searches for; the text around the formula is.

@@ -4,7 +4,9 @@
 // through cleanInlineHtml before v-html, then through isolateRtlHtml (utils/bidi.ts).
 import { headerAnchor } from '../editor/document'
 import { isolateRtlHtml } from './bidi'
-import { cleanInlineHtml, type Mentions } from './inline-html'
+import { cleanInlineHtml, type FootnoteMarker, type Mentions } from './inline-html'
+import { numberedFootnotes, withoutMarkers, type FootnoteEntry } from './footnotes'
+import { t } from '../i18n'
 import { linkHashtags } from './hashtags'
 import { galleryGrid } from './gallery-layout'
 import { videoMasterPath, videoPosterPath } from '../api/media'
@@ -71,7 +73,19 @@ export type ViewBlock =
    * source does not parse or the answer did not pass the server); the reader's browser never draws it.
    */
   | { kind: 'formula'; key: string; latex: string; html: string }
+  /**
+   * The list of footnotes (E05-27, ADR-0152): each with its number, its text in cleaned inline HTML and the address of
+   * its source ('' for none); `anchors` false in a feed, where the list has no ids and no back links.
+   */
+  | { kind: 'footnotes'; key: string; anchors: boolean; items: FootnoteItem[] }
   | { kind: 'unknown'; key: string; type: string }
+
+/** A footnote drawn in the list at the end of a post. */
+export interface FootnoteItem {
+  number: number
+  html: string
+  url: string
+}
 
 /** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
 export interface GalleryPicture {
@@ -86,15 +100,22 @@ type Data = Record<string, unknown>
 const isString = (value: unknown): value is string => typeof value === 'string'
 
 /** A text field cleaned against the whitelist, its hashtags links (ADR-0120), its right-to-left runs isolated (ADR-0068). */
-const inlineHtml = (text: string, mentions: Mentions) =>
-  isolateRtlHtml(linkHashtags(cleanInlineHtml(text, mentions)))
+const inlineHtml = (text: string, mentions: Mentions, footnote: FootnoteMarker) =>
+  isolateRtlHtml(linkHashtags(cleanInlineHtml(text, mentions, footnote)))
+
+const noFootnotes: FootnoteMarker = () => ''
 
 /** Flat items with levels (ADR-0033) as a tree: an item of level n + 1 goes under the closest item above it. */
-export function listTree(items: string[], levels: number[], mentions: Mentions = {}): ListNode[] {
+export function listTree(
+  items: string[],
+  levels: number[],
+  mentions: Mentions = {},
+  footnote: FootnoteMarker = noFootnotes,
+): ListNode[] {
   const top: ListNode[] = []
   const path: ListNode[] = []
   items.forEach((text, index) => {
-    const node: ListNode = { html: inlineHtml(text, mentions), children: [] }
+    const node: ListNode = { html: inlineHtml(text, mentions, footnote), children: [] }
     const level = Math.min(Math.max(0, levels[index] ?? 0), path.length)
     path.length = level
     ;(level === 0 ? top : path[level - 1]!.children).push(node)
@@ -103,18 +124,25 @@ export function listTree(items: string[], levels: number[], mentions: Mentions =
   return top
 }
 
-function readBlock(type: string, data: Data, key: string, mentions: Mentions): ViewBlock | null {
+function readBlock(
+  type: string,
+  data: Data,
+  key: string,
+  mentions: Mentions,
+  footnote: FootnoteMarker,
+  notes: Footnotes,
+): ViewBlock | null {
   switch (type) {
     case 'paragraph':
       if (!isString(data.text)) return null
-      return { kind: 'paragraph', key, html: inlineHtml(data.text, mentions) }
+      return { kind: 'paragraph', key, html: inlineHtml(data.text, mentions, footnote) }
     case 'header':
       if (!isString(data.text) || (data.level !== 2 && data.level !== 3)) return null
       return {
         kind: 'header',
         key,
         level: data.level,
-        html: inlineHtml(data.text, mentions),
+        html: inlineHtml(data.text, mentions, footnote),
         anchor: headerAnchor(key),
       }
     case 'list': {
@@ -126,7 +154,7 @@ function readBlock(type: string, data: Data, key: string, mentions: Mentions): V
         kind: 'list',
         key,
         ordered: style === 'ordered',
-        items: listTree(items, levels as number[], mentions),
+        items: listTree(items, levels as number[], mentions, footnote),
       }
     }
     case 'quote':
@@ -134,8 +162,8 @@ function readBlock(type: string, data: Data, key: string, mentions: Mentions): V
       return {
         kind: 'quote',
         key,
-        html: inlineHtml(data.text, mentions),
-        caption: isString(data.caption) ? inlineHtml(data.caption, mentions) : '',
+        html: inlineHtml(data.text, mentions, footnote),
+        caption: isString(data.caption) ? inlineHtml(data.caption, mentions, footnote) : '',
       }
     case 'delimiter':
       return { kind: 'delimiter', key }
@@ -148,7 +176,7 @@ function readBlock(type: string, data: Data, key: string, mentions: Mentions): V
         media,
         width,
         height,
-        caption: isString(caption) ? inlineHtml(caption, mentions) : '',
+        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
       }
     }
     case 'gallery': {
@@ -165,7 +193,7 @@ function readBlock(type: string, data: Data, key: string, mentions: Mentions): V
         key,
         rows: galleryGrid(pictures),
         count: pictures.length,
-        caption: isString(caption) ? inlineHtml(caption, mentions) : '',
+        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
       }
     }
     case 'video': {
@@ -177,7 +205,7 @@ function readBlock(type: string, data: Data, key: string, mentions: Mentions): V
         media,
         poster: videoPosterPath(media),
         master: videoMasterPath(media),
-        caption: isString(caption) ? inlineHtml(caption, mentions) : '',
+        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
       }
     }
     // E05-14, ADR-0140: the player only from a service of the allow list and an id of its pattern; anything else with
@@ -196,7 +224,7 @@ function readBlock(type: string, data: Data, key: string, mentions: Mentions): V
         url,
         host: linkHost(url),
         title: isString(title) ? title : '',
-        caption: isString(caption) ? inlineHtml(caption, mentions) : '',
+        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
       }
     }
     // E05-13, ADR-0144: a card of plain text the server read, or a plain address when it has none; without an http(s)
@@ -231,10 +259,23 @@ function readBlock(type: string, data: Data, key: string, mentions: Mentions): V
     case 'warning':
     case 'spoiler':
       if (!isString(data.text) || data.text.trim() === '') return null
-      return { kind: 'note', key, note: type, html: inlineHtml(data.text, mentions) }
+      return { kind: 'note', key, note: type, html: inlineHtml(data.text, mentions, footnote) }
     case 'formula':
       if (!isString(data.latex) || data.latex.trim() === '') return null
       return { kind: 'formula', key, latex: data.latex, html: isString(data.html) ? data.html : '' }
+    // The list of footnotes (E05-27, ADR-0152): the entries the markers point to, in the order of their numbers; an
+    // entry no marker points to is not drawn. Its text has no markers; its source is a link of user content.
+    case 'footnotes':
+      return {
+        kind: 'footnotes',
+        key,
+        anchors: notes.anchors,
+        items: notes.list.map((entry, index) => ({
+          number: index + 1,
+          html: inlineHtml(withoutMarkers(entry.text), mentions, noFootnotes),
+          url: entry.url,
+        })),
+      }
     default:
       return null
   }
@@ -245,15 +286,66 @@ function isSide(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
 }
 
+/** The footnotes of the document being read: numbered in reading order, and whether they link to each other. */
+interface Footnotes {
+  list: FootnoteEntry[]
+  anchors: boolean
+}
+
+/** The id of the n-th footnote in the list, the target of its markers (E05-27, ADR-0152). */
+export const footnoteAnchor = (number: number) => `fn-${number}`
+
+/** The id of a footnote's first marker, the target of its back link; a marker used again is `fnref-n-2` and on. */
+export const footnoteRefAnchor = (number: number, occurrence = 1) =>
+  occurrence === 1 ? `fnref-${number}` : `fnref-${number}-${occurrence}`
+
+/**
+ * Draws the markers of a document: the number of its footnote in a `sup`. With anchors, the number is a link to the
+ * footnote (DPUB-ARIA `doc-noteref`), described by the footnote's text, and the target of its back link; without them
+ * (a feed, where many posts share one page) the number alone. A marker without a numbered footnote is not drawn.
+ */
+function footnoteMarkers(list: FootnoteEntry[], anchors: boolean): FootnoteMarker {
+  const numbers = new Map(list.map((entry, index) => [entry.id, index + 1]))
+  const seen = new Map<string, number>()
+  return (id, inLink) => {
+    const number = numbers.get(id)
+    if (number === undefined) return ''
+    if (!anchors || inLink) return `<sup class="footnote-ref">${number}</sup>`
+    const occurrence = (seen.get(id) ?? 0) + 1
+    seen.set(id, occurrence)
+    const label = escapeAttribute(t('footnotes.marker', { number }))
+    return (
+      `<sup class="footnote-ref"><a href="#${footnoteAnchor(number)}" id="${footnoteRefAnchor(number, occurrence)}" ` +
+      `role="doc-noteref" aria-label="${label}" aria-describedby="${footnoteAnchor(number)}">${number}</a></sup>`
+    )
+  }
+}
+
+function escapeAttribute(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** How a document is drawn: `anchors` false in a feed, where the ids of footnotes would repeat on one page. */
+export interface ViewOptions {
+  anchors?: boolean
+}
+
 /** The blocks of a stored document in order; anything that is not a document gives no blocks. */
-export function viewBlocks(document: unknown, mentions: Mentions = {}): ViewBlock[] {
+export function viewBlocks(
+  document: unknown,
+  mentions: Mentions = {},
+  { anchors = true }: ViewOptions = {},
+): ViewBlock[] {
   const blocks = (document as { blocks?: unknown } | null)?.blocks
   if (!Array.isArray(blocks)) return []
+  const notes: Footnotes = { list: numberedFootnotes(document), anchors }
+  const footnote = footnoteMarkers(notes.list, anchors)
   return blocks.map((block: unknown, index) => {
     const { id, type, data } = (block ?? {}) as { id?: unknown; type?: unknown; data?: unknown }
     const key = isString(id) && id.length > 0 ? id : `block-${index}`
     const kind = isString(type) ? type : ''
-    const read = data && typeof data === 'object' ? readBlock(kind, data as Data, key, mentions) : null
+    const read =
+      data && typeof data === 'object' ? readBlock(kind, data as Data, key, mentions, footnote, notes) : null
     return read ?? { kind: 'unknown', key, type: kind }
   })
 }

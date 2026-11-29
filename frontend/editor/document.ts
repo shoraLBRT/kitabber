@@ -8,6 +8,8 @@ import { codeMaxLength, isCodeLanguage, type CodeLanguage } from '../utils/code-
 import { pollData } from '../utils/polls'
 import { formulaMaxLength } from '../utils/formula'
 import { cleanInline } from './inline'
+import { reconcileFootnotes } from './footnotes'
+import { footnoteEntries, footnotesMaxItems, withoutMarkers, type FootnoteEntry } from '../utils/footnotes'
 
 /** The schema version the client writes (ADR-0023, Platform.Modules.Editor BlockSchemas.V1). */
 export const documentVersion = 1
@@ -97,6 +99,18 @@ export type PostBlock =
   | PollBlock
   | NoteBlock
   | FormulaBlock
+  | FootnotesBlock
+
+/**
+ * The list of footnotes and sources (E05-27, ADR-0152): the entries the markers of the text point to
+ * (`<sup data-footnote="<id>"></sup>`), in the order of their first markers; always the last block, and only when the
+ * text has markers (reconcileFootnotes).
+ */
+export interface FootnotesBlock {
+  id: string
+  type: 'footnotes'
+  data: { items: FootnoteEntry[] }
+}
 
 /**
  * A formula (E05-26, ADR-0151): LaTeX source as plain text, exactly as typed. The site's server draws it for the reader;
@@ -248,6 +262,8 @@ export function blockText(block: PostBlock): string {
       return stripTags(block.data.text)
     case 'formula':
       return block.data.latex
+    case 'footnotes':
+      return stripTags(block.data.items.map((item) => item.text).join(' '))
   }
 }
 
@@ -260,7 +276,7 @@ function stripTags(html: string): string {
 
 /** Editor.js output to the schema format, fields in schema order, nothing else; text fields cleaned (cleanInline). */
 export function toPostDocument(output: OutputData): PostDocument {
-  return { version: documentVersion, blocks: output.blocks.flatMap(toPostBlock) }
+  return { version: documentVersion, blocks: reconcileFootnotes(output.blocks.flatMap(toPostBlock)) }
 }
 
 // An image or video block without an uploaded file (on its way, or its upload failed) is left out, as is a video whose
@@ -368,6 +384,13 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
       const latex =
         typeof data.latex === 'string' ? data.latex.replace(/\r\n?/g, '\n').slice(0, formulaMaxLength) : ''
       return latex.trim() === '' ? [] : { id, type: 'formula', data: { latex } }
+    }
+    // The entries as the server reads them (ADR-0152): text cleaned without markers, an http(s) address or ''.
+    case 'footnotes': {
+      const items = Array.from(footnoteEntries(data).values())
+        .slice(0, footnotesMaxItems)
+        .map((entry) => ({ ...entry, text: withoutMarkers(cleanInline(entry.text)) }))
+      return { id, type: 'footnotes', data: { items } }
     }
     default:
       throw new UnsupportedBlockError(block.type, id)

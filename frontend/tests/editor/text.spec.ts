@@ -32,7 +32,8 @@ function composed(sanitize: Rules, inline: Rules): Rules {
 
 describe('TextTool', () => {
   it('keeps the tags of its inline tools and the line break, the server whitelist (ADR-0023)', () => {
-    expect(Object.keys(textTags()).sort()).toEqual(['a', 'b', 'br', 'i', 'mark'])
+    // `sup` is a footnote marker with its id alone (E05-27, ADR-0152).
+    expect(Object.keys(textTags()).sort()).toEqual(['a', 'b', 'br', 'i', 'mark', 'sup'])
     const link = textTags().a as { href: (value: string) => boolean; rel: boolean }
     expect(link.rel).toBe(true)
     expect(link.href('https://example.test/')).toBe(isSafeHref('https://example.test/'))

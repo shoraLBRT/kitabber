@@ -1059,4 +1059,117 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
 }
+
+/* Footnotes (E05-27, editor/footnotes.ts, ADR-0152): a marker shows its number by a counter of the markers in reading
+   order, never as text the author could edit; the «Источники» block lists the entries with their numbers. */
+.block-editor :deep(.codex-editor__redactor) {
+  counter-reset: footnote;
+}
+
+.block-editor :deep(sup[data-footnote]) {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-bold);
+  user-select: none;
+}
+
+.block-editor :deep(sup[data-footnote])::after {
+  counter-increment: footnote;
+  content: '[' counter(footnote) ']';
+}
+
+.block-editor :deep(.ce-footnotes) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--size-border) solid var(--color-border);
+  font-size: var(--font-size-sm);
+}
+
+.block-editor :deep(.ce-footnotes__title) {
+  font-weight: var(--font-weight-bold);
+}
+
+.block-editor :deep(.ce-footnotes__list) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block-editor :deep(.ce-footnotes__item) {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.block-editor :deep(.ce-footnotes__number) {
+  flex: none;
+  min-width: var(--space-5);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.block-editor :deep(.ce-footnotes__body) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.block-editor :deep(.ce-footnotes__text) {
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.block-editor :deep(.ce-footnotes__text:empty::before) {
+  content: attr(data-placeholder);
+  color: var(--color-muted);
+}
+
+.block-editor :deep(.ce-footnotes__url) {
+  width: 100%;
+  min-height: var(--size-touch);
+  padding: 0 var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.block-editor :deep(.ce-footnotes__error) {
+  color: var(--color-danger);
+}
+
+.block-editor :deep(.ce-footnotes__error:empty),
+.block-editor :deep(.ce-footnotes__unused) {
+  display: none;
+}
+
+.block-editor :deep(.ce-footnotes__item--unused .ce-footnotes__unused) {
+  display: block;
+  color: var(--color-muted);
+}
+
+.block-editor :deep(.ce-footnotes__remove) {
+  flex: none;
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+  border: none;
+  background: none;
+  color: var(--color-muted);
+  font-size: var(--font-size-lg);
+  cursor: pointer;
+}
+
+.block-editor :deep(.ce-footnotes__text:focus-visible),
+.block-editor :deep(.ce-footnotes__url:focus-visible),
+.block-editor :deep(.ce-footnotes__remove:focus-visible) {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: 0;
+}
 </style>
