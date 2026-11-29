@@ -119,13 +119,16 @@ useHead(() => ({
       ? (state.value.post.title ?? t('post.post'))
       : state.value.status === 'not-found'
         ? t('post.notFound')
-        : t('post.post'),
+        : state.value.status === 'sign-in'
+          ? t('post.signInRequired')
+          : t('post.post'),
 }))
 </script>
 
 <template>
   <PostView
     :state="state"
+    :sign-in-path="`/auth/sign-in?returnTo=${encodeURIComponent(route.fullPath)}`"
     :features="features"
     :remove="remove"
     :pin="pin"

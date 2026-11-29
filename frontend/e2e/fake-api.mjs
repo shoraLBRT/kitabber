@@ -2489,6 +2489,24 @@ async function saveFeeds(request, response) {
   return send(response, 200, preferencesOf(request))
 }
 
+// The privacy of the own blog (E04-10, ADR-0128): GET and PUT /api/v1/profiles/me/privacy, kept per client address like
+// the edits. A hidden own blog answers a guest of the same address with its name, nickname and avatar only.
+const privacy = new Map() // client address -> { hiddenProfile, showPostsToEveryone }
+const privacyOf = (request) =>
+  privacy.get(clientOf(request)) ?? { hiddenProfile: false, showPostsToEveryone: true }
+
+async function privacyRoute(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  if (request.method === 'PUT') {
+    const input = JSON.parse((await readBody(request)) || '{}')
+    privacy.set(clientOf(request), {
+      hiddenProfile: input.hiddenProfile === true,
+      showPostsToEveryone: input.showPostsToEveryone !== false,
+    })
+  }
+  return send(response, 200, privacyOf(request))
+}
+
 async function saveGeneral(request, response) {
   if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
   const input = JSON.parse((await readBody(request)) || '{}')
@@ -2531,8 +2549,14 @@ function profile(request, response, url) {
       blog.type === 'topic' && blogs.find((item) => item.type === 'personal' && item.owner === blogOwner)
     // A personal blog names its owner's account and whether the reader blocked it (E11-06, ADR-0091).
     const personal = blog.type === 'personal'
+    const hidden = personal && blogOwner === owner && privacyOf(request).hiddenProfile
+    // A guest gets of a hidden profile only its name, nickname and avatar (ADR-0128).
+    const withheld =
+      hidden && !reader ? { description: null, cover: null, subscriberCount: 0, subscriptionCount: null } : {}
     return {
       ...rest,
+      ...withheld,
+      hidden,
       registeredAt: blogOwner === reader ? registeredAt : null,
       owner: ownersBlog ? { id: ownersBlog.id, name: ownersBlog.name, nickname: ownersBlog.nickname } : null,
       accountId: personal ? blogOwner : null,
@@ -2696,6 +2720,8 @@ createServer(async (request, response) => {
     return saveFeeds(request, response)
   if (url.pathname === '/api/v1/profiles/me' && request.method === 'PUT')
     return editProfile(request, response)
+  if (url.pathname === '/api/v1/profiles/me/privacy' && ['GET', 'PUT'].includes(request.method))
+    return privacyRoute(request, response)
   if (url.pathname === '/api/v1/profiles/me/onboarding' && request.method === 'POST')
     return finishOnboarding(request, response)
   if (url.pathname === '/__newcomer' && request.method === 'POST') {

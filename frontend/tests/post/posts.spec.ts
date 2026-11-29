@@ -33,6 +33,7 @@ const anna: Profile = {
   blocked: false,
   onboardingPending: false,
   notifyNewPosts: false,
+  hidden: false,
   cover: null,
 }
 const books: Profile = {
@@ -164,6 +165,14 @@ describe('lookUpPost', () => {
     expect(await lookUpPost(clientAnswering({}).client, id)).toEqual({ status: 'not-found' })
     const failing = clientAnswering({ [`/api/v1/posts/${id}`]: { status: 500, body: {} } })
     expect(await lookUpPost(failing.client, id)).toEqual({ status: 'error' })
+  })
+
+  // E04-10 (ADR-0128): the author hid the profile and keeps the posts from guests.
+  it('tells a guest to sign in for a post its author keeps from guests', async () => {
+    const kept = clientAnswering({
+      [`/api/v1/posts/${id}`]: { status: 403, body: { code: 'posts.sign_in_required' } },
+    })
+    expect(await lookUpPost(kept.client, id)).toEqual({ status: 'sign-in' })
   })
 })
 

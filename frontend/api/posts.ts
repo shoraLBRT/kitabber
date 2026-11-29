@@ -17,6 +17,8 @@ export type Post = components['schemas']['PostView']
 export type PostLookup =
   | { status: 'found'; post: Post; blog: Profile; author: Profile | null; path: string; own: boolean }
   | { status: 'not-found' }
+  // The author hid the profile and keeps the posts from guests (E04-10, ADR-0128).
+  | { status: 'sign-in' }
   | { status: 'error' }
 
 // The id the address begins with, then the end or a hyphen and the slug.
@@ -59,7 +61,10 @@ export async function lookUpPost(
   if (!id) return { status: 'not-found' }
   try {
     const { data: post, response } = await client.GET('/api/v1/posts/{id}', { params: { path: { id } } })
-    if (!post) return response.status === 404 ? { status: 'not-found' } : { status: 'error' }
+    if (!post) {
+      if (response.status === 403) return { status: 'sign-in' }
+      return response.status === 404 ? { status: 'not-found' } : { status: 'error' }
+    }
     const { data: blog, response: blogResponse } = await client.GET('/api/v1/profiles/{id}', {
       params: { path: { id: post.blogId } },
     })

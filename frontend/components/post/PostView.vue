@@ -23,6 +23,8 @@ import { isolateRtlText } from '../../utils/bidi'
 
 const props = defineProps<{
   state: PostLookup | { status: 'loading' }
+  /** Where a guest signs in to read a post its author keeps from guests (E04-10, ADR-0128). */
+  signInPath?: string
   /** The flags of the «…» menu's items (E07-05). */
   features?: PostMenuFeatures
   /** Deletes the post from the author's menu; see PostMenu. */
@@ -103,6 +105,12 @@ const inBlog = computed(() =>
     <h1 class="post__title">{{ t('post.notFound') }}</h1>
     <p class="post__muted">{{ t('post.notFoundText') }}</p>
     <NuxtLink to="/">{{ t('common.home') }}</NuxtLink>
+  </section>
+
+  <section v-else-if="state.status === 'sign-in'" class="post post__message" data-testid="post-sign-in">
+    <h1 class="post__title">{{ t('post.signInRequired') }}</h1>
+    <p class="post__muted">{{ t('post.signInRequiredText') }}</p>
+    <a :href="signInPath ?? '/auth/sign-in'" data-testid="post-sign-in-link">{{ t('post.signInToRead') }}</a>
   </section>
 
   <section v-else-if="state.status === 'error'" class="post post__message" data-testid="post-error">
