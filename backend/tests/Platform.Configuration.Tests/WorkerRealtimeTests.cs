@@ -12,7 +12,7 @@ namespace Platform.Configuration.Tests;
 public sealed class WorkerRealtimeTests
 {
     private static string[] Args(string cache) => HostSettings.Workers(
-        "--environment", PlatformEnvironments.Production, "--Messaging:Transport", "InMemory", "--Cache:Provider", cache,
+        "--environment", PlatformEnvironments.Production, "--Messaging:Transport", "InMemory", "--Cache:Provider", cache, "--Media:Storage:Provider", "InMemory",
         "--Mail:Provider", "InMemory", "--ConnectionStrings:Platform", "Host=localhost;Database=never_contacted",
         "--ConnectionStrings:Redis", "localhost:1,abortConnect=false");
 

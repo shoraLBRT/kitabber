@@ -18,4 +18,11 @@ public static class StorageKeys
     /// <summary>A new key for an original: <c>originals/</c> and 32 lower-case hex digits.</summary>
     public static string NewOriginal() =>
         OriginalsPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(RandomBytes));
+
+    /// <summary>The prefix of transcoded videos (ADR-0135): a folder of HLS playlists, segments and the poster.</summary>
+    public const string VideosPrefix = "videos/";
+
+    /// <summary>A new folder for a transcoded video: <c>videos/</c> and 32 lower-case hex digits, unrelated to its original.</summary>
+    public static string NewVideo() =>
+        VideosPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(RandomBytes));
 }

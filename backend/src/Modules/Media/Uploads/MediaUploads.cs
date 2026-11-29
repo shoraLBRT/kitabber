@@ -1,11 +1,13 @@
 using Microsoft.Extensions.Logging;
+using Platform.Messaging;
+using Platform.Modules.Media.Videos;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.Storage;
 
 namespace Platform.Modules.Media.Uploads;
 
 /// <summary>The result of <see cref="MediaUploads.UploadAsync"/>: the saved file, or the check that refused it.</summary>
-public sealed record UploadResult(MediaFile? File, UploadCheck Check);
+public sealed record UploadResult(MediaFile? File, UploadCheck Check, MediaVideo? Video = null);
 
 /// <summary>
 /// Accepting an upload (ADR-0030): check it by <see cref="UploadRules"/>, put the original into the storage under a new
@@ -13,7 +15,12 @@ public sealed record UploadResult(MediaFile? File, UploadCheck Check);
 /// gets its blurred preview and dominant colour first (ADR-0067). When the record cannot be saved, the object is removed again.
 /// </summary>
 public sealed partial class MediaUploads(
-    MediaDbContext db, IObjectStorage storage, MediaLimits limits, TimeProvider time, ILogger<MediaUploads> logger)
+    MediaDbContext db,
+    IObjectStorage storage,
+    IModuleOutbox<MediaDbContext> outbox,
+    MediaLimits limits,
+    TimeProvider time,
+    ILogger<MediaUploads> logger)
 {
     /// <summary>
     /// Uploads <paramref name="content"/> (a readable, seekable stream of <paramref name="size"/> bytes) for
@@ -37,6 +44,15 @@ public sealed partial class MediaUploads(
         await storage.PutAsync(key, content, check.Format.ContentType, cancellationToken);
         var file = MediaFile.Create(ownerAccountId, check.Format, size, key, fileName, time.GetUtcNow(), preview);
         db.Files.Add(file);
+        MediaVideo? video = null;
+        if (file.Kind == MediaKind.Video)
+        {
+            // Transcoding is queued with the record (ADR-0135): the job leaves the outbox only once the file is saved.
+            video = MediaVideo.Queue(file.Id, ownerAccountId, file.CreatedAt);
+            db.Videos.Add(video);
+            await outbox.Publish(new TranscodeVideo(file.Id), cancellationToken);
+        }
+
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -47,7 +63,7 @@ public sealed partial class MediaUploads(
             throw;
         }
 
-        return new UploadResult(file, check);
+        return new UploadResult(file, check, video);
     }
 
     // The blurred preview and the dominant colour (ADR-0067); an image Skia cannot read is kept without them.

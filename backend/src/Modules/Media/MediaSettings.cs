@@ -4,8 +4,24 @@ using Platform.Configuration;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
+using Platform.Modules.Media.Videos;
 
 namespace Platform.Modules.Media;
+
+/// <summary>The transcoder of videos (ADR-0135): FFmpeg in the workers container, or the fake for tests.</summary>
+public enum VideoTranscoderProvider
+{
+    Ffmpeg,
+    Fake,
+}
+
+/// <summary>The limits of transcoding (E06-06, ADR-0135).</summary>
+/// <param name="MaxDuration">The longest video; a longer one fails as <c>video_too_long</c>.</param>
+public sealed record VideoSettings(TimeSpan MaxDuration)
+{
+    /// <summary>Ten minutes.</summary>
+    public const int DefaultMaxDurationSeconds = 600;
+}
 
 /// <summary>The object storage of media: an S3-compatible service, or the in-memory fake for tests.</summary>
 public enum StorageProvider
@@ -41,6 +57,75 @@ public static class MediaSettings
     /// </summary>
     public static IReadOnlyList<Setting> All { get; } =
     [
+        .. Storage,
+        new(ImageMaxBytesKey, "largest image upload in bytes") { Default = Bytes(MediaLimits.Default.Image) },
+        new(VideoMaxBytesKey, "largest video upload in bytes") { Default = Bytes(MediaLimits.Default.Video) },
+        new(AudioMaxBytesKey, "largest audio upload in bytes") { Default = Bytes(MediaLimits.Default.Audio) },
+        new(FileMaxBytesKey, "largest upload of another file (PDF) in bytes") { Default = Bytes(MediaLimits.Default.File) },
+        new(ImagesBaseUrlKey, "public address of imgproxy or of the CDN in front of it, for example http://localhost:8081")
+        {
+            RequiredWhen = Setting.Always,
+        },
+        new(ImagesKeyKey, "imgproxy signing key in hex: the value of IMGPROXY_KEY") { Secret = true, RequiredWhen = Setting.Always },
+        new(ImagesSaltKey, "imgproxy signing salt in hex: the value of IMGPROXY_SALT") { Secret = true, RequiredWhen = Setting.Always },
+    ];
+
+    /// <summary>
+    /// The settings the workers host checks for this module (E06-06, ADR-0135): the storage, as in the API host, and
+    /// the transcoding of videos.
+    /// </summary>
+    public static IReadOnlyList<Setting> Worker { get; } =
+    [
+        .. Storage,
+        new(VideoTranscoderKey, "transcoder of videos: Ffmpeg, or Fake for tests and a machine without FFmpeg")
+        {
+            Default = nameof(VideoTranscoderProvider.Ffmpeg),
+            AllowedValues = Enum.GetNames<VideoTranscoderProvider>(),
+        },
+        new(FfmpegPathKey, "the ffmpeg program") { Default = "ffmpeg" },
+        new(FfprobePathKey, "the ffprobe program") { Default = "ffprobe" },
+        new(VideoMaxDurationKey, "longest video in seconds; a longer one fails as video_too_long")
+        {
+            Default = VideoSettings.DefaultMaxDurationSeconds.ToString(CultureInfo.InvariantCulture),
+        },
+    ];
+
+    public const string VideoTranscoderKey = "Media:Video:Transcoder";
+    public const string FfmpegPathKey = "Media:Video:FfmpegPath";
+    public const string FfprobePathKey = "Media:Video:FfprobePath";
+    public const string VideoMaxDurationKey = "Media:Video:MaxDurationSeconds";
+
+    public static VideoTranscoderProvider ReadTranscoder(IConfiguration configuration) =>
+        Enum.TryParse<VideoTranscoderProvider>(configuration[VideoTranscoderKey], ignoreCase: true, out var provider)
+            ? provider
+            : VideoTranscoderProvider.Ffmpeg;
+
+    /// <summary>The limits of transcoding; a duration that is not a positive whole number of seconds stops the host.</summary>
+    public static VideoSettings ReadVideo(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var value = configuration[VideoMaxDurationKey];
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return new VideoSettings(TimeSpan.FromSeconds(VideoSettings.DefaultMaxDurationSeconds));
+        }
+
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
+            ? new VideoSettings(TimeSpan.FromSeconds(seconds))
+            : throw new InvalidOperationException($"{VideoMaxDurationKey}: '{value}' is not a positive number of seconds.");
+    }
+
+    public static FfmpegOptions ReadFfmpeg(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return new FfmpegOptions(
+            configuration[FfmpegPathKey] is { Length: > 0 } ffmpeg ? ffmpeg : "ffmpeg",
+            configuration[FfprobePathKey] is { Length: > 0 } ffprobe ? ffprobe : "ffprobe");
+    }
+
+    // A property computed on each read, so the lists above can take it whatever order the initializers run in.
+    private static IReadOnlyList<Setting> Storage =>
+    [
         new(ProviderKey, "object storage of media: S3, or InMemory for tests")
         {
             Default = nameof(StorageProvider.S3),
@@ -56,16 +141,6 @@ public static class MediaSettings
             Default = "false",
             AllowedValues = ["true", "false"],
         },
-        new(ImageMaxBytesKey, "largest image upload in bytes") { Default = Bytes(MediaLimits.Default.Image) },
-        new(VideoMaxBytesKey, "largest video upload in bytes") { Default = Bytes(MediaLimits.Default.Video) },
-        new(AudioMaxBytesKey, "largest audio upload in bytes") { Default = Bytes(MediaLimits.Default.Audio) },
-        new(FileMaxBytesKey, "largest upload of another file (PDF) in bytes") { Default = Bytes(MediaLimits.Default.File) },
-        new(ImagesBaseUrlKey, "public address of imgproxy or of the CDN in front of it, for example http://localhost:8081")
-        {
-            RequiredWhen = Setting.Always,
-        },
-        new(ImagesKeyKey, "imgproxy signing key in hex: the value of IMGPROXY_KEY") { Secret = true, RequiredWhen = Setting.Always },
-        new(ImagesSaltKey, "imgproxy signing salt in hex: the value of IMGPROXY_SALT") { Secret = true, RequiredWhen = Setting.Always },
     ];
 
     public static StorageProvider ReadProvider(IConfiguration configuration) =>

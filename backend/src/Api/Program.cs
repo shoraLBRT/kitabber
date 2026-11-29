@@ -35,7 +35,8 @@ builder.AddSearchModule();
 builder.AddFeatureFlagsModule();
 builder.Services.AddPlatformMessaging(
     builder.Configuration,
-    bus => bus.AddIdentityOutbox().AddBlogsOutbox().AddCommentsOutbox().AddReactionsOutbox().AddPostsOutbox());
+    bus => bus.AddIdentityOutbox().AddBlogsOutbox().AddCommentsOutbox().AddReactionsOutbox().AddPostsOutbox()
+        .AddMediaOutbox());
 builder.Services.AddPlatformRealtime(builder.Configuration);
 
 var app = builder.Build();

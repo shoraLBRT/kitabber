@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Routing;
 using Platform.Http;
 using Platform.Http.Problems;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Media.Videos;
 
 namespace Platform.Modules.Media.Uploads;
 
@@ -22,8 +23,19 @@ namespace Platform.Modules.Media.Uploads;
 /// For an image, its dominant colour and tiny blurred stand-in (ADR-0067); <c>null</c> for other files and for an
 /// image that could not be decoded.
 /// </param>
+/// <param name="Video">
+/// For a video, its processing (E06-06, ADR-0135): it starts <c>pending</c>; the owner's pages then hear
+/// <c>media.video</c> with each step. <c>null</c> for other files.
+/// </param>
 public sealed record UploadedMedia(
-    Guid Id, string Kind, string ContentType, long Size, string? FileName, DateTimeOffset CreatedAt, ImagePreview? Preview);
+    Guid Id,
+    string Kind,
+    string ContentType,
+    long Size,
+    string? FileName,
+    DateTimeOffset CreatedAt,
+    ImagePreview? Preview,
+    VideoState? Video = null);
 
 /// <summary>
 /// <c>POST /api/v1/media</c> (FR-MEDIA, ADR-0030): a signed-in account uploads one file as <c>multipart/form-data</c>
@@ -79,7 +91,7 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
         var result = await uploads.UploadAsync(accountId, file.FileName, content, file.Length, ct);
         if (result.File is { } saved)
         {
-            return TypedResults.Created((string?)null, View(saved));
+            return TypedResults.Created((string?)null, View(saved, result.Video));
         }
 
         var check = result.Check;
@@ -109,20 +121,21 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
         ["file"] = ["Выберите непустой файл."],
     });
 
-    private static UploadedMedia View(MediaFile file) => new(
+    private static UploadedMedia View(MediaFile file, MediaVideo? video) => new(
         file.Id,
         file.Kind.ToString().ToLowerInvariant(),
         file.ContentType,
         file.Size,
         file.FileName,
         file.CreatedAt,
-        file is { PreviewColor: { } color, PreviewImage: { } image } ? ImagePreview.FromWebP(color, image) : null);
+        file is { PreviewColor: { } color, PreviewImage: { } image } ? ImagePreview.FromWebP(color, image) : null,
+        video is null ? null : VideoState.Of(video));
 
     private static string MegabytesOf(long bytes) =>
         Math.Round(bytes / (double)MediaLimits.Megabyte, 1).ToString("0.#", CultureInfo.InvariantCulture);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
-    private static Guid? AccountOf(ClaimsPrincipal user) =>
+    internal static Guid? AccountOf(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true
         && Guid.TryParse((user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier))?.Value, out var id)
             ? id
