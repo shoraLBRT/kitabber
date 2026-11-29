@@ -51,6 +51,7 @@ export function fileLabelOf(name: string): string {
 }
 
 /** The formats the file picker offers: those the media service takes (FR-MEDIA, ADR-0158). */
-export const audioAccept = 'audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/flac,.mp3,.m4a,.ogg,.oga,.opus,.wav,.flac'
+export const audioAccept =
+  'audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/flac,.mp3,.m4a,.ogg,.oga,.opus,.wav,.flac'
 
 export const fileAccept = '.pdf,.txt,.docx,.xlsx,.pptx,.odt,.ods,.odp,.epub,.zip,.7z'

@@ -64,7 +64,9 @@ const messages = {
 const icon = (paths: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
 
-const audioIcon = icon('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>')
+const audioIcon = icon(
+  '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+)
 const fileIcon = icon(
   '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
 )
@@ -195,7 +197,9 @@ abstract class AttachmentTool implements BlockTool {
     if (state === 'error') {
       const file = this.file
       if (file && message !== text.unsupported && message !== text['too-large'])
-        this.actions.append(this.button(t('common.retry'), `${this.kind}-retry`, () => void this.uploadFile(file)))
+        this.actions.append(
+          this.button(t('common.retry'), `${this.kind}-retry`, () => void this.uploadFile(file)),
+        )
       this.actions.append(
         this.button(t('editor.videoReplace'), `${this.kind}-replace`, () => this.pick()),
         this.button(t('editor.videoRemove'), `${this.kind}-remove`, () => this.remove()),

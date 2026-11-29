@@ -261,7 +261,9 @@ function openTag(event: MouseEvent) {
         />
       </figure>
       <div v-else-if="block.kind === 'file'" class="post-blocks__file" data-testid="post-block-file">
-        <span class="post-blocks__file-type" :data-type="block.type" aria-hidden="true">{{ block.label }}</span>
+        <span class="post-blocks__file-type" :data-type="block.type" aria-hidden="true">{{
+          block.label
+        }}</span>
         <span class="post-blocks__file-text">
           <span class="post-blocks__file-name" dir="auto" data-testid="post-file-name">{{ block.name }}</span>
           <span class="post-blocks__file-size" data-testid="post-file-size">{{ block.size }}</span>

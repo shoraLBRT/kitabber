@@ -27,7 +27,13 @@ const props = withDefaults(
     /** Uploads the file of an «Аудио» or «Файл» block (E05-18). */
     attachment?: AttachmentToolConfig
   }>(),
-  { createEngine: createEditorJs, now: undefined, uploadImage: undefined, video: undefined, attachment: undefined },
+  {
+    createEngine: createEditorJs,
+    now: undefined,
+    uploadImage: undefined,
+    video: undefined,
+    attachment: undefined,
+  },
 )
 
 const document = defineModel<PostDocument>('document', { required: true })

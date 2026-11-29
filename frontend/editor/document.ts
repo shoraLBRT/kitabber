@@ -372,7 +372,11 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
         ? {
             id,
             type: 'file',
-            data: { media: data.media, name: typeof data.name === 'string' ? data.name : '', size: data.size },
+            data: {
+              media: data.media,
+              name: typeof data.name === 'string' ? data.name : '',
+              size: data.size,
+            },
           }
         : []
     // An embed block without a recognised link (still empty, on its way, or its link failed) is left out (embed.ts).
