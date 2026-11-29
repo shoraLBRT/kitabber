@@ -8,6 +8,7 @@ using Platform.Http.RateLimiting;
 using Platform.Messaging;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Media.Images;
+using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
@@ -76,6 +77,10 @@ public static class MediaModule
 
         services.AddScoped<LinkPreviewCache>();
         services.AddApiEndpoints<LinkPreviewEndpoints>();
+
+        // The link cards (E05-13, ADR-0144) over the previews and the upload by link.
+        services.AddScoped<ILinkCards, LinkCards.LinkCards>();
+        services.AddApiEndpoints<LinkCardEndpoints>();
     }
 
     /// <summary>

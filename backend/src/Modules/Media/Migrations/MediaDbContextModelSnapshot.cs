@@ -242,6 +242,61 @@ namespace Platform.Modules.Media.Migrations
                     b.ToTable("outbox_state", "media");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Media.LinkCards.StoredLinkCard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("host");
+
+                    b.Property<Guid?>("ImageMediaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("image_media_id");
+
+                    b.Property<Guid>("OwnerAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_account_id");
+
+                    b.Property<string>("SiteName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("site_name");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_media_link_cards");
+
+                    b.HasIndex("OwnerAccountId", "Url")
+                        .IsUnique()
+                        .HasDatabaseName("ux_media_link_cards_owner_url");
+
+                    b.ToTable("media_link_cards", "media");
+                });
+
             modelBuilder.Entity("Platform.Modules.Media.MediaFile", b =>
                 {
                     b.Property<Guid>("Id")

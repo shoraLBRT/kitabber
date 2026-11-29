@@ -19,6 +19,18 @@ public static class BlockSchemas
     public const string Gallery = "gallery";
     public const string Video = "video";
     public const string Embed = "embed";
+    public const string Link = "link";
+
+    /// <summary>
+    /// The longest title, description and site name of a link card (E05-13, ADR-0144): those of a link preview
+    /// (ADR-0138), since the server fills the card from one. The schema only bounds the fields; what they hold is what
+    /// the server read on saving the post, never what the client sent.
+    /// </summary>
+    public const int LinkTitleMaxLength = 300;
+
+    public const int LinkDescriptionMaxLength = 1000;
+
+    public const int LinkSiteNameMaxLength = 200;
 
     /// <summary>The longest title of an embed, in characters (E05-14, ADR-0140), as the title of a link preview.</summary>
     public const int EmbedTitleMaxLength = 300;
@@ -41,8 +53,8 @@ public static class BlockSchemas
     /// <summary>
     /// Version 1, the blocks of milestone M1: text, H2 and H3 headings, list, quote and delimiter (E05-02…E05-05) and
     /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
-    /// block types, so they join this version without changing stored documents, as does the embed (E05-14, ADR-0140). The
-    /// rest come with their tasks.
+    /// block types, so they join this version without changing stored documents, as do the embed (E05-14, ADR-0140) and
+    /// the link card (E05-13, ADR-0144). The rest come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
     [
@@ -79,6 +91,13 @@ public static class BlockSchemas
         {
             Check = CheckEmbed,
         },
+        new BlockSchema(
+            Link,
+            new LinkField("url"),
+            new PlainTextField("title", LinkTitleMaxLength, defaultValue: string.Empty),
+            new PlainTextField("description", LinkDescriptionMaxLength, defaultValue: string.Empty),
+            new PlainTextField("siteName", LinkSiteNameMaxLength, defaultValue: string.Empty),
+            new OptionalMediaIdField("image")),
     ]);
 
     // An embed is what the server recognises in its link, never what the client says (ADR-0140): the service and the

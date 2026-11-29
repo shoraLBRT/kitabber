@@ -162,6 +162,7 @@ public sealed class PostEndpoints : IApiEndpoints
         PostsDbContext db,
         IBlogDirectory blogs,
         IBlockDocumentValidator validator,
+        ILinkCards cards,
         IMediaLibrary media,
         TimeProvider time,
         CancellationToken ct)
@@ -171,8 +172,8 @@ public sealed class PostEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if ((CleanBody(input.Body, validator, out var body) ?? await ImageProblemAsync(body, account, media, ct))
-            is { } invalid)
+        var (body, invalid) = await SavedBodyAsync(input.Body, account, validator, cards, media, ct);
+        if (invalid is not null)
         {
             return invalid;
         }
@@ -217,6 +218,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IModuleOutbox<PostsDbContext> outbox,
         IBlogDirectory blogs,
         IBlockDocumentValidator validator,
+        ILinkCards cards,
         IMediaLibrary media,
         FeedPageCache feed,
         TimeProvider time,
@@ -245,8 +247,8 @@ public sealed class PostEndpoints : IApiEndpoints
             return RevisionConflict();
         }
 
-        if ((CleanBody(input.Body, validator, out var body) ?? await ImageProblemAsync(body, account, media, ct))
-            is { } invalid)
+        var (body, invalid) = await SavedBodyAsync(input.Body, account, validator, cards, media, ct);
+        if (invalid is not null)
         {
             return invalid;
         }
@@ -406,6 +408,27 @@ public sealed class PostEndpoints : IApiEndpoints
             .GroupBy(e => e.Path.Length == 0 ? "body" : $"body.{e.Path}", StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray(), StringComparer.Ordinal);
         return ApiProblems.Validation(errors, "The body does not match the block schemas.");
+    }
+
+    // The body to store: cleaned by the block schemas, its link cards filled by the server (ADR-0144), and only pictures
+    // of the author in it; or the problem with it.
+    private static async Task<(string Body, IResult? Problem)> SavedBodyAsync(
+        JsonElement input,
+        Guid account,
+        IBlockDocumentValidator validator,
+        ILinkCards cards,
+        IMediaLibrary media,
+        CancellationToken ct)
+    {
+        if (CleanBody(input, validator, out var body) is { } invalid)
+        {
+            return (body, invalid);
+        }
+
+        var document = JsonNode.Parse(body)!.AsObject();
+        await PostLinkCards.FillAsync(document, account, cards, ct);
+        body = document.ToJsonString();
+        return (body, await ImageProblemAsync(body, account, media, ct));
     }
 
     // A picture only its author uploaded may be in a post (ADR-0049).
