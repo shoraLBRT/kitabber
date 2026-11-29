@@ -149,6 +149,12 @@ bus.AddModuleOutbox<SomeDbContext>();             // outbox в схеме мод
 для локального окружения они заданы в `backend/src/Workers/appsettings.Development.json`. Запуск:
 `dotnet run --project backend/src/Workers`. Правила — [ADR-0005](adr/0005-messaging-and-cache.md).
 
+Транскодирование видео (E06-06, [ADR-0135](adr/0135-video-transcoding.md)): загрузка видео в API кладёт задание
+`TranscodeVideo` в outbox схемы `media`; в воркерах его берёт `TranscodeVideoConsumer` (очередь `transcode-video`,
+по одному видео на экземпляр) и через `IVideoTranscoder` (FFmpeg в контейнере воркеров, фейк в тестах) пишет HLS
+нескольких качеств и постер в хранилище медиа. Прогресс идёт событием `media.video` в тему `account:<id>` владельца.
+Поэтому воркерам нужны и настройки хранилища `Media:Storage:*`.
+
 Страницы лент кэшируются целиком под ключом с поколением; изменение поста, видного в ленте, пишет новое поколение, а
 срок жизни страницы (30 секунд) ограничивает отставание данных других модулей на карточке — `FeedPageCache`,
 [ADR-0080](adr/0080-feed-cache.md).

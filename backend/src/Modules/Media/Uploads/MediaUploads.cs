@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Platform.Messaging;
-using Platform.Modules.Media.Videos;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.Storage;
+using Platform.Modules.Media.Videos;
 
 namespace Platform.Modules.Media.Uploads;
 
