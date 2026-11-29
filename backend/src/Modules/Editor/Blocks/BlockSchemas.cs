@@ -41,6 +41,26 @@ public static class BlockSchemas
     public const string Footnotes = "footnotes";
 
     /// <summary>
+    /// A table (E05-28, ADR-0153): rows of cells in inline HTML, cleaned as a paragraph's text, the first row a heading
+    /// row when <c>withHeadings</c> is set.
+    /// </summary>
+    public const string Table = "table";
+
+    /// <summary>
+    /// The most columns and rows of a table (ADR-0153): 20 columns are already a wide sheet to scroll on a phone; 200
+    /// rows a long reference table, while a post stays a text and not a spreadsheet.
+    /// </summary>
+    public const int TableMaxColumns = 20;
+
+    public const int TableMaxRows = 200;
+
+    /// <summary>
+    /// The longest text of all the cells of a table together, in characters a reader sees (ADR-0153): 20 000, as the
+    /// longest code block.
+    /// </summary>
+    public const int TableMaxTextLength = 20_000;
+
+    /// <summary>
     /// The longest LaTeX source of a formula block, in characters (E05-26, ADR-0151): 2000, a long system of equations,
     /// while one formula stays one formula. The site's server draws it with KaTeX, whose limits stop macro bombs.
     /// </summary>
@@ -110,7 +130,7 @@ public static class BlockSchemas
     /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
     /// block types, so they join this version without changing stored documents, as do the embed (E05-14, ADR-0140) and
     /// the link card (E05-13, ADR-0144), the code block (E05-15, ADR-0145), the poll (E05-16, ADR-0146) and the callout,
-    /// warning and spoiler (E05-17, ADR-0147), the formula (E05-26, ADR-0151) and the footnotes (E05-27, ADR-0152). The rest
+    /// warning and spoiler (E05-17, ADR-0147), the formula (E05-26, ADR-0151), the footnotes (E05-27, ADR-0152) and the table (E05-28, ADR-0153). The rest
     /// come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
@@ -180,6 +200,12 @@ public static class BlockSchemas
         new BlockSchema(
             Footnotes,
             new FootnoteItemsField("items", html, Blocks.Footnotes.MaxItems, Blocks.Footnotes.TextMaxLength)),
+
+        // Rows of the same number of cells (ADR-0153): the editor pads a short row, the server refuses one.
+        new BlockSchema(
+            Table,
+            new BooleanField("withHeadings", false),
+            new TableCellsField("content", html, TableMaxColumns, TableMaxRows, TableMaxTextLength)),
     ])
     {
         Check = Blocks.Footnotes.Reconcile,

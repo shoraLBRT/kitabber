@@ -999,6 +999,91 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   color: var(--color-muted);
 }
 
+/* Table block (E05-28, editor/table.ts): the cells of the post page's table (components/post/TableBlock.vue) as text
+   fields, scrolling sideways inside the block so a wide table never widens the page at 390 px; the heading row is
+   bold on the subtle surface; the buttons for rows and columns and the heading switch are under the table. */
+.block-editor :deep(.ce-table) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.block-editor :deep(.ce-table__scroll) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.block-editor :deep(.ce-table__table) {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.block-editor :deep(.ce-table__cell) {
+  min-width: calc(var(--size-touch) * 2);
+  max-width: calc(var(--size-touch) * 7);
+  padding: var(--space-2) var(--space-3);
+  border: var(--size-border) solid var(--color-border);
+  vertical-align: top;
+  outline: none;
+  overflow-wrap: break-word;
+}
+
+.block-editor :deep(.ce-table__cell:focus-visible) {
+  box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-focus);
+}
+
+.block-editor :deep(.ce-table__table--headings tr:first-child > .ce-table__cell) {
+  background: var(--color-surface-subtle);
+  font-weight: var(--font-weight-medium);
+}
+
+.block-editor :deep(.ce-table__actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.block-editor :deep(.ce-table__button) {
+  min-height: var(--size-touch);
+  padding-inline: var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.block-editor :deep(.ce-table__button:disabled) {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.block-editor :deep(.ce-table__button:focus-visible) {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.block-editor :deep(.ce-table__setting) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-touch);
+  font-size: var(--font-size-sm);
+}
+
+.block-editor :deep(.ce-table__hint) {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
 /* Formula block (E05-26, editor/formula.ts): the LaTeX field over its live preview, drawn as on the post page
    (components/post/FormulaBlock.vue); a wide formula scrolls inside the preview, an error is under it. */
 .block-editor :deep(.ce-formula) {

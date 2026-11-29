@@ -17,6 +17,7 @@ import { LinkCardTool } from './link-card'
 import { CodeTool } from './code'
 import { CalloutTool, SpoilerTool, WarningTool } from './note'
 import { FormulaTool } from './formula'
+import { acceptTables, TableTool, tableType, type TableData } from './table'
 import { PollTool } from './poll'
 import { acceptFiles, type FileBlock } from './files'
 import { QuoteTool } from './quote'
@@ -92,6 +93,7 @@ const messages = {
     Warning: t('editor.warningBlock'),
     Spoiler: t('editor.spoilerBlock'),
     Formula: t('editor.formulaBlock'),
+    Table: t('editor.tableBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -196,6 +198,12 @@ export const createEditorJs: CreateEngine = async ({
       },
       // «Формула», E05-26: LaTeX source and its live preview, drawn by KaTeX loaded lazily (formula.ts, ADR-0151).
       formula: { class: FormulaTool as unknown as ToolConstructable },
+      // «Таблица», E05-28: rows of cells with the inline tools, rows and columns added and removed under it; a table
+      // pasted from the clipboard becomes one (table.ts, ADR-0153). A cell has no «Сноска»: a table holds no footnotes.
+      table: {
+        class: TableTool as unknown as ToolConstructable,
+        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+      },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.
       link: { class: LinkTool as unknown as ToolConstructable },
@@ -215,6 +223,15 @@ export const createEditorJs: CreateEngine = async ({
     },
   })
   await editor.isReady
+  // A pasted table is taken first, before its HTML is cleaned into paragraphs (cleanTransfers) or its picture taken as a
+  // file (acceptFiles): it goes after the caret's block, or in place of an empty text block.
+  const stopTables = acceptTables(holder, (table: TableData) => {
+    const current = editor.blocks.getCurrentBlockIndex()
+    const block = current < 0 ? undefined : editor.blocks.getBlockByIndex(current)
+    const replace = block?.name === 'paragraph' && block.isEmpty
+    const at = current < 0 ? editor.blocks.getBlocksCount() : replace ? current : current + 1
+    editor.blocks.insert(tableType, table, undefined, at, true, replace)
+  })
   const stopCleaning = cleanTransfers(holder)
   const stopPlacing = placeToolbarAbove(holder)
   const stopRemoving = removeSelectedDelimiter(holder, editor)
@@ -283,6 +300,7 @@ export const createEditorJs: CreateEngine = async ({
       stopSearching()
       stopMarking()
       stopAccepting()
+      stopTables()
       editor.destroy()
     },
   }

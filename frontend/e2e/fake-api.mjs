@@ -1460,6 +1460,31 @@ written.set('0195f3a0-0000-7000-8000-0000000000ce', {
   images: {},
 })
 
+// A post with a wide table (E05-28, ADR-0153, e2e/table.spec.ts): twelve columns of long headings, wider than the
+// content column in both profiles, so the table scrolls inside its block and never the page.
+written.set('0195f3a0-0000-7000-8000-0000000000cf', {
+  ...arabicPost,
+  id: '0195f3a0-0000-7000-8000-0000000000cf',
+  title: 'Таблица',
+  body: {
+    version: 1,
+    blocks: [
+      {
+        id: 't1',
+        type: 'table',
+        data: {
+          withHeadings: true,
+          content: [
+            Array.from({ length: 12 }, (_, i) => `Показатель номер ${i + 1}`),
+            Array.from({ length: 12 }, (_, i) => `<b>${(i + 1) * 100}</b> единиц`),
+          ],
+        },
+      },
+    ],
+  },
+  images: {},
+})
+
 // Polls (E05-16, ADR-0146, e2e/poll.spec.ts): saving a post gives its poll blocks the server's ids — a poll keeps its id
 // only when the author's earlier save gave it — and GET/PUT/DELETE /api/v1/polls/{id}[/vote] keep one vote per account.
 // Tests run in parallel against this one fake, so the votes are kept per client (x-forwarded-for): each test counts

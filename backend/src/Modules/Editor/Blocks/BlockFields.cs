@@ -533,3 +533,80 @@ public sealed class PollOptionsField(string name, int minItems, int maxItems, in
 
     public override bool HasContent(JsonNode? value) => value is JsonArray { Count: > 0 };
 }
+
+/// <summary>
+/// The cells of a table (E05-28, ADR-0153): rows of inline HTML strings, each cleaned by <see cref="InlineHtml"/> as a
+/// paragraph's text and without footnote markers (a table holds no footnotes). Every row has the same number of cells,
+/// from one to <c>maxColumns</c>, and there are one to <c>maxRows</c> rows; the text a reader sees in all the cells
+/// together is at most <c>maxTextLength</c> characters long.
+/// </summary>
+public sealed class TableCellsField(string name, InlineHtml html, int maxColumns, int maxRows, int maxTextLength)
+    : BlockField(name, null)
+{
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0 || value.GetArrayLength() > maxRows)
+        {
+            errors.Add(new(path, $"Must be an array of 1 to {maxRows} rows."));
+            return null;
+        }
+
+        var before = errors.Count;
+        var rows = new JsonArray();
+        var columns = -1;
+        var textLength = 0;
+        var index = 0;
+        foreach (var row in value.EnumerateArray())
+        {
+            var rowPath = $"{path}[{index++}]";
+            if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() == 0 || row.GetArrayLength() > maxColumns)
+            {
+                errors.Add(new(rowPath, $"Must be an array of 1 to {maxColumns} cells."));
+                continue;
+            }
+
+            if (columns < 0)
+            {
+                columns = row.GetArrayLength();
+            }
+            else if (row.GetArrayLength() != columns)
+            {
+                errors.Add(new(rowPath, "Every row must have the same number of cells."));
+                continue;
+            }
+
+            var cells = new JsonArray();
+            var cell = 0;
+            foreach (var item in row.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String)
+                {
+                    errors.Add(new($"{rowPath}[{cell}]", "Must be a string."));
+                }
+                else
+                {
+                    var cleaned = Footnotes.WithoutMarkers(html.Clean(item.GetString()!));
+                    textLength += InlineHtml.TextLength(cleaned);
+                    cells.Add(JsonValue.Create(cleaned));
+                }
+
+                cell++;
+            }
+
+            rows.Add(cells);
+        }
+
+        if (errors.Count == before && textLength > maxTextLength)
+        {
+            errors.Add(new(path, $"The text of all cells must be at most {maxTextLength} characters long."));
+        }
+
+        return errors.Count == before ? rows : null;
+    }
+
+    public override bool HasContent(JsonNode? value) =>
+        value is JsonArray rows
+        && rows.OfType<JsonArray>().Any(row => row.Any(cell =>
+            cell is JsonValue text && text.TryGetValue<string>(out var html) && InlineHtml.HasText(html)));
+}
