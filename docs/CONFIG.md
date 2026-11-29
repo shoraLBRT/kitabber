@@ -187,8 +187,8 @@ openssl rand -base64 32                                                         
 | `Media:Storage:CreateBucket` | `Media__Storage__CreateBucket` | нет | нет | `false` | создать бакет, если его нет: `true` для MinIO на машине разработчика; на стенде бакет создаёт владелец |
 | `Media:MaxBytes:Image` | `Media__MaxBytes__Image` | нет | нет | `20971520` (20 МБ) | предел размера изображения в байтах |
 | `Media:MaxBytes:Video` | `Media__MaxBytes__Video` | нет | нет | `524288000` (500 МБ) | предел размера видео в байтах |
-| `Media:MaxBytes:Audio` | `Media__MaxBytes__Audio` | нет | нет | `104857600` (100 МБ) | предел размера аудио в байтах |
-| `Media:MaxBytes:File` | `Media__MaxBytes__File` | нет | нет | `52428800` (50 МБ) | предел размера другого файла (PDF) в байтах |
+| `Media:MaxBytes:Audio` | `Media__MaxBytes__Audio` | нет | нет | `104857600` (100 МБ) | предел размера аудио в байтах; блок «Аудио» ([ADR-0158](adr/0158-audio-and-file-blocks.md)), BFF сайта `bff/attachment` пропускает до 100 МБ |
+| `Media:MaxBytes:File` | `Media__MaxBytes__File` | нет | нет | `52428800` (50 МБ) | предел размера прикреплённого файла (PDF, TXT, DOCX, XLSX, PPTX, ODT, ODS, ODP, EPUB, ZIP, 7Z) в байтах; блок «Файл» ([ADR-0158](adr/0158-audio-and-file-blocks.md)) |
 | `Media:Images:BaseUrl` | `Media__Images__BaseUrl` | нет | да | — | публичный адрес imgproxy или CDN перед ним, с префиксом пути imgproxy (`IMGPROXY_PATH_PREFIX`): локально `http://localhost:8081`, на стенде `${SITE_URL}/img` |
 | `Media:Images:Key` | `Media__Images__Key` | да | да | — | ключ подписи ссылок imgproxy в hex — то же значение, что `IMGPROXY_KEY` |
 | `Media:Images:Salt` | `Media__Images__Salt` | да | да | — | соль подписи ссылок imgproxy в hex — то же значение, что `IMGPROXY_SALT` |
