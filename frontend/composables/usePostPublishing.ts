@@ -1,7 +1,9 @@
 // Writing a post through the site's server (ADR-0018), the same for the full editor (/write, E05-09) and the quick post
 // above the feed (E05-29, ADR-0055): the topics to choose from, publishing (server/routes/bff/publish.post.ts) and
 // uploading a photo to the media service (server/routes/bff/media.post.ts). A guest gets `unauthorized` without a
-// request; the page opens the sign-in window for it (ADR-0032).
+// request; the page opens the sign-in window for it (ADR-0032). The full editor autosaves its draft through
+// server/routes/bff/draft.put.ts (E05-22, ADR-0131); a guest's draft stays in the browser.
+import type { DraftSaveInput, DraftSaveOutcome } from '~/api/drafts'
 import type { PublishInput, PublishOutcome } from '~/api/publish'
 import type { Topic } from '~/api/topics'
 import type { MediaUpload } from '~/api/media'
@@ -21,6 +23,14 @@ export function usePostPublishing() {
               : { status: 'error', draftId: input.draftId },
         )
 
+  const saveDraft = async (input: DraftSaveInput): Promise<DraftSaveOutcome> =>
+    !account.value.signedIn
+      ? { status: 'unauthorized' }
+      : $fetch<DraftSaveOutcome>('/bff/draft', { method: 'PUT', body: input }).catch(
+          (error: { statusCode?: number }): DraftSaveOutcome =>
+            error.statusCode === 401 ? { status: 'unauthorized' } : { status: 'error' },
+        )
+
   const uploadImage = async (file: File): Promise<ImageUpload> => {
     if (!account.value.signedIn) return { status: 'unauthorized' }
     const form = new FormData()
@@ -37,7 +47,7 @@ export function usePostPublishing() {
     void navigateTo(path, { replace })
   }
 
-  return { account, publish, uploadImage, openPublished }
+  return { account, publish, saveDraft, uploadImage, openPublished }
 }
 
 /** The topics a post can go to; an unavailable list leaves «Без темы» only. Read once per page and shared. */

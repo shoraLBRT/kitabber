@@ -22,7 +22,11 @@ namespace Platform.Modules.Posts;
 /// </param>
 /// <param name="Title">The title; empty or missing for a short post without one.</param>
 /// <param name="Body">The block document <c>{"version", "blocks": [{"id", "type", "data"}]}</c> (ADR-0023).</param>
-public sealed record PostInput(JsonElement Body, Guid? BlogId = null, string? Title = null);
+/// <param name="ExpectedRevision">
+/// On editing, the <see cref="PostView.Revision"/> the change was made from (ADR-0131): when the post has moved on since,
+/// the edit is refused with 409 and nothing is overwritten. Missing edits whatever the post is now.
+/// </param>
+public sealed record PostInput(JsonElement Body, Guid? BlogId = null, string? Title = null, int? ExpectedRevision = null);
 
 /// <summary>The external source of a post carried over from Telegram (ADR-0003).</summary>
 /// <param name="Channel">The channel in the external service.</param>
@@ -65,6 +69,10 @@ public sealed record PostSourceView(string Channel, string Message, string? Url)
 /// <param name="PinnedAt">
 /// When the author pinned the post at the top of their blog (E04-07, ADR-0126); <c>null</c> when it is not pinned.
 /// </param>
+/// <param name="Revision">
+/// The version of the text (E05-22, ADR-0131): 1 for a new post, one more with every edit; an edit names it in
+/// <see cref="PostInput.ExpectedRevision"/>.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -83,7 +91,8 @@ public sealed record PostView(
     int ViewCount,
     Guid? RepostOfPostId = null,
     string? RepostText = null,
-    DateTimeOffset? PinnedAt = null);
+    DateTimeOffset? PinnedAt = null,
+    int Revision = 1);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -99,6 +108,7 @@ public sealed class PostEndpoints : IApiEndpoints
     public const string NotAuthorCode = "posts.not_author";
     public const string BlogForbiddenCode = "posts.blog_forbidden";
     public const string RepostNotEditableCode = "posts.repost_not_editable";
+    public const string RevisionConflictCode = "posts.revision_conflict";
 
     public void MapV1(IEndpointRouteBuilder v1)
     {
@@ -124,6 +134,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("UpdatePost")
             .WithSummary("Replaces the blog, the title and the body of the author's post");
         posts.MapDelete("/{id:guid}", DeleteAsync)
@@ -228,6 +239,12 @@ public sealed class PostEndpoints : IApiEndpoints
             return ApiProblems.Conflict(RepostNotEditableCode, "A repost is not edited.");
         }
 
+        // The post changed since the editor read it, e.g. in another tab (ADR-0131): nothing is overwritten.
+        if (input.ExpectedRevision is { } expected && expected != post.Revision)
+        {
+            return RevisionConflict();
+        }
+
         if ((CleanBody(input.Body, validator, out var body) ?? await ImageProblemAsync(body, account, media, ct))
             is { } invalid)
         {
@@ -254,7 +271,16 @@ public sealed class PostEndpoints : IApiEndpoints
             await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another edit of the same revision was saved first.
+            return RevisionConflict();
+        }
+
         if (post.Status == PostStatus.Published)
         {
             await feed.InvalidateAsync(ct);
@@ -341,6 +367,9 @@ public sealed class PostEndpoints : IApiEndpoints
 
         return TypedResults.NoContent();
     }
+
+    private static IResult RevisionConflict() =>
+        ApiProblems.Conflict(RevisionConflictCode, "The post changed since this edit was made from it.");
 
     // A post no one but its author may see is not found for anyone else; a published post of another author is
     // refused.
@@ -429,7 +458,8 @@ public sealed class PostEndpoints : IApiEndpoints
         post.ViewCount,
         post.RepostOfPostId,
         post.RepostText,
-        post.PinnedAt);
+        post.PinnedAt,
+        post.Revision);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

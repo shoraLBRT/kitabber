@@ -5,9 +5,12 @@
 // the post and of a block). Its field errors are shown under the title or above the blocks with the focus on the
 // first one; any other refusal is a toast and the window stays open. Ctrl+Enter publishes. A published post is the
 // page's to open (`published` with the post's address). `initial` starts the post from what the quick post above the
-// feed handed over with «Развернуть» (E05-29, ADR-0055).
+// feed handed over with «Развернуть» (E05-29, ADR-0055). With `saveDraft` the post is a draft with autosave (E05-22,
+// ADR-0131): the text is kept in the browser at once and on the server a moment later, the footer says where it is,
+// `draft` reopens a saved draft, an unsaved text from the browser comes back over it, and a draft changed in another
+// tab is not overwritten — the text here becomes a separate draft and the editor says so.
 import { ChevronDown, Redo2, Undo2 } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import BlockEditor from './BlockEditor.vue'
 import EditorKeyboardBar from './EditorKeyboardBar.vue'
 import EditorWindow from './EditorWindow.vue'
@@ -17,6 +20,10 @@ import { emptyDocument, isEmptyDocument, type PostDocument } from '../../editor/
 import type { CreateEngine } from '../../editor/engine'
 import { postTitleMaxLength, titleLength } from '../../editor/publish'
 import type { PublishInput, PublishOutcome } from '../../api/publish'
+import type { Draft, DraftSaveInput, DraftSaveOutcome } from '../../api/drafts'
+import { useDraftAutosave, type DraftContent } from '../../composables/useDraftAutosave'
+import { draftStorage } from '../../utils/comment-draft'
+import { forgetPostDraft, readPostDraft, savePostDraft } from '../../utils/post-draft'
 import type { Topic } from '../../api/topics'
 import type { ImageUpload } from '../../editor/image'
 import type { QuickPostHandoff } from '../../editor/quick-post'
@@ -33,17 +40,72 @@ const props = defineProps<{
   initial?: QuickPostHandoff | null
   /** The topic chosen at the start, such as «Написать в тему» on a topic page (E11-01); the quick post's wins. */
   topicId?: string | null
+  /** Autosaves the post as a draft (E05-22, ADR-0131); without it nothing is kept between visits. */
+  saveDraft?: (input: DraftSaveInput) => Promise<DraftSaveOutcome>
+  /** The saved draft the address names (/write?draft=<id>); `null` when the server does not have it. */
+  draft?: Draft | null
+  /** The draft the address names, also when the server no longer has it. */
+  draftKey?: string | null
 }>()
 
-const emit = defineEmits<{ close: []; published: [path: string]; unauthorized: [] }>()
+const emit = defineEmits<{ close: []; published: [path: string]; unauthorized: []; draft: [id: string] }>()
+
+// The browser's copy of a text not yet on the server (utils/post-draft.ts) wins over the server's draft; the quick
+// post's hand-off is a new start.
+const storage = props.saveDraft ? draftStorage() : undefined
+const restored =
+  props.saveDraft && !props.initial ? readPostDraft(storage, props.draft?.id ?? props.draftKey ?? null) : null
+if (restored && restored.draftId && !props.draft) {
+  // The server's draft is gone: the text becomes a new one.
+  forgetPostDraft(storage, restored.draftId)
+  Object.assign(restored, { draftId: null, revision: null })
+  savePostDraft(storage, restored)
+}
 
 const noTopic = 'none'
 // A copy through JSON: the hand-off comes from the page's reactive state, which structuredClone cannot copy.
+const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
 const document = ref<PostDocument>(
-  props.initial ? JSON.parse(JSON.stringify(props.initial.document)) : emptyDocument(),
+  copy(restored?.body ?? props.draft?.body ?? props.initial?.document ?? emptyDocument()),
 )
-const title = ref('')
-const topicId = ref<string | null>(props.initial?.topicId ?? props.topicId ?? null)
+// The blocks start in the browser only; the title and the topic of the browser's copy come back once the page is
+// mounted, so the server's render matches the first one here.
+const title = ref(props.draft?.title ?? '')
+// A saved draft keeps its blog, a topic or the author's own one (shown as «Без темы»).
+const topicId = ref<string | null>(
+  props.draft ? props.draft.blogId : (props.initial?.topicId ?? props.topicId ?? null),
+)
+const autosave = props.saveDraft
+  ? useDraftAutosave({
+      save: props.saveDraft,
+      storage,
+      draft: props.draft
+        ? {
+            id: props.draft.id,
+            revision:
+              restored?.draftId === props.draft.id
+                ? (restored.revision ?? props.draft.revision)
+                : props.draft.revision,
+            blogId: props.draft.blogId,
+          }
+        : null,
+      onDraft: (id) => {
+        if (!publishing.value) emit('draft', id)
+      },
+    })
+  : null
+const saveState = computed(() => autosave?.state.value ?? 'idle')
+const forkedFrom = computed(() => autosave?.forkedFrom.value ?? null)
+const saveLabel = computed(
+  () =>
+    ({
+      idle: '',
+      saving: t('editor.draftSaving'),
+      saved: t('editor.draftSaved'),
+      local: t('editor.draftLocal'),
+      failed: t('editor.draftFailed'),
+    })[saveState.value],
+)
 const publishing = ref(false)
 const errors = ref<Record<string, string>>({})
 const editor = ref<InstanceType<typeof BlockEditor>>()
@@ -52,6 +114,31 @@ const bodyError = ref<HTMLElement>()
 const titleErrorId = useId()
 let draftId: string | null = null
 const toast = useToast()
+
+const content = (): DraftContent => ({ title: title.value, topicId: topicId.value, body: document.value })
+// What the editor shows once it is ready is the start, not a change: the engine's own form of the document (an empty
+// paragraph, say) is not saved. A text that came back from the browser is sent to the server then.
+let shown: string | null = null
+watch(
+  () => editor.value?.state,
+  (state) => {
+    if (state !== 'ready' || !autosave) return
+    shown = JSON.stringify(content())
+    if (restored) autosave.change(copy(content()))
+  },
+)
+watch(
+  [title, topicId, document],
+  () => {
+    if (!autosave || editor.value?.state !== 'ready') return
+    const next = JSON.stringify(content())
+    const first = shown === null
+    if (next === shown) return
+    shown = next
+    if (!first) autosave.change(JSON.parse(next))
+  },
+  { deep: true },
+)
 
 const topicName = computed(
   () => props.topics.find((topic) => topic.id === topicId.value)?.name ?? t('editor.noTopic'),
@@ -100,20 +187,35 @@ async function submit() {
     return showErrors({ title: t('editor.titleTooLong', { max: postTitleMaxLength }) })
 
   publishing.value = true
+  let published = false
   try {
+    // The last change goes to the draft first, so publishing names the revision the server has.
+    await nextTick()
+    await autosave?.flush()
     const outcome = await props.publish({
-      draftId,
+      draftId: autosave?.draftId() ?? draftId,
+      revision: autosave?.revision() ?? null,
       title: title.value.trim() || null,
       blogId: topicId.value,
       body: document.value,
     })
     if (outcome.status === 'published') {
+      published = true
+      autosave?.stop()
       errors.value = {}
       emit('published', outcome.path)
       return
     }
     if (outcome.status === 'unauthorized') return emit('unauthorized')
+    if (outcome.status === 'conflict') {
+      // Another tab changed the draft a moment ago: the text here becomes a draft of its own, nothing is published.
+      toast.show(t('editor.draftConflict'), { tone: 'error' })
+      autosave?.change(copy(content()))
+      await autosave?.flush()
+      return
+    }
     draftId = outcome.draftId
+    if (draftId) autosave?.adopt(draftId, outcome.revision ?? null)
     if (outcome.status === 'invalid' && Object.keys(outcome.errors).some((field) => field !== 'blogId'))
       return showErrors(outcome.errors)
     errors.value = {}
@@ -127,6 +229,9 @@ async function submit() {
     )
   } finally {
     publishing.value = false
+    // The address waited while publishing (a change of it would race the move to the post): the draft is kept.
+    const kept = autosave?.draftId()
+    if (kept && !published) emit('draft', kept)
   }
 }
 
@@ -136,8 +241,17 @@ function onKeydown(event: KeyboardEvent) {
   void submit()
 }
 
-onMounted(() => window.document.addEventListener('keydown', onKeydown, true))
-onBeforeUnmount(() => window.document.removeEventListener('keydown', onKeydown, true))
+onMounted(() => {
+  window.document.addEventListener('keydown', onKeydown, true)
+  if (restored) {
+    title.value = restored.title
+    topicId.value = restored.topicId
+  }
+})
+onBeforeUnmount(() => {
+  window.document.removeEventListener('keydown', onKeydown, true)
+  autosave?.dispose()
+})
 </script>
 
 <template>
@@ -179,6 +293,12 @@ onBeforeUnmount(() => window.document.removeEventListener('keydown', onKeydown, 
       </button>
     </template>
 
+    <p v-if="forkedFrom" class="post-editor__notice" role="alert" data-testid="editor-draft-forked">
+      {{ t('editor.draftForked') }}
+      <a :href="`/write?draft=${forkedFrom}`" target="_blank" rel="noopener" data-testid="editor-draft-other">
+        {{ t('editor.draftForkedOpen') }}
+      </a>
+    </p>
     <textarea
       ref="titleField"
       v-model="title"
@@ -217,6 +337,14 @@ onBeforeUnmount(() => window.document.removeEventListener('keydown', onKeydown, 
       <EditorKeyboardBar :editor="editor" />
     </template>
     <template #footer>
+      <span
+        v-if="autosave"
+        class="post-editor__save"
+        role="status"
+        :data-state="saveState"
+        data-testid="editor-save-state"
+        >{{ saveLabel }}</span
+      >
       <UiButton
         :disabled="empty"
         :loading="publishing"
@@ -274,6 +402,21 @@ onBeforeUnmount(() => window.document.removeEventListener('keydown', onKeydown, 
 .post-editor__error {
   margin: 0 0 var(--space-3);
   color: var(--color-danger);
+  font-size: var(--font-size-sm);
+}
+
+.post-editor__save {
+  margin-right: auto;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.post-editor__notice {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
   font-size: var(--font-size-sm);
 }
 

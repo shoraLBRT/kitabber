@@ -62,6 +62,7 @@ function post(extra: Partial<Post> = {}): Post {
     images: {},
     imagePreviews: {},
     viewCount: 7,
+    revision: 1,
     ...extra,
   }
 }

@@ -1,0 +1,94 @@
+// Drafts with autosave (E05-22, FR-EDITOR, ADR-0131): the editor saves what is written as a draft — POST /posts the
+// first time, then PUT /posts/{id} naming the revision the text was written from. A draft that moved on since (another
+// tab saved it, or published it) is refused with 409 and nothing is overwritten; the editor then keeps its text as a
+// separate draft. Reading a draft back is GET /posts/{id}: only its author sees it.
+import type { ApiClient } from './client'
+import { ownProfile } from './profiles'
+import type { PostDocument } from '../editor/document'
+
+export interface DraftSaveInput {
+  /** The server's draft; `null` makes a new one. */
+  draftId: string | null
+  /** The revision the text was written from; `null` for a new draft. */
+  revision: number | null
+  title: string | null
+  /** A topic, the author's own blog, or `null`: «Без темы» for a new draft, where the draft is for an existing one. */
+  blogId: string | null
+  /** The draft leaves its topic for «Без темы»: it goes to the author's own blog. */
+  toOwnBlog?: boolean
+  body: PostDocument
+}
+
+export type DraftSaveOutcome =
+  | { status: 'saved'; draftId: string; revision: number; blogId: string }
+  /** The draft moved on since the text was written from it, or is no longer a draft to save (deleted, published). */
+  | { status: 'conflict' }
+  | { status: 'invalid' }
+  | { status: 'unauthorized' }
+  | { status: 'error' }
+
+/** A draft read back for the editor. */
+export interface Draft {
+  id: string
+  revision: number
+  title: string | null
+  blogId: string
+  body: PostDocument
+}
+
+export type DraftLookup = { status: 'found'; draft: Draft } | { status: 'missing' } | { status: 'error' }
+
+export async function saveDraft(client: ApiClient, input: DraftSaveInput): Promise<DraftSaveOutcome> {
+  try {
+    let blogId = input.blogId
+    if (input.draftId && blogId === null && input.toOwnBlog) {
+      const own = await ownProfile(client)
+      if (!own) return { status: 'error' }
+      blogId = own.id
+    }
+    const body = { title: input.title, blogId, body: input.body }
+    const saved = input.draftId
+      ? await client.PUT('/api/v1/posts/{id}', {
+          params: { path: { id: input.draftId } },
+          body: { ...body, expectedRevision: input.revision },
+        })
+      : await client.POST('/api/v1/posts', { body })
+    if (saved.data && saved.data.status === 'draft')
+      return {
+        status: 'saved',
+        draftId: saved.data.id,
+        revision: saved.data.revision,
+        blogId: saved.data.blogId,
+      }
+    const status = saved.response.status
+    if (status === 401) return { status: 'unauthorized' }
+    // A published post is not the draft any more: its text is kept as a new draft too.
+    if (status === 409 || status === 404 || saved.data) return { status: 'conflict' }
+    if (status === 400) return { status: 'invalid' }
+    return { status: 'error' }
+  } catch {
+    return { status: 'error' }
+  }
+}
+
+export async function loadDraft(client: ApiClient, id: string): Promise<DraftLookup> {
+  try {
+    const { data, response } = await client.GET('/api/v1/posts/{id}', { params: { path: { id } } })
+    if (data)
+      return data.status === 'draft' && !data.repostOfPostId
+        ? {
+            status: 'found',
+            draft: {
+              id: data.id,
+              revision: data.revision,
+              title: data.title ?? null,
+              blogId: data.blogId,
+              body: data.body as unknown as PostDocument,
+            },
+          }
+        : { status: 'missing' }
+    return response.status === 404 || response.status === 403 ? { status: 'missing' } : { status: 'error' }
+  } catch {
+    return { status: 'error' }
+  }
+}

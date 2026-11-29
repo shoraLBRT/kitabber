@@ -33,6 +33,7 @@ function postView(id: string, title: string | null, text: string): Post {
     images: {},
     imagePreviews: {},
     viewCount: 0,
+    revision: 1,
   }
 }
 

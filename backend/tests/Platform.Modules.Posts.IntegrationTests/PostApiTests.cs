@@ -232,6 +232,38 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
     }
 
     [Fact]
+    public async Task EditFromAnOlderRevisionIsAConflictAndOverwritesNothing()
+    {
+        // E05-22, ADR-0131: two tabs of one draft — the first save wins, the second one is refused, not lost unseen.
+        var draft = await SavePostAsync(publish: false);
+
+        using var first = await SendAsync(
+            HttpMethod.Put, $"/api/v1/posts/{draft.Id}", Revised(Input(title: "Из первой вкладки"), 1), _author);
+        using var second = await SendAsync(
+            HttpMethod.Put, $"/api/v1/posts/{draft.Id}", Revised(Input(title: "Из второй вкладки"), 1), _author);
+        using var read = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{draft.Id}", null, _author);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(2, (await first.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("revision").GetInt32());
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal("posts.revision_conflict", await CodeOf(second));
+        var view = await read.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("Из первой вкладки", view.GetProperty("title").GetString());
+        Assert.Equal(2, view.GetProperty("revision").GetInt32());
+    }
+
+    [Fact]
+    public async Task EditWithoutARevisionEditsWhateverThePostIsNow()
+    {
+        var draft = await SavePostAsync(publish: false);
+
+        using var response = await SendAsync(HttpMethod.Put, $"/api/v1/posts/{draft.Id}", Input(title: "Без версии"), _author);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("revision").GetInt32());
+    }
+
+    [Fact]
     public async Task OnlyTheAuthorEditsAPost()
     {
         var published = await SavePostAsync(publish: true);
@@ -400,6 +432,10 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
 
     private static string Input(Guid? blogId = null, string? title = "Заголовок", string body = _validBody) =>
         $$"""{"blogId": {{(blogId is { } id ? $"\"{id}\"" : "null")}}, "title": {{JsonSerializer.Serialize(title)}}, "body": {{body}}}""";
+
+    // The input of an edit made from the given revision (ADR-0131).
+    private static string Revised(string input, int revision) =>
+        $$"""{{input[..^1]}}, "expectedRevision": {{revision}}}""";
 
     private async Task<Post> SavePostAsync(bool publish)
     {

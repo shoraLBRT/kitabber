@@ -313,6 +313,13 @@ namespace Platform.Modules.Posts.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("repost_text");
 
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("revision");
+
                     b.Property<string>("SourceChannel")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")

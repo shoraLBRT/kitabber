@@ -102,6 +102,12 @@ public sealed class Post
     /// <summary>How many people saw the post's card in a feed, each counted once a day (E07-06, ADR-0071).</summary>
     public int ImpressionCount { get; private set; }
 
+    /// <summary>
+    /// The version of what the author wrote (E05-22, ADR-0131): 1 for a new post, one more with every edit. An edit that
+    /// names an older one is refused, so two tabs of one draft never overwrite each other unseen.
+    /// </summary>
+    public int Revision { get; private set; } = 1;
+
     public bool IsDeleted => DeletedAt is not null;
 
     /// <summary>The source of a carried-over post; <c>null</c> for a native one.</summary>
@@ -177,6 +183,7 @@ public sealed class Post
         Title = PostRules.CleanTitle(title);
         Body = EnsureBody(body);
         UpdatedAt = now;
+        Revision++;
         if (Status == PostStatus.Published)
         {
             Tags = [.. Hashtags.OfBody(Body)];
@@ -185,7 +192,8 @@ public sealed class Post
 
     /// <summary>
     /// Makes the post visible to everyone; publishing again changes nothing. The checks before publishing (an empty
-    /// post, the size limits) are <see cref="PostChecks"/>, run by the endpoint (ADR-0046).
+    /// post, the size limits) are <see cref="PostChecks"/>, run by the endpoint (ADR-0046). Publishing is a new
+    /// revision: an autosave of the draft from another tab is then refused instead of editing the post live (ADR-0131).
     /// </summary>
     public void Publish(DateTimeOffset now)
     {
@@ -199,6 +207,7 @@ public sealed class Post
         Tags = [.. Hashtags.OfBody(Body)];
         PublishedAt = now;
         UpdatedAt = now;
+        Revision++;
     }
 
     /// <summary>Deletes the post softly; deleting it again changes nothing.</summary>

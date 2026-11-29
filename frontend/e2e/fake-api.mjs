@@ -1282,13 +1282,20 @@ async function writePost(request, response, url) {
     if (Object.keys(errors).length > 0)
       return send(response, 400, { status: 400, code: 'validation', errors })
     if (existing.status !== 'published')
-      Object.assign(existing, { status: 'published', publishedAt: new Date().toISOString() })
+      Object.assign(existing, {
+        status: 'published',
+        publishedAt: new Date().toISOString(),
+        revision: (existing.revision ?? 1) + 1,
+      })
     return send(response, 200, existing)
   }
 
   const input = JSON.parse((await readBody(request)) || '{}')
   if ((input.body?.blocks ?? []).some((block) => block?.data?.text === 'сбой'))
     return send(response, 500, { status: 500, code: 'internal' })
+  // Drafts with autosave (E05-22, ADR-0131): an edit made from an older revision is refused, nothing is overwritten.
+  if (existing && input.expectedRevision != null && input.expectedRevision !== (existing.revision ?? 1))
+    return send(response, 409, { status: 409, code: 'posts.revision_conflict' })
   const own = blogs.find((blog) => blog.owner === account)
   const now = new Date().toISOString()
   const fields = {
@@ -1300,9 +1307,10 @@ async function writePost(request, response, url) {
     updatedAt: now,
   }
   const saved = existing
-    ? Object.assign(existing, fields)
+    ? Object.assign(existing, fields, { revision: (existing.revision ?? 1) + 1 })
     : {
         id: randomUUID(),
+        revision: 1,
         authorAccountId: account,
         status: 'draft',
         origin: 'native',
