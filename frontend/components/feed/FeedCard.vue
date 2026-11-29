@@ -169,6 +169,7 @@ useCardImpression(card, () => shownPost.value.id)
         :images="shownPost.images"
         :previews="shownPost.imagePreviews"
         :mentions="shownPost.mentions"
+        :embedded-posts="shownPost.embeddedPosts"
         feed
       />
 

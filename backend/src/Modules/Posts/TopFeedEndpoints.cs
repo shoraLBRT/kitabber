@@ -149,7 +149,7 @@ public sealed class TopFeedEndpoints : IApiEndpoints
             .Select(r => new Ranked(r.Rating, r.Post))
             .ToListAsync(ct);
         var result = page.ToPage(rows, r => new TopFeedCursor(r.Rating, r.Post.Id));
-        var views = await PostEndpoints.ViewsAsync([.. result.Items.Select(r => r.Post)], media, blogs, ct);
+        var views = await PostEndpoints.ViewsAsync([.. result.Items.Select(r => r.Post)], db, media, blogs, ct);
         return new CursorPage<FeedPostView>(
             await FeedPostViews.BuildAsync(views, blogs, comments, ct), result.NextCursor);
     }

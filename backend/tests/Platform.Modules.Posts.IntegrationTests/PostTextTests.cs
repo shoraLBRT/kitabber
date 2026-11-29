@@ -38,6 +38,20 @@ public sealed class PostTextTests
     }
 
     [Fact]
+    public void EmbeddedPostGivesTheHostNoText()
+    {
+        // E05-20, ADR-0160: the embedded post is found by its own text, never as a part of the post that embeds it.
+        const string body = """
+            {"version": 1, "blocks": [
+              {"id": "a", "type": "paragraph", "data": {"text": "Смотрите"}},
+              {"id": "e", "type": "embeddedPost", "data": {"post": "0193a2b0-0000-7000-8000-000000000000"}}
+            ]}
+            """;
+
+        Assert.Equal("Смотрите", PostText.Of(body));
+    }
+
+    [Fact]
     public void FootnoteTextIsSearchable()
     {
         // E05-27, ADR-0152: the marker has no text; the footnote's text is the author's, found by the search.

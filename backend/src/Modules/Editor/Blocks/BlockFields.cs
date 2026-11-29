@@ -469,6 +469,28 @@ public sealed class OptionalIdField(string name) : BlockField(name, JsonValue.Cr
 }
 
 /// <summary>
+/// The identifier of a thing of another module (the post an embedded post names, E05-20, ADR-0160). The schema only
+/// checks its form: what it names is decided by the module that stores the document.
+/// </summary>
+public sealed class IdField(string name) : BlockField(name, null)
+{
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind == JsonValueKind.String && Guid.TryParseExact(value.GetString(), "D", out var id)
+            && id != Guid.Empty)
+        {
+            return JsonValue.Create(id.ToString("D"));
+        }
+
+        errors.Add(new(path, "Must be an identifier."));
+        return null;
+    }
+
+    public override bool HasContent(JsonNode? value) => value is JsonValue;
+}
+
+/// <summary>
 /// The options of a poll (E05-16, ADR-0146): an array of <paramref name="minItems"/> to <paramref name="maxItems"/>
 /// objects <c>{"id", "text"}</c> in the order the reader sees. The id is the server's (empty for a new option); the
 /// text is a line of plain text of 1 to <paramref name="maxTextLength"/> characters, and no two options read the same.

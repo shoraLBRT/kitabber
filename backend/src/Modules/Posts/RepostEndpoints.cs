@@ -125,7 +125,7 @@ public sealed class RepostEndpoints : IApiEndpoints
         }
 
         await feed.InvalidateAsync(ct);
-        return TypedResults.Created($"/api/v1/posts/{repost.Id}", await PostEndpoints.ViewAsync(repost, media, blogs, ct));
+        return TypedResults.Created($"/api/v1/posts/{repost.Id}", await PostEndpoints.ViewAsync(repost, db, media, blogs, ct));
     }
 
     private static async Task<IResult> ListAsync(

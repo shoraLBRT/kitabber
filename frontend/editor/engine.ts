@@ -15,6 +15,7 @@ import { VideoTool, type VideoToolConfig } from './video'
 import { AudioTool, FileTool, type AttachmentToolConfig } from './attachment'
 import { EmbedTool } from './embed'
 import { LinkCardTool } from './link-card'
+import { EmbeddedPostTool } from './embedded-post'
 import { CodeTool } from './code'
 import { CalloutTool, SpoilerTool, WarningTool } from './note'
 import { FormulaTool } from './formula'
@@ -197,6 +198,9 @@ export const createEditorJs: CreateEngine = async ({
       // «Ссылка-карточка», E05-13: a link as a card the server makes, or a plain address (link-card.ts, ADR-0144). The
       // document calls it `link`; this name is taken by the inline link tool below.
       linkCard: { class: LinkCardTool as unknown as ToolConstructable },
+      // «Встроенный пост», E05-20: the address of a post of this site pasted into the text becomes its card; the block
+      // keeps the id alone (embedded-post.ts, ADR-0160). Not in the block menu.
+      embeddedPost: { class: EmbeddedPostTool as unknown as ToolConstructable },
       // «Код», E05-15: plain text in a monospace field and its language; the post page highlights it (code.ts, ADR-0145).
       code: { class: CodeTool as unknown as ToolConstructable },
       // «Опрос», E05-16: a question, its options and settings; the server gives the ids and keeps the votes (poll.ts,

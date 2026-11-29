@@ -2256,6 +2256,22 @@ export interface components {
             /** Format: date-time */
             publishedAt: null | string;
         };
+        EmbeddedPostView: {
+            /** Format: uuid */
+            id: string;
+            state: string;
+            title?: null | string;
+            slug?: null | string;
+            blog?: null | components["schemas"]["FeedBlogView"];
+            author?: null | components["schemas"]["FeedBlogView"];
+            image?: null | components["schemas"]["PostCoverView"];
+            /** @default  */
+            excerpt: string;
+            /** Format: date-time */
+            publishedAt?: null | string;
+            /** Format: uuid */
+            authorAccountId?: null | string;
+        };
         EmbedLink: {
             service: string;
             id: string;
@@ -2688,6 +2704,9 @@ export interface components {
             readingMinutes: number;
             /** Format: date-time */
             editedAt?: null | string;
+            embeddedPosts?: null | {
+                [key: string]: components["schemas"]["EmbeddedPostView"];
+            };
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];

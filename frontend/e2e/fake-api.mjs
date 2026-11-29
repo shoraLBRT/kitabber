@@ -923,8 +923,45 @@ function post(request, response, url) {
   if (found?.status === 'draft' && found.publishedAt && found.authorAccountId !== subject(request))
     return send(response, 410, { status: 410, code: 'posts.post_unpublished' })
   return found
-    ? send(response, 200, pinnedView(request, found))
+    ? send(response, 200, { ...pinnedView(request, found), embeddedPosts: embeddedOf(found.body) })
     : send(response, 404, { status: 404, code: 'posts.post_not_found' })
+}
+
+// The cards of the embedded posts (E05-20, ADR-0160, e2e/embedded-post.spec.ts), as the server draws them: a post it
+// does not know is deleted and has no card; one taken off is `unpublished`; any other is shown with its blog.
+function embeddedOf(body) {
+  const cards = {}
+  for (const block of body?.blocks ?? []) {
+    if (block?.type !== 'embeddedPost' || typeof block.data?.post !== 'string') continue
+    const id = block.data.post
+    const target = posts.find((item) => item.id === id) ?? written.get(id)
+    if (!target) continue
+    if (target.status !== 'published') {
+      if (target.publishedAt) cards[id] = { id, state: 'unpublished' }
+      continue
+    }
+    const blog = blogs.find((item) => item.id === target.blogId)
+    const card = blog
+      ? { id: blog.id, type: blog.type, name: blog.name, nickname: blog.nickname, avatarSources: [] }
+      : null
+    const text = (target.body?.blocks ?? [])
+      .map((item) => (typeof item?.data?.text === 'string' ? item.data.text.replace(/<[^>]*>/g, '') : ''))
+      .filter(Boolean)
+      .join(' ')
+    cards[id] = {
+      id,
+      state: 'shown',
+      title: target.title,
+      slug: target.slug ?? null,
+      blog: card,
+      author: card,
+      image: null,
+      excerpt: text.length > 300 ? `${text.slice(0, 300)}…` : text,
+      publishedAt: target.publishedAt,
+      authorAccountId: target.authorAccountId,
+    }
+  }
+  return cards
 }
 
 // Taking a post off (E07-08, ADR-0155): POST /api/v1/posts/{id}/unpublish of a written published post by its author
@@ -1557,6 +1594,22 @@ written.set('0195f3a0-0000-7000-8000-0000000000d0', {
       },
       { id: 'n1', type: 'number', data: { value: '1 000 000 000 000 ₽', caption: 'оборот <i>за год</i>' } },
       { id: 'n2', type: 'number', data: { value: '42 %', caption: '' } },
+    ],
+  },
+  images: {},
+})
+
+// A post embedding another one and a deleted one (E05-20, ADR-0160, e2e/embedded-post.spec.ts).
+written.set('0195f3a0-0000-7000-8000-0000000000d1', {
+  ...arabicPost,
+  id: '0195f3a0-0000-7000-8000-0000000000d1',
+  title: 'Встроенные посты',
+  body: {
+    version: 1,
+    blocks: [
+      { id: 'p1', type: 'paragraph', data: { text: 'Читайте также:' } },
+      { id: 'e1', type: 'embeddedPost', data: { post: '0195f3a0-0000-7000-8000-0000000000d0' } },
+      { id: 'e2', type: 'embeddedPost', data: { post: '0195f3a0-0000-7000-8000-0000000000ef' } },
     ],
   },
   images: {},

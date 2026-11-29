@@ -1,0 +1,182 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Platform.Modules.Blogs.Contracts;
+
+namespace Platform.Modules.Posts;
+
+/// <summary>
+/// The card of a post embedded in another one (E05-20, ADR-0160), as it is now for the reader. The block stores only
+/// the post's id; the card is read with the host post, so a renamed, deleted or unpublished post shows as it is now.
+/// </summary>
+/// <param name="Id">
+/// The post the card leads to: the embedded post, or the original when the block names a repost (ADR-0160).
+/// </param>
+/// <param name="State">
+/// <c>shown</c> — the card; <c>unpublished</c> — the author took the post off (ADR-0155), drawn as «Пост снят с
+/// публикации»; <c>hidden</c> — the reader may not see it (a blocked author, ADR-0091, or a profile hidden from guests,
+/// ADR-0128), drawn as «Пост недоступен». Only a shown card has the fields below. A deleted post has no card at all
+/// and is drawn as «Пост удалён».
+/// </param>
+/// <param name="Title">The post's title; <c>null</c> without one.</param>
+/// <param name="Slug">The title as an address segment (ADR-0041); <c>null</c> without a title.</param>
+/// <param name="Blog">The blog the post is in, for its address and a topic's name.</param>
+/// <param name="Author">The personal blog of the post's author, with the name and the avatar.</param>
+/// <param name="Image">The post's cover, or else its first picture; <c>null</c> without either.</param>
+/// <param name="Excerpt">The beginning of the post's text, at most 300 characters and «…» when it is longer.</param>
+/// <param name="PublishedAt">When the post was first published.</param>
+/// <param name="AuthorAccountId">
+/// The post's author, for the rules of the reader (ADR-0160): it is kept with the card in the feeds' cache, and the
+/// card of a blocked author becomes <c>hidden</c> after the cache.
+/// </param>
+public sealed record EmbeddedPostView(
+    Guid Id,
+    string State,
+    string? Title = null,
+    string? Slug = null,
+    FeedBlogView? Blog = null,
+    FeedBlogView? Author = null,
+    PostCoverView? Image = null,
+    string Excerpt = "",
+    DateTimeOffset? PublishedAt = null,
+    Guid? AuthorAccountId = null);
+
+/// <summary>
+/// Reads the embedded posts of a page of posts at once (ADR-0160): one query for the posts, one more for the originals
+/// when some are reposts; their blogs and pictures join the reads the host posts make anyway.
+/// </summary>
+internal static class PostEmbeds
+{
+    public const string Shown = "shown";
+    public const string Unpublished = "unpublished";
+    public const string Hidden = "hidden";
+
+    /// <summary>The longest excerpt of a card, in characters.</summary>
+    public const int ExcerptLength = 300;
+
+    /// <summary>The ids the <c>embeddedPost</c> blocks of <paramref name="body"/> name, in reading order.</summary>
+    public static IEnumerable<Guid> IdsOf(JsonObject body)
+    {
+        if (body["blocks"] is not JsonArray blocks)
+        {
+            yield break;
+        }
+
+        foreach (var block in blocks)
+        {
+            if (block?["type"]?.GetValue<string>() == "embeddedPost"
+                && block["data"]?["post"]?.GetValue<string>() is { } post
+                && Guid.TryParse(post, out var id))
+            {
+                yield return id;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The posts <paramref name="ids"/> name, keyed by the id asked, each with the row its card is drawn from: the
+    /// post itself, or the original of a repost. A deleted post, a never published draft and a repost whose original
+    /// is gone are left out.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, Post>> RowsAsync(
+        IReadOnlyCollection<Guid> ids, PostsDbContext db, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, Post>();
+        }
+
+        // The query filter of PostsDbContext leaves deleted posts out.
+        var rows = await db.Posts.AsNoTracking()
+            .Where(p => ids.Contains(p.Id) && (p.Status == PostStatus.Published || p.PublishedAt != null))
+            .ToListAsync(ct);
+        var originalIds = rows.Select(r => r.RepostOfPostId).OfType<Guid>().Distinct().ToList();
+        var originals = originalIds.Count == 0
+            ? new Dictionary<Guid, Post>()
+            : await db.Posts.AsNoTracking()
+                .Where(p => originalIds.Contains(p.Id) && (p.Status == PostStatus.Published || p.PublishedAt != null))
+                .ToDictionaryAsync(p => p.Id, ct);
+        var found = new Dictionary<Guid, Post>();
+        foreach (var row in rows)
+        {
+            if (row.RepostOfPostId is not { } of)
+            {
+                found[row.Id] = row;
+            }
+            else if (originals.TryGetValue(of, out var original))
+            {
+                found[row.Id] = original;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>The picture of a card: the cover, or else the first picture of the body.</summary>
+    public static Guid? ImageOf(Post post) =>
+        post.CoverMediaId ?? PostImages.MediaIds(JsonNode.Parse(post.Body)!.AsObject())
+            .Select(m => (Guid?)m.MediaId)
+            .FirstOrDefault();
+
+    /// <summary>
+    /// The card of <paramref name="post"/>, never with its own embedded posts: a card shows only an excerpt, so cards
+    /// do not nest (ADR-0160).
+    /// </summary>
+    public static EmbeddedPostView Card(
+        Post post,
+        IReadOnlyDictionary<Guid, BlogCard> blogsById,
+        IReadOnlyDictionary<Guid, BlogCard> personalByOwner,
+        IReadOnlyDictionary<Guid, PostCoverView> images)
+    {
+        if (post.Status != PostStatus.Published)
+        {
+            return new(post.Id, Unpublished);
+        }
+
+        return new(
+            post.Id,
+            Shown,
+            post.Title,
+            PostSlug.From(post.Title),
+            blogsById.GetValueOrDefault(post.BlogId) is { } blog ? FeedPostViews.View(blog) : null,
+            personalByOwner.GetValueOrDefault(post.AuthorAccountId) is { } author ? FeedPostViews.View(author) : null,
+            ImageOf(post) is { } image ? images.GetValueOrDefault(image) : null,
+            Excerpt(PostText.Of(JsonNode.Parse(post.Body)!.AsObject()).ReplaceLineEndings(" ")),
+            post.PublishedAt,
+            post.AuthorAccountId);
+    }
+
+    /// <summary>
+    /// <paramref name="view"/> as <paramref name="hiddenAuthors"/> may see it: the cards of their posts become
+    /// <c>hidden</c> (ADR-0160). The feeds apply it after their cache, the post page to its one post.
+    /// </summary>
+    public static PostView ForReader(PostView view, IReadOnlySet<Guid> hiddenAuthors)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        if (view.EmbeddedPosts is not { Count: > 0 } embedded || hiddenAuthors.Count == 0
+            || !embedded.Values.Any(e => e.AuthorAccountId is { } a && hiddenAuthors.Contains(a)))
+        {
+            return view;
+        }
+
+        return view with
+        {
+            EmbeddedPosts = embedded.ToDictionary(
+                e => e.Key,
+                e => e.Value.AuthorAccountId is { } a && hiddenAuthors.Contains(a)
+                    ? new EmbeddedPostView(e.Value.Id, Hidden)
+                    : e.Value),
+        };
+    }
+
+    // The beginning of the text, cut as the best comment of a card is (ADR-0062).
+    private static string Excerpt(string text)
+    {
+        if (text.Length <= ExcerptLength)
+        {
+            return text;
+        }
+
+        var length = char.IsHighSurrogate(text[ExcerptLength - 1]) ? ExcerptLength - 1 : ExcerptLength;
+        return string.Concat(text.AsSpan(0, length).TrimEnd(), "…");
+    }
+}

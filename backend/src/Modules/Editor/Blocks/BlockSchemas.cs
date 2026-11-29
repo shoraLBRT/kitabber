@@ -81,6 +81,12 @@ public static class BlockSchemas
     /// <summary>The longest value of a number block, in characters (ADR-0159): one line in large type on a phone.</summary>
     public const int NumberValueMaxLength = 24;
 
+    /// <summary>
+    /// A card of another post of the platform (E05-20, ADR-0160): only the post's id is stored; the Posts module draws
+    /// the card as the post is now, for each reader.
+    /// </summary>
+    public const string EmbeddedPost = "embeddedPost";
+
     public const int TableMaxRows = 200;
 
     /// <summary>
@@ -160,7 +166,7 @@ public static class BlockSchemas
     /// block types, so they join this version without changing stored documents, as do the embed (E05-14, ADR-0140) and
     /// the link card (E05-13, ADR-0144), the code block (E05-15, ADR-0145), the poll (E05-16, ADR-0146) and the callout,
     /// warning and spoiler (E05-17, ADR-0147), the formula (E05-26, ADR-0151), the footnotes (E05-27, ADR-0152), the table (E05-28, ADR-0153), the audio
-    /// and the file (E05-18, ADR-0158), the person and the number (E05-19, ADR-0159). The rest
+    /// and the file (E05-18, ADR-0158), the person and the number (E05-19, ADR-0159) and the embedded post (E05-20, ADR-0160). The rest
     /// come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
@@ -264,6 +270,9 @@ public static class BlockSchemas
         {
             Check = (data, path, errors) => CheckFilled(data, path, "value", "A number block needs its value.", errors),
         },
+
+        // Any id is taken (ADR-0160): what it names, and whether the reader may see it, is decided when it is read.
+        new BlockSchema(EmbeddedPost, new IdField("post")),
     ])
     {
         Check = Blocks.Footnotes.Reconcile,

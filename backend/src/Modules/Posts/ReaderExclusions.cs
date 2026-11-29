@@ -48,7 +48,8 @@ public static class ReaderExclusions
 
     /// <summary>
     /// <paramref name="page"/> without what <paramref name="excluded"/> names: the posts it hides, the posts of the blogs
-    /// it hides and of the authors it blocked, and the best comment of a card when its author is blocked. The cursor
+    /// it hides and of the authors it blocked, the best comment of a card when its author is blocked, and the cards of
+    /// the embedded posts of the blocked authors, which become placeholders (ADR-0160). The cursor
     /// stays the one of the whole page, so the next page follows the cached one and the feed neither repeats nor skips
     /// a post; a page may therefore come shorter than asked, even empty with a next cursor.
     /// </summary>
@@ -74,7 +75,15 @@ public static class ReaderExclusions
                                 && !authors.Contains(original.Post.AuthorAccountId))))
                     .Select(i => i.BestComment?.AuthorAccountId is { } commenter && authors.Contains(commenter)
                         ? i with { BestComment = null }
-                        : i),
+                        : i)
+                    // The cards of embedded posts by blocked authors become placeholders (ADR-0160).
+                    .Select(i => i with
+                    {
+                        Post = PostEmbeds.ForReader(i.Post, authors),
+                        Original = i.Original is { } original
+                            ? original with { Post = PostEmbeds.ForReader(original.Post, authors) }
+                            : null,
+                    }),
             ],
             page.NextCursor);
     }
