@@ -931,6 +931,21 @@
   `CommentRealtimeApiTests`, `tests/comments/LiveComments.spec.ts`, `tests/realtime.spec.ts`,
   `e2e/comment-live.spec.ts` в обоих профилях. Не сделано: подгрузка пропущенных за время обрыва связи, счётчик на
   карточке ленты, правка и удаление в реальном времени, экран ветки.
+- Вложения комментария (E09-10, #131, [ADR-0139](adr/0139-comment-attachments.md), FR-COMMENT,
+  [docs/ui/comments.md](ui/comments.md)): `POST /api/v1/posts/{postId}/comments` принимает `attachments`
+  (`{ media, width?, height? }`): до 4 фото (GIF — фото) или одно видео, не вместе; `CommentAttachments.CheckAsync`
+  проверяет через `IMediaLibrary`, что каждый файл — своя загрузка автора нужного вида (видео в обработке тоже), без
+  повторов, у фото есть размер; с вложениями текст может быть пустым (и при правке). Таблица
+  `comments.comment_attachments` (миграция `AddCommentAttachments`, каскад от комментария); `CommentView.attachments`
+  (`kind`, размер, `sources` 320–1920 WebP, `preview`) в дереве, ветке, ответах создания и правки; заглушка удалённого
+  их не показывает и теряет строки. Клиент: в `CommentForm` кнопки «Фото или GIF» и «Видео» (`utils/comment-attachments.ts`:
+  лимиты, загрузка через `bff/media` и `bff/video`, размер через `createImageBitmap`), строка вложения с «Убрать» и
+  причиной ошибки, неудачная отправка возвращает вложения; `CommentAttachments.vue` в `CommentItem` — фото-кнопки с
+  `ImageViewer`, видео `VideoPlayer`. Пришедшие в реальном времени читаются через ветку и приходят со вложениями.
+  Фейк API проверяет вложения. Тесты: `CommentAttachmentRulesTests`, `CommentAttachmentApiTests`,
+  `tests/comments/CommentAttachments.spec.ts`, `e2e/comment-attachments.spec.ts` в обоих профилях. Не сделано:
+  вложения в черновике, вставка картинки из буфера, поиск GIF (#154), вложения в виджетах популярных, вкладке блога,
+  закладках и лучшем комментарии ленты.
 - Учёт просмотров (E07-06, #70, [ADR-0071](adr/0071-post-view-counting.md), FR-POST): в модуле Posts счётчики
   `view_count` и `impression_count` у поста, таблицы `posts.post_views` (пост, вид, зритель, сутки UTC) и
   `posts.view_salts` (секрет суток для псевдонима гостя, прошлые удаляются). `POST /api/v1/posts/{id}/open`,

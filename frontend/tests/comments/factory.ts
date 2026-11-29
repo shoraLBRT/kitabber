@@ -23,5 +23,6 @@ export function comment(
     deleted: false,
     replies,
     authorBlocked: false,
+    attachments: [],
   }
 }

@@ -36,6 +36,9 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
     /// <summary>When each account last opened the comments of each post (E09-08, ADR-0109).</summary>
     public DbSet<CommentVisit> Visits => Set<CommentVisit>();
 
+    /// <summary>The pictures and videos attached to comments (E09-10, ADR-0139); they go with their comment.</summary>
+    public DbSet<CommentAttachment> Attachments => Set<CommentAttachment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -65,6 +68,13 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
             comment.HasIndex(c => new { c.AuthorAccountId, c.CreatedAt });
             comment.HasIndex(c => c.CreatedAt).HasDatabaseName(DayIndex)
                 .HasFilter("kind = 'Native' AND deleted_at IS NULL");
+        });
+        modelBuilder.Entity<CommentAttachment>(attachment =>
+        {
+            attachment.ToTable("comment_attachments");
+            attachment.HasKey(a => new { a.CommentId, a.Position });
+            attachment.Property(a => a.Kind).HasConversion<string>().HasMaxLength(16);
+            attachment.HasOne<Comment>().WithMany().HasForeignKey(a => a.CommentId).OnDelete(DeleteBehavior.Cascade);
         });
         // The visit endpoint writes the row with ON CONFLICT on this key (CommentVisitEndpoints).
         modelBuilder.Entity<CommentVisit>(visit =>

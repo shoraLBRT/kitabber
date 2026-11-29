@@ -983,6 +983,7 @@ const commentPost = (id, postId, parent, n, text, author) => {
     editableUntil: author ? new Date(createdAt.getTime() + editMinutes * 60_000).toISOString() : null,
     deleted: false,
     authorBlocked: false,
+    attachments: [],
   }
 }
 const commentId = (n) => `0195f3a0-0000-7000-8000-${n.toString(16).padStart(12, '0')}`
@@ -1139,11 +1140,34 @@ async function writeComment(request, response, postId) {
   if (text === 'сбой') return send(response, 500, { status: 500, code: 'internal' })
   const parent = input.parentId ? comments.find((comment) => comment.id === input.parentId) : null
   const errors = {}
-  if (!text) errors.text = ['Напишите текст комментария.']
+  // The attachments (E09-10, ADR-0139): the files this client uploaded, up to four pictures or one video.
+  const attached = Array.isArray(input.attachments) ? input.attachments : []
+  const files = attached.map((item) => uploads.find((file) => file.id === item?.media))
+  const videoCount = files.filter((file) => file && videos.has(file.id)).length
+  if (files.some((file) => !file))
+    errors['attachments[0].media'] = ['Такого изображения или видео нет среди ваших загрузок.']
+  else if (files.length > 4 || videoCount > 1 || (videoCount > 0 && files.length > 1))
+    errors.attachments = ['К комментарию — до 4 изображений или одно видео.']
+  if (!text && attached.length === 0) errors.text = ['Напишите текст комментария.']
   if (input.parentId && (!parent || parent.postId !== postId))
     errors.parentId = ['Под этим постом нет такого комментария.']
   else if (parent?.kind === 'guest') errors.parentId = ['На гостевой комментарий ответить нельзя.']
   if (Object.keys(errors).length > 0) return send(response, 400, { status: 400, code: 'validation', errors })
+  const attachments = attached.map((item, i) =>
+    videos.has(files[i].id)
+      ? { media: item.media, kind: 'video', width: null, height: null, sources: [], preview: null }
+      : {
+          media: item.media,
+          kind: 'image',
+          width: item.width ?? 1,
+          height: item.height ?? 1,
+          sources: [320, 640, 1280, 1920].map((width) => ({
+            url: `http://127.0.0.1:${port}/__images/${item.media}-${width}.webp`,
+            width,
+          })),
+          preview: null,
+        },
+  )
   return send(response, 201, {
     id: randomUUID(),
     postId,
@@ -1158,6 +1182,7 @@ async function writeComment(request, response, postId) {
     editableUntil: new Date(Date.now() + editMinutes * 60_000).toISOString(),
     deleted: false,
     authorBlocked: false,
+    attachments,
     replies: 0,
   })
 }
@@ -1233,6 +1258,7 @@ async function changeComment(request, response, id) {
     editableUntil: new Date(now.getTime() + editMinutes * 60_000).toISOString(),
     deleted: false,
     authorBlocked: false,
+    attachments: [],
     replies: 0,
   })
 }

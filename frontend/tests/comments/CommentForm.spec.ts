@@ -103,7 +103,7 @@ describe('CommentForm', () => {
     await view.get('[data-testid="comment-form-open"]').trigger('click')
     await view.get('textarea').setValue('Новый комментарий')
     await view.get('form').trigger('submit')
-    expect(view.emitted('send')).toEqual([['Новый комментарий', null]])
+    expect(view.emitted('send')).toEqual([['Новый комментарий', null, []]])
     expect(view.find('textarea').exists()).toBe(false)
     expect(localStorage.getItem(commentDraftKey('p1', null))).toBe('Новый комментарий')
   })
@@ -116,7 +116,7 @@ describe('CommentForm', () => {
     expect(view.emitted('send')).toBeUndefined()
     await view.get('textarea').setValue('Быстро')
     await view.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
-    expect(view.emitted('send')).toEqual([['Быстро', null]])
+    expect(view.emitted('send')).toEqual([['Быстро', null, []]])
   })
 
   it('replies under a comment and closes the reply form', async () => {
@@ -126,7 +126,7 @@ describe('CommentForm', () => {
     expect(document.activeElement).toBe(form.get('textarea').element)
     await form.get('textarea').setValue('Ответ')
     await form.get('form').trigger('submit')
-    expect(view.emitted('send')).toEqual([['Ответ', '1']])
+    expect(view.emitted('send')).toEqual([['Ответ', '1', []]])
     expect(view.find('[data-comment-id="1"] [data-testid="comment-form"]').exists()).toBe(false)
   })
 

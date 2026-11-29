@@ -101,7 +101,7 @@ describe('sendComment', () => {
     expect(calls).toEqual([
       [
         '/api/v1/posts/{postId}/comments',
-        { params: { path: { postId: 'p1' } }, body: { text: 'Ответ', parentId: '1' } },
+        { params: { path: { postId: 'p1' } }, body: { text: 'Ответ', parentId: '1', attachments: null } },
       ],
     ])
   })

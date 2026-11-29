@@ -8,10 +8,12 @@
 // lasts, «Удалить» asks first. A changed text is marked «изменено»; a deleted comment with replies is the stub
 // «Комментарий удалён», with no author, no text and no actions, over its replies. «Нравится» with the count stands
 // before «Ответить» (E10-01). The time links to the comment itself (E09-07, ADR-0107), «Скопировать ссылку» in the menu
-// copies that link, and the comment a link named is highlighted.
+// copies that link, and the comment a link named is highlighted. Its pictures and video follow the text (E09-10,
+// CommentAttachments); a deleted or folded comment shows none.
 import { computed, inject, ref, watch } from 'vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import CommentEdit from './CommentEdit.vue'
+import CommentAttachments from './CommentAttachments.vue'
 import ReactionRow from '../reactions/ReactionRow.vue'
 import type { ReactionKind } from '../../api/reactions'
 import CommentForm from './CommentForm.vue'
@@ -216,9 +218,18 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         {{ t('comments.show') }}
       </button>
     </p>
-    <p v-else-if="!comment.deleted" class="comment__text" data-testid="comment-text" dir="auto">
+    <p
+      v-else-if="!comment.deleted && comment.text"
+      class="comment__text"
+      data-testid="comment-text"
+      dir="auto"
+    >
       {{ isolateRtlText(comment.text) }}
     </p>
+    <CommentAttachments
+      v-if="!comment.deleted && !folded && (comment.attachments?.length ?? 0) > 0"
+      :attachments="comment.attachments"
+    />
     <div v-if="(likeShown || (replyable && !replying)) && !editing && !folded" class="comment__actions">
       <ReactionRow
         v-if="likeShown"
