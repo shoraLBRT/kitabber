@@ -54,6 +54,18 @@ export const embedServices: Record<string, EmbedService> = {
   },
 }
 
+/**
+ * The origins of every player above: the page's Content-Security-Policy frames these and nothing else (frame-src,
+ * ADR-0141). tests/csp.spec.ts checks that each service's player lies on one of them.
+ */
+export const embedFrameOrigins: readonly string[] = [
+  'https://www.youtube-nocookie.com',
+  'https://rutube.ru',
+  'https://vk.com',
+  'https://t.me',
+  'https://player.vimeo.com',
+]
+
 /** The service of the allow list named `service`, or null for a card or a service this page does not know. */
 export function embedServiceOf(service: string): EmbedService | null {
   return Object.hasOwn(embedServices, service) ? embedServices[service]! : null
