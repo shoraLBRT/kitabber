@@ -97,6 +97,13 @@ export type ViewBlock =
    * heading row when `headings` is set. TableBlock.vue draws it in a container that scrolls sideways.
    */
   | { kind: 'table'; key: string; headings: boolean; rows: string[][] }
+  /**
+   * A person's card (E05-19, ADR-0159): the photo, a file id of PostView.images ('' for none), the name as plain text
+   * and the caption in cleaned inline HTML. PersonBlock.vue draws it.
+   */
+  | { kind: 'person'; key: string; photo: string; name: string; caption: string }
+  /** A big number (E05-19, ADR-0159): the value as plain text and its caption in cleaned inline HTML (NumberBlock.vue). */
+  | { kind: 'number'; key: string; value: string; caption: string }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A footnote drawn in the list at the end of a post. */
@@ -328,6 +335,28 @@ function readBlock(
       )
       if (rows.length === 0) return null
       return { kind: 'table', key, headings: data.withHeadings === true, rows }
+    }
+    // E05-19, ADR-0159: a card without a name and a number without a value are not drawn.
+    case 'person': {
+      const { photo, name, caption } = data
+      if (!isString(name) || name.trim() === '') return null
+      return {
+        kind: 'person',
+        key,
+        photo: isString(photo) ? photo : '',
+        name,
+        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+      }
+    }
+    case 'number': {
+      const { value, caption } = data
+      if (!isString(value) || value.trim() === '') return null
+      return {
+        kind: 'number',
+        key,
+        value,
+        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+      }
     }
     default:
       return null

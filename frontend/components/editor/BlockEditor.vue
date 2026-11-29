@@ -1058,6 +1058,139 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   color: var(--color-muted);
 }
 
+/* Person and number blocks (E05-19, editor/person.ts): the post page's card and big number (components/post/PersonBlock.vue,
+   NumberBlock.vue) with their fields; the name, the value and the caption wrap at 390 px and never widen the page. */
+.block-editor :deep(.ce-person) {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  padding: var(--space-4);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.block-editor :deep(.ce-person__photo) {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-16);
+  height: var(--space-16);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-subtle);
+  color: var(--color-muted);
+}
+
+.block-editor :deep(.ce-person__picture) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.block-editor :deep(.ce-person__picture[hidden]) {
+  display: none;
+}
+
+.block-editor :deep(.ce-person[data-state='uploading'] .ce-person__picture) {
+  opacity: 0.5;
+}
+
+.block-editor :deep(.ce-person__body) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.block-editor :deep(.ce-person__field),
+.block-editor :deep(.ce-number__field) {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  outline: none;
+}
+
+.block-editor :deep(.ce-number__field) {
+  color: var(--color-accent);
+  font-size: var(--font-size-3xl);
+  letter-spacing: var(--letter-spacing-tight);
+}
+
+.block-editor :deep(.ce-person__field::placeholder),
+.block-editor :deep(.ce-number__field::placeholder) {
+  color: var(--color-muted);
+}
+
+.block-editor :deep(.ce-person__caption),
+.block-editor :deep(.ce-number__caption) {
+  color: var(--color-muted);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.block-editor :deep(.ce-person__caption:empty::before),
+.block-editor :deep(.ce-number__caption:empty::before) {
+  content: attr(data-placeholder);
+  color: var(--color-muted);
+  opacity: 0.6;
+}
+
+.block-editor :deep(.ce-person__actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.block-editor :deep(.ce-person__actions[hidden]),
+.block-editor :deep(.ce-person__button[hidden]),
+.block-editor :deep(.ce-person__status[hidden]) {
+  display: none;
+}
+
+.block-editor :deep(.ce-person__button) {
+  min-height: var(--size-touch);
+  padding-inline: var(--space-3);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.block-editor :deep(.ce-person__status) {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.block-editor :deep(.ce-person__status[role='alert']) {
+  color: var(--color-danger);
+}
+
+.block-editor :deep(.ce-number) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-4);
+  border-inline-start: var(--space-1) solid var(--color-accent);
+}
+
 /* Table block (E05-28, editor/table.ts): the cells of the post page's table (components/post/TableBlock.vue) as text
    fields, scrolling sideways inside the block so a wide table never widens the page at 390 px; the heading row is
    bold on the subtle surface; the buttons for rows and columns and the heading switch are under the table. */

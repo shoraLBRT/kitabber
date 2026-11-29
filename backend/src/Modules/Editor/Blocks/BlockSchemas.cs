@@ -63,6 +63,24 @@ public static class BlockSchemas
     /// </summary>
     public const int TableMaxColumns = 20;
 
+    /// <summary>
+    /// A person's card (E05-19, ADR-0159): an optional photo (an upload of the author), the name in plain text and a
+    /// caption in inline HTML, cleaned as an image's caption.
+    /// </summary>
+    public const string Person = "person";
+
+    /// <summary>The longest name on a person's card, in characters (ADR-0159): a full name with a title, two lines on a phone.</summary>
+    public const int PersonNameMaxLength = 100;
+
+    /// <summary>
+    /// A big number with a caption (E05-19, ADR-0159): the value in plain text («42 %», «1,3 млн», «×10») and a caption
+    /// in inline HTML, cleaned as an image's caption.
+    /// </summary>
+    public const string Number = "number";
+
+    /// <summary>The longest value of a number block, in characters (ADR-0159): one line in large type on a phone.</summary>
+    public const int NumberValueMaxLength = 24;
+
     public const int TableMaxRows = 200;
 
     /// <summary>
@@ -141,8 +159,8 @@ public static class BlockSchemas
     /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
     /// block types, so they join this version without changing stored documents, as do the embed (E05-14, ADR-0140) and
     /// the link card (E05-13, ADR-0144), the code block (E05-15, ADR-0145), the poll (E05-16, ADR-0146) and the callout,
-    /// warning and spoiler (E05-17, ADR-0147), the formula (E05-26, ADR-0151), the footnotes (E05-27, ADR-0152), the table (E05-28, ADR-0153) and the audio
-    /// and the file (E05-18, ADR-0158). The rest
+    /// warning and spoiler (E05-17, ADR-0147), the formula (E05-26, ADR-0151), the footnotes (E05-27, ADR-0152), the table (E05-28, ADR-0153), the audio
+    /// and the file (E05-18, ADR-0158), the person and the number (E05-19, ADR-0159). The rest
     /// come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
@@ -229,6 +247,23 @@ public static class BlockSchemas
             Table,
             new BooleanField("withHeadings", false),
             new TableCellsField("content", html, TableMaxColumns, TableMaxRows, TableMaxTextLength)),
+
+        // The photo is the author's own upload (ADR-0159): the module that stores the document checks it.
+        new BlockSchema(
+            Person,
+            new OptionalMediaIdField("photo"),
+            new PlainTextField("name", PersonNameMaxLength),
+            new InlineHtmlField("caption", html, defaultValue: string.Empty, maxTextLength: ImageCaptionMaxLength))
+        {
+            Check = (data, path, errors) => CheckFilled(data, path, "name", "A person needs a name.", errors),
+        },
+        new BlockSchema(
+            Number,
+            new PlainTextField("value", NumberValueMaxLength),
+            new InlineHtmlField("caption", html, defaultValue: string.Empty, maxTextLength: ImageCaptionMaxLength))
+        {
+            Check = (data, path, errors) => CheckFilled(data, path, "value", "A number block needs its value.", errors),
+        },
     ])
     {
         Check = Blocks.Footnotes.Reconcile,
@@ -240,6 +275,16 @@ public static class BlockSchemas
         if (data["question"]!.GetValue<string>().Length == 0)
         {
             errors.Add(new(JsonObjects.Child(path, "question"), "A poll needs its question."));
+        }
+    }
+
+    // A plain text field the block cannot go without (ADR-0159): the name of a person, the value of a number.
+    private static void CheckFilled(
+        JsonObject data, string path, string field, string message, ICollection<BlockDocumentError> errors)
+    {
+        if (data[field]!.GetValue<string>().Length == 0)
+        {
+            errors.Add(new(JsonObjects.Child(path, field), message));
         }
     }
 

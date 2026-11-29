@@ -56,9 +56,10 @@ public static class PostImages
     public static readonly ImageVariant OpenGraphVariant = new(1200, 630, ImageFormat.Jpeg);
 
     /// <summary>
-    /// The files the image and gallery blocks (E05-12, ADR-0133) and the pictures of link cards (E05-13, ADR-0144) of a
-    /// cleaned document name, in reading order, each with the path of its field in the post input:
-    /// <c>body.blocks[i].data.media</c>, <c>body.blocks[i].data.items[j].media</c> or <c>body.blocks[i].data.image</c>.
+    /// The files the image and gallery blocks (E05-12, ADR-0133) and the pictures of link cards (E05-13, ADR-0144) and the
+    /// photos of person cards (E05-19, ADR-0159) of a cleaned document name, in reading order, each with the path of its
+    /// field in the post input: <c>body.blocks[i].data.media</c>, <c>body.blocks[i].data.items[j].media</c>,
+    /// <c>body.blocks[i].data.image</c> or <c>body.blocks[i].data.photo</c>.
     /// </summary>
     public static IEnumerable<(string Path, Guid MediaId)> MediaIds(JsonObject document)
     {
@@ -85,6 +86,12 @@ public static class PostImages
             {
                 // The picture the server copied for a link card (E05-13, ADR-0144), an upload of the author.
                 yield return ($"body.blocks[{i}].data.image", cardImage);
+            }
+            else if (type == "person" && block["data"]?["photo"]?.GetValue<string>() is { } photo
+                && Guid.TryParse(photo, out var personPhoto))
+            {
+                // The photo of a person's card (E05-19, ADR-0159), an upload of the author.
+                yield return ($"body.blocks[{i}].data.photo", personPhoto);
             }
             else if (type == "gallery" && block["data"]?["items"] is JsonArray items)
             {

@@ -10,6 +10,7 @@ import { formulaMaxLength } from '../utils/formula'
 import { normalizeTable } from '../utils/table'
 import { cleanInline } from './inline'
 import { reconcileFootnotes } from './footnotes'
+import { numberValueMaxLength, personNameMaxLength, plainText } from './person'
 import { footnoteEntries, footnotesMaxItems, withoutMarkers, type FootnoteEntry } from '../utils/footnotes'
 
 /** The schema version the client writes (ADR-0023, Platform.Modules.Editor BlockSchemas.V1). */
@@ -104,6 +105,23 @@ export interface AttachedFileBlock {
   data: { media: string; name: string; size: number }
 }
 
+/**
+ * A person's card (E05-19, ADR-0159): the photo (an upload of the author, '' for none), the name in plain text and a
+ * caption in inline HTML.
+ */
+export interface PersonBlock {
+  id: string
+  type: 'person'
+  data: { photo: string; name: string; caption: string }
+}
+
+/** A big number (E05-19, ADR-0159): the value in plain text («42 %») and its caption in inline HTML. */
+export interface NumberBlock {
+  id: string
+  type: 'number'
+  data: { value: string; caption: string }
+}
+
 export type PostBlock =
   | ParagraphBlock
   | HeaderBlock
@@ -123,6 +141,8 @@ export type PostBlock =
   | FormulaBlock
   | FootnotesBlock
   | TableBlock
+  | PersonBlock
+  | NumberBlock
 
 /**
  * A table (E05-28, ADR-0153): rows of cells in inline HTML, cleaned as a paragraph's text and without footnote markers,
@@ -304,6 +324,10 @@ export function blockText(block: PostBlock): string {
       return stripTags(block.data.items.map((item) => item.text).join(' '))
     case 'table':
       return stripTags(block.data.content.map((row) => row.join(' ')).join(' '))
+    case 'person':
+      return `${block.data.name} ${stripTags(block.data.caption)}`.trim()
+    case 'number':
+      return `${block.data.value} ${stripTags(block.data.caption)}`.trim()
   }
 }
 
@@ -460,6 +484,17 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
       return content.some((row) => row.some((cell) => stripTags(cell).trim() !== ''))
         ? { id, type: 'table', data: { withHeadings: data.withHeadings === true, content } }
         : []
+    }
+    // A card without a name and a number without a value are left out (ADR-0159): the server needs them.
+    case 'person': {
+      const name = plainText(data.name, personNameMaxLength)
+      if (name === '') return []
+      const photo = typeof data.photo === 'string' ? data.photo : ''
+      return { id, type: 'person', data: { photo, name, caption: text(data.caption) } }
+    }
+    case 'number': {
+      const value = plainText(data.value, numberValueMaxLength)
+      return value === '' ? [] : { id, type: 'number', data: { value, caption: text(data.caption) } }
     }
     default:
       throw new UnsupportedBlockError(block.type, id)
