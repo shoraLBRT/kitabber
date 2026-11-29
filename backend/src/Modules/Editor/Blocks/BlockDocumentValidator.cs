@@ -111,6 +111,11 @@ public sealed partial class BlockDocumentValidator : IBlockDocumentValidator
             }
         }
 
+        if (errors.Count == 0)
+        {
+            schemas.Check?.Invoke(schemas, blocks, errors);
+        }
+
         return new JsonObject { ["version"] = version, ["blocks"] = blocks };
     }
 

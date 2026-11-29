@@ -22,7 +22,11 @@ import { acceptFiles, type FileBlock } from './files'
 import { QuoteTool } from './quote'
 import { TextTool } from './text'
 import { LinkTool, MarkerTool } from './tools'
+import { FootnotesTool, FootnoteTool } from './footnotes'
 import { t } from '../i18n'
+
+/** The floating panel of every text field: bold, italic, marker, link and «Сноска» (E05-27, ADR-0152). */
+const inlineTools = ['bold', 'italic', 'marker', 'link', 'footnote']
 
 export interface EngineOptions {
   holder: HTMLElement
@@ -92,6 +96,7 @@ const messages = {
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
     Link: t('editor.link'),
+    Footnote: t('editor.footnote'),
   },
   blockTunes: {
     delete: { Delete: t('editor.delete'), 'Click to delete': t('editor.clickToDelete') },
@@ -123,49 +128,49 @@ export const createEditorJs: CreateEngine = async ({
       // An empty paragraph is kept, so block indexes of the saved document match the editor's (undo, caret).
       paragraph: {
         class: TextTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
         config: { preserveBlank: true },
       },
       // «Заголовок» (H2) and «Подзаголовок» (H3), E05-03: one tool with two entries in the block menu. The same inline
       // tools as the text block: Editor.js cleans converted text by the target's tools, so text↔heading keeps markup.
       header: {
         class: HeaderTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
       },
       // «Маркированный список» and «Нумерованный список», E05-04: one tool with two entries, items nest one level.
       list: {
         class: ListTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
       },
       // «Цитата», E05-05: the text and the caption of its source in two fields, each with the inline tools.
       quote: {
         class: QuoteTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
       },
       // «Разделитель», E05-05: no content; removed by one key (delimiter.ts).
       delimiter: { class: DelimiterTool as unknown as ToolConstructable },
       // «Фото», E05-06: one uploaded image with a caption (image.ts).
       image: {
         class: ImageTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
         config: { upload: uploadImage ?? (async () => ({ status: 'error' })) } satisfies ImageToolConfig,
       },
       // «Галерея», E05-12: several pictures added in a batch, reordered, with one caption (gallery.ts).
       gallery: {
         class: GalleryTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
         config: { upload: uploadImage ?? (async () => ({ status: 'error' })) } satisfies ImageToolConfig,
       },
       // «Видео», E06-14: one uploaded video, its processing and then its poster, with a caption (video.ts).
       video: {
         class: VideoTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
         ...(video ? { config: video } : {}),
       },
       // «Эмбед», E05-14: the content of a service of the allow list by its link, or a card (embed.ts, ADR-0140).
       embed: {
         class: EmbedTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
       },
       // «Ссылка-карточка», E05-13: a link as a card the server makes, or a plain address (link-card.ts, ADR-0144). The
       // document calls it `link`; this name is taken by the inline link tool below.
@@ -179,21 +184,28 @@ export const createEditorJs: CreateEngine = async ({
       // opens a spoiler by a click (note.ts, ADR-0147).
       callout: {
         class: CalloutTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
       },
       warning: {
         class: WarningTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
       },
       spoiler: {
         class: SpoilerTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: inlineTools,
       },
       // «Формула», E05-26: LaTeX source and its live preview, drawn by KaTeX loaded lazily (formula.ts, ADR-0151).
       formula: { class: FormulaTool as unknown as ToolConstructable },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.
       link: { class: LinkTool as unknown as ToolConstructable },
+      // «Сноска» on the panel and «Источники», the list it fills at the end of the document (footnotes.ts, ADR-0152).
+      // The list is not in the block menu; its texts have the panel without «Сноска»: a footnote has no footnotes.
+      footnote: { class: FootnoteTool as unknown as ToolConstructable },
+      footnotes: {
+        class: FootnotesTool as unknown as ToolConstructable,
+        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+      },
     },
     onChange: (api, event) => {
       for (const change of Array.isArray(event) ? event : [event]) {

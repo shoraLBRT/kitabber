@@ -14,6 +14,7 @@ import type {
   ToolboxConfig,
 } from '@editorjs/editorjs'
 import { LinkTool, MarkerTool } from './tools'
+import { FootnoteTool } from './footnotes'
 
 export interface TextData {
   text: string
@@ -38,6 +39,7 @@ export function textTags(): Record<string, Record<string, unknown>> {
     i: {},
     ...(MarkerTool.sanitize as Record<string, Record<string, unknown>>),
     ...(LinkTool.sanitize as Record<string, Record<string, unknown>>),
+    ...(FootnoteTool.sanitize as Record<string, Record<string, unknown>>),
     br: {},
   }
 }

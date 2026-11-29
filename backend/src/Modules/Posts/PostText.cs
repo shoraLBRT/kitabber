@@ -8,7 +8,7 @@ namespace Platform.Modules.Posts;
 /// <summary>
 /// The text of a post's blocks without markup (ADR-0094), for the search index: the inline HTML of paragraphs, headers,
 /// quotes with their captions, list items, image captions and the text of callouts, warnings and spoilers (ADR-0147),
-/// a block per line. Delimiters and pictures have no text.
+/// the texts of footnotes (ADR-0152), a block per line. Delimiters and pictures have no text.
 /// </summary>
 public static partial class PostText
 {
@@ -38,10 +38,19 @@ public static partial class PostText
             yield break;
         }
 
-        foreach (var data in blocks.Select(b => b?["data"]).OfType<JsonObject>())
+        foreach (var block in blocks.OfType<JsonObject>())
         {
+            if (block["data"] is not JsonObject data)
+            {
+                continue;
+            }
+
+            // A list's items are strings; an entry of the footnotes block is an object with its text (ADR-0152).
+            var footnotes = block["type"] is JsonValue type && type.TryGetValue<string>(out var name) && name == "footnotes";
             var fields = _textFields.Select(f => data[f])
-                .Concat(data["items"] is JsonArray items ? items : []);
+                .Concat(data["items"] is JsonArray items
+                    ? footnotes ? items.Select(item => item?["text"]) : items
+                    : []);
             foreach (var field in fields)
             {
                 if (field is JsonValue value && value.TryGetValue<string>(out var inline))

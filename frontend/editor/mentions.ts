@@ -60,9 +60,14 @@ export function withMentionLabels(document: PostDocument, mentions: Mentions | u
       for (const field of ['text', 'caption']) {
         if (typeof data[field] === 'string') data[field] = labelled(data[field] as string, known)
       }
+      // A list's items are strings; a footnote's entry (ADR-0152) holds its text.
       if (Array.isArray(data.items))
         data.items = data.items.map((item: unknown) =>
-          typeof item === 'string' ? labelled(item, known) : item,
+          typeof item === 'string'
+            ? labelled(item, known)
+            : block.type === 'footnotes' && item && typeof (item as { text?: unknown }).text === 'string'
+              ? { ...item, text: labelled((item as { text: string }).text, known) }
+              : item,
         )
       return { ...block, data } as typeof block
     }),

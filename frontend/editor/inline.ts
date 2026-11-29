@@ -4,6 +4,7 @@
 
 /** The rel every link gets, as on the server (InlineHtml.LinkRel): user content is not endorsed. */
 import { mentionId } from '../utils/inline-html'
+import { footnoteId } from '../utils/footnotes'
 
 export const linkRel = 'nofollow ugc noopener noreferrer'
 
@@ -175,6 +176,11 @@ class Writer {
 
   constructor(private readonly collapse: boolean) {}
 
+  /** Writing pasted HTML (spaces collapse as the browser shows them), not a field of the editor's own. */
+  get pasting(): boolean {
+    return this.collapse
+  }
+
   /** True when the paragraph being written already has content. */
   get started(): boolean {
     return this.current !== null && this.current.hasChildNodes()
@@ -222,6 +228,13 @@ class Writer {
     target.appendChild(element)
   }
 
+  /** A footnote marker (ADR-0152): its id, nothing inside, outside any formatting. */
+  footnote(id: string) {
+    const element = this.doc.createElement('sup')
+    element.setAttribute('data-footnote', id)
+    this.paragraph().appendChild(element)
+  }
+
   private wrap(parent: Node, tag: string, href?: string): Node {
     const element = this.doc.createElement(tag)
     if (href) {
@@ -267,6 +280,17 @@ function walk(node: Node, marks: Marks, writer: Writer, place: Place) {
     if (styleOf(element, 'mso-list') === 'ignore') continue // the marker of a Word list item
     if (tag === 'br') {
       writer.lineBreak()
+      continue
+    }
+    // A footnote marker (ADR-0152) is its id alone; pasted from elsewhere it has no entry here, so it goes.
+    const footnote =
+      tag === 'sup'
+        ? footnoteId(
+            `<sup data-footnote="${(element.getAttribute('data-footnote') ?? '').replace(/"/g, '')}">`,
+          )
+        : null
+    if (footnote) {
+      if (!writer.pasting) writer.footnote(footnote)
       continue
     }
     const mention = tag === 'a' && !marks.href ? mentionId(`<a ${mentionAttribute(element)}>`) : null
@@ -327,6 +351,7 @@ function merge(parent: Node) {
       next instanceof Element &&
       child.localName === next.localName &&
       child.localName !== 'br' &&
+      child.localName !== 'sup' &&
       !child.hasAttribute('data-mention') &&
       !next.hasAttribute('data-mention') &&
       child.getAttribute('href') === next.getAttribute('href')

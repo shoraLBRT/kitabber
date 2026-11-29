@@ -117,6 +117,30 @@ public sealed partial class InlineHtmlTests
             _html.Clean("<a data-mention=\"../admin\" href=\"https://example.test/\">x</a> <a data-mention=\"1\">y</a>"));
     }
 
+    // E05-27, ADR-0152: a footnote marker keeps its id alone; its text, other attributes and a number the client wrote go.
+    [Fact]
+    public void KeepsOnlyTheIdOfAFootnoteMarker()
+    {
+        const string id = "0198c0de-1111-7222-8333-944455556666";
+        Assert.Equal($"Слово<sup data-footnote=\"{id}\"></sup>.",
+            _html.Clean($"Слово<sup data-footnote=\"{id.ToUpperInvariant()}\" data-mention=\"{id}\" "
+                + "onclick=\"alert(1)\" class=\"x\">[1]<script>alert(1)</script></sup>."));
+        Assert.False(InlineHtml.HasText(_html.Clean($"<sup data-footnote=\"{id}\"></sup>")));
+    }
+
+    [Fact]
+    public void UnwrapsASupThatIsNotAMarker()
+    {
+        Assert.Equal("x2 y", _html.Clean("x<sup>2</sup> y<sup data-footnote=\"1\"></sup>"));
+    }
+
+    [Fact]
+    public void ALinkCannotBeAFootnoteMarker()
+    {
+        Assert.Equal("<a href=\"https://example.test/\" rel=\"nofollow ugc noopener noreferrer\">x</a>",
+            _html.Clean("<a href=\"https://example.test/\" data-footnote=\"0198c0de-1111-7222-8333-944455556666\">x</a>"));
+    }
+
     [Fact]
     public void KeepsMailLinks()
     {

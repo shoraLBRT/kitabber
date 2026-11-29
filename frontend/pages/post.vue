@@ -9,6 +9,7 @@ import PostView from '~/components/post/PostView.vue'
 import { lookUpPost, subsitePath, type Post, type PostLookup } from '~/api/posts'
 import { bookmarksKey } from '~/composables/useBookmarks'
 import { t } from '../i18n'
+import { postJsonLd } from '../utils/post-json-ld'
 
 definePageMeta({
   path: '/u/:blog/:post([0-9a-fA-F]{8}-[^/]*)',
@@ -138,6 +139,29 @@ useSeoMeta({
   ogImageWidth: () => (shared.value?.cover ? 1200 : undefined),
   ogImageHeight: () => (shared.value?.cover ? 630 : undefined),
   twitterCard: () => (shared.value?.cover ? 'summary_large_image' : undefined),
+})
+
+// The schema.org Article of a published post, the sources of its footnotes as `citation` (E05-27, ADR-0152). A data
+// script: the CSP plugin gives it the page's nonce (ADR-0141), and postJsonLd escapes `<`, so no text ends it.
+useHead(() => {
+  const post = shared.value
+  if (!post || data.value?.status !== 'found') return {}
+  return {
+    script: [
+      {
+        key: 'post-json-ld',
+        type: 'application/ld+json',
+        innerHTML: postJsonLd({
+          title: post.title ?? t('post.post'),
+          url: `${origin}${data.value.path}`,
+          document: post.body,
+          publishedAt: post.publishedAt,
+          updatedAt: post.updatedAt,
+          image: post.cover?.openGraphImage,
+        }),
+      },
+    ],
+  }
 })
 </script>
 

@@ -361,6 +361,20 @@
   тост. Тесты: `tests/editor/PostPreview.spec.ts`, `tests/editor/PostEditor.spec.ts`, `tests/post/poll-block.spec.ts`,
   `tests/post/posts.spec.ts`, `tests/csp.spec.ts`, `e2e/preview.spec.ts`, `e2e/csp.spec.ts`. Не сделано: вид карточки в
   ленте, предпросмотр в быстром посте и без связи с сервером.
+- Сноски и список источников (E05-27, #141, [ADR-0152](adr/0152-footnotes-and-sources.md), предложено, FR-EDITOR):
+  кнопка «Сноска» на всплывающей панели всех текстовых полей (`editor/footnotes.ts`, `FootnoteTool`) ставит после
+  выделения маркер `<sup data-footnote="<id>"></sup>` (номер в редакторе — CSS-счётчик) и запись в блок «Источники» в
+  конце документа (`FootnotesTool`, не в меню блоков): текст сноски с панелью, ссылка на источник (только http(s),
+  ошибка под полем), «×» удаляет запись с маркерами; записи нумеруются по порядку маркеров, лишняя помечается.
+  Схема: тип `footnotes`, `items: [{id, text, url}]` до 200 записей, текст до 1000 символов; `InlineHtml` пускает
+  `sup` только с UUID; `Footnotes.Reconcile` (и `reconcileFootnotes` в редакторе) убирает маркеры без записей и записи
+  без маркеров, ставит блок последним. На странице (`utils/post-blocks.ts`, `components/post/FootnoteList.vue`) —
+  номер-ссылка `#fn-n` (`doc-noteref`), список «Источники» (`doc-endnotes`) с возвратом «↩» к `#fnref-n`
+  (`doc-backlink`), ссылки источников `rel="noopener noreferrer nofollow ugc"`; в ленте — без якорей. Опубликованный
+  пост отдаёт `Article` в JSON-LD (`utils/post-json-ld.ts`, `pages/post.vue`) с `citation` из источников со ссылкой;
+  nonce — от плагина CSP, `<`/`>`/`&` экранированы. Тексты сносок идут в поиск. Тесты: `FootnoteBlockTests`,
+  `InlineHtmlTests`, `PostTextTests`, `PostFootnoteApiTests`, `tests/editor/footnotes.spec.ts`,
+  `tests/post/footnotes.spec.ts`, `e2e/footnotes.spec.ts`. Не сделано: сноски в мосте с Telegram.
 - Блок «Формула» (E05-26, #140, [ADR-0151](adr/0151-formula-block.md), предложено, FR-EDITOR): в меню блоков
   «Формула» — поле LaTeX (`editor/formula.ts`) и под ним живой предпросмотр через 250 мс после ввода
   (`POST /bff/formula`, `server/routes/bff/formula.post.ts`); ошибка разбора — под полем «Ошибка в формуле: …»,

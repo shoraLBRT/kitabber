@@ -12,7 +12,9 @@ namespace Platform.Modules.Editor.Blocks;
 /// get <c>rel="nofollow ugc noopener noreferrer"</c>. A mention (E05-21, ADR-0148) is
 /// <c>&lt;a data-mention="&lt;blog id&gt;"&gt;&lt;/a&gt;</c>: only the blog's id is kept — no address, no text — and the
 /// reader's page draws the blog's current name from the id; a <c>data-mention</c> that is not an id is dropped and the
-/// link stays an ordinary one. Safe to share between threads.
+/// link stays an ordinary one. A footnote marker (E05-27, ADR-0152) is
+/// <c>&lt;sup data-footnote="&lt;footnote id&gt;"&gt;&lt;/sup&gt;</c>: only the id is kept, the reader's page draws its
+/// number from the order of the markers; a <c>sup</c> without an id is unwrapped. Safe to share between threads.
 /// </summary>
 public sealed partial class InlineHtml
 {
@@ -22,9 +24,12 @@ public sealed partial class InlineHtml
     /// <summary>The attribute of a mention: the id of the blog mentioned (ADR-0148).</summary>
     public const string MentionAttribute = "data-mention";
 
+    /// <summary>The attribute of a footnote marker: the id of its entry in the footnotes block (ADR-0152).</summary>
+    public const string FootnoteAttribute = "data-footnote";
+
     /// <summary>The elements a text field may hold.</summary>
     public static readonly IReadOnlySet<string> AllowedTags =
-        new HashSet<string>(["b", "strong", "i", "em", "mark", "a", "br"], StringComparer.OrdinalIgnoreCase);
+        new HashSet<string>(["b", "strong", "i", "em", "mark", "a", "br", "sup"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The address schemes a link may have.</summary>
     public static readonly IReadOnlySet<string> AllowedSchemes =
@@ -42,7 +47,7 @@ public sealed partial class InlineHtml
         _sanitizer = new HtmlSanitizer(new HtmlSanitizerOptions
         {
             AllowedTags = new HashSet<string>(AllowedTags, StringComparer.OrdinalIgnoreCase),
-            AllowedAttributes = new HashSet<string>(["href", MentionAttribute], StringComparer.OrdinalIgnoreCase),
+            AllowedAttributes = new HashSet<string>(["href", MentionAttribute, FootnoteAttribute], StringComparer.OrdinalIgnoreCase),
             AllowedSchemes = new HashSet<string>(AllowedSchemes, StringComparer.OrdinalIgnoreCase),
             UriAttributes = new HashSet<string>(["href"], StringComparer.OrdinalIgnoreCase),
             // No style attribute or element is allowed, so no CSS property is either.
@@ -64,10 +69,18 @@ public sealed partial class InlineHtml
         };
         _sanitizer.PostProcessNode += (_, e) =>
         {
+            if (e.Node is IElement { LocalName: "sup" } sup)
+            {
+                CleanFootnote(sup, e.ReplacementNodes);
+                return;
+            }
+
             if (e.Node is not IElement { LocalName: "a" } link)
             {
                 return;
             }
+
+            link.RemoveAttribute(FootnoteAttribute);
 
             if (link.GetAttribute(MentionAttribute) is { } mention)
             {
@@ -96,6 +109,29 @@ public sealed partial class InlineHtml
 
             link.SetAttribute("rel", LinkRel);
         };
+    }
+
+    // A footnote marker is the id alone (ADR-0152): no text, no other attribute. A sup that is not a marker is not
+    // formatting the editor offers, so only its text is left.
+    private static void CleanFootnote(IElement sup, ICollection<INode> replacement)
+    {
+        sup.RemoveAttribute(MentionAttribute);
+        if (sup.GetAttribute(FootnoteAttribute) is { } value && Guid.TryParse(value, out var id) && id != Guid.Empty)
+        {
+            sup.SetAttribute(FootnoteAttribute, id.ToString("D"));
+            sup.TextContent = string.Empty;
+            return;
+        }
+
+        foreach (var child in sup.ChildNodes.ToList())
+        {
+            replacement.Add(child);
+        }
+
+        if (replacement.Count == 0)
+        {
+            replacement.Add(sup.Owner!.CreateTextNode(string.Empty));
+        }
     }
 
     /// <summary>Returns <paramref name="html"/> with everything outside the allow list removed.</summary>

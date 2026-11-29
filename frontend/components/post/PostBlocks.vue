@@ -23,11 +23,14 @@
 // A callout, a warning and a spoiler (E05-17, ADR-0147) are NoteBlock: a box of its kind; a spoiler's text is drawn only
 // once the reader opens it, so find-in-page does not find it before.
 // A formula (E05-26, ADR-0151) is FormulaBlock: the MathML the site's server drew, or the LaTeX source as text.
+// Footnotes (E05-27, ADR-0152): a marker is its number in `sup`, a link to the footnote; the list at the end is
+// FootnoteList, each footnote with a link back to its marker.
 import { computed, inject, ref } from 'vue'
 import CodeBlock from './CodeBlock.vue'
 import PollBlock from './PollBlock.vue'
 import NoteBlock from './NoteBlock.vue'
 import FormulaBlock from './FormulaBlock.vue'
+import FootnoteList from './FootnoteList.vue'
 import ImageViewer from './ImageViewer.vue'
 import VideoPlayer from './VideoPlayer.vue'
 import EmbedFrame from './EmbedFrame.vue'
@@ -61,7 +64,8 @@ const imageSizes = '(max-width: 720px) 100vw, 680px'
 const gallerySizes = (size: number) =>
   size <= 1 ? imageSizes : `(max-width: 720px) ${Math.ceil(100 / size)}vw, ${Math.ceil(680 / size)}px`
 
-const blocks = computed(() => viewBlocks(props.document, props.mentions))
+// In a feed many posts share one page, so footnotes there have no ids to jump between (ADR-0152).
+const blocks = computed(() => viewBlocks(props.document, props.mentions, { anchors: !props.feed }))
 
 const apiBase = inject(apiBaseKey, '')
 
@@ -267,6 +271,7 @@ function openTag(event: MouseEvent) {
       <PollBlock v-else-if="block.kind === 'poll'" :poll="block.poll" />
       <NoteBlock v-else-if="block.kind === 'note'" :note="block.note" :html="block.html" />
       <FormulaBlock v-else-if="block.kind === 'formula'" :latex="block.latex" :html="block.html" />
+      <FootnoteList v-else-if="block.kind === 'footnotes'" :items="block.items" :anchors="block.anchors" />
       <p
         v-else
         class="post-blocks__unknown"
@@ -497,5 +502,16 @@ function openTag(event: MouseEvent) {
 
 .post-blocks :deep(.mention--gone) {
   color: var(--color-muted);
+}
+
+/* A footnote marker (ADR-0152): its number, a link to the footnote; the page scrolls it clear of the header. */
+.post-blocks :deep(.footnote-ref) {
+  line-height: var(--line-height-tight);
+}
+
+.post-blocks :deep(.footnote-ref a) {
+  padding-inline: var(--space-0);
+  text-decoration: none;
+  scroll-margin-top: calc(var(--space-16) + var(--space-4));
 }
 </style>

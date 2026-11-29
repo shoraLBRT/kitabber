@@ -35,6 +35,12 @@ public static class BlockSchemas
     public const string Formula = "formula";
 
     /// <summary>
+    /// The list of footnotes and sources (E05-27, ADR-0152): one block at the end of the document with the entries the
+    /// markers of the text point to (<see cref="Blocks.Footnotes"/>).
+    /// </summary>
+    public const string Footnotes = "footnotes";
+
+    /// <summary>
     /// The longest LaTeX source of a formula block, in characters (E05-26, ADR-0151): 2000, a long system of equations,
     /// while one formula stays one formula. The site's server draws it with KaTeX, whose limits stop macro bombs.
     /// </summary>
@@ -104,7 +110,8 @@ public static class BlockSchemas
     /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
     /// block types, so they join this version without changing stored documents, as do the embed (E05-14, ADR-0140) and
     /// the link card (E05-13, ADR-0144), the code block (E05-15, ADR-0145), the poll (E05-16, ADR-0146) and the callout,
-    /// warning and spoiler (E05-17, ADR-0147) and the formula (E05-26, ADR-0151). The rest come with their tasks.
+    /// warning and spoiler (E05-17, ADR-0147), the formula (E05-26, ADR-0151) and the footnotes (E05-27, ADR-0152). The rest
+    /// come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
     [
@@ -168,7 +175,15 @@ public static class BlockSchemas
 
         // LaTeX source as plain text, never HTML (ADR-0151): the site's server draws it; what it draws is never stored.
         new BlockSchema(Formula, new CodeTextField("latex", FormulaMaxLength)),
-    ]);
+
+        // The entries of the footnotes the text marks (ADR-0152); the document is put right across blocks below.
+        new BlockSchema(
+            Footnotes,
+            new FootnoteItemsField("items", html, Blocks.Footnotes.MaxItems, Blocks.Footnotes.TextMaxLength)),
+    ])
+    {
+        Check = Blocks.Footnotes.Reconcile,
+    };
 
     // A poll asks something (ADR-0146); the ids of the poll and its options are the Polls module's to check on saving.
     private static void CheckPoll(JsonObject data, string path, ICollection<BlockDocumentError> errors)

@@ -5,7 +5,10 @@
 // `>` are escaped, every opened tag is closed.
 
 // A mention (E05-21, ADR-0148) is `<a data-mention="<blog id>"></a>`: it is drawn from the id and PostView.mentions.
+// A footnote marker (E05-27, ADR-0152) is `<sup data-footnote="<id>"></sup>`: drawn by the `footnote` callback from its
+// id (its number, utils/post-blocks.ts); without the callback, or when it gives '', it is not drawn.
 import { t } from '../i18n'
+import { footnoteId } from './footnotes'
 
 const plainTags = new Set(['b', 'strong', 'i', 'em', 'mark'])
 
@@ -69,16 +72,29 @@ function mentionHtml(id: string, mentions: Mentions): string {
   return `<a href="${href}" class="mention" data-mention="${id}">${escapeText(mentionLabel(blog))}</a>`
 }
 
-export function cleanInlineHtml(html: string, mentions: Mentions = {}): string {
+/** Draws a footnote marker from its id: its number (as a link unless `inLink`), or '' to leave it out. */
+export type FootnoteMarker = (id: string, inLink: boolean) => string
+
+export function cleanInlineHtml(
+  html: string,
+  mentions: Mentions = {},
+  footnote: FootnoteMarker = () => '',
+): string {
   const out: string[] = []
   const open: string[] = []
   /** Inside a mention: its text is skipped up to its `</a>`. */
   let inMention = false
+  /** Inside a footnote marker: whatever is in it is skipped up to its `</sup>`. */
+  let inFootnote = false
   // A tag is `<` and a letter (or `/` and a letter); anything else with `<` is text.
   const tokens = html.split(/(<\/?[a-zA-Z][^<>]*>)/)
   tokens.forEach((token, index) => {
     if (inMention) {
       if (index % 2 === 1 && /^<\/a\s*>/i.test(token)) inMention = false
+      return
+    }
+    if (inFootnote) {
+      if (index % 2 === 1 && /^<\/sup\s*>/i.test(token)) inFootnote = false
       return
     }
     if (index % 2 === 0) {
@@ -90,6 +106,12 @@ export function cleanInlineHtml(html: string, mentions: Mentions = {}): string {
     if (name === 'a' && !slash && !open.includes('a') && mentionId(token) !== null) {
       out.push(mentionHtml(mentionId(token)!, mentions))
       inMention = true
+      return
+    }
+    if (name === 'sup' && !slash && footnoteId(token) !== null) {
+      // Inside a link the number is drawn without a link of its own: a link in a link is not valid HTML.
+      out.push(footnote(footnoteId(token)!, open.includes('a')))
+      inFootnote = true
       return
     }
     if (name === 'br') {
