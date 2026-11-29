@@ -88,6 +88,18 @@ export type PostBlock =
   | ImageBlock
   | GalleryBlock
   | VideoBlock
+  | EmbedBlock
+
+/**
+ * The content of an outside service (E05-14, ADR-0140): the service of the allow list and the content's id the server
+ * recognised in the link, or `link` and no id for a link the list does not embed (a card). The player's address is
+ * never kept: the page builds it from the service and the id (utils/embeds.ts).
+ */
+export interface EmbedBlock {
+  id: string
+  type: 'embed'
+  data: { service: string; id: string; url: string; title: string; caption: string }
+}
 
 export type BlockType = PostBlock['type']
 
@@ -118,6 +130,7 @@ export function isEmptyDocument(document: PostDocument): boolean {
       block.type !== 'image' &&
       block.type !== 'gallery' &&
       block.type !== 'video' &&
+      block.type !== 'embed' &&
       blockText(block).trim() === '',
   )
 }
@@ -151,6 +164,8 @@ export function blockText(block: PostBlock): string {
     case 'gallery':
     case 'video':
       return stripTags(block.data.caption)
+    case 'embed':
+      return `${block.data.title} ${stripTags(block.data.caption)}`.trim()
   }
 }
 
@@ -204,6 +219,24 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
     case 'video':
       return typeof data.media === 'string' && data.media !== ''
         ? { id, type: 'video', data: { media: data.media, caption: text(data.caption) } }
+        : []
+    // An embed block without a recognised link (still empty, on its way, or its link failed) is left out (embed.ts).
+    case 'embed':
+      return typeof data.service === 'string' &&
+        data.service !== '' &&
+        typeof data.url === 'string' &&
+        data.url !== ''
+        ? {
+            id,
+            type: 'embed',
+            data: {
+              service: data.service,
+              id: typeof data.id === 'string' ? data.id : '',
+              url: data.url,
+              title: typeof data.title === 'string' ? data.title : '',
+              caption: text(data.caption),
+            },
+          }
         : []
     default:
       throw new UnsupportedBlockError(block.type, id)

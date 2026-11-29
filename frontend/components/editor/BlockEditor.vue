@@ -373,7 +373,8 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 /* Image block (E05-06, editor/image.ts): the picture at the column's width, the state under it, the caption below.
    The video block (E06-14, editor/video.ts) is drawn alike: the poster, the progress or the failure, the caption. */
 .block-editor :deep(.ce-image),
-.block-editor :deep(.ce-video) {
+.block-editor :deep(.ce-video),
+.block-editor :deep(.ce-embed) {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -422,7 +423,8 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 }
 
 .block-editor :deep(.ce-image__status),
-.block-editor :deep(.ce-video__status) {
+.block-editor :deep(.ce-video__status),
+.block-editor :deep(.ce-embed__status) {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -432,7 +434,8 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 }
 
 .block-editor :deep(.ce-image[data-state='error'] .ce-image__status),
-.block-editor :deep(.ce-video[data-state='error'] .ce-video__status) {
+.block-editor :deep(.ce-video[data-state='error'] .ce-video__status),
+.block-editor :deep(.ce-embed[data-state='error'] .ce-embed__status) {
   color: var(--color-danger);
 }
 
@@ -476,7 +479,8 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 }
 
 .block-editor :deep(.ce-image__caption),
-.block-editor :deep(.ce-video__caption) {
+.block-editor :deep(.ce-video__caption),
+.block-editor :deep(.ce-embed__caption) {
   color: var(--color-muted);
   font-size: var(--font-size-sm);
   text-align: center;
@@ -485,10 +489,55 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 
 .block-editor :deep(.ce-image__caption:empty::before),
 .block-editor :deep(.ce-video__caption:empty::before),
+.block-editor :deep(.ce-embed__caption:empty::before),
 .block-editor :deep(.ce-gallery__caption:empty::before) {
   content: attr(data-placeholder);
   color: var(--color-muted);
   opacity: 0.6;
+}
+
+/* Embed block (E05-14, editor/embed.ts): the link field, then the service and the title in a box of the site's own
+   (the editor never loads the service's player), the state and the caption. */
+.block-editor :deep(.ce-embed__form) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.block-editor :deep(.ce-embed__input) {
+  flex: 1 1 calc(var(--space-16) * 4);
+  min-width: 0;
+  min-height: var(--size-touch);
+  padding-inline: var(--space-3);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.block-editor :deep(.ce-embed__preview) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  overflow-wrap: anywhere;
+}
+
+.block-editor :deep(.ce-embed__service) {
+  font-weight: var(--font-weight-medium);
+}
+
+.block-editor :deep(.ce-embed__actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.block-editor :deep(.ce-embed [hidden]) {
+  display: none;
 }
 
 /* Gallery block (E05-12, editor/gallery.ts): rows of square tiles by count, as on the post page; each tile has its
