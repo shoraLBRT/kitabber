@@ -36,6 +36,7 @@ function postView(id: string, title: string | null, text: string): Post {
     viewCount: 0,
     revision: 1,
     comments: 'everyone',
+    readingMinutes: 0,
   }
 }
 

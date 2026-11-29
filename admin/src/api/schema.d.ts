@@ -2537,6 +2537,11 @@ export interface components {
             cover?: null | components["schemas"]["PostCoverView"];
             /** @default everyone */
             comments: string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            readingMinutes: number;
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];

@@ -137,6 +137,7 @@ function openTag(event: MouseEvent) {
       <h2
         v-else-if="block.kind === 'header' && block.level === 2"
         :id="block.anchor"
+        tabindex="-1"
         class="post-blocks__heading post-blocks__heading--h2"
         dir="auto"
         v-html="block.html"
@@ -144,6 +145,7 @@ function openTag(event: MouseEvent) {
       <h3
         v-else-if="block.kind === 'header'"
         :id="block.anchor"
+        tabindex="-1"
         class="post-blocks__heading post-blocks__heading--h3"
         dir="auto"
         v-html="block.html"
@@ -318,6 +320,12 @@ function openTag(event: MouseEvent) {
   margin-block-start: var(--space-2);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-tight);
+  /* The table of contents (E07-15, ADR-0154) scrolls a heading clear of the header and moves the focus to it. */
+  scroll-margin-top: calc(var(--space-16) + var(--space-4));
+}
+
+.post-blocks__heading:focus:not(:focus-visible) {
+  outline: none;
 }
 
 /* docs/ui/post.md: subheadings H2 at --font-size-2xl, H3 at --font-size-xl. */

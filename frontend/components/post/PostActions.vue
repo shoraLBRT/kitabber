@@ -9,9 +9,10 @@
 // (#comments; the tree is E09-02). «В закладки» (E10-07, ADR-0113, BookmarkButton) keeps the published post in the
 // person's bookmarks; its author sees how many people keep it. «Поделиться» (E07-07, ADR-0103, PostShare) opens the phone's system share menu, or
 // a list with copying the canonical link and the social networks. The arrow keys move between the buttons, as in a
-// toolbar.
+// toolbar. A long read with a table of contents (E07-15, ADR-0154) has «Оглавление», which opens it in a sheet;
+// from 1240 px the table stands in the right column instead and the button is not shown.
 import { computed } from 'vue'
-import { MessageCircle } from 'lucide-vue-next'
+import { MessageCircle, TableOfContents } from 'lucide-vue-next'
 import type { Likes } from '../../composables/useLikes'
 import type { Bookmarks } from '../../composables/useBookmarks'
 import BookmarkButton from '../bookmarks/BookmarkButton.vue'
@@ -32,9 +33,13 @@ const props = withDefaults(
     likes?: Likes | null
     /** The page's bookmarks (E10-07): «В закладки» on a published post; `null` shows none. */
     bookmarks?: Bookmarks | null
+    /** The post has a table of contents: «Оглавление» opens it (`contents`). */
+    contents?: boolean
   }>(),
-  { title: null, postId: null, own: false, likes: null, bookmarks: null },
+  { title: null, postId: null, own: false, likes: null, bookmarks: null, contents: false },
 )
+
+defineEmits<{ contents: [] }>()
 
 const bookmark = computed(() =>
   props.bookmarks && props.postId !== null ? props.bookmarks.of('post', props.postId) : null,
@@ -101,6 +106,16 @@ function move(event: KeyboardEvent) {
       testid="post-bookmark"
       @press="pressBookmark"
     />
+    <button
+      v-if="contents"
+      type="button"
+      class="post-actions__item post-actions__contents"
+      data-testid="post-toc-open"
+      @click="$emit('contents')"
+    >
+      <TableOfContents class="post-actions__icon" aria-hidden="true" />
+      <span>{{ t('post.toc') }}</span>
+    </button>
     <PostShare :path="path" :title="title" />
   </div>
 </template>
@@ -145,6 +160,13 @@ function move(event: KeyboardEvent) {
 .post-actions__icon {
   width: var(--size-icon-md);
   height: var(--size-icon-md);
+}
+
+/* The right column holds the table of contents from 1240 px (ADR-0154). */
+@media (min-width: 1240px) {
+  .post-actions__contents {
+    display: none;
+  }
 }
 
 /* The phone shell: above the fixed bottom bar (its height, its padding and border, the safe area). */

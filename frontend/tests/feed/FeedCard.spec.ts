@@ -55,6 +55,7 @@ function item(
     viewCount: 0,
     revision: 1,
     comments: 'everyone',
+    readingMinutes: 0,
   }
   return { post, author: anna, topic: null, bestComment: null, pinned: false, ...extra }
 }
@@ -129,6 +130,14 @@ describe('FeedCard', () => {
     expect(views(1)).toBe('1 просмотр')
     expect(views(3)).toBe('3 просмотра')
     expect(views(1234)).toBe('1 234 просмотра')
+  })
+
+  it('shows the reading time after the date, none under a minute (E07-15)', () => {
+    const card = mountCard(item(paragraphs(1)))
+    expect(card.find('[data-testid="feed-card-reading-time"]').exists()).toBe(false)
+    const post = { ...card.props('item').post, readingMinutes: 12 }
+    const long = mountCard({ ...card.props('item'), post })
+    expect(long.get('[data-testid="feed-card-reading-time"]').text()).toBe('Время чтения: 12 мин')
   })
 
   it('shows the topic of a post in a topic and leads to the post there', () => {

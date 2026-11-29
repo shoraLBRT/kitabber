@@ -110,6 +110,10 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// The cover the author chose (E05-24, ADR-0150); <c>null</c> without one, or when the file is no longer an image.
 /// </param>
 /// <param name="Comments">Who may comment (E05-24, ADR-0150): <c>everyone</c>, <c>subscribers</c> or <c>nobody</c>.</param>
+/// <param name="ReadingMinutes">
+/// How many minutes the post takes to read (E07-15, ADR-0154), rounded; 0 for a post under half a minute and for a
+/// repost, which show no time.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -132,7 +136,8 @@ public sealed record PostView(
     DateTimeOffset? PinnedAt = null,
     int Revision = 1,
     PostCoverView? Cover = null,
-    string Comments = "everyone");
+    string Comments = "everyone",
+    int ReadingMinutes = 0);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -636,7 +641,8 @@ public sealed class PostEndpoints : IApiEndpoints
         post.PinnedAt,
         post.Revision,
         cover,
-        PostRules.CommentPolicyNames[post.CommentPolicy]);
+        PostRules.CommentPolicyNames[post.CommentPolicy],
+        ReadingTime.Minutes(body));
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

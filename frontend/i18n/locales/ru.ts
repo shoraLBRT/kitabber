@@ -526,6 +526,9 @@ export default {
     loadFailed: 'Не удалось загрузить пост',
     loadFailedText: 'Проверьте соединение и попробуйте ещё раз.',
     draft: 'черновик',
+    readingTime: 'Время чтения',
+    readingMinutes: '{count} мин',
+    toc: 'Оглавление',
   },
   viewer: {
     title: 'Просмотр фото',

@@ -19,8 +19,14 @@ public static partial class PostText
     public static string Of(string body)
     {
         ArgumentNullException.ThrowIfNull(body);
+        return Of(JsonNode.Parse(body) as JsonObject);
+    }
+
+    /// <param name="body">The parsed block document; <c>null</c> has no text.</param>
+    public static string Of(JsonObject? body)
+    {
         var text = new StringBuilder();
-        foreach (var inline in InlineFields(JsonNode.Parse(body) as JsonObject))
+        foreach (var inline in InlineFields(body))
         {
             if (Plain(inline) is { Length: > 0 } plain)
             {

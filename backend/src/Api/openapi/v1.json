@@ -9908,6 +9908,11 @@
           "comments": {
             "type": "string",
             "default": "everyone"
+          },
+          "readingMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },

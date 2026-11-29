@@ -5,7 +5,10 @@
 // panel PostActions; the «…» menu PostMenu in the header holds the author's or a reader's items (E07-05, ADR-0053).
 // States: loading, not found, a failure with «Повторить», and the post. Under the comments of a published post, its
 // reposts and «Сделать репост» (E10-08, ADR-0117); a repost itself shows its text and leads to the original.
-import { computed, provide } from 'vue'
+// A long read (E07-15, ADR-0154) shows its reading time in the header and, with at least three H2/H3 headings, a table
+// of contents PostToc with the current section marked: in the shell's right column where it is shown (the default
+// layout provides postTocKey), else in a sheet the action panel opens.
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { postPreviewKey } from '../../utils/post-preview'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -14,11 +17,22 @@ import PostBlocks from './PostBlocks.vue'
 import PostComments from '../comments/PostComments.vue'
 import PostMenu from './PostMenu.vue'
 import PostRepostsSection from './PostRepostsSection.vue'
+import PostToc from './PostToc.vue'
+import UiSheet from '../ui/UiSheet.vue'
+import {
+  READING_LINE,
+  activeHeading,
+  goToHeading,
+  hasToc,
+  postTocKey,
+  tocEntries,
+} from '../../utils/post-toc'
 import type { PostMenuFeatures, PostPinState } from '../../utils/post-menu'
 import { blogPath, blogTitle } from '../../api/profiles'
 import { subsitePath, type PostLookup } from '../../api/posts'
 import type { Likes } from '../../composables/useLikes'
 import type { Bookmarks } from '../../composables/useBookmarks'
+import { asideQuery, useMediaQuery } from '../../composables/useMediaQuery'
 import { locale, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
 
@@ -99,6 +113,69 @@ const pinState = computed<PostPinState>(() =>
 const inBlog = computed(() =>
   found.value && found.value.author?.id !== found.value.blog.id ? found.value.blog : null,
 )
+
+// The reading time (E07-15, ADR-0154): the server counts it; a post under a minute shows none.
+const readingMinutes = computed(() => found.value?.post.readingMinutes ?? 0)
+
+// The table of contents (ADR-0154): the headings of a post with enough of them; not in a repost or the preview.
+const toc = computed(() => {
+  const entries = found.value && !repostOf.value && !props.preview ? tocEntries(found.value.post.body) : []
+  return hasToc(entries) ? entries : []
+})
+const active = ref<string | null>(null)
+const tocOpen = ref(false)
+// From 1240 px the table stands in the shell's right column, and the action panel has no «Оглавление».
+const asideShown = useMediaQuery(asideQuery)
+const tocSlot = inject(postTocKey, null)
+let observer: IntersectionObserver | null = null
+
+// The current section: the last heading above the reading line, read again whenever a heading crosses it.
+function updateActive() {
+  active.value = activeHeading(
+    toc.value.map(({ id }) => ({
+      id,
+      top: document.getElementById(id)?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY,
+    })),
+    window.innerHeight * READING_LINE,
+  )
+}
+
+function observe() {
+  observer?.disconnect()
+  observer = null
+  active.value = null
+  if (toc.value.length === 0 || typeof IntersectionObserver === 'undefined') return
+  observer = new IntersectionObserver(updateActive, {
+    rootMargin: `0px 0px -${Math.round((1 - READING_LINE) * 100)}% 0px`,
+  })
+  for (const { id } of toc.value) {
+    const heading = document.getElementById(id)
+    if (heading) observer.observe(heading)
+  }
+  updateActive()
+}
+
+function share() {
+  if (tocSlot) tocSlot.value = toc.value.length > 0 ? { entries: toc.value, active: active.value } : null
+}
+
+onMounted(() => {
+  observe()
+  share()
+})
+watch(toc, observe, { flush: 'post' })
+watch([toc, active], share)
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  if (tocSlot) tocSlot.value = null
+})
+
+// A heading chosen in the sheet: the sheet closes and gives the focus back first, then the page scrolls to it.
+async function goFromSheet(id: string) {
+  tocOpen.value = false
+  await nextTick()
+  goToHeading(id)
+}
 </script>
 
 <template>
@@ -155,6 +232,13 @@ const inBlog = computed(() =>
         <time v-else-if="found.post.publishedAt" :datetime="found.post.publishedAt" data-testid="post-date">{{
           dateFormat.format(new Date(found.post.publishedAt))
         }}</time>
+        <template v-if="readingMinutes > 0">
+          <span aria-hidden="true"> · </span>
+          <span :title="t('post.readingTime')" data-testid="post-reading-time"
+            ><span class="visually-hidden">{{ t('post.readingTime') }}: </span
+            >{{ t('post.readingMinutes', { count: readingMinutes }) }}</span
+          >
+        </template>
       </p>
       <PostMenu
         v-if="!preview"
@@ -210,7 +294,12 @@ const inBlog = computed(() =>
       :own="found.own"
       :likes="likes"
       :bookmarks="bookmarks"
+      :contents="toc.length > 0 && !asideShown"
+      @contents="tocOpen = true"
     />
+    <UiSheet v-if="toc.length > 0" v-model:open="tocOpen" :title="t('post.toc')">
+      <PostToc :entries="toc" :active="active" @go="goFromSheet" />
+    </UiSheet>
   </article>
 </template>
 

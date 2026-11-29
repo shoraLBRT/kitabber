@@ -11,6 +11,7 @@
 // The post pinned at the top of a blog (E04-07, ADR-0126) is marked «Закреплено» over everything on the blog's feed.
 // A post with its own cover (E05-24, ADR-0150) shows it under the title, cut to 1.91 : 1 and leading to the post; the
 // post's own pictures then wait for «Показать полностью».
+// After the date, the reading time «N мин» of a post that takes a minute or more (E07-15, ADR-0154).
 import { computed, ref } from 'vue'
 import { Eye, Pin } from 'lucide-vue-next'
 import FeedBestComment from './FeedBestComment.vue'
@@ -132,6 +133,13 @@ useCardImpression(card, () => shownPost.value.id)
           <NuxtLink :to="path" class="feed-card__muted feed-card__date" data-testid="feed-card-date">
             <time :datetime="shownPost.publishedAt">{{ date }}</time>
           </NuxtLink>
+        </template>
+        <template v-if="shownPost.readingMinutes > 0">
+          <span class="feed-card__muted" aria-hidden="true">·</span>
+          <span class="feed-card__muted" :title="t('post.readingTime')" data-testid="feed-card-reading-time"
+            ><span class="visually-hidden">{{ t('post.readingTime') }}: </span
+            >{{ t('post.readingMinutes', { count: shownPost.readingMinutes }) }}</span
+          >
         </template>
       </header>
 
