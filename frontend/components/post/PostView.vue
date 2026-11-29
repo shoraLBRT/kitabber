@@ -3,8 +3,9 @@
 // ADR-0050: the author's avatar and name leading to their blog, the topic when the post is in one, the date or
 // «черновик»), its title (a short post has none), its blocks drawn by PostBlocks (E07-03) and the floating action
 // panel PostActions; the «…» menu PostMenu in the header holds the author's or a reader's items (E07-05, ADR-0053).
-// States: loading, not found, a failure with «Повторить», and the post. Under the comments of a published post, its
-// reposts and «Сделать репост» (E10-08, ADR-0117); a repost itself shows its text and leads to the original.
+// States: loading, not found, gone (taken off by its author, E07-08, ADR-0155), a failure with «Повторить», and the
+// post; the author sees their post taken off as a draft marked «снят с публикации». Under the comments of a published
+// post, its reposts and «Сделать репост» (E10-08, ADR-0117); a repost itself shows its text and leads to the original.
 // A long read (E07-15, ADR-0154) shows its reading time in the header and, with at least three H2/H3 headings, a table
 // of contents PostToc with the current section marked: in the shell's right column where it is shown (the default
 // layout provides postTocKey), else in a sheet the action panel opens.
@@ -29,7 +30,7 @@ import {
 } from '../../utils/post-toc'
 import type { PostMenuFeatures, PostPinState } from '../../utils/post-menu'
 import { blogPath, blogTitle } from '../../api/profiles'
-import { subsitePath, type PostLookup } from '../../api/posts'
+import { isUnpublished, subsitePath, type PostLookup } from '../../api/posts'
 import type { Likes } from '../../composables/useLikes'
 import type { Bookmarks } from '../../composables/useBookmarks'
 import { asideQuery, useMediaQuery } from '../../composables/useMediaQuery'
@@ -46,6 +47,8 @@ const props = defineProps<{
   remove?: () => Promise<boolean>
   /** Pins the author's post in their blog or takes the pin off (E04-07); see PostMenu. */
   pin?: (pinned: boolean) => Promise<boolean>
+  /** Takes the author's published post off (E07-08); see PostMenu. */
+  unpublish?: () => Promise<boolean>
   /**
    * The likes of the published post and of its comments (E10-01), read once by the page for the action panel and the
    * tree; without them «Нравится» is shown and disabled.
@@ -108,6 +111,10 @@ const pinState = computed<PostPinState>(() =>
       : 'unpinned'
     : null,
 )
+
+// The author takes their published post off from the menu (E07-08, ADR-0155); a repost is only deleted.
+const unpublishable = computed(() => Boolean(found.value?.own && publishedId.value && !repostOf.value))
+const takenOff = computed(() => (found.value ? isUnpublished(found.value.post) : false))
 
 // The blog is named apart from the author only when it is not the author's own: a topic.
 const inBlog = computed(() =>
@@ -198,6 +205,12 @@ async function goFromSheet(id: string) {
     <a :href="signInPath ?? '/auth/sign-in'" data-testid="post-sign-in-link">{{ t('post.signInToRead') }}</a>
   </section>
 
+  <section v-else-if="state.status === 'gone'" class="post post__message" data-testid="post-gone">
+    <h1 class="post__title">{{ t('post.gone') }}</h1>
+    <p class="post__muted">{{ t('post.goneText') }}</p>
+    <NuxtLink to="/">{{ t('common.home') }}</NuxtLink>
+  </section>
+
   <section v-else-if="state.status === 'error'" class="post post__message" data-testid="post-error">
     <h1 class="post__title">{{ t('post.loadFailed') }}</h1>
     <p class="post__muted" role="alert">{{ t('post.loadFailedText') }}</p>
@@ -228,7 +241,9 @@ async function goFromSheet(id: string) {
           }}</NuxtLink>
           <span aria-hidden="true"> · </span>
         </template>
-        <span v-if="found.post.status === 'draft'" data-testid="post-draft">{{ t('post.draft') }}</span>
+        <span v-if="found.post.status === 'draft'" data-testid="post-draft">{{
+          takenOff ? t('post.unpublished') : t('post.draft')
+        }}</span>
         <time v-else-if="found.post.publishedAt" :datetime="found.post.publishedAt" data-testid="post-date">{{
           dateFormat.format(new Date(found.post.publishedAt))
         }}</time>
@@ -250,6 +265,7 @@ async function goFromSheet(id: string) {
         :hide-post-id="hideable"
         :pin-state="pinState"
         :pin="pin"
+        :unpublish="unpublishable ? unpublish : undefined"
       />
     </header>
     <h1 v-if="found.post.title" class="post__title" data-testid="post-title" dir="auto">

@@ -35,6 +35,8 @@ export type PostLookup =
   | { status: 'not-found' }
   // The author hid the profile and keeps the posts from guests (E04-10, ADR-0128).
   | { status: 'sign-in' }
+  // The author took the post off (E07-08, ADR-0155): gone for everyone else until it is published again.
+  | { status: 'gone' }
   | { status: 'error' }
 
 // The id the address begins with, then the end or a hyphen and the slug.
@@ -79,6 +81,7 @@ export async function lookUpPost(
     const { data: post, response } = await client.GET('/api/v1/posts/{id}', { params: { path: { id } } })
     if (!post) {
       if (response.status === 403) return { status: 'sign-in' }
+      if (response.status === 410) return { status: 'gone' }
       return response.status === 404 ? { status: 'not-found' } : { status: 'error' }
     }
     const { data: blog, response: blogResponse } = await client.GET('/api/v1/profiles/{id}', {
@@ -118,6 +121,27 @@ async function authorOf(client: ApiClient, post: Post, blog: Profile): Promise<P
 export async function deletePost(client: ApiClient, id: string): Promise<number> {
   const { response } = await client.DELETE('/api/v1/posts/{id}', { params: { path: { id } } })
   return response.status
+}
+
+/**
+ * Whether the post is one its author took off (E07-08, ADR-0155): a draft again that keeps the date of its first
+ * publication. The author sees it marked «снят с публикации».
+ */
+export function isUnpublished(post: Pick<Post, 'status' | 'publishedAt'>): boolean {
+  return post.status === 'draft' && Boolean(post.publishedAt)
+}
+
+/**
+ * Takes the reader's own published post off (E07-08, ADR-0155): POST /api/v1/posts/{id}/unpublish. The post as it now
+ * is, a draft with its address kept, or the API's status when it refused: 401, 403 (`posts.not_author`), 404 or 409
+ * (`posts.not_published`, `posts.repost_not_editable`).
+ */
+export async function unpublishPost(
+  client: ApiClient,
+  id: string,
+): Promise<{ post: Post } | { status: number }> {
+  const { data, response } = await client.POST('/api/v1/posts/{id}/unpublish', { params: { path: { id } } })
+  return data ? { post: data } : { status: response.status }
 }
 
 /**

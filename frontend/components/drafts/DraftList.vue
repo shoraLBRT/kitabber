@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The section «Черновики» (E04-11, FR-PROFILE, ADR-0132): the person's own drafts, last edited first. A row opens the
 // draft in the editor (/write?draft=<id>); «Удалить» asks first in a dialog and only then tells the page to delete.
+// A post its author took off (E07-08, ADR-0155) is here again, marked «Снят с публикации».
 // «Показать ещё» reads the next page. The states of docs/ui/README.md: skeletons while loading, a quiet text with
 // «Написать» when there are no drafts, an error with «Повторить». The page (pages/drafts.vue) holds the state.
 import { computed, ref } from 'vue'
@@ -91,6 +92,9 @@ function confirmDelete() {
               <span class="drafts__title" data-testid="draft-title">{{ titleOf(card) }}</span>
               <span class="drafts__excerpt" data-testid="draft-excerpt">{{
                 card.excerpt || t('ownDrafts.noText')
+              }}</span>
+              <span v-if="card.publishedAt" class="drafts__mark" data-testid="draft-unpublished">{{
+                t('ownDrafts.unpublished')
               }}</span>
               <time class="drafts__muted" :datetime="card.updatedAt" data-testid="draft-edited">{{
                 editedAt(card)
@@ -204,6 +208,13 @@ function confirmDelete() {
   margin: 0;
   color: var(--color-muted);
   font-size: var(--font-size-sm);
+}
+
+/* A post its author took off (E07-08, ADR-0155): the mark stands out from the date under it. */
+.drafts__mark {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 
 .drafts__write {

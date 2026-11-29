@@ -19,6 +19,7 @@ const newer: DraftCard = {
   createdAt: '2026-11-20T10:00:00Z',
   updatedAt: '2026-11-28T09:30:00Z',
   revision: 3,
+  publishedAt: null,
 }
 const older: DraftCard = {
   ...newer,
@@ -60,6 +61,14 @@ describe('DraftList', () => {
     ])
     expect(rows[0]!.get('[data-testid="draft-edited"]').text()).toBe('Изменён 28 ноября в 09:30')
     expect(rows[0]!.get('[data-testid="draft-edited"]').attributes('datetime')).toBe(newer.updatedAt)
+  })
+
+  // E07-08 (ADR-0155): a post its author took off is in the section again, marked so.
+  it('marks a post taken off and no other draft', () => {
+    const takenOff: DraftCard = { ...older, publishedAt: '2026-11-20T10:00:00Z' }
+    const rows = mountList(found([newer, takenOff])).findAll('[data-testid="draft"]')
+    expect(rows[0]!.find('[data-testid="draft-unpublished"]').exists()).toBe(false)
+    expect(rows[1]!.get('[data-testid="draft-unpublished"]').text()).toBe('Снят с публикации')
   })
 
   it('deletes only after the dialog confirms', async () => {
