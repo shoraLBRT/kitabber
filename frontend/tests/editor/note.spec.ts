@@ -1,6 +1,6 @@
 import type { BlockToolConstructorOptions } from '@editorjs/editorjs'
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import PostBlocks from '../../components/post/PostBlocks.vue'
@@ -16,14 +16,27 @@ type Kind = keyof typeof tools
 const kinds = Object.keys(tools) as Kind[]
 
 function setup(kind: Kind, data: Partial<NoteData>, readOnly = false) {
-  const tool = new tools[kind]({ data, readOnly } as unknown as BlockToolConstructorOptions<
-    Partial<NoteData>
-  >)
+  const api = {
+    blocks: { insert: vi.fn(), getBlockIndex: vi.fn(() => 2), getCurrentBlockIndex: vi.fn(() => 2) },
+    caret: { setToBlock: vi.fn() },
+    toolbar: { open: vi.fn() },
+  }
+  const tool = new tools[kind]({
+    data,
+    api,
+    block: { id: 'n1' },
+    readOnly,
+  } as unknown as BlockToolConstructorOptions<Partial<NoteData>>)
   const holder = document.createElement('div')
   holder.append(tool.render())
   document.body.append(holder)
   const field = holder.querySelector<HTMLElement>('.ce-note__text')!
-  return { tool, holder, field, save: () => tool.save(holder.firstElementChild as HTMLElement) }
+  const press = (options: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options })
+    field.dispatchEvent(event)
+    return event
+  }
+  return { api, tool, holder, field, press, save: () => tool.save(holder.firstElementChild as HTMLElement) }
 }
 
 const doc = (type: string, text: string) => ({ version: 1, blocks: [{ id: 'n1', type, data: { text } }] })
@@ -33,6 +46,17 @@ afterEach(() => {
 })
 
 describe('note tools', () => {
+  it('goes on with a text block after the box on Enter and leaves Shift+Enter to the browser', () => {
+    const { api, press } = setup('callout', { text: 'Текст' })
+    expect(press({ shiftKey: true }).defaultPrevented).toBe(false)
+    expect(api.blocks.insert).not.toHaveBeenCalled()
+
+    expect(press().defaultPrevented).toBe(true)
+    expect(api.blocks.insert).toHaveBeenCalledWith('paragraph', { text: '' }, undefined, 3, true)
+    expect(api.caret.setToBlock).toHaveBeenCalledWith(3, 'start')
+    expect(api.toolbar.open).toHaveBeenCalled()
+  })
+
   it('offer «Врезка», «Предупреждение» and «Спойлер» in the block menu with an icon', () => {
     expect(kinds.map((kind) => (tools[kind].toolbox as { title: string }).title)).toEqual([
       'Callout',

@@ -2,9 +2,11 @@
 // italic, marker, link) in a box of its own, stored as `{ text }` under the types `callout`, `warning` and `spoiler`.
 // They differ only in the box: «Врезка» is an aside on the accent line, «Предупреждение» on the warning colour, and
 // «Спойлер» a dashed box the reader opens by a click (components/post/NoteBlock.vue). In the editor the spoiler's text is
-// always shown: the author writes it. Enter at the end goes on with a text block after the box, Shift+Enter breaks the
-// line (Editor.js, as in a paragraph); text converts to and from any of them.
+// always shown: the author writes it. Enter goes on with a text block after the box, Shift+Enter breaks the
+// line; text converts to and from any of them.
 import type {
+  API,
+  BlockAPI,
   BlockTool,
   BlockToolConstructorOptions,
   ConversionConfig,
@@ -66,16 +68,25 @@ abstract class NoteTool implements BlockTool {
     ) as unknown as SanitizerConfig
   }
 
+  // Enter is the box's own (leave it for a text block after it), so Editor.js does not split the block on it.
+  static get enableLineBreaks() {
+    return true
+  }
+
   static get isReadOnlySupported() {
     return true
   }
 
   protected abstract readonly kind: NoteKind
+  private readonly api: API
+  private readonly block: BlockAPI | undefined
   private readonly readOnly: boolean
   private readonly html: string
   private field: HTMLElement | null = null
 
-  constructor({ data, readOnly }: BlockToolConstructorOptions<Partial<NoteData>>) {
+  constructor({ data, api, block, readOnly }: BlockToolConstructorOptions<Partial<NoteData>>) {
+    this.api = api
+    this.block = block
     this.readOnly = readOnly
     this.html = typeof data?.text === 'string' ? data.text : ''
   }
@@ -94,8 +105,24 @@ abstract class NoteTool implements BlockTool {
     field.dir = 'auto'
     field.innerHTML = this.html
     element.append(icon, field)
+    if (!this.readOnly) field.addEventListener('keydown', (event) => this.onKeydown(event))
     this.field = field
     return element
+  }
+
+  /** Enter goes on with an empty text block after the box; Shift+Enter is the browser's line break inside it. */
+  private onKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+    event.preventDefault()
+    event.stopPropagation()
+    const index = this.block
+      ? this.api.blocks.getBlockIndex(this.block.id)
+      : this.api.blocks.getCurrentBlockIndex()
+    if (index < 0) return
+    this.api.blocks.insert('paragraph', { text: '' }, undefined, index + 1, true)
+    this.api.caret.setToBlock(index + 1, 'start')
+    // As after Editor.js's own Enter: the «+» of the toolbar stands at the new block.
+    this.api.toolbar.open()
   }
 
   save(element: HTMLElement): NoteData {

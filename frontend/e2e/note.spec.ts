@@ -23,6 +23,9 @@ async function signIn(page: Page): Promise<void> {
 }
 
 async function addBox(page: Page, name: string, text: string) {
+  // Enter at the end of a text or of a box goes on with an empty text block; the block menu turns it into the box.
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.ce-paragraph:focus')).toHaveCount(1)
   await press(page.locator('.ce-toolbar__plus'))
   await press(page.locator('.ce-popover-item__title:visible').filter({ hasText: new RegExp(`^${name}$`) }))
   const field = page.locator('.ce-note__text').last()
