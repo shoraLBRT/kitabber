@@ -8,9 +8,11 @@ namespace Platform.Modules.Polls;
 /// <summary>
 /// Erases the votes of a deleted account (FR-ID-5, ADR-0087, ADR-0146): its ballots go, their choices with them (the
 /// key cascades), so the counts no longer hold them. The removal and the inbox record are saved together after it
-/// returns (<see cref="AccountDeletedConsumerDefinition"/>); a repeat, or an account that never voted, does nothing.
+/// returns (<see cref="PollsAccountDeletedConsumerDefinition"/>); a repeat, or an account that never voted, does
+/// nothing. The name carries the module's: the queue is named after the consumer, and another module's consumer of the
+/// same event under the same name would share it and take half of the messages.
 /// </summary>
-public sealed class AccountDeletedConsumer(PollsDbContext db) : IConsumer<AccountDeleted>
+public sealed class PollsAccountDeletedConsumer(PollsDbContext db) : IConsumer<AccountDeleted>
 {
     public async Task Consume(ConsumeContext<AccountDeleted> context)
     {
@@ -22,5 +24,5 @@ public sealed class AccountDeletedConsumer(PollsDbContext db) : IConsumer<Accoun
     }
 }
 
-/// <summary>The inbox of the Polls schema for <see cref="AccountDeletedConsumer"/> (ADR-0005).</summary>
-public sealed class AccountDeletedConsumerDefinition : ModuleConsumerDefinition<AccountDeletedConsumer, PollsDbContext>;
+/// <summary>The inbox of the Polls schema for <see cref="PollsAccountDeletedConsumer"/> (ADR-0005).</summary>
+public sealed class PollsAccountDeletedConsumerDefinition : ModuleConsumerDefinition<PollsAccountDeletedConsumer, PollsDbContext>;

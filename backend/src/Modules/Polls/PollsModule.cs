@@ -43,7 +43,7 @@ public static class PollsModule
     public static IBusRegistrationConfigurator AddPollsConsumers(this IBusRegistrationConfigurator bus)
     {
         ArgumentNullException.ThrowIfNull(bus);
-        bus.AddConsumer<AccountDeletedConsumer, AccountDeletedConsumerDefinition>();
+        bus.AddConsumer<PollsAccountDeletedConsumer, PollsAccountDeletedConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<PollsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();
