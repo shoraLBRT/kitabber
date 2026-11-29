@@ -51,6 +51,9 @@ jobs:
           "tags=$($tags -join ',')" >> $env:GITHUB_OUTPUT
       - name: Build images
         shell: pwsh
+        env:
+          # archive.ubuntu.com is not always reachable from the runners; their own Azure mirror is (#500).
+          APT_MIRROR: http://azure.archive.ubuntu.com/ubuntu
         run: ./scripts/images.ps1 -Registry '${{ steps.tags.outputs.registry }}' -Tags ('${{ steps.tags.outputs.tags }}' -split ',')
       - name: Deploy smoke test (deploy, redeploy, roll back)
         shell: pwsh

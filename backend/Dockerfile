@@ -32,8 +32,14 @@ ENTRYPOINT ["dotnet", "Platform.Api.dll"]
 FROM runtime AS workers
 # FFmpeg transcodes uploaded videos into HLS qualities and a poster (ADR-0135); the distribution's build is enough.
 USER root
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+# Retries ride out a flaky package mirror; APT_MIRROR replaces archive/security.ubuntu.com when they are unreachable
+# (CI passes the Azure mirror the GitHub runners use, #500). Empty keeps the base image's sources.
+ARG APT_MIRROR=
+RUN if [ -n "$APT_MIRROR" ]; then \
+        sed -i -E "s#https?://(archive|security)\.ubuntu\.com/ubuntu/?#${APT_MIRROR}/#g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi \
+    && apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 USER $APP_UID
 COPY --from=build /out/Workers ./
