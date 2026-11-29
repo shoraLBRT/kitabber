@@ -85,6 +85,7 @@ function move(event: KeyboardEvent) {
       variant="panel"
       testid="post-like"
       :set="likes?.set.value ?? null"
+      :reactors-of="postId ? { target: 'post', id: postId } : null"
       @choose="choose"
       @open="likes?.loadSet()"
     />

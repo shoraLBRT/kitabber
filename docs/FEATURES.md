@@ -367,7 +367,7 @@
   Клиент: раздел «Скрытый профиль» в начале `/settings/privacy`
   (`ProfilePrivacyForm.vue`, через `/bff/profile-privacy`), карточка «Профиль скрыт» с «Войти, чтобы посмотреть» в
   `BlogView.vue`, `noindex` на странице скрытого блога, «Пост только для вошедших» в `PostView.vue` (HTTP 403). Не
-  сделано: поиск и список реакций (#121) не учитывают «Показывать посты всем». Тесты: `HiddenProfileApiTests`,
+  сделано: ничего; поиск учитывает «Показывать посты всем» с #479, список оценивших — с #121 (ADR-0129). Тесты: `HiddenProfileApiTests`,
   `HiddenProfileFeedApiTests`, `SubsiteRulesTests`, `tests/settings/ProfilePrivacyForm.spec.ts`,
   `tests/blog/BlogView.spec.ts`, `tests/post/posts.spec.ts`, `e2e/hidden-profile.spec.ts`.
 - Закреплённый пост в блоге (E04-07, #120, [ADR-0126](adr/0126-pinned-post.md), FR-PROFILE): колонка
@@ -913,7 +913,16 @@
   нажатие; Escape и нажатие вне закрывают; загрузка, ошибка с «Повторить», пусто. Гость выбирает — окно входа, после
   входа выбранный вид ставится сам (`like:<пост>:<цель>:<вид>`). Тесты: `ReactionApiTests` (смена, снятие любого вида,
   400 вне набора и выключенный вид, гонка выборов), `tests/reactions/reactions.spec.ts`, `tests/likes/likes.spec.ts`,
-  `e2e/reaction-choice.spec.ts`. Не сделано: список оценивших (E10-04), шторка набора на телефоне, горячая клавиша.
+  `e2e/reaction-choice.spec.ts`. Не сделано: шторка набора на телефоне, горячая клавиша (список оценивших — E10-04, #121).
+- Список оценивших (E10-04, #121, [ADR-0129](adr/0129-reactors-list.md), FR-REACT): `GET /api/v1/posts/{postId}/reactors`
+  и `GET /api/v1/comments/{id}/reactors` (`ReactorListEndpoints` в модуле Reactions) — `CursorPage<ReactorCard>`: человек
+  своим личным блогом (имя, никнейм, аватар через `IBlogDirectory.CardsAsync`) и код его реакции, новые реакции сначала,
+  курсор `(reactedAt, accountId)`. Строки скрытых профилей видны всем; под постом владельца скрытого профиля без
+  «Показывать посты всем» гостю — 403 `reactions.sign_in_required` (через `GuestPrivacyAsync`). Чёрный список строк не
+  скрывает (как ADR-0099 §5). Клиент: в `ReactionRow.vue` после ряда — общее число («Кто оценил: N»), оно открывает
+  `ReactorListDialog.vue` (модальное окно, на телефоне нижний лист) со списком `ReactorList.vue` и «Показать ещё» через
+  `/bff/reactors`. Тесты: `ReactorListApiTests`, `tests/reactions/reactors.spec.ts`, `e2e/reactors.spec.ts`. Не сделано:
+  вкладки по видам реакций и «Подписаться» в строке.
 - Набор реакций (E02-12, #86, [ADR-0095](adr/0095-reaction-set.md), FR-REACT, FR-UI), **частично**: справочник  `reactions.reaction_set` (`code`, `title`, `position`, `enabled`; `ReactionSetEntry` в
   `backend/src/Modules/Reactions/ReactionSet.cs`), набор по умолчанию — справочные данные миграции `AddReactionSet`:
   «Нравится» (`like`), «Тепло», «Улыбка», «Браво», «Полезно», «Удивительно», «Грустно». Коды с картинками — закрытый
