@@ -9,12 +9,18 @@ namespace Platform.Modules.Editor.Blocks;
 /// Cleans the inline HTML of a text field by an allow list (ADR-0023): the formatting the editor offers — bold, italic,
 /// marker, link — and line breaks. Any other element is unwrapped and keeps its text; scripts, styles and the like go
 /// with their content. Links keep only <c>href</c> with an <c>http</c>, <c>https</c> or <c>mailto</c> address and
-/// get <c>rel="nofollow ugc noopener noreferrer"</c>. Safe to share between threads.
+/// get <c>rel="nofollow ugc noopener noreferrer"</c>. A mention (E05-21, ADR-0148) is
+/// <c>&lt;a data-mention="&lt;blog id&gt;"&gt;&lt;/a&gt;</c>: only the blog's id is kept — no address, no text — and the
+/// reader's page draws the blog's current name from the id; a <c>data-mention</c> that is not an id is dropped and the
+/// link stays an ordinary one. Safe to share between threads.
 /// </summary>
 public sealed partial class InlineHtml
 {
     /// <summary>The <c>rel</c> every link gets: user content is not endorsed and does not reach the opener.</summary>
     public const string LinkRel = "nofollow ugc noopener noreferrer";
+
+    /// <summary>The attribute of a mention: the id of the blog mentioned (ADR-0148).</summary>
+    public const string MentionAttribute = "data-mention";
 
     /// <summary>The elements a text field may hold.</summary>
     public static readonly IReadOnlySet<string> AllowedTags =
@@ -36,7 +42,7 @@ public sealed partial class InlineHtml
         _sanitizer = new HtmlSanitizer(new HtmlSanitizerOptions
         {
             AllowedTags = new HashSet<string>(AllowedTags, StringComparer.OrdinalIgnoreCase),
-            AllowedAttributes = new HashSet<string>(["href"], StringComparer.OrdinalIgnoreCase),
+            AllowedAttributes = new HashSet<string>(["href", MentionAttribute], StringComparer.OrdinalIgnoreCase),
             AllowedSchemes = new HashSet<string>(AllowedSchemes, StringComparer.OrdinalIgnoreCase),
             UriAttributes = new HashSet<string>(["href"], StringComparer.OrdinalIgnoreCase),
             // No style attribute or element is allowed, so no CSS property is either.
@@ -58,10 +64,37 @@ public sealed partial class InlineHtml
         };
         _sanitizer.PostProcessNode += (_, e) =>
         {
-            if (e.Node is IElement { LocalName: "a" } link)
+            if (e.Node is not IElement { LocalName: "a" } link)
             {
-                link.SetAttribute("rel", LinkRel);
+                return;
             }
+
+            if (link.GetAttribute(MentionAttribute) is { } mention)
+            {
+                if (Guid.TryParse(mention, out var blogId))
+                {
+                    // A mention is the id alone: the text the client sent is never shown (ADR-0148).
+                    link.RemoveAttribute("href");
+                    link.RemoveAttribute("rel");
+                    link.SetAttribute(MentionAttribute, blogId.ToString("D"));
+                    link.TextContent = string.Empty;
+                    return;
+                }
+
+                link.RemoveAttribute(MentionAttribute);
+                if (!link.HasAttribute("href"))
+                {
+                    // Not a mention and not a link: only its text is left.
+                    foreach (var child in link.ChildNodes.ToList())
+                    {
+                        e.ReplacementNodes.Add(child);
+                    }
+
+                    return;
+                }
+            }
+
+            link.SetAttribute("rel", LinkRel);
         };
     }
 
@@ -79,6 +112,12 @@ public sealed partial class InlineHtml
     public static bool HasText(string cleanedHtml)
     {
         ArgumentNullException.ThrowIfNull(cleanedHtml);
+        if (Mention().IsMatch(cleanedHtml))
+        {
+            // A mention has no stored text, but the reader sees the blog's name in its place (ADR-0148).
+            return true;
+        }
+
         var text = WebUtility.HtmlDecode(Tag().Replace(cleanedHtml, " "));
         return text.Any(c => !char.IsWhiteSpace(c) && c != ' ' && c != '​' && c != '﻿');
     }
@@ -98,4 +137,7 @@ public sealed partial class InlineHtml
 
     [GeneratedRegex("<[^>]*>", RegexOptions.CultureInvariant)]
     private static partial Regex Tag();
+
+    [GeneratedRegex("<a data-mention=\"", RegexOptions.CultureInvariant)]
+    private static partial Regex Mention();
 }

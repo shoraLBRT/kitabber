@@ -94,7 +94,7 @@ public sealed class PopularFeedEndpoints : IApiEndpoints
             .Select(r => new Ranked(r.Score, r.Post))
             .ToListAsync(ct);
         var result = page.ToPage(rows, r => new PopularFeedCursor(r.Score, r.Post.Id));
-        var views = await PostEndpoints.ViewsAsync([.. result.Items.Select(r => r.Post)], media, ct);
+        var views = await PostEndpoints.ViewsAsync([.. result.Items.Select(r => r.Post)], media, blogs, ct);
         return new CursorPage<FeedPostView>(
             await FeedPostViews.BuildAsync(views, blogs, comments, ct), result.NextCursor);
     }

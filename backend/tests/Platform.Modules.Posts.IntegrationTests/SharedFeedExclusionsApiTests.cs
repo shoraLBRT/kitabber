@@ -131,7 +131,7 @@ public sealed class SharedFeedExclusionsApiTests(MyFeedApi api) : IClassFixture<
         var post = new PostView(
             Guid.CreateVersion7(), blog ?? Guid.CreateVersion7(), author, "Заголовок", null, new JsonObject(),
             "published", "native", null, now, now, now, new Dictionary<Guid, IReadOnlyList<Media.Contracts.ImageSource>>(),
-            new Dictionary<Guid, Media.Contracts.ImagePreview>(), 0);
+            new Dictionary<Guid, Media.Contracts.ImagePreview>(), new Dictionary<Guid, PostMentionView>(), 0);
         var comment = new FeedCommentView(
             Guid.CreateVersion7(), null, commenter is null ? "Гость" : null, "Текст", commenter);
         return new FeedPostView(post, null, null, comment);

@@ -34,6 +34,7 @@ public static class PostsModule
         builder.Services.AddApiEndpoints<FreshFeedEndpoints>();
         builder.Services.AddApiEndpoints<BlogFeedEndpoints>();
         builder.Services.AddApiEndpoints<TagFeedEndpoints>();
+        builder.Services.AddApiEndpoints<TagSuggestionEndpoints>();
         builder.Services.AddSingleton<ViewSaltCache>();
         builder.Services.AddScoped<IViewCounter, BufferedViewCounter>();
         builder.Services.AddSingleton<ViewFlusher>();

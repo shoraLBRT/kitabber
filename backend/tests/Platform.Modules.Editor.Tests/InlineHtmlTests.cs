@@ -99,6 +99,24 @@ public sealed partial class InlineHtmlTests
         Assert.Equal("a &lt; b &amp; c", _html.Clean("a < b & c"));
     }
 
+    // E05-21, ADR-0148: a mention keeps the blog's id alone; the text and the address the client sent are dropped.
+    [Fact]
+    public void KeepsOnlyTheIdOfAMention()
+    {
+        const string id = "0198c0de-1111-7222-8333-944455556666";
+        Assert.Equal($"Привет, <a data-mention=\"{id}\"></a>!",
+            _html.Clean($"Привет, <a data-mention=\"{id.ToUpperInvariant()}\" href=\"https://evil.test/\" "
+                + "onclick=\"alert(1)\">@Админ <b>сайта</b></a>!"));
+        Assert.True(InlineHtml.HasText(_html.Clean($"<a data-mention=\"{id}\">@x</a>")));
+    }
+
+    [Fact]
+    public void DropsAMentionThatIsNotAnId()
+    {
+        Assert.Equal("<a href=\"https://example.test/\" rel=\"nofollow ugc noopener noreferrer\">x</a> y",
+            _html.Clean("<a data-mention=\"../admin\" href=\"https://example.test/\">x</a> <a data-mention=\"1\">y</a>"));
+    }
+
     [Fact]
     public void KeepsMailLinks()
     {

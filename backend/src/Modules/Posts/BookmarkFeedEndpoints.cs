@@ -70,7 +70,7 @@ public sealed class BookmarkFeedEndpoints : IApiEndpoints
             : await db.Posts.AsNoTracking()
                 .Where(p => ids.Contains(p.Id) && p.Status == PostStatus.Published && p.PublishedAt != null)
                 .ToListAsync(ct);
-        var views = await PostEndpoints.ViewsAsync(published, media, ct);
+        var views = await PostEndpoints.ViewsAsync(published, media, blogs, ct);
         var cards = (await FeedPostViews.BuildAsync(views, blogs, comments, ct)).ToDictionary(c => c.Post.Id);
         return TypedResults.Ok(new CursorPage<BookmarkedPostView>(
             [

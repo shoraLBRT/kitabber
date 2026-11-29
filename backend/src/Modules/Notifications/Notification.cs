@@ -30,6 +30,9 @@ public enum NotificationType
 
     /// <summary>The owner of a topic offered it to the recipient, who accepts or declines (E11-12, ADR-0121).</summary>
     TopicTransferOffer = 8,
+
+    /// <summary>Someone mentioned the recipient's personal blog in a post (E05-21, ADR-0148).</summary>
+    PostMention = 9,
 }
 
 /// <summary>
