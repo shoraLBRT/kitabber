@@ -14,7 +14,7 @@ test.describe('политика безопасности содержимого'
       "frame-ancestors 'none'",
       "object-src 'none'",
       "base-uri 'self'",
-      'frame-src https://www.youtube-nocookie.com https://rutube.ru https://vk.com https://t.me https://player.vimeo.com',
+      "frame-src 'self' https://www.youtube-nocookie.com https://rutube.ru https://vk.com https://t.me https://player.vimeo.com",
       // The fake API stands for the API on its own origin (playwright.config.ts): calls, the hub, pictures, video.
       "connect-src 'self' http://127.0.0.1:3102 ws://127.0.0.1:3102",
       "img-src 'self' data: blob: http://127.0.0.1:3102",
@@ -30,6 +30,17 @@ test.describe('политика безопасности содержимого'
 
     const second = await page.goto('/')
     expect(second!.headers()['content-security-policy']).not.toContain(`'nonce-${nonce}'`)
+  })
+
+  test('сайт может встроить в рамку только предпросмотр поста, остальные страницы — никто (ADR-0149)', async ({
+    page,
+  }) => {
+    const preview = await page.goto('/write/preview/0195f3a0-0000-7000-8000-0000000000cc')
+    expect(preview!.headers()['content-security-policy']).toContain("frame-ancestors 'self'")
+    for (const path of ['/write', '/u/boris/0195f3a0-0000-7000-8000-0000000000cc']) {
+      const other = await page.goto(path)
+      expect(other!.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
+    }
   })
 
   test('внедрённый скрипт без nonce не выполняется', async ({ page }) => {

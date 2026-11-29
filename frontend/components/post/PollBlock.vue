@@ -6,11 +6,13 @@
 // percent per option, the reader's choice marked, the number of voters. «Изменить голос» brings the choice back with the
 // vote picked (a new vote replaces the old one on the server), «Отменить голос» takes it back. The author sees the counts
 // without voting. An anonymous poll says so; no one sees who voted for what.
-// States on the figure: data-state `loading`, `vote` (the choice), `results`, `error` (with «Повторить»).
-import { computed, onMounted, ref } from 'vue'
+// States on the figure: data-state `loading`, `vote` (the choice), `results`, `error` (with «Повторить»), and
+// `preview` in the preview of a draft (E05-23, ADR-0149): the options are shown and cannot be picked, nothing is asked.
+import { computed, inject, onMounted, ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import { pollShares, type PollLookup, type PollView, type PollVoteResult } from '../../api/polls'
 import type { PollData } from '../../utils/polls'
+import { postPreviewKey } from '../../utils/post-preview'
 import { t } from '../../i18n'
 
 const props = defineProps<{ poll: PollData }>()
@@ -19,7 +21,8 @@ const account = useAccount()
 const requireAccount = useRequireAccount()
 const toast = useToast()
 
-const status = ref<'loading' | 'found' | 'error'>('loading')
+const preview = inject(postPreviewKey, false)
+const status = ref<'loading' | 'found' | 'error' | 'preview'>(preview ? 'preview' : 'loading')
 const view = ref<PollView | null>(null)
 const picked = ref<string[]>([])
 const changing = ref(false)
@@ -48,7 +51,9 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  if (!preview) void load()
+})
 
 function toggle(option: string, on: boolean) {
   if (props.poll.multiple)
@@ -189,6 +194,9 @@ function cancel() {
           t('post.pollRetry')
         }}</UiButton>
       </div>
+      <p v-else-if="status === 'preview'" class="poll-block__footer" data-testid="poll-preview">
+        {{ t('post.pollPreview') }}
+      </p>
       <div v-else class="poll-block__footer">
         <UiButton
           v-if="!account.signedIn"

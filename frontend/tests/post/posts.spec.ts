@@ -326,6 +326,33 @@ describe('PostView', () => {
     }
   })
 
+  // E05-23 (ADR-0149): the preview draws the same header, title and blocks, and nothing that acts on the post.
+  it('in the preview shows the post without the menu, the comments, the reposts and the action panel', () => {
+    const draft = { ...post, status: 'draft' }
+    const found: PostLookup = {
+      status: 'found',
+      post: draft,
+      blog: anna,
+      author: anna,
+      path: postPath(anna, draft),
+      own: true,
+    }
+    const page = mountView(found)
+    const preview = mount(PostView, { props: { state: found, preview: true }, global: { stubs } })
+
+    expect(preview.get('h1').text()).toBe('Привет, мир')
+    expect(preview.get('[data-testid="post-author"]').text()).toContain('Анна')
+    expect(preview.get('[data-testid="post-draft"]').text()).toContain('черновик')
+    expect(preview.get('[data-testid="post-blocks"]').html()).toBe(
+      page.get('[data-testid="post-blocks"]').html(),
+    )
+    expect(page.find('button[aria-label="Меню поста"]').exists()).toBe(true)
+    expect(preview.find('button[aria-label="Меню поста"]').exists()).toBe(false)
+    expect(preview.find('[role="toolbar"]').exists()).toBe(false)
+    expect(preview.find('#comments').exists()).toBe(false)
+    expect(preview.find('[data-testid="post-reposts-stub"]').exists()).toBe(false)
+  })
+
   it('offers the author pinning only for a published post in their own blog (E04-07)', async () => {
     const menu = async (state: PostLookup) => {
       const wrapper = mountView(state)

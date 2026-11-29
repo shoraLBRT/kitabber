@@ -15,6 +15,16 @@ export interface CspSettings {
   issuer: string
   /** More origins of pictures (imgproxy or a CDN in front of it on another origin), comma separated. */
   imageOrigins: string
+  /**
+   * The page may be framed by the site itself: only the preview of a post (E05-23, ADR-0149), which the editor frames
+   * at the width of a phone. Every other page keeps `frame-ancestors 'none'`.
+   */
+  framedBySelf?: boolean
+}
+
+/** The pages the site itself may frame (ADR-0149): the preview of a post, /write/preview/<id>. */
+export function isFramedBySelf(path: string): boolean {
+  return path.startsWith('/write/preview/')
 }
 
 /** The origin of an http(s) address, or null for '' and anything else. */
@@ -56,9 +66,10 @@ export function buildCsp(settings: CspSettings): string {
     ['media-src', unique(["'self'", 'blob:', api])],
     // hls.js runs its demuxer in a worker made from a blob.
     ['worker-src', ["'self'", 'blob:']],
-    // Only the players of the embed block (ADR-0140).
-    ['frame-src', [...embedFrameOrigins]],
-    ['frame-ancestors', ["'none'"]],
+    // The site's own preview of a post (ADR-0149) and the players of the embed block (ADR-0140). The editor is reached
+    // by moving inside the app, so its page keeps the policy of the first page opened: 'self' is on every page.
+    ['frame-src', ["'self'", ...embedFrameOrigins]],
+    ['frame-ancestors', [settings.framedBySelf ? "'self'" : "'none'"]],
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
     // Sign-out posts to the site, which redirects the browser to the provider's end of session.

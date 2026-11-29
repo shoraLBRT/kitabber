@@ -8,12 +8,15 @@
 // feed handed over with «Развернуть» (E05-29, ADR-0055). With `saveDraft` the post is a draft with autosave (E05-22,
 // ADR-0131): the text is kept in the browser at once and on the server a moment later, the footer says where it is,
 // `draft` reopens a saved draft, an unsaved text from the browser comes back over it, and a draft changed in another
-// tab is not overwritten — the text here becomes a separate draft and the editor says so.
+// tab is not overwritten — the text here becomes a separate draft and the editor says so. «Предпросмотр» (E05-23,
+// ADR-0149) saves the text first and shows the saved draft as the post page draws it, in the views of a computer and a
+// phone (PostPreview); a guest gets the sign-in window instead, a failed save a toast.
 import { ChevronDown, Redo2, Undo2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import BlockEditor from './BlockEditor.vue'
 import EditorKeyboardBar from './EditorKeyboardBar.vue'
 import EditorWindow from './EditorWindow.vue'
+import PostPreview from './PostPreview.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiMenu from '../ui/UiMenu.vue'
 import { emptyDocument, isEmptyDocument, type PostDocument } from '../../editor/document'
@@ -244,6 +247,31 @@ async function submit() {
   }
 }
 
+const previewOpen = ref(false)
+const previewing = ref(false)
+const previewed = ref<{ id: string; revision: number | null } | null>(null)
+
+// The preview shows what the server keeps (its pictures, mentions, link cards and polls): the last change goes first.
+async function openPreview() {
+  if (previewing.value || !autosave) return
+  previewing.value = true
+  try {
+    await editor.value?.flush()
+    await nextTick()
+    await autosave.flush()
+    const id = autosave.draftId()
+    if (autosave.state.value === 'local') return emit('unauthorized')
+    if (!id || autosave.state.value === 'failed') {
+      toast.show(t('editor.previewFailed'), { tone: 'error' })
+      return
+    }
+    previewed.value = { id, revision: autosave.revision() }
+    previewOpen.value = true
+  } finally {
+    previewing.value = false
+  }
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
   event.preventDefault()
@@ -364,6 +392,16 @@ onBeforeUnmount(() => {
         >{{ saveLabel }}</span
       >
       <UiButton
+        v-if="autosave"
+        variant="secondary"
+        :disabled="empty"
+        :loading="previewing"
+        data-testid="editor-preview"
+        @click="openPreview"
+      >
+        {{ t('editor.previewOpen') }}
+      </UiButton>
+      <UiButton
         :disabled="empty"
         :loading="publishing"
         :title="t('editor.publishHint')"
@@ -374,6 +412,12 @@ onBeforeUnmount(() => {
       </UiButton>
     </template>
   </EditorWindow>
+  <PostPreview
+    v-if="previewed"
+    v-model:open="previewOpen"
+    :draft-id="previewed.id"
+    :revision="previewed.revision"
+  />
 </template>
 
 <style scoped>

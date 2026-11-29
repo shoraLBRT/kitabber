@@ -8,6 +8,8 @@ declare module '#app' {
     writeButton?: boolean
     /** `true` puts the sections of the settings in the desktop's right column (E04-08, docs/ui/settings.md). */
     settingsNav?: boolean
+    /** `true` on the preview of a post (E05-23, ADR-0149): a page framed by the editor, without the cookie banner. */
+    preview?: boolean
   }
 }
 

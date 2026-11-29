@@ -455,4 +455,66 @@ describe('PostEditor with autosave', () => {
     expect(publish.mock.calls[0]![0]).toMatchObject({ draftId, revision: 1 })
     expect(Object.keys(localStorage).filter((key) => key.startsWith('posts.draft'))).toEqual([])
   })
+
+  // E05-23 (ADR-0149): «Предпросмотр» saves the last change first and frames the preview page of the saved draft.
+  describe('preview', () => {
+    const previewButton = () => page().get('[data-testid="editor-preview"]')
+    const frame = () => page().find('[data-testid="preview-frame"]')
+
+    it('waits for text, saves the text at once and frames the saved draft', async () => {
+      const saveDraft = vi.fn(async (_: DraftSaveInput) => saved(draftId, 3))
+      await mountWithDrafts(saveDraft)
+      expect(previewButton().attributes('disabled')).toBeDefined()
+
+      await type('Посмотрю, как выйдет')
+      await previewButton().trigger('click')
+      await flushPromises()
+
+      // No pause in the writing is waited for: the preview needs what the server keeps now.
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+      expect(frame().attributes('src')).toBe(`/write/preview/${draftId}?v=3`)
+      expect(page().get('.ui-dialog__title').text()).toBe('Предпросмотр поста')
+    })
+
+    it('asks a guest to sign in instead', async () => {
+      await mountWithDrafts(
+        vi.fn(async (_: DraftSaveInput): Promise<DraftSaveOutcome> => ({ status: 'unauthorized' })),
+      )
+      await type('Пишу без входа')
+      await previewButton().trigger('click')
+      await flushPromises()
+
+      expect(wrapper.emitted('unauthorized')).toHaveLength(1)
+      expect(frame().exists()).toBe(false)
+    })
+
+    it('says so in a toast when the draft could not be saved', async () => {
+      await mountWithDrafts(
+        vi.fn(async (_: DraftSaveInput): Promise<DraftSaveOutcome> => ({ status: 'error' })),
+      )
+      await type('Нет связи')
+      await previewButton().trigger('click')
+      await flushPromises()
+
+      expect(useToast().toasts.at(-1)?.message).toBe(
+        'Не удалось сохранить черновик для предпросмотра. Попробуйте ещё раз.',
+      )
+      expect(frame().exists()).toBe(false)
+    })
+
+    it('closes the preview on Escape and keeps the editor open', async () => {
+      await mountWithDrafts(vi.fn(async (_: DraftSaveInput) => saved()))
+      await type('Текст')
+      await previewButton().trigger('click')
+      await flushPromises()
+
+      page()
+        .get('[data-testid="preview-view-desktop"]')
+        .element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await flushPromises()
+
+      expect(frame().exists()).toBe(false)
+      expect(wrapper.emitted('close')).toBeUndefined()
+    })
+  })
 })

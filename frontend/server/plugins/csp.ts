@@ -2,7 +2,7 @@
 // inline scripts Nuxt puts in the head and at the end of the body (its payload and config) and into the header;
 // the app's own markup (posts, comments, teleports) never gets it, so a script that reached it does not run.
 // NUXT_CSP_MODE: enforce (default), report-only, off (`nuxt dev`); origins come from the runtime config.
-import { addNonce, buildCsp, cspHeaderName, newNonce } from '../utils/csp'
+import { addNonce, buildCsp, cspHeaderName, isFramedBySelf, newNonce } from '../utils/csp'
 
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('render:html', (html, { event }) => {
@@ -26,6 +26,7 @@ export default defineNitroPlugin((nitroApp) => {
         apiBase: String(config.public.apiBase),
         issuer: String(config.oidc.issuer),
         imageOrigins: String(config.csp.imageOrigins),
+        framedBySelf: isFramedBySelf(event.path),
       }),
     }
   })
