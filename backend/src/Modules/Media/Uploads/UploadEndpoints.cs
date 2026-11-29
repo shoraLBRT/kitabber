@@ -121,7 +121,7 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
         ["file"] = ["Выберите непустой файл."],
     });
 
-    private static UploadedMedia View(MediaFile file, MediaVideo? video) => new(
+    internal static UploadedMedia View(MediaFile file, MediaVideo? video = null) => new(
         file.Id,
         file.Kind.ToString().ToLowerInvariant(),
         file.ContentType,
@@ -131,7 +131,7 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
         file is { PreviewColor: { } color, PreviewImage: { } image } ? ImagePreview.FromWebP(color, image) : null,
         video is null ? null : VideoState.Of(video));
 
-    private static string MegabytesOf(long bytes) =>
+    internal static string MegabytesOf(long bytes) =>
         Math.Round(bytes / (double)MediaLimits.Megabyte, 1).ToString("0.#", CultureInfo.InvariantCulture);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
