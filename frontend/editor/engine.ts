@@ -15,6 +15,7 @@ import { VideoTool, type VideoToolConfig } from './video'
 import { EmbedTool } from './embed'
 import { LinkCardTool } from './link-card'
 import { CodeTool } from './code'
+import { PollTool } from './poll'
 import { acceptFiles, type FileBlock } from './files'
 import { QuoteTool } from './quote'
 import { TextTool } from './text'
@@ -80,6 +81,7 @@ const messages = {
     Embed: t('editor.embedBlock'),
     'Link card': t('editor.linkCardBlock'),
     Code: t('editor.codeBlock'),
+    Poll: t('editor.pollBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -164,6 +166,9 @@ export const createEditorJs: CreateEngine = async ({
       linkCard: { class: LinkCardTool as unknown as ToolConstructable },
       // «Код», E05-15: plain text in a monospace field and its language; the post page highlights it (code.ts, ADR-0145).
       code: { class: CodeTool as unknown as ToolConstructable },
+      // «Опрос», E05-16: a question, its options and settings; the server gives the ids and keeps the votes (poll.ts,
+      // ADR-0146).
+      poll: { class: PollTool as unknown as ToolConstructable },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.
       link: { class: LinkTool as unknown as ToolConstructable },

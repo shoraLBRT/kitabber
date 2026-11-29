@@ -1362,6 +1362,121 @@ written.set('0195f3a0-0000-7000-8000-0000000000cb', {
   images: {},
 })
 
+// Polls (E05-16, ADR-0146, e2e/poll.spec.ts): saving a post gives its poll blocks the server's ids — a poll keeps its id
+// only when the author's earlier save gave it — and GET/PUT/DELETE /api/v1/polls/{id}[/vote] keep one vote per account.
+// Tests run in parallel against this one fake, so the votes are kept per client (x-forwarded-for): each test counts
+// only its own. The counts come to a voter and to the author.
+const polls = new Map() // poll id -> { author, postId, anonymous, multiple, options: [id], votes: Map(client -> Map(account -> [option])) }
+
+function fillPolls(body, account, postId) {
+  for (const block of body?.blocks ?? []) {
+    if (block?.type !== 'poll' || !block.data) continue
+    const known = polls.get(block.data.poll)
+    const poll =
+      known && known.author === account && known.postId === postId
+        ? known
+        : { author: account, postId, votes: new Map(), options: [] }
+    const id = poll === known ? block.data.poll : randomUUID()
+    const options = (block.data.options ?? []).map((option) => ({
+      id: poll.options.includes(option.id) ? option.id : randomUUID(),
+      text: option.text,
+    }))
+    Object.assign(poll, {
+      anonymous: block.data.anonymous === true,
+      multiple: block.data.multiple === true,
+      options: options.map((option) => option.id),
+    })
+    polls.set(id, poll)
+    block.data = { ...block.data, poll: id, options }
+  }
+}
+
+const pollPostId = '0195f3a0-0000-7000-8000-0000000000cc'
+const pollId = '0195f3a0-0000-7000-8000-0000000000d1'
+polls.set(pollId, {
+  author: blogs[1].owner,
+  postId: pollPostId,
+  anonymous: false,
+  multiple: false,
+  options: ['0195f3a0-0000-7000-8000-0000000000d2', '0195f3a0-0000-7000-8000-0000000000d3'],
+  votes: new Map(),
+})
+written.set(pollPostId, {
+  ...arabicPost,
+  id: pollPostId,
+  blogId: blogs[1].id,
+  authorAccountId: blogs[1].owner,
+  title: 'Опрос Бориса',
+  body: {
+    version: 1,
+    blocks: [
+      {
+        id: 'poll1',
+        type: 'poll',
+        data: {
+          poll: pollId,
+          question: 'Чай или кофе?',
+          options: [
+            { id: '0195f3a0-0000-7000-8000-0000000000d2', text: 'Чай' },
+            { id: '0195f3a0-0000-7000-8000-0000000000d3', text: 'Кофе' },
+          ],
+          anonymous: false,
+          multiple: false,
+        },
+      },
+    ],
+  },
+  images: {},
+})
+
+function pollView(id, poll, account, client) {
+  const votes = poll.votes.get(client) ?? new Map()
+  const mine = account ? (votes.get(account) ?? []) : []
+  const voters = votes.size
+  const counts = poll.options.map((option) => [...votes.values()].filter((v) => v.includes(option)).length)
+  const results =
+    account && (mine.length > 0 || account === poll.author)
+      ? {
+          voters,
+          options: poll.options.map((option, index) => ({
+            id: option,
+            votes: counts[index],
+            percent: voters === 0 ? 0 : Math.round((counts[index] * 100) / voters),
+          })),
+        }
+      : null
+  return { id, anonymous: poll.anonymous, multiple: poll.multiple, mine, results }
+}
+
+async function pollRequest(request, response, id, vote) {
+  const poll = polls.get(id)
+  if (!poll || written.get(poll.postId)?.status !== 'published')
+    return send(response, 404, { status: 404, code: 'polls.not_found' })
+  const account = subject(request)
+  const client = clientOf(request)
+  if (!vote) return send(response, 200, pollView(id, poll, account, client))
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  if (!poll.votes.has(client)) poll.votes.set(client, new Map())
+  const votes = poll.votes.get(client)
+  if (request.method === 'DELETE') {
+    votes.delete(account)
+    return send(response, 200, pollView(id, poll, account, client))
+  }
+  const input = JSON.parse((await readBody(request)) || '{}')
+  const options = Array.isArray(input.options) ? input.options : []
+  if (
+    options.length === 0 ||
+    (!poll.multiple && options.length > 1) ||
+    options.some((option) => !poll.options.includes(option))
+  )
+    return send(response, 400, { status: 400, code: 'validation', detail: 'Pick an option of this poll.' })
+  votes.set(
+    account,
+    poll.options.filter((option) => options.includes(option)),
+  )
+  return send(response, 200, pollView(id, poll, account, client))
+}
+
 async function writePost(request, response, url) {
   const account = subject(request)
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
@@ -1395,6 +1510,8 @@ async function writePost(request, response, url) {
   const own = blogs.find((blog) => blog.owner === account)
   const now = new Date().toISOString()
   fillLinkCards(input.body, account)
+  const postId = existing?.id ?? randomUUID()
+  fillPolls(input.body, account, postId)
   const fields = {
     blogId: input.blogId ?? existing?.blogId ?? own?.id ?? blogs[0].id,
     title: (input.title ?? '').trim() || null,
@@ -1406,7 +1523,7 @@ async function writePost(request, response, url) {
   const saved = existing
     ? Object.assign(existing, fields, { revision: (existing.revision ?? 1) + 1 })
     : {
-        id: randomUUID(),
+        id: postId,
         revision: 1,
         authorAccountId: account,
         status: 'draft',
@@ -3271,6 +3388,9 @@ createServer(async (request, response) => {
     return linkPreview(request, response, url)
   if (url.pathname === '/api/v1/link-cards' && request.method === 'POST')
     return makeLinkCard(request, response)
+  const poll = /^\/api\/v1\/polls\/([^/]+)(\/vote)?$/.exec(url.pathname)
+  if (poll && (poll[2] ? ['PUT', 'DELETE'].includes(request.method) : request.method === 'GET'))
+    return pollRequest(request, response, poll[1], Boolean(poll[2]))
   const video = /^\/api\/v1\/media\/([^/]+)\/video(?:\/([a-z0-9_]+\.(?:m3u8|ts|jpg)))?$/.exec(url.pathname)
   if (video && request.method === 'GET')
     return video[2] ? videoFile(response, video[1], video[2]) : videoOf(request, response, video[1])
