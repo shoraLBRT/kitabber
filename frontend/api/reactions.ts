@@ -185,6 +185,39 @@ export async function changeReaction(
   }
 }
 
+// The list of those who reacted (E10-04, ADR-0129): GET /api/v1/posts/{postId}/reactors and
+// /api/v1/comments/{id}/reactors, the newest reactions first, page by page with a cursor, each person by their personal
+// blog with the kind they put. A guest gets 403 under a post whose author shows posts to signed-in readers only.
+export type ReactorCard = components['schemas']['ReactorCard']
+export type ReactorPage = components['schemas']['CursorPageOfReactorCard']
+
+export type ReactorListLookup = { status: 'found'; page: ReactorPage } | { status: 'error' }
+
+/** One page of the list: the first without a cursor, the next with the previous page's `nextCursor`. */
+export async function loadReactors(
+  client: ApiClient,
+  target: ReactionTarget,
+  id: string,
+  cursor?: string | null,
+): Promise<ReactorListLookup> {
+  try {
+    const query = cursor ? { cursor } : {}
+    const { data } =
+      target === 'post'
+        ? await client.GET('/api/v1/posts/{postId}/reactors', { params: { path: { postId: id }, query } })
+        : await client.GET('/api/v1/comments/{id}/reactors', { params: { path: { id }, query } })
+    return data ? { status: 'found', page: data } : { status: 'error' }
+  } catch {
+    return { status: 'error' }
+  }
+}
+
+/** Adds a later page to the rows already shown, leaving out any person who is already there. */
+export function appendReactors(shown: ReactorCard[], page: ReactorPage): ReactorCard[] {
+  const seen = new Set(shown.map((card) => card.blogId))
+  return [...shown, ...page.items.filter((card) => !seen.has(card.blogId))]
+}
+
 /** One reaction the platform offers (E02-12, ADR-0095): its code, which is the code of its picture, and its name. */
 export type ReactionSetItem = components['schemas']['ReactionSetItem']
 

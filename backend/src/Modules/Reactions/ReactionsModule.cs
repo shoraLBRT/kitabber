@@ -11,7 +11,8 @@ namespace Platform.Modules.Reactions;
 
 /// <summary>
 /// The Reactions module in the API host (ADR-0061): reactions on posts and comments, their API and their database. It needs
-/// the Posts module (<c>IPostDirectory</c>) and the Comments module (<c>ICommentDirectory</c>) registered in the same
+/// the Posts module (<c>IPostDirectory</c>), the Comments module (<c>ICommentDirectory</c>) and the Blogs module
+/// (<c>IBlogDirectory</c>, for the list of those who reacted, ADR-0129) registered in the same
 /// host, and offers other modules <see cref="ILikeCounts"/> (ADR-0062) and <see cref="IReactionRatings"/> (ADR-0081)
 /// and <see cref="IBookmarkList"/> (ADR-0116).
 /// </summary>
@@ -30,6 +31,7 @@ public static class ReactionsModule
         builder.Services.AddScoped<IBookmarkList, BookmarkList>();
         builder.Services.AddApiEndpoints<ReactionEndpoints>();
         builder.Services.AddApiEndpoints<ReactionSetEndpoints>();
+        builder.Services.AddApiEndpoints<ReactorListEndpoints>();
         builder.Services.AddApiEndpoints<BookmarkEndpoints>();
         return builder;
     }

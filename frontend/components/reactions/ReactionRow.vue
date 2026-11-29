@@ -11,9 +11,15 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { SmilePlus } from 'lucide-vue-next'
 import ReactionIcon from './ReactionIcon.vue'
+import ReactorListDialog from './ReactorListDialog.vue'
 import type { ReactionSetState } from './ReactionSet.vue'
 import UiButton from '../ui/UiButton.vue'
-import { sortReactions, type ReactionCount, type ReactionKind } from '../../api/reactions'
+import {
+  sortReactions,
+  type ReactionCount,
+  type ReactionKind,
+  type ReactionTarget,
+} from '../../api/reactions'
 import { reactionGraphic } from '../../utils/reaction-graphics'
 import { formatNumber, t } from '../../i18n'
 
@@ -33,6 +39,11 @@ const props = withDefaults(
     testid?: string
     /** The set of reactions to choose from (the directory); `null` until it is first opened. */
     set?: ReactionSetState | null
+    /**
+     * Whose reactions these are (E10-04): the row ends with the total count, which opens the list of those who
+     * reacted; `null` shows no total.
+     */
+    reactorsOf?: { target: ReactionTarget; id: string } | null
   }>(),
   {
     always: () => ['like'],
@@ -42,6 +53,7 @@ const props = withDefaults(
     variant: 'panel',
     testid: 'like',
     set: null,
+    reactorsOf: null,
   },
 )
 
@@ -76,6 +88,18 @@ const shown = computed(() =>
   sortReactions(props.reactions, props.always).filter((r) => reactionGraphic(r.kind) !== null),
 )
 const mine = computed(() => props.reactions.find((r) => r.mine)?.kind ?? null)
+
+// The total of every kind (E10-04): pressing it opens the list of those who reacted; the dialog is made on the first
+// press, so a page of comments does not carry one per comment.
+const total = computed(() => props.reactions.reduce((sum, r) => sum + r.count, 0))
+const reactorsOpen = ref(false)
+const reactorsMade = ref(false)
+
+function openReactors() {
+  hide()
+  reactorsMade.value = true
+  reactorsOpen.value = true
+}
 const options = computed(() =>
   props.set?.status === 'found' ? props.set.items.filter((item) => reactionGraphic(item.code)) : [],
 )
@@ -238,6 +262,24 @@ onBeforeUnmount(() => {
     >
       <SmilePlus class="reaction__chooser-icon" aria-hidden="true" />
     </button>
+    <button
+      v-if="reactorsOf && total > 0"
+      type="button"
+      class="reaction reaction--reactors"
+      :aria-label="t('reactors.open', { count: formatNumber(total) })"
+      :title="t('reactors.title')"
+      aria-haspopup="dialog"
+      :data-testid="`${testid}-reactors`"
+      @click="openReactors"
+    >
+      {{ formatNumber(total) }}
+    </button>
+    <ReactorListDialog
+      v-if="reactorsOf && reactorsMade"
+      :id="reactorsOf.id"
+      v-model:open="reactorsOpen"
+      :target="reactorsOf.target"
+    />
 
     <span
       v-if="open"
@@ -378,6 +420,18 @@ onBeforeUnmount(() => {
 
 .reaction--chooser {
   color: var(--color-muted);
+}
+
+/* The total that opens the list of those who reacted (E10-04): a quiet number after the chips. */
+.reaction--reactors {
+  min-width: var(--size-touch);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline dotted;
+}
+
+.reaction--reactors:hover {
+  color: var(--color-accent);
 }
 
 .reactions--panel .reaction--chooser {

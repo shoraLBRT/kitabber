@@ -229,6 +229,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         variant="compact"
         testid="comment-like"
         :set="tree.likes.value?.set.value ?? null"
+        :reactors-of="{ target: 'comment', id: comment.id }"
         @choose="chooseReaction"
         @open="tree.likes.value?.loadSet()"
       />

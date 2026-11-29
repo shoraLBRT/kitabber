@@ -1812,6 +1812,40 @@ function postReactions(request, response, postId) {
   })
 }
 
+// Who reacted (E10-04, ADR-0129): GET /api/v1/posts/{postId}/reactors and /api/v1/comments/{id}/reactors. The fixed
+// likes are «Оценивший 1…N»; the person's own reaction comes first, as the newest, by their personal blog. Pages are of
+// two rows unless `limit` says otherwise, so a test sees «Показать ещё» on the three likes of the post in the topic.
+function reactorList(request, response, url, target, id) {
+  const known =
+    target === 'post'
+      ? posts.some((item) => item.id === id) || written.has(id)
+      : comments.some((item) => item.id === id)
+  if (!known)
+    return send(response, 404, {
+      status: 404,
+      code: target === 'post' ? 'reactions.post_not_found' : 'reactions.comment_not_found',
+    })
+  const key = `${target}:${id}`
+  const reader = subject(request)
+  const cards = []
+  const mine = reader ? ownReactions.get(clientOf(request))?.get(key) : null
+  const own = mine && blogs.find((item) => item.type === 'personal' && item.owner === reader)
+  if (own)
+    cards.push({ blogId: own.id, name: own.name, nickname: own.nickname, avatarSources: [], kind: mine })
+  for (let i = 1; i <= (othersLikes.get(key) ?? 0); i++)
+    cards.push({
+      blogId: `0195f3a0-0000-7000-8000-${String(910000000000 + i)}`,
+      name: `Оценивший ${i}`,
+      nickname: `liker${i}`,
+      avatarSources: [],
+      kind: 'like',
+    })
+  const limit = Number(url.searchParams.get('limit') ?? 2)
+  const offset = Number(url.searchParams.get('cursor') ?? 0)
+  const nextCursor = offset + limit < cards.length ? String(offset + limit) : null
+  return send(response, 200, { items: cards.slice(offset, offset + limit), nextCursor })
+}
+
 async function changeReaction(request, response, target, id) {
   const account = subject(request)
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
@@ -2760,6 +2794,10 @@ createServer(async (request, response) => {
     return changeBookmark(request, response, bookmarkTarget === 'posts' ? 'post' : 'comment', bookmarkId)
   const [, reactedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/reactions$/) ?? []
   if (reactedPost && request.method === 'GET') return postReactions(request, response, reactedPost)
+  const [, reactorsTarget, reactorsId] =
+    url.pathname.match(/^\/api\/v1\/(posts|comments)\/([^/]+)\/reactors$/) ?? []
+  if (reactorsTarget && request.method === 'GET')
+    return reactorList(request, response, url, reactorsTarget === 'posts' ? 'post' : 'comment', reactorsId)
   const [, reactionTarget, reactionId] =
     url.pathname.match(/^\/api\/v1\/(posts|comments)\/([^/]+)\/reaction$/) ?? []
   if (reactionTarget && ['PUT', 'DELETE'].includes(request.method))

@@ -3,7 +3,8 @@
     <!--
       The Reactions module (FR-REACT, ADR-0061): likes on posts and comments, and later the set of reactions, the list
       of those who reacted and the rating. Its tables live in the schema `reactions`; it knows the person only by the
-      account_id (FR-ID-1) and asks about a post or a comment through Posts.Contracts and Comments.Contracts.
+      account_id (FR-ID-1), asks about a post or a comment through Posts.Contracts and Comments.Contracts, and shows
+      the people who reacted by their personal blogs through Blogs.Contracts (ADR-0129).
     -->
     <PropertyGroup>
         <RootNamespace>Platform.Modules.Reactions</RootNamespace>
@@ -17,6 +18,7 @@
         <ProjectReference Include="../../Http/Platform.Http.csproj" />
         <ProjectReference Include="../../Messaging/Platform.Messaging.csproj" />
         <ProjectReference Include="../../Persistence/Platform.Persistence.csproj" />
+        <ProjectReference Include="../Blogs.Contracts/Platform.Modules.Blogs.Contracts.csproj" />
         <ProjectReference Include="../Comments.Contracts/Platform.Modules.Comments.Contracts.csproj" />
         <ProjectReference Include="../Identity.Contracts/Platform.Modules.Identity.Contracts.csproj" />
         <ProjectReference Include="../Posts.Contracts/Platform.Modules.Posts.Contracts.csproj" />
