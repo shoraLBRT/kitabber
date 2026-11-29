@@ -336,6 +336,19 @@
   иконкой Lucide на `--color-surface-subtle`, спойлер — кнопка «Показать спойлер» с `aria-expanded`, текст в DOM только
   после нажатия (поиск по странице и дерево доступности до того его не видят; в ленте спойлер тоже закрыт). Текст всех
   трёх идёт в поиск по сайту (`PostText`). Не сделано: блоки в быстром посте, спойлер внутри строки.
+- Упоминания и хэштеги с подсказкой (E05-21, #137, [ADR-0148](adr/0148-mentions-and-hashtag-suggestions.md),
+  предложено): упоминание — `<a data-mention="<id блога>"></a>` в текстовом поле; `InlineHtml` оставляет у него только
+  id (ни адреса, ни текста), `PostMentions` читает упомянутые блоги текстовых полей. `PostView.mentions` — блоги по id с
+  текущими именем и ником (одним `CardsAsync` на страницу); клиент (`utils/inline-html.ts`) рисует ссылку `/u/<ник>` с
+  `@Имя`, пропавший блог — «удалённый аккаунт». Публикация шлёт `PostMentioned` со всеми упомянутыми блогами, правка
+  опубликованного поста — только с новыми, не больше 20; `PostMentionedNotificationsConsumer` уведомляет владельцев
+  личных блогов (тип `post_mention`, ключ `post-mention:<пост>`), не автора, не при блокировке в любую сторону.
+  `GET /api/v1/tags/suggestions?q=` (`TagSuggestionEndpoints`): теги постов, опубликованных за 90 дней, по префиксу,
+  частые первыми, до 8; только для вошедших, политика `posts.tag-suggestions` (60/мин на аккаунт), кэш префикса 5 мин. Редактор — `components/editor/EditorSuggestions.vue` (после `@`/`#` пауза 250 мс, ↑↓ Enter/Tab Esc, нажатие;
+  блоги — `/bff/search-blogs?kind=personal`, теги — `/bff/tag-suggestions`), `editor/mentions.ts` (триггер, имена в
+  вернувшемся черновике). Тесты: `InlineHtmlTests`, `PostMentionsTests`, `PostMentionApiTests`, `NotificationRulesTests`,
+  `NotificationGenerationTests`, `tests/editor/mentions.spec.ts`, `tests/editor/EditorSuggestions.spec.ts`,
+  `e2e/mentions.spec.ts`. Не сделано: упоминания с подсказкой в комментариях (E09-11, #148), индекс тегов под префикс.
 - Content-Security-Policy (#497, [ADR-0141](adr/0141-content-security-policy.md), предложено): каждая страница сайта
   отдаёт политику с новым nonce (`server/plugins/csp.ts`: nonce — только на скрипты Nuxt в `head` и конце `body`,
   не на разметку приложения; текст — `buildCsp` в `server/utils/csp.ts`): `default-src 'self'`,
@@ -731,7 +744,7 @@
   `utils/post-blocks.ts`, щелчок по тегу в `PostBlocks` — переход без перезагрузки), `pages/tags/[tag].vue` (другой
   регистр — 301, не тег — 404), `components/hashtag/HashtagFeed.vue`, `loadTagFeed` в `api/feeds.ts`. Тесты:
   `HashtagsTests`, `TagFeedApiTests`, `tests/hashtag/hashtags.spec.ts`, `e2e/hashtags.spec.ts`. Нет здесь: подсказка
-  тегов при вводе (E05-21, #137), перерасчёт тегов постов, опубликованных до миграции.
+  перерасчёт тегов постов, опубликованных до миграции (подсказка тегов при вводе — E05-21, #137, выше).
 - Скрытие темы и поста из лент (E11-07, #112, FR-TOPIC, FR-SUB, [ADR-0119](adr/0119-hide-from-feeds.md)): таблицы
   `preferences.hidden_posts` и `preferences.hidden_topics` (миграция `AddHiddenFromFeeds`), стираются по
   `account.deleted`. `GET /api/v1/preferences/me/hidden` (оба списка, последний первым, с названиями, `gone` у

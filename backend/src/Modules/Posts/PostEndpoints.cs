@@ -35,6 +35,12 @@ public sealed record PostInput(JsonElement Body, Guid? BlogId = null, string? Ti
 /// <param name="Url">The link to the original, when there is one.</param>
 public sealed record PostSourceView(string Channel, string Message, string? Url);
 
+/// <summary>A blog a post mentions, as it is now (E05-21, ADR-0148): the reader's page draws the mention from it.</summary>
+/// <param name="Id">The blog.</param>
+/// <param name="Name">Its name now; <c>null</c> until the owner sets it.</param>
+/// <param name="Nickname">Its short address now, without <c>@</c>; <c>null</c> until the owner sets it.</param>
+public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
+
 /// <summary>A post (FR-POST).</summary>
 /// <param name="Id">The post's identifier.</param>
 /// <param name="BlogId">The blog it is in.</param>
@@ -58,6 +64,10 @@ public sealed record PostSourceView(string Channel, string Message, string? Url)
 /// <param name="ImagePreviews">
 /// What each picture of <paramref name="Images"/> is shown as until it loads (ADR-0067): the dominant colour and a
 /// tiny blurred stand-in, by the same key. A picture without a preview has no entry.
+/// </param>
+/// <param name="Mentions">
+/// The blogs the text mentions (E05-21, ADR-0148), keyed by the id a mention holds, with their names as they are now; a
+/// blog that is gone has no entry and its mention is drawn as «удалённый аккаунт».
 /// </param>
 /// <param name="ViewCount">
 /// How many people opened the post, each counted once a day; bots and the author are not counted (E07-06, ADR-0071).
@@ -89,6 +99,7 @@ public sealed record PostView(
     DateTimeOffset? PublishedAt,
     IReadOnlyDictionary<Guid, IReadOnlyList<ImageSource>> Images,
     IReadOnlyDictionary<Guid, ImagePreview> ImagePreviews,
+    IReadOnlyDictionary<Guid, PostMentionView> Mentions,
     int ViewCount,
     Guid? RepostOfPostId = null,
     string? RepostText = null,
@@ -200,7 +211,7 @@ public sealed class PostEndpoints : IApiEndpoints
         var post = Post.CreateDraft(postId, account, blog!.Id, input.Title, body, now);
         db.Posts.Add(post);
         await db.SaveChangesAsync(ct);
-        return TypedResults.Created($"/api/v1/posts/{post.Id}", await ViewAsync(post, media, ct));
+        return TypedResults.Created($"/api/v1/posts/{post.Id}", await ViewAsync(post, media, blogs, ct));
     }
 
     private static async Task<IResult> GetAsync(
@@ -218,7 +229,7 @@ public sealed class PostEndpoints : IApiEndpoints
             return ApiProblems.Forbidden(SignInRequiredCode, "Автор показывает посты только вошедшим.");
         }
 
-        return TypedResults.Ok(await ViewAsync(post, media, ct));
+        return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
     }
 
     private static async Task<IResult> UpdateAsync(
@@ -284,11 +295,18 @@ public sealed class PostEndpoints : IApiEndpoints
             return pollsInvalid;
         }
 
+        var mentionedBefore = post.Status == PostStatus.Published ? PostMentions.Notified(post.Body) : [];
         post.Edit(input.BlogId ?? post.BlogId, input.Title, body, time.GetUtcNow());
         if (post.Status == PostStatus.Published)
         {
             // What readers find the post by changed (ADR-0094); a draft is not in search.
             await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
+
+            // Only the blogs the edit mentions anew are told (ADR-0148); a draft tells no one until it is published.
+            if (PostMentions.Notified(post.Body).Except(mentionedBefore).ToList() is { Count: > 0 } added)
+            {
+                await outbox.Publish(new PostMentioned(post.Id, post.AuthorAccountId, added, post.UpdatedAt), ct);
+            }
         }
 
         try
@@ -306,7 +324,7 @@ public sealed class PostEndpoints : IApiEndpoints
             await feed.InvalidateAsync(ct);
         }
 
-        return TypedResults.Ok(await ViewAsync(post, media, ct));
+        return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
     }
 
     private static async Task<IResult> PublishAsync(
@@ -316,6 +334,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IModuleOutbox<PostsDbContext> outbox,
         IBlockDocumentValidator validator,
         IMediaLibrary media,
+        IBlogDirectory blogs,
         FeedPageCache feed,
         TimeProvider time,
         CancellationToken ct)
@@ -333,7 +352,7 @@ public sealed class PostEndpoints : IApiEndpoints
 
         if (post!.Status == PostStatus.Published)
         {
-            return TypedResults.Ok(await ViewAsync(post, media, ct));
+            return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
         }
 
         if (PostChecks.Problems(post.Title, post.Body, validator) is { Count: > 0 } problems)
@@ -346,9 +365,15 @@ public sealed class PostEndpoints : IApiEndpoints
         // asked for it are notified (ADR-0118).
         await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
         await outbox.Publish(new PostPublished(post.Id, post.BlogId, post.AuthorAccountId, post.PublishedAt!.Value), ct);
+        if (PostMentions.Notified(post.Body) is { Count: > 0 } mentioned)
+        {
+            // The blogs the post mentions are told (ADR-0148).
+            await outbox.Publish(new PostMentioned(post.Id, post.AuthorAccountId, mentioned, post.PublishedAt!.Value), ct);
+        }
+
         await db.SaveChangesAsync(ct);
         await feed.InvalidateAsync(ct);
-        return TypedResults.Ok(await ViewAsync(post, media, ct));
+        return TypedResults.Ok(await ViewAsync(post, media, blogs, ct));
     }
 
     private static async Task<IResult> DeleteAsync(
@@ -468,24 +493,44 @@ public sealed class PostEndpoints : IApiEndpoints
             ? ApiProblems.Validation(problems, "The body names pictures the author did not upload.")
             : null;
 
-    internal static async Task<PostView> ViewAsync(Post post, IMediaLibrary media, CancellationToken ct) =>
-        (await ViewsAsync([post], media, ct))[0];
+    internal static async Task<PostView> ViewAsync(
+        Post post, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct) =>
+        (await ViewsAsync([post], media, blogs, ct))[0];
 
-    /// <summary>The views of <paramref name="posts"/>, with the sources of all their pictures fetched at once.</summary>
+    /// <summary>
+    /// The views of <paramref name="posts"/>, with the sources of all their pictures fetched at once and the blogs all
+    /// their mentions name read at once (ADR-0148).
+    /// </summary>
     internal static async Task<IReadOnlyList<PostView>> ViewsAsync(
-        IReadOnlyList<Post> posts, IMediaLibrary media, CancellationToken ct)
+        IReadOnlyList<Post> posts, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct)
     {
         var bodies = posts.Select(p => JsonNode.Parse(p.Body)!.AsObject()).ToList();
         var sources = await PostImages.SourcesAsync(bodies, media, ct);
         var previews = await PostImages.PreviewsAsync(bodies, media, ct);
-        return [.. posts.Select((post, i) => View(post, bodies[i], sources, previews))];
+        var mentioned = bodies.Select(PostMentions.OfBody).ToList();
+        var ids = mentioned.SelectMany(m => m).Distinct().ToList();
+        var cards = ids.Count == 0
+            ? new Dictionary<Guid, PostMentionView>()
+            : (await blogs.CardsAsync(ids, [], ct))
+                .DistinctBy(c => c.Id)
+                .ToDictionary(c => c.Id, c => new PostMentionView(c.Id, c.Name, c.Nickname));
+        return
+        [
+            .. posts.Select((post, i) => View(
+                post,
+                bodies[i],
+                sources,
+                previews,
+                mentioned[i].Where(cards.ContainsKey).ToDictionary(id => id, id => cards[id]))),
+        ];
     }
 
     private static PostView View(
         Post post,
         JsonObject body,
         IReadOnlyDictionary<Guid, IReadOnlyList<ImageSource>> sources,
-        IReadOnlyDictionary<Guid, ImagePreview> previews) => new(
+        IReadOnlyDictionary<Guid, ImagePreview> previews,
+        IReadOnlyDictionary<Guid, PostMentionView> mentions) => new(
         post.Id,
         post.BlogId,
         post.AuthorAccountId,
@@ -508,6 +553,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .Distinct()
             .Where(previews.ContainsKey)
             .ToDictionary(id => id, id => previews[id]),
+        mentions,
         post.ViewCount,
         post.RepostOfPostId,
         post.RepostText,

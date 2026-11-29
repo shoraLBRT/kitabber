@@ -3,6 +3,8 @@
 // in the link tool and in pasted HTML: only http, https and mailto addresses, each link with the rel of the server.
 
 /** The rel every link gets, as on the server (InlineHtml.LinkRel): user content is not endorsed. */
+import { mentionId } from '../utils/inline-html'
+
 export const linkRel = 'nofollow ugc noopener noreferrer'
 
 const schemes = new Set(['http:', 'https:', 'mailto:'])
@@ -72,6 +74,12 @@ const blocks = new Set([
   'tr',
   'ul',
 ])
+
+/** The `data-mention` attribute of an element as tag text, or '' without one (ADR-0148). */
+function mentionAttribute(element: Element): string {
+  const id = element.getAttribute('data-mention')
+  return id === null ? '' : `data-mention="${id.replace(/"/g, '')}"`
+}
 
 /** True for an absolute http, https or mailto address the server keeps (a host with a dot, an address with @). */
 export function isSafeHref(value: string): boolean {
@@ -202,6 +210,18 @@ class Writer {
     this.paragraph().appendChild(this.doc.createElement('br'))
   }
 
+  /** A mention (ADR-0148): the blog's id and the name the editor shows, inside the formatting around it. */
+  mention(id: string, label: string, marks: Marks) {
+    let target: Node = this.paragraph()
+    if (marks.b) target = this.wrap(target, 'b')
+    if (marks.i) target = this.wrap(target, 'i')
+    if (marks.mark) target = this.wrap(target, 'mark')
+    const element = this.doc.createElement('a')
+    element.setAttribute('data-mention', id)
+    element.textContent = label
+    target.appendChild(element)
+  }
+
   private wrap(parent: Node, tag: string, href?: string): Node {
     const element = this.doc.createElement(tag)
     if (href) {
@@ -247,6 +267,11 @@ function walk(node: Node, marks: Marks, writer: Writer, place: Place) {
     if (styleOf(element, 'mso-list') === 'ignore') continue // the marker of a Word list item
     if (tag === 'br') {
       writer.lineBreak()
+      continue
+    }
+    const mention = tag === 'a' && !marks.href ? mentionId(`<a ${mentionAttribute(element)}>`) : null
+    if (mention) {
+      writer.mention(mention, element.textContent ?? '', marks)
       continue
     }
     const inner = marksOf(element, marks)
@@ -302,6 +327,8 @@ function merge(parent: Node) {
       next instanceof Element &&
       child.localName === next.localName &&
       child.localName !== 'br' &&
+      !child.hasAttribute('data-mention') &&
+      !next.hasAttribute('data-mention') &&
       child.getAttribute('href') === next.getAttribute('href')
     ) {
       while (next.firstChild) child.appendChild(next.firstChild)

@@ -120,6 +120,42 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         Assert.Empty(await NotificationsOfAsync(author));
     }
 
+    // E05-21, ADR-0148: a post's mentions notify the owners of the personal blogs, once each even when the event comes
+    // again; not the author, not a topic, and not when either of the two blocked the other.
+    [Fact]
+    public async Task MentionInAPostNotifiesTheOwnersOfTheMentionedBlogs()
+    {
+        var author = NewAccount();
+        var mentioned = NewAccount();
+        var blockedAuthor = NewAccount();
+        var blockedByAuthor = NewAccount();
+        var blogs = new[] { mentioned, blockedAuthor, blockedByAuthor, author }
+            .Select(owner => Blogs.Subsite.CreatePersonal(owner, _at)).ToList();
+        var topic = Blogs.Subsite.CreateTopic("Кино", "mentioncinema", NewAccount(), _at);
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Blogs.BlogsDbContext>();
+            db.Subsites.AddRange([.. blogs, topic]);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        _suppression.Block(blockedAuthor, author);
+        _suppression.Block(author, blockedByAuthor);
+        var post = Guid.CreateVersion7(_at);
+        var mention = new Posts.Contracts.PostMentioned(
+            post, author, [.. blogs.Select(b => b.Id), topic.Id, Guid.NewGuid()], _at);
+        await PublishAsync(mention);
+        await PublishAsync(mention with { MentionedBlogIds = [blogs[0].Id] });
+
+        var notification = Assert.Single(await NotificationsOfAsync(mentioned));
+        Assert.Equal((NotificationType.PostMention, author, post, blogs[0].Id),
+            (notification.Type, notification.ActorAccountId, notification.PostId, notification.BlogId));
+        Assert.Empty(await NotificationsOfAsync(blockedAuthor));
+        Assert.Empty(await NotificationsOfAsync(blockedByAuthor));
+        Assert.Empty(await NotificationsOfAsync(author));
+        Assert.Empty(await NotificationsOfAsync(topic.OwnerAccountId!.Value));
+    }
+
     private static Blogs.Subscriptions.Subscription Bell(Guid account, Guid blog, bool on)
     {
         var subscription = Blogs.Subscriptions.Subscription.Create(account, blog, _at);

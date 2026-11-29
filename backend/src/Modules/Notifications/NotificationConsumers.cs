@@ -4,6 +4,7 @@ using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Identity.Contracts;
+using Platform.Modules.Notifications.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Reactions.Contracts;
 
@@ -83,6 +84,41 @@ public sealed class PostPublishedNotificationsConsumer(NotificationWriter writer
 /// <summary>The inbox of the Notifications schema for <see cref="PostPublishedNotificationsConsumer"/> (ADR-0005).</summary>
 public sealed class PostPublishedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<PostPublishedNotificationsConsumer, NotificationsDbContext>;
+
+/// <summary>
+/// The mentions of a post notify the owners of the personal blogs it names (E05-21, ADR-0148); the Blogs module tells
+/// who owns them. The black list works both ways here: the recipient who blocked the author is left out by the writer,
+/// and so is the person the author blocked — a mention is the author's choice, and it does not reach someone they keep
+/// away.
+/// </summary>
+public sealed class PostMentionedNotificationsConsumer(
+    NotificationWriter writer, IBlogOwners blogs, IEnumerable<INotificationSuppression> suppressions)
+    : IConsumer<PostMentioned>
+{
+    public async Task Consume(ConsumeContext<PostMentioned> context)
+    {
+        var mentioned = context.Message;
+        var ct = context.CancellationToken;
+        var owners = new Dictionary<Guid, Guid>(
+            await blogs.PersonalOwnersAsync([.. mentioned.MentionedBlogIds.Distinct()], ct));
+
+        foreach (var suppression in suppressions)
+        {
+            var blockedByAuthor = await suppression.SuppressedActorsAsync(
+                mentioned.AuthorAccountId, [.. owners.Values.Distinct()], ct);
+            foreach (var blog in owners.Where(o => blockedByAuthor.Contains(o.Value)).Select(o => o.Key).ToList())
+            {
+                owners.Remove(blog);
+            }
+        }
+
+        await writer.AddAndAnnounceAsync(context, NotificationRules.ForPostMention(mentioned, owners));
+    }
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="PostMentionedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class PostMentionedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<PostMentionedNotificationsConsumer, NotificationsDbContext>;
 
 /// <summary>
 /// Erases the notifications of a deleted account (FR-ID-5, ADR-0087): those it received and those its actions caused.

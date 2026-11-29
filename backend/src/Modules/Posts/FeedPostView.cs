@@ -104,7 +104,7 @@ internal static class FeedPostViews
                 .Where(p => originalIds.Contains(p.Id) && p.Status == PostStatus.Published)
                 .ToListAsync(ct);
         var shown = rows.Where(r => r.RepostOfPostId is not { } of || originalRows.Any(o => o.Id == of)).ToList();
-        var views = await PostEndpoints.ViewsAsync([.. shown, .. originalRows], media, ct);
+        var views = await PostEndpoints.ViewsAsync([.. shown, .. originalRows], media, blogs, ct);
         var originals = views.Skip(shown.Count).ToDictionary(v => v.Id);
         return await BuildAsync([.. views.Take(shown.Count)], blogs, comments, ct, originals);
     }

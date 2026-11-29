@@ -3411,6 +3411,69 @@
         }
       }
     },
+    "/api/v1/tags/suggestions": {
+      "get": {
+        "tags": [
+          "Tags"
+        ],
+        "summary": "The tags of recently published posts that begin with a prefix, the most used first",
+        "operationId": "SuggestTags",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagSuggestionView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts/{id}/open": {
       "post": {
         "tags": [
@@ -9572,6 +9635,32 @@
           }
         }
       },
+      "PostMentionView": {
+        "required": [
+          "id",
+          "name",
+          "nickname"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nickname": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PostReactionsView": {
         "required": [
           "postId",
@@ -9633,6 +9722,7 @@
           "publishedAt",
           "images",
           "imagePreviews",
+          "mentions",
           "viewCount"
         ],
         "type": "object",
@@ -9708,6 +9798,12 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/ImagePreview"
+            }
+          },
+          "mentions": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PostMentionView"
             }
           },
           "viewCount": {
@@ -10458,6 +10554,22 @@
           }
         }
       },
+      "TagSuggestionView": {
+        "required": [
+          "name",
+          "posts"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "posts": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "TopicCard": {
         "required": [
           "id",
@@ -10904,6 +11016,9 @@
     },
     {
       "name": "Feeds"
+    },
+    {
+      "name": "Tags"
     },
     {
       "name": "Views"

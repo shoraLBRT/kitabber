@@ -9,6 +9,7 @@ import { toEditorData, toPostDocument, type PostDocument } from '../../editor/do
 import { createEditorJs, type CreateEngine, type EditorEngine, type InlineMark } from '../../editor/engine'
 import { EditorHistory, type Snapshot } from '../../editor/history'
 import { useToast } from '../../composables/useToast'
+import EditorSuggestions from './EditorSuggestions.vue'
 import type { ImageUpload } from '../../editor/image'
 import type { VideoToolConfig } from '../../editor/video'
 import { t } from '../../i18n'
@@ -224,6 +225,7 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
       class="block-editor__holder"
       data-testid="block-editor-holder"
     />
+    <EditorSuggestions v-if="state === 'ready'" :holder="holder" />
   </div>
 </template>
 

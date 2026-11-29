@@ -153,6 +153,24 @@ public sealed class NotificationRulesTests
         Assert.Empty(NotificationRules.ForNewPost(published, []));
     }
 
+    // E05-21, ADR-0148: the owner of each personal blog a post mentions, once, never the author; a blog without an
+    // owner among the personal ones (a topic, a blog that is gone) notifies no one.
+    [Fact]
+    public void MentionInAPostNotifiesTheOwnersOfTheBlogsOnceButNotTheAuthor()
+    {
+        var post = Guid.CreateVersion7(_at);
+        var (blog, again, own, topic) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var mentioned = new PostMentioned(post, _postAuthor, [blog, again, own, topic], _at);
+        var owners = new Dictionary<Guid, Guid> { [blog] = _mentioned, [again] = _mentioned, [own] = _postAuthor };
+
+        var draft = Assert.Single(NotificationRules.ForPostMention(mentioned, owners));
+
+        Assert.Equal(
+            (_mentioned, NotificationType.PostMention, _postAuthor, post, blog, _at, $"post-mention:{post:N}"),
+            (draft.RecipientAccountId, draft.Type, draft.ActorAccountId, draft.PostId, draft.BlogId, draft.OccurredAt,
+                draft.SourceKey));
+    }
+
     private static CommentPosted Comment(
         Guid? author = null,
         Guid? parentAuthor = null,

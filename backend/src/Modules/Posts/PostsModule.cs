@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Caching;
 using Platform.Http;
+using Platform.Http.RateLimiting;
 using Platform.Messaging;
 using Platform.Modules.Posts.Contracts;
 using Platform.Persistence;
@@ -34,6 +35,8 @@ public static class PostsModule
         builder.Services.AddApiEndpoints<FreshFeedEndpoints>();
         builder.Services.AddApiEndpoints<BlogFeedEndpoints>();
         builder.Services.AddApiEndpoints<TagFeedEndpoints>();
+        builder.Services.AddRateLimitPolicy(TagSuggestionEndpoints.Policy, TagSuggestionEndpoints.PolicyDefaults);
+        builder.Services.AddApiEndpoints<TagSuggestionEndpoints>();
         builder.Services.AddSingleton<ViewSaltCache>();
         builder.Services.AddScoped<IViewCounter, BufferedViewCounter>();
         builder.Services.AddSingleton<ViewFlusher>();

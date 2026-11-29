@@ -134,6 +134,37 @@ public static class NotificationRules
     }
 
     /// <summary>
+    /// The notifications of the mentions of a post (E05-21, ADR-0148): the owner of each personal blog mentioned, about
+    /// the post, the author as the actor; a topic notifies no one, the author is never notified. The key is the post, so
+    /// a repeated event, or a mention removed by an edit and written again, notifies once.
+    /// </summary>
+    /// <param name="mentioned">The event.</param>
+    /// <param name="owners">The owners of the personal blogs among the mentioned ones, by blog.</param>
+    public static IReadOnlyList<NotificationDraft> ForPostMention(
+        PostMentioned mentioned, IReadOnlyDictionary<Guid, Guid> owners)
+    {
+        ArgumentNullException.ThrowIfNull(mentioned);
+        ArgumentNullException.ThrowIfNull(owners);
+        var key = $"post-mention:{mentioned.PostId:N}";
+        return
+        [
+            .. mentioned.MentionedBlogIds
+                .Where(owners.ContainsKey)
+                .Select(blog => (Blog: blog, Owner: owners[blog]))
+                .Where(m => m.Owner != mentioned.AuthorAccountId)
+                .DistinctBy(m => m.Owner)
+                .Select(m => new NotificationDraft(
+                    m.Owner,
+                    NotificationType.PostMention,
+                    mentioned.AuthorAccountId,
+                    key,
+                    mentioned.OccurredAt,
+                    PostId: mentioned.PostId,
+                    BlogId: m.Blog)),
+        ];
+    }
+
+    /// <summary>
     /// The notification of an offer of a topic (E11-12, ADR-0121): the recipient learns it from the owner. The key is the
     /// offer, so a repeated event notifies once and a new offer after a declined one notifies again.
     /// </summary>

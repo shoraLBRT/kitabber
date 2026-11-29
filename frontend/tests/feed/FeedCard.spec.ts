@@ -51,6 +51,7 @@ function item(
     publishedAt: '2026-11-20T10:05:00Z',
     images: {},
     imagePreviews: {},
+    mentions: {},
     viewCount: 0,
     revision: 1,
   }

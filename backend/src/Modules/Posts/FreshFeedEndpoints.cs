@@ -116,7 +116,7 @@ public sealed class FreshFeedEndpoints : IApiEndpoints
             .Take(page.FetchCount)
             .ToListAsync(ct);
         var result = page.ToPage(rows, p => new FreshFeedCursor(p.PublishedAt!.Value, p.Id));
-        var views = await PostEndpoints.ViewsAsync(result.Items, media, ct);
+        var views = await PostEndpoints.ViewsAsync(result.Items, media, blogs, ct);
         return new CursorPage<FeedPostView>(
             await FeedPostViews.BuildAsync(views, blogs, comments, ct), result.NextCursor);
     }

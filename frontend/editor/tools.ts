@@ -88,7 +88,10 @@ export class LinkTool implements InlineTool {
   static isInline = true
   static title = 'Link'
   static get sanitize(): SanitizerConfig {
-    return { a: { href: (value: string) => isSafeHref(value), rel: true } } as unknown as SanitizerConfig
+    // A mention (E05-21, ADR-0148) is a link with the blog's id and no address.
+    return {
+      a: { href: (value: string) => isSafeHref(value), rel: true, 'data-mention': true },
+    } as unknown as SanitizerConfig
   }
 
   private readonly api: API

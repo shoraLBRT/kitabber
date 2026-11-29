@@ -18,37 +18,37 @@ public static partial class PostText
     public static string Of(string body)
     {
         ArgumentNullException.ThrowIfNull(body);
-        if (JsonNode.Parse(body)?["blocks"] is not JsonArray blocks)
-        {
-            return string.Empty;
-        }
-
         var text = new StringBuilder();
-        foreach (var data in blocks.Select(b => b?["data"]).OfType<JsonObject>())
+        foreach (var inline in InlineFields(JsonNode.Parse(body) as JsonObject))
         {
-            foreach (var field in _textFields)
+            if (Plain(inline) is { Length: > 0 } plain)
             {
-                Append(text, data[field]);
-            }
-
-            if (data["items"] is JsonArray items)
-            {
-                foreach (var item in items)
-                {
-                    Append(text, item);
-                }
+                text.Append(plain).Append('\n');
             }
         }
 
         return text.ToString().TrimEnd('\n');
     }
 
-    private static void Append(StringBuilder text, JsonNode? html)
+    /// <summary>The inline HTML of the text fields of a block document, in reading order (mentions read them, ADR-0148).</summary>
+    public static IEnumerable<string> InlineFields(JsonObject? body)
     {
-        if (html is JsonValue value && value.TryGetValue<string>(out var inline)
-            && Plain(inline) is { Length: > 0 } plain)
+        if (body?["blocks"] is not JsonArray blocks)
         {
-            text.Append(plain).Append('\n');
+            yield break;
+        }
+
+        foreach (var data in blocks.Select(b => b?["data"]).OfType<JsonObject>())
+        {
+            var fields = _textFields.Select(f => data[f])
+                .Concat(data["items"] is JsonArray items ? items : []);
+            foreach (var field in fields)
+            {
+                if (field is JsonValue value && value.TryGetValue<string>(out var inline))
+                {
+                    yield return inline;
+                }
+            }
         }
     }
 

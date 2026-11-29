@@ -1282,6 +1282,53 @@ const hasText = (body) =>
         .replace(/<[^>]*>|&nbsp;/g, '')
         .trim(),
   )
+// Mentions (E05-21, ADR-0148): as the server does, a mention in a text field keeps the blog's id alone, and the
+// post's view names the blogs it mentions as they are now (PostView.mentions); a blog the fake does not know is gone.
+const storedMention = /<a\b[^>]*\bdata-mention="([0-9a-f-]{36})"[^>]*>.*?<\/a>/giu
+const textFieldsOf = (block) => [block?.data?.text, block?.data?.caption, ...(block?.data?.items ?? [])]
+function stripMentions(body) {
+  for (const block of body?.blocks ?? []) {
+    if (!block?.data) continue
+    for (const field of ['text', 'caption'])
+      if (typeof block.data[field] === 'string')
+        block.data[field] = block.data[field].replace(storedMention, '<a data-mention="$1"></a>')
+    if (Array.isArray(block.data.items))
+      block.data.items = block.data.items.map((item) =>
+        typeof item === 'string' ? item.replace(storedMention, '<a data-mention="$1"></a>') : item,
+      )
+  }
+  return body
+}
+const mentionsOf = (body) =>
+  Object.fromEntries(
+    (body?.blocks ?? [])
+      .flatMap(textFieldsOf)
+      .filter((text) => typeof text === 'string')
+      .flatMap((text) => [...text.matchAll(/data-mention="([0-9a-f-]{36})"/g)].map((m) => m[1]))
+      .map((id) => blogs.find((blog) => blog.id === id))
+      .filter(Boolean)
+      .map((blog) => [blog.id, { id: blog.id, name: blog.name, nickname: blog.nickname }]),
+  )
+
+// The tags the editor's suggestion offers after `#` (E05-21, ADR-0148): GET /api/v1/tags/suggestions?q= by their
+// beginning, the most used first; the prefix `сбой` fails as an unavailable API would.
+const knownTags = [
+  { name: 'кино', posts: 12 },
+  { name: 'кинотеатр', posts: 3 },
+  { name: 'видео', posts: 4 },
+]
+function tagSuggestions(response, url) {
+  const prefix = (url.searchParams.get('q') ?? '').trim().replace(/^#/, '').toLowerCase()
+  if (!/^[\p{L}\p{M}\p{N}_]{1,64}$/u.test(prefix))
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { q: ['invalid'] } })
+  if (prefix === 'сбой') return send(response, 500, { status: 500, code: 'internal' })
+  return send(
+    response,
+    200,
+    knownTags.filter((tag) => tag.name.startsWith(prefix)),
+  )
+}
+
 // The sources of the pictures of image and gallery blocks (E05-06, E05-12, PostView.images): the widths of
 // PostImages.Variants.
 const imagesOf = (body) =>
@@ -1516,8 +1563,9 @@ async function writePost(request, response, url) {
     blogId: input.blogId ?? existing?.blogId ?? own?.id ?? blogs[0].id,
     title: (input.title ?? '').trim() || null,
     slug: null,
-    body: input.body ?? { version: 1, blocks: [] },
+    body: stripMentions(input.body ?? { version: 1, blocks: [] }),
     images: imagesOf(input.body),
+    mentions: mentionsOf(input.body),
     updatedAt: now,
   }
   const saved = existing
@@ -3254,6 +3302,8 @@ createServer(async (request, response) => {
     return searchSuggestions(response, url)
   if (url.pathname === '/api/v1/search/blogs' && request.method === 'GET')
     return searchResultBlogs(request, response, url)
+  if (url.pathname === '/api/v1/tags/suggestions' && request.method === 'GET')
+    return tagSuggestions(response, url)
   if (url.pathname === '/api/v1/search/posts' && request.method === 'GET')
     return searchResultPosts(response, url)
   if (
