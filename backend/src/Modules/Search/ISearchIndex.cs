@@ -19,7 +19,8 @@ public enum SearchOrder
 /// <param name="PublishedSince">Posts: only those published at this moment or later.</param>
 /// <param name="BlogKind">Blogs: only <see cref="IndexedBlog.PersonalKind"/> or <see cref="IndexedBlog.TopicKind"/>.</param>
 /// <param name="ExcludedAccounts">
-/// The accounts the reader blocked (ADR-0091): their posts and their personal blogs are left out; topics never are.
+/// The accounts the reader blocked (ADR-0091): their posts and their personal blogs are left out; topics never are. For a
+/// guest's posts search, the owners of hidden profiles not shown to everyone (ADR-0128); their blogs are not searched here.
 /// </param>
 public sealed record SearchQuery(
     string Text,

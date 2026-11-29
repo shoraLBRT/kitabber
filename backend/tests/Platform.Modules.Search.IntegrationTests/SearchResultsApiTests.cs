@@ -130,6 +130,46 @@ public sealed class SearchResultsApiTests(SearchApi api) : IClassFixture<SearchA
     }
 
     [Fact]
+    public async Task GuestDoesNotFindPostsOfAHiddenProfileNotShownToEveryoneButASignedInReaderDoes()
+    {
+        var now = api.Time.GetUtcNow();
+        var blog = await NamedBlogAsync(_boris, "Борис о сливах");
+        var annaBlog = await NamedBlogAsync(_anna, "Анна о сливах");
+        var hidden = new IndexedPost(Guid.CreateVersion7(), blog, _boris, "Слива в саду", "Текст", now.AddHours(-2));
+        var open = new IndexedPost(Guid.CreateVersion7(), annaBlog, _anna, "Слива Анны", "Текст", now.AddHours(-1));
+        await api.Index.PutAsync(hidden, Ct);
+        await api.Index.PutAsync(open, Ct);
+        await api.Index.PutAsync(new IndexedBlog(blog, IndexedBlog.PersonalKind, _boris, "Борис о сливах", null, null), Ct);
+        using var client = api.CreateClient();
+        await PrivacyAsync(client, _boris, hiddenProfile: true, showPostsToEveryone: false);
+
+        var forGuest = await ReadAsync(client, "/api/v1/search/posts?q=слив", null);
+        var forAnna = await ReadAsync(client, "/api/v1/search/posts?q=слив", _anna);
+        var blogsForGuest = await ReadAsync(client, "/api/v1/search/blogs?q=слив", null);
+
+        Assert.Equal([open.Id], Ids(forGuest));
+        Assert.Equal(new[] { hidden.Id, open.Id }.Order(), Ids(forAnna).Order());
+        // The blog itself stays findable: a guest sees a hidden profile's name, nickname and avatar (ADR-0128).
+        Assert.Contains(blog, Ids(blogsForGuest));
+
+        await PrivacyAsync(client, _boris, hiddenProfile: true, showPostsToEveryone: true);
+
+        var shown = await ReadAsync(client, "/api/v1/search/posts?q=слив", null);
+        Assert.Equal(new[] { hidden.Id, open.Id }.Order(), Ids(shown).Order());
+    }
+
+    private static async Task PrivacyAsync(HttpClient client, Guid owner, bool hiddenProfile, bool showPostsToEveryone)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, "/api/v1/profiles/me/privacy")
+        {
+            Content = JsonContent.Create(new { hiddenProfile, showPostsToEveryone }),
+        };
+        request.As(owner.ToString("D"));
+        using var response = await client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task NothingFoundIsAnEmptyPage()
     {
         using var client = api.CreateClient();
