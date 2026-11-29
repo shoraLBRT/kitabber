@@ -39,7 +39,7 @@ public sealed class MediaImports(RemoteImageDownloader downloader, MediaUploads 
         var result = await ImportAsync(ownerAccountId, url, cancellationToken);
         return result.File is { } file
             ? new MediaImport(
-                new MediaFileSummary(file.Id, file.OwnerAccountId, (MediaFileKind)(int)file.Kind, file.ContentType), null)
+                new MediaFileSummary(file.Id, file.OwnerAccountId, (MediaFileKind)(int)file.Kind, file.ContentType, file.FileName, file.Size), null)
             : new MediaImport(null, result.Failure);
     }
 

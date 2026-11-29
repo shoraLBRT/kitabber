@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -84,6 +85,30 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
         try
         {
             var response = await _client.GetObjectAsync(_options.Bucket, key, cancellationToken);
+            return response.ResponseStream;
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    public async Task<Stream?> OpenReadAsync(string key, long offset, CancellationToken cancellationToken)
+    {
+        if (offset <= 0)
+        {
+            return await OpenReadAsync(key, cancellationToken);
+        }
+
+        try
+        {
+            var request = new GetObjectRequest
+            {
+                BucketName = _options.Bucket,
+                Key = key,
+                ByteRange = new ByteRange(string.Create(CultureInfo.InvariantCulture, $"bytes={offset}-")),
+            };
+            var response = await _client.GetObjectAsync(request, cancellationToken);
             return response.ResponseStream;
         }
         catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)

@@ -443,6 +443,46 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
         """;
 
     [Fact]
+    public async Task AudioAndFileBlocksTakeOnlyTheAuthorsOwnFilesOfTheirKind()
+    {
+        byte[] mp3 = [.. "ID3"u8, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, .. new byte[300]];
+        byte[] pdf = [.. "%PDF-1.7\n"u8, .. new byte[300]];
+        var audio = await UploadAsync(_author, "voice.mp3", mp3);
+        var file = await UploadAsync(_author, "Статья  полностью.pdf", pdf);
+        var theirs = await UploadAsync(_stranger, "theirs.pdf", pdf);
+
+        using var created = await SendAsync(
+            HttpMethod.Post, "/api/v1/posts", Input(body: AttachmentsBody(audio, file, "Статья полностью.pdf", pdf.Length)), _author);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var blocks = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("body").GetProperty("blocks");
+        Assert.Equal(audio.ToString("D"), blocks[0].GetProperty("data").GetProperty("media").GetString());
+        Assert.Equal("Статья полностью.pdf", blocks[1].GetProperty("data").GetProperty("name").GetString());
+        Assert.Equal(pdf.Length, blocks[1].GetProperty("data").GetProperty("size").GetInt64());
+
+        // Someone else's file, a file of another kind and a name or a size other than the upload's are refused.
+        foreach (var (body, path, message) in new[]
+        {
+            (AttachmentsBody(audio, theirs, "theirs.pdf", pdf.Length), "body.blocks[1].data.media", PostImages.NotYourFileMessage),
+            (AttachmentsBody(file, file, "Статья полностью.pdf", pdf.Length), "body.blocks[0].data.media", PostImages.NotYourAudioMessage),
+            (AttachmentsBody(audio, audio, "voice.mp3", mp3.Length), "body.blocks[1].data.media", PostImages.NotYourFileMessage),
+            (AttachmentsBody(audio, file, "Отчёт.pdf", pdf.Length), "body.blocks[1].data.name", PostImages.FileMismatchMessage),
+            (AttachmentsBody(audio, file, "Статья полностью.pdf", 1), "body.blocks[1].data.name", PostImages.FileMismatchMessage),
+        })
+        {
+            using var response = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(body: body), _author);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var errors = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors");
+            Assert.Equal(message, errors.GetProperty(path)[0].GetString());
+        }
+    }
+
+    private static string AttachmentsBody(Guid audio, Guid file, string name, long size) => $$$"""
+        {"version": 1, "blocks": [
+          {"id": "a1", "type": "audio", "data": {"media": "{{{audio}}}", "caption": "Голос"}},
+          {"id": "f1", "type": "file", "data": {"media": "{{{file}}}", "name": "{{{name}}}", "size": {{{size}}}}}]}
+        """;
+
+    [Fact]
     public async Task GalleryGivesTheSourcesOfEveryPictureAndRefusesAnotherAccountsPicture()
     {
         var first = await UploadAsync(_author, "one.png");

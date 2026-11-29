@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Http;
 using Platform.Http.RateLimiting;
 using Platform.Messaging;
+using Platform.Modules.Media.Attachments;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkCards;
@@ -40,6 +41,7 @@ public static class MediaModule
         services.AddScoped<IMediaLibrary, MediaLibrary>();
         services.AddApiEndpoints<UploadEndpoints>();
         services.AddApiEndpoints<VideoEndpoints>();
+        services.AddApiEndpoints<AttachmentEndpoints>();
         AddLinkPreviews(services, configuration);
         AddUrlImports(services, configuration);
         return builder;

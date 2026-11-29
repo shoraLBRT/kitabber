@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Platform.Modules.Media.Contracts;
 
 namespace Platform.Modules.Posts;
@@ -13,6 +14,12 @@ public static class PostImages
     public const string NotYoursMessage = "Такого изображения нет среди ваших загрузок.";
 
     public const string NotYourVideoMessage = "Такого видео нет среди ваших загрузок.";
+
+    public const string NotYourAudioMessage = "Такого аудио нет среди ваших загрузок.";
+
+    public const string NotYourFileMessage = "Такого файла нет среди ваших загрузок.";
+
+    public const string FileMismatchMessage = "Имя и размер файла должны быть такими, как при загрузке.";
 
     /// <summary>
     /// The widths offered for a picture of a post (ADR-0040): the text column is at most 680 CSS pixels wide, so 1920
@@ -114,6 +121,34 @@ public static class PostImages
         }
     }
 
+    /// <summary>
+    /// The files the audio and file blocks (E05-18, ADR-0158) of a cleaned document name, in reading order, each with
+    /// the path of its field in the post input, the kind the block needs and the block's data.
+    /// </summary>
+    public static IEnumerable<(string Path, Guid MediaId, MediaFileKind Kind, JsonNode? Data)> AttachmentIds(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (document["blocks"] is not JsonArray blocks)
+        {
+            yield break;
+        }
+
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i] is not JsonObject block || MediaOf(block["data"]) is not { } id)
+            {
+                continue;
+            }
+
+            var type = block["type"]?.GetValue<string>();
+            if (type is "audio" or "file")
+            {
+                var kind = type == "audio" ? MediaFileKind.Audio : MediaFileKind.File;
+                yield return ($"body.blocks[{i}].data.media", id, kind, block["data"]);
+            }
+        }
+    }
+
     private static Guid? MediaOf(JsonNode? picture) =>
         picture?["media"]?.GetValue<string>() is { } value && Guid.TryParse(value, out var id) ? id : null;
 
@@ -132,7 +167,9 @@ public static class PostImages
         var named = MediaIds(document)
             .Select(m => (m.Path, m.MediaId, Kind: MediaFileKind.Image, Message: NotYoursMessage))
             .Concat(VideoIds(document)
-                .Select(m => (m.Path, m.MediaId, Kind: MediaFileKind.Video, Message: NotYourVideoMessage)));
+                .Select(m => (m.Path, m.MediaId, Kind: MediaFileKind.Video, Message: NotYourVideoMessage)))
+            .Concat(AttachmentIds(document)
+                .Select(m => (m.Path, m.MediaId, m.Kind, Message: m.Kind == MediaFileKind.Audio ? NotYourAudioMessage : NotYourFileMessage)));
         foreach (var (path, id, kind, message) in named)
         {
             if (!files.TryGetValue(id, out var file))
@@ -147,8 +184,27 @@ public static class PostImages
             }
         }
 
+        // A file block shows the name and the size of the upload, never others (ADR-0158): what the reader is offered
+        // is what the download gives.
+        foreach (var (path, id, kind, data) in AttachmentIds(document))
+        {
+            if (kind == MediaFileKind.File && files[id] is { } file && !problems.ContainsKey(path)
+                && (data?["size"]?.GetValue<long>() != file.Size
+                    || data?["name"]?.GetValue<string>() != ShownName(file.FileName)))
+            {
+                problems[path[..^"media".Length] + "name"] = [FileMismatchMessage];
+            }
+        }
+
         return problems;
     }
+
+    /// <summary>
+    /// The name of an upload as the file block keeps it (ADR-0158): runs of white space and control characters made
+    /// single spaces and the ends trimmed, as every plain text field of a block; empty without a name.
+    /// </summary>
+    public static string ShownName(string? fileName) =>
+        Regex.Replace(fileName ?? string.Empty, @"[\s\p{Cc}]+", " ").Trim();
 
     /// <summary>The previews of every picture in <paramref name="bodies"/> (ADR-0067), one query for all of them, keyed by file id.</summary>
     public static async Task<IReadOnlyDictionary<Guid, ImagePreview>> PreviewsAsync(

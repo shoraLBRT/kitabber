@@ -69,6 +69,89 @@ public sealed class UploadRulesTests
         Assert.Equal(refusal, check.Refusal);
     }
 
+    [Theory]
+    [InlineData("article.pdf", nameof(SampleFiles.Pdf), "application/pdf")]
+    [InlineData("archive.zip", nameof(SampleFiles.Zip), "application/zip")]
+    [InlineData("archive", nameof(SampleFiles.Zip), "application/zip")]
+    [InlineData("Статья.DOCX", nameof(SampleFiles.Zip), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+    [InlineData("table.xlsx", nameof(SampleFiles.Zip), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [InlineData("slides.pptx", nameof(SampleFiles.Zip), "application/vnd.openxmlformats-officedocument.presentationml.presentation")]
+    [InlineData("text.odt", nameof(SampleFiles.Zip), "application/vnd.oasis.opendocument.text")]
+    [InlineData("sheet.ods", nameof(SampleFiles.Zip), "application/vnd.oasis.opendocument.spreadsheet")]
+    [InlineData("show.odp", nameof(SampleFiles.Zip), "application/vnd.oasis.opendocument.presentation")]
+    [InlineData("book.epub", nameof(SampleFiles.Zip), "application/epub+zip")]
+    [InlineData("archive.7z", nameof(SampleFiles.SevenZip), "application/x-7z-compressed")]
+    [InlineData("notes.txt", nameof(SampleFiles.Text), "text/plain")]
+    public void DocumentOrArchiveIsAnAttachedFile(string name, string sample, string contentType)
+    {
+        var check = Check(name, Sample(sample));
+
+        Assert.True(check.Accepted, check.Refusal?.ToString());
+        Assert.Equal((contentType, MediaKind.File), (check.Format!.ContentType, check.Format.Kind));
+    }
+
+    [Theory]
+    [InlineData("app.jar", nameof(SampleFiles.Zip), UploadRefusal.ExtensionMismatch)]
+    [InlineData("app.apk", nameof(SampleFiles.Zip), UploadRefusal.ExtensionMismatch)]
+    [InlineData("macro.docm", nameof(SampleFiles.Zip), UploadRefusal.ExtensionMismatch)]
+    [InlineData("notes.txt", nameof(SampleFiles.Executable), UploadRefusal.UnsupportedType)]
+    [InlineData("notes", nameof(SampleFiles.Text), UploadRefusal.UnsupportedType)]
+    [InlineData("page.html", nameof(SampleFiles.Text), UploadRefusal.UnsupportedType)]
+    [InlineData("image.svg", nameof(SampleFiles.Text), UploadRefusal.UnsupportedType)]
+    [InlineData("setup.exe", nameof(SampleFiles.Executable), UploadRefusal.UnsupportedType)]
+    [InlineData("notes.txt", nameof(SampleFiles.Pdf), UploadRefusal.ExtensionMismatch)]
+    public void ProgramPageOrDisguisedFileIsRefused(string name, string sample, UploadRefusal refusal) =>
+        Assert.Equal(refusal, Check(name, Sample(sample)).Refusal);
+
+    [Fact]
+    public void TextIsUtf8WithoutBinaryBytes()
+    {
+        Assert.True(FileFormats.IsText("Привет, мир\t1\n"u8));
+        // A letter the header cut in two at its end is still text.
+        Assert.True(FileFormats.IsText("Привет"u8[..^1]));
+        Assert.False(FileFormats.IsText([0x41, 0x00, 0x42]));
+        Assert.False(FileFormats.IsText([0x41, 0x1B, 0x42]));
+        Assert.False(FileFormats.IsText([0xC3, 0x28, 0x41]));
+        Assert.False(FileFormats.IsText([]));
+    }
+
+    [Fact]
+    public void FileNameLosesControlCharacters()
+    {
+        var file = MediaFile.Create(Guid.NewGuid(), FileFormats.Pdf, 10, "originals/k", "evil\r\nname\0.pdf", DateTimeOffset.UnixEpoch);
+
+        Assert.Equal("evilname.pdf", file.FileName);
+    }
+
+    [Theory]
+    [InlineData("Статья.pdf", "application/pdf", "Статья.pdf")]
+    [InlineData("report", "application/pdf", "report.pdf")]
+    [InlineData(null, "application/zip", "file.zip")]
+    [InlineData("  ", "text/plain", "file.txt")]
+    public void DownloadKeepsTheOriginalNameWithAnExtension(string? name, string contentType, string expected) =>
+        Assert.Equal(expected, Platform.Modules.Media.Attachments.AttachmentEndpoints.DownloadName(name, contentType));
+
+    [Fact]
+    public async Task StoredObjectStreamReadsFromWhereItIsSought()
+    {
+        var storage = new InMemoryObjectStorage();
+        using (var source = new MemoryStream("0123456789"u8.ToArray()))
+        {
+            await storage.PutAsync("k", source, "audio/mpeg", TestContext.Current.CancellationToken);
+        }
+
+        await using var stream = new StoredObjectStream(storage, "k", 10);
+        var buffer = new byte[4];
+        stream.Seek(6, SeekOrigin.Begin);
+        Assert.Equal(4, await stream.ReadAsync(buffer, TestContext.Current.CancellationToken));
+        Assert.Equal("6789"u8.ToArray(), buffer);
+        Assert.Equal(0, await stream.ReadAsync(buffer, TestContext.Current.CancellationToken));
+        stream.Position = 2;
+        Assert.Equal(2, await stream.ReadAsync(buffer.AsMemory(0, 2), TestContext.Current.CancellationToken));
+        Assert.Equal("23"u8.ToArray(), buffer[..2]);
+        Assert.Equal(10, stream.Length);
+    }
+
     [Fact]
     public void EmptyFileIsRefused() => Assert.Equal(UploadRefusal.Empty, Check("a.png", []).Refusal);
 

@@ -42,7 +42,7 @@ public sealed class BlockDocumentValidatorTests
     }
 
     [Theory]
-    [InlineData("""{"id": "a", "type": "audio", "data": {}}""", "blocks[0].type")]
+    [InlineData("""{"id": "a", "type": "checklist", "data": {}}""", "blocks[0].type")]
     [InlineData("""{"id": "a", "type": "Paragraph", "data": {"text": ""}}""", "blocks[0].type")]
     [InlineData("""{"id": "a", "data": {"text": ""}}""", "blocks[0].type")]
     [InlineData("""{"id": "a", "type": "paragraph", "data": {"text": "", "html": "x"}}""", "blocks[0].data.html")]
@@ -110,7 +110,7 @@ public sealed class BlockDocumentValidatorTests
             {"version": 1, "blocks": [
               {"id": "a", "type": "delimiter", "data": {}},
               {"id": "b", "type": "delimiter", "data": {}},
-              {"id": "c", "type": "audio", "data": {}}
+              {"id": "c", "type": "checklist", "data": {}}
             ]}
             """);
 
@@ -367,6 +367,70 @@ public sealed class BlockDocumentValidatorTests
     private static string VideoWithCaption(string caption) => $$$"""
         {"version": 1, "blocks": [{"id": "v1", "type": "video", "data": {
           "media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "caption": "{{{caption}}}"}}]}
+        """;
+
+    [Fact]
+    public void AudioKeepsItsFileAndACleanCaption()
+    {
+        var result = Validate("""
+            {"version": 1, "blocks": [{"id": "a1", "type": "audio", "data": {
+              "caption": "Интервью <i>целиком</i><script>x</script>", "media": "0192F0A1-2B3C-7D4E-8F90-A1B2C3D4E5F6"}}]}
+            """);
+
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+        Assert.Equal(
+            """{"version":1,"blocks":[{"id":"a1","type":"audio","data":{"media":"0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6","""
+            + "\"caption\":\"Интервью <i>целиком</i>\"}}]}",
+            result.Document!.ToJsonString(_readable));
+        Assert.True(_validator.HasContent(result.Document!));
+    }
+
+    [Fact]
+    public void FileKeepsItsFileNameAndSize()
+    {
+        var result = Validate("""
+            {"version": 1, "blocks": [{"id": "f1", "type": "file", "data": {
+              "size": 1048576, "name": "  Статья\n полностью.pdf ", "media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6"}}]}
+            """);
+
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+        Assert.Equal(
+            """{"version":1,"blocks":[{"id":"f1","type":"file","data":{"media":"0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6","""
+            + "\"name\":\"Статья полностью.pdf\",\"size\":1048576}}]}",
+            result.Document!.ToJsonString(_readable));
+        Assert.True(_validator.HasContent(result.Document!));
+    }
+
+    [Theory]
+    [InlineData("audio", """{}""", "blocks[0].data.media")]
+    [InlineData("audio", """{"media": "x"}""", "blocks[0].data.media")]
+    [InlineData("audio", """{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "src": "x"}""", "blocks[0].data.src")]
+    [InlineData("file", """{"name": "a.pdf", "size": 10}""", "blocks[0].data.media")]
+    [InlineData("file", """{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "name": "a.pdf"}""", "blocks[0].data.size")]
+    [InlineData("file", """{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "name": "a.pdf", "size": 0}""", "blocks[0].data.size")]
+    [InlineData("file", """{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "name": "a.pdf", "size": "10"}""", "blocks[0].data.size")]
+    [InlineData("file", """{"media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "name": 5, "size": 10}""", "blocks[0].data.name")]
+    public void AudioOrFileWithoutValidFieldsIsRejected(string type, string data, string path)
+    {
+        var result = Validate($$$"""{"version": 1, "blocks": [{"id": "x1", "type": "{{{type}}}", "data": {{{data}}}}]}""");
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.Path == path);
+    }
+
+    [Fact]
+    public void FileNameIsAtMostTheLongestNameTheMediaServiceKeeps()
+    {
+        var ok = Validate(FileNamed(new string('я', BlockSchemas.FileNameMaxLength)));
+        var tooLong = Validate(FileNamed(new string('я', BlockSchemas.FileNameMaxLength + 1)));
+
+        Assert.True(ok.IsValid);
+        Assert.Contains(tooLong.Errors, e => e.Path == "blocks[0].data.name");
+    }
+
+    private static string FileNamed(string name) => $$$"""
+        {"version": 1, "blocks": [{"id": "f1", "type": "file", "data": {
+          "media": "0192f0a1-2b3c-7d4e-8f90-a1b2c3d4e5f6", "name": "{{{name}}}", "size": 10}}]}
         """;
 
     private static string GalleryOf(int count)

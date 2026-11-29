@@ -71,7 +71,7 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .WithName("UploadMedia")
-            .WithSummary("Upload a file: an image, a video, audio or a PDF, checked by its content");
+            .WithSummary("Upload a file: an image, a video, audio or a document, checked by its content");
     }
 
     private static async Task<IResult> UploadAsync(
@@ -111,7 +111,8 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
                 StatusCodes.Status415UnsupportedMediaType,
                 UnsupportedTypeCode,
                 "Unsupported media type",
-                "Такой тип файла не поддерживается: JPEG, PNG, WebP, GIF, MP4, MOV, WebM, MP3, M4A, OGG, WAV, FLAC или PDF."),
+                "Такой тип файла не поддерживается: JPEG, PNG, WebP, GIF, MP4, MOV, WebM, MP3, M4A, OGG, WAV, FLAC, "
+                    + "PDF, TXT, DOCX, XLSX, PPTX, ODT, ODS, ODP, EPUB, ZIP или 7Z."),
             _ => EmptyFile(),
         };
     }

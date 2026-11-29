@@ -18,6 +18,17 @@ public static class BlockSchemas
     public const string Image = "image";
     public const string Gallery = "gallery";
     public const string Video = "video";
+
+    /// <summary>
+    /// An uploaded audio file with a caption (E05-18, ADR-0158), played by the page's own player; and an attached file
+    /// (a PDF of the article, an archive), shown with its name, size and type and downloaded under its name.
+    /// </summary>
+    public const string Audio = "audio";
+
+    public const string File = "file";
+
+    /// <summary>The longest name of an attached file the block shows, in characters: the longest name the media service keeps.</summary>
+    public const int FileNameMaxLength = 255;
     public const string Embed = "embed";
     public const string Link = "link";
     public const string Code = "code";
@@ -130,7 +141,8 @@ public static class BlockSchemas
     /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
     /// block types, so they join this version without changing stored documents, as do the embed (E05-14, ADR-0140) and
     /// the link card (E05-13, ADR-0144), the code block (E05-15, ADR-0145), the poll (E05-16, ADR-0146) and the callout,
-    /// warning and spoiler (E05-17, ADR-0147), the formula (E05-26, ADR-0151), the footnotes (E05-27, ADR-0152) and the table (E05-28, ADR-0153). The rest
+    /// warning and spoiler (E05-17, ADR-0147), the formula (E05-26, ADR-0151), the footnotes (E05-27, ADR-0152), the table (E05-28, ADR-0153) and the audio
+    /// and the file (E05-18, ADR-0158). The rest
     /// come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
@@ -158,6 +170,17 @@ public static class BlockSchemas
             Video,
             new MediaIdField("media"),
             new InlineHtmlField("caption", html, defaultValue: string.Empty, maxTextLength: ImageCaptionMaxLength)),
+        new BlockSchema(
+            Audio,
+            new MediaIdField("media"),
+            new InlineHtmlField("caption", html, defaultValue: string.Empty, maxTextLength: ImageCaptionMaxLength)),
+
+        // The name and the size are those of the upload (ADR-0158): the module that stores the document checks them.
+        new BlockSchema(
+            File,
+            new MediaIdField("media"),
+            new PlainTextField("name", FileNameMaxLength, defaultValue: string.Empty),
+            new FileSizeField("size")),
         new BlockSchema(
             Embed,
             new ChoiceField("service", [.. EmbedLinks.Services, EmbedLinks.Card]),
