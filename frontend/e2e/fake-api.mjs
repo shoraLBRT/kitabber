@@ -1557,6 +1557,7 @@ function tagFeed(request, response, url) {
   if (!/^[\p{L}\p{M}\p{N}_]{1,64}$/u.test(tag) || !/\p{L}/u.test(tag))
     return send(response, 400, { status: 400, code: 'validation_failed', errors: { tag: ['invalid'] } })
   if (tag === 'сбой') return send(response, 500, { status: 500, code: 'internal' })
+  if (tag === 'видео') return send(response, 200, { items: videoPosts.map(feedItem), nextCursor: null })
   const word = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_&#])#${tag}(?![\\p{L}\\p{M}\\p{N}_])`, 'iu')
   const carries = (post) => post.body.blocks.some((block) => word.test(String(block.data?.text ?? '')))
   return freshFeed(response, url, carries, repostsBy(request))
@@ -2741,17 +2742,68 @@ function uploadVideo(request, response, size) {
   })
 }
 
+// The feed of the tag #видео (E06-07, ADR-0137): two published posts of anna, each with a ready video, kept out of
+// every other feed. Their files are served by videoFile below: a master playlist of 360p, 720p and 1080p and the
+// playlists of the qualities; the segments are never decoded (the e2e browser has no H.264), so they are not served.
+const seededVideos = ['0195f3a0-0000-7000-8000-00000000f001', '0195f3a0-0000-7000-8000-00000000f002']
+const videoPosts = seededVideos.map((media, index) => ({
+  id: `0195f3a0-0000-7000-8000-00000000f1${index}0`,
+  blogId: blogs[0].id,
+  authorAccountId: blogs[0].owner,
+  title: `Видео ${index + 1}`,
+  slug: null,
+  body: {
+    version: 1,
+    blocks: [
+      { id: 'p', type: 'paragraph', data: { text: `Ролик номер ${index + 1}. #видео` } },
+      { id: 'v', type: 'video', data: { media, caption: '' } },
+    ],
+  },
+  status: 'published',
+  origin: 'native',
+  source: null,
+  createdAt: '2026-11-21T10:00:00Z',
+  updatedAt: '2026-11-21T10:00:00Z',
+  publishedAt: `2026-11-21T1${1 - index}:00:00Z`,
+  images: {},
+  imagePreviews: {},
+  viewCount: 0,
+}))
+
+const masterPlaylist = [
+  '#EXTM3U',
+  '#EXT-X-VERSION:3',
+  '#EXT-X-STREAM-INF:BANDWIDTH=896000,RESOLUTION=640x360,NAME="360p"',
+  '360p.m3u8',
+  '#EXT-X-STREAM-INF:BANDWIDTH=2928000,RESOLUTION=1280x720,NAME="720p"',
+  '720p.m3u8',
+  '#EXT-X-STREAM-INF:BANDWIDTH=5160000,RESOLUTION=1920x1080,NAME="1080p"',
+  '1080p.m3u8',
+  '',
+].join('\n')
+
+/** A file of a ready video (GET /api/v1/media/{id}/video/{name}): the poster, the master or a quality's playlist. */
+function videoFile(response, id, name) {
+  const ready = seededVideos.includes(id) || videos.get(id)?.state.status === 'ready'
+  if (!ready) return send(response, 404, { status: 404, code: 'not_found' })
+  if (name === 'poster.jpg') {
+    response.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=31536000' })
+    return response.end(pixel)
+  }
+  const quality = /^(360p|720p|1080p)\.m3u8$/.exec(name)
+  if (name !== 'master.m3u8' && !quality) return send(response, 404, { status: 404, code: 'not_found' })
+  const text = quality
+    ? `#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\n${quality[1]}_000.ts\n#EXT-X-ENDLIST\n`
+    : masterPlaylist
+  response.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' })
+  return response.end(text)
+}
+
 function videoOf(request, response, id) {
   const video = videos.get(id)
   if (!subject(request) || !video || video.client !== clientOf(request))
     return send(response, 404, { status: 404, code: 'not_found' })
   return send(response, 200, video.state)
-}
-
-function videoPoster(response, id) {
-  if (videos.get(id)?.state.status !== 'ready') return send(response, 404, { status: 404, code: 'not_found' })
-  response.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=31536000' })
-  return response.end(pixel)
 }
 
 async function videoProgress(request, response) {
@@ -3057,9 +3109,9 @@ createServer(async (request, response) => {
   if (url.pathname.startsWith('/api/v1/feeds/tags/') && request.method === 'GET')
     return tagFeed(request, response, url)
   if (url.pathname === '/api/v1/media' && request.method === 'POST') return uploadMedia(request, response)
-  const video = /^\/api\/v1\/media\/([^/]+)\/video(\/poster\.jpg)?$/.exec(url.pathname)
+  const video = /^\/api\/v1\/media\/([^/]+)\/video(?:\/([a-z0-9_]+\.(?:m3u8|ts|jpg)))?$/.exec(url.pathname)
   if (video && request.method === 'GET')
-    return video[2] ? videoPoster(response, video[1]) : videoOf(request, response, video[1])
+    return video[2] ? videoFile(response, video[1], video[2]) : videoOf(request, response, video[1])
   if (url.pathname === '/__video-progress' && request.method === 'POST')
     return videoProgress(request, response)
   // imgproxy stands in: any delivered image is the same 1×1 WebP.

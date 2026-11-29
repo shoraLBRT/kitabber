@@ -254,7 +254,8 @@ describe('PostBlocks: a video (E06-14)', () => {
       global: { provide: { [apiBaseKey as symbol]: 'http://api.test' } },
     })
     const figure = wrapper.get('figure[data-testid="post-block-video"]')
-    expect(figure.get('[role="img"]').attributes('aria-label')).toBe('Видео')
+    expect(figure.get('[data-testid="video-player-start"]').attributes('aria-label')).toBe('Смотреть')
+    expect(figure.get('[data-testid="video-player"]').attributes('data-autoplay')).toBe('none')
     expect(figure.get('[data-testid="post-video-poster"]').attributes('src')).toBe(
       'http://api.test/api/v1/media/m-1/video/poster.jpg',
     )
