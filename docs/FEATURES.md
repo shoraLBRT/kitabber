@@ -288,6 +288,15 @@
   `autoplayDecisions`); нажатие включает звук. Выключается настройкой аккаунта `autoplayVideo` (Preferences,
   «Настройки → Ленты»), до чтения настроек и при `prefers-reduced-motion`; у гостя включено. Не сделано:
   автопроигрывание на странице поста (не нужно по ТЗ), горячие клавиши плеера, запоминание громкости.
+- Превью ссылок (E06-10, #129, [ADR-0138](adr/0138-link-previews.md), предложено): `GET /api/v1/link-preview?url=`
+  (только вошедшему, политика `media.link-preview` — 30 в минуту на аккаунт) отдаёт карточку: заголовок, описание,
+  сайт, картинку, автора, провайдера и для YouTube и Vimeo — адрес плеера, построенный сервером. Модуль Media,
+  `LinkPreviews/`: `HttpLinkPreviewFetcher` за `ILinkPreviewFetcher` (фейк `FakeLinkPreviewFetcher` во всех тестовых
+  хостах), `SafeConnector` в `ConnectCallback` (все адреса DNS публичны по `PublicAddresses`, сокет — к проверенному
+  адресу), ручные переадресации (до 3), тайм-аут 5 с, предел 1 МБ после распаковки и остановка на `</head>`, oEmbed
+  только YouTube, Vimeo, X, `html` ответа отбрасывается; кэш `LinkPreviewCache` в Redis (24 ч, отказ — 10 мин). Любой
+  отказ — 422 `link_preview_unavailable`. Не сделано: интерфейс (блоки E05-13 #133 и E05-14 #130), картинки превью
+  через imgproxy (он читает только бакет; путь — копирование загрузкой по ссылке, #144).
 - Загрузки через сервер сайта потоком (#491, дополнение к [ADR-0135](adr/0135-video-transcoding.md)): `bff/media`
   (фото, аватар, обложки — 20 МБ) и `bff/video` (500 МБ) не разбирают multipart, а передают тело браузера в
   `POST /api/v1/media` как поток (`server/utils/own-upload.ts`, `server/utils/upload-stream.ts`: `fetch` с

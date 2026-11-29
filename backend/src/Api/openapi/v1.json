@@ -4979,6 +4979,77 @@
         }
       }
     },
+    "/api/v1/link-preview": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "The preview card of a link: title, description, site, picture and, for a video, the player",
+        "description": "url is an absolute http(s) link of at most 2048 characters, without a user name, on port 80 or 443. The server reads it with a timeout and a size cap, never inside its own network; YouTube, Vimeo and X are asked through oEmbed, other sites by their Open Graph tags.",
+        "operationId": "GetLinkPreview",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/feature-flags": {
       "get": {
         "tags": [
@@ -8205,6 +8276,70 @@
       "JsonElement": { },
       "JsonObject": {
         "type": "object"
+      },
+      "LinkPreview": {
+        "required": [
+          "url",
+          "host",
+          "title",
+          "description",
+          "siteName",
+          "imageUrl",
+          "authorName",
+          "provider",
+          "embedUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "siteName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "imageUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "embedUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "MarkNotificationsReadRequest": {
         "required": [

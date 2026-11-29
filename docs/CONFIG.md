@@ -110,6 +110,9 @@ OpenTelemetry: SDK читает и остальные (`OTEL_EXPORTER_OTLP_PROTO
 | `RateLimiting:Policies:identity.sign-in.external:PermitLimit` | `RateLimiting__Policies__identity.sign-in.external__PermitLimit` | нет | нет | `30` | политика `identity.sign-in.external` — начала и возвраты входа через внешнего провайдера (#91, [ADR-0115](adr/0115-external-sign-in.md)) с одного адреса сети: сколько за окно |
 | `RateLimiting:Policies:identity.sign-in.external:WindowSeconds` | `RateLimiting__Policies__identity.sign-in.external__WindowSeconds` | нет | нет | `900` | длина окна политики `identity.sign-in.external` в секундах |
 | `RateLimiting:Policies:identity.sign-in.external:Partition` | `RateLimiting__Policies__identity.sign-in.external__Partition` | нет | нет | `Ip` | кого считает один счётчик `identity.sign-in.external`: `Ip` — адрес сети |
+| `RateLimiting:Policies:media.link-preview:PermitLimit` | `RateLimiting__Policies__media.link-preview__PermitLimit` | нет | нет | `30` | политика `media.link-preview` — превью ссылок `GET /api/v1/link-preview` (E06-10, [ADR-0138](adr/0138-link-previews.md)): сколько ссылок за окно читает один аккаунт |
+| `RateLimiting:Policies:media.link-preview:WindowSeconds` | `RateLimiting__Policies__media.link-preview__WindowSeconds` | нет | нет | `60` | длина окна политики `media.link-preview` в секундах |
+| `RateLimiting:Policies:media.link-preview:Partition` | `RateLimiting__Policies__media.link-preview__Partition` | нет | нет | `Account` | кого считает один счётчик `media.link-preview`: `Account` — аккаунт |
 | `Http:TrustedProxies` | `Http__TrustedProxies` | нет | нет | — | сети обратных прокси, чьему `X-Forwarded-For` верим, через запятую в CIDR: `10.0.0.0/8,172.16.0.0/12`; без настройки доверяем только прокси на той же машине (loopback) |
 
 Политику модуля задают в коде (`AddRateLimitPolicy`), её ключи — `RateLimiting:Policies:<имя>:...` — модуль
@@ -201,6 +204,10 @@ openssl rand -base64 32                                                         
 | `Media:Video:FfmpegPath` | `Media__Video__FfmpegPath` | нет | нет | `ffmpeg` | программа ffmpeg |
 | `Media:Video:FfprobePath` | `Media__Video__FfprobePath` | нет | нет | `ffprobe` | программа ffprobe |
 | `Media:Video:MaxDurationSeconds` | `Media__Video__MaxDurationSeconds` | нет | нет | `600` (10 минут) | предел длительности видео в секундах; более длинное получает отказ `video_too_long` без повторов |
+| `Media:LinkPreview:Fetcher` | `Media__LinkPreview__Fetcher` | нет | нет | `Http` | кто читает ссылки для превью (E06-10, [ADR-0138](adr/0138-link-previews.md)): `Http` — сервер по сети с защитой от SSRF; `Fake` — фейк для тестов, сеть не трогает (так в тестовых хостах) |
+| `Media:LinkPreview:TimeoutSeconds` | `Media__LinkPreview__TimeoutSeconds` | нет | нет | `5` | предел всего чтения ссылки в секундах, с переадресациями |
+| `Media:LinkPreview:MaxBytes` | `Media__LinkPreview__MaxBytes` | нет | нет | `1048576` (1 МБ) | сколько байт страницы читается самое большее, после распаковки; чтение кончается раньше на `</head>` |
+| `Media:LinkPreview:AllowedPorts` | `Media__LinkPreview__AllowedPorts` | нет | нет | `80,443` | порты, которые могут называть ссылка и её переадресации, через запятую |
 
 Длительность — целое положительное число секунд; иное значение останавливает воркеры при старте.
 
