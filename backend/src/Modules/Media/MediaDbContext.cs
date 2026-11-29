@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Messaging;
+using Platform.Modules.Media.Gifs;
 using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Videos;
@@ -21,6 +22,9 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
     /// <summary>An account has one card per link (ADR-0144).</summary>
     public const string LinkCardIndex = "ux_media_link_cards_owner_url";
 
+    /// <summary>An account keeps a GIF among its favourites once (ADR-0162).</summary>
+    public const string GifFavouriteIndex = "ux_media_gif_favourites_owner_gif";
+
     public static string Schema => "media";
 
     public DbSet<MediaFile> Files => Set<MediaFile>();
@@ -30,6 +34,9 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
 
     /// <summary>The link cards made for each account (E05-13, ADR-0144).</summary>
     public DbSet<StoredLinkCard> LinkCards => Set<StoredLinkCard>();
+
+    /// <summary>The favourite GIFs of each account (E06-11, ADR-0162).</summary>
+    public DbSet<GifFavourite> GifFavourites => Set<GifFavourite>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -69,6 +76,18 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
             card.Property(c => c.Description).HasMaxLength(PreviewParsing.MaxDescription);
             card.Property(c => c.SiteName).HasMaxLength(PreviewParsing.MaxName);
             card.HasIndex(c => new { c.OwnerAccountId, c.Url }).IsUnique().HasDatabaseName(LinkCardIndex);
+        });
+
+        modelBuilder.Entity<GifFavourite>(favourite =>
+        {
+            favourite.ToTable("media_gif_favourites");
+            favourite.HasKey(f => f.Id);
+            favourite.Property(f => f.Id).ValueGeneratedNever();
+            favourite.Property(f => f.GifId).HasMaxLength(GifItem.MaxIdLength);
+            favourite.Property(f => f.Title).HasMaxLength(GifItem.MaxTitleLength);
+            favourite.Property(f => f.PreviewUrl).HasMaxLength(LinkUrls.MaxLength);
+            favourite.Property(f => f.OriginalUrl).HasMaxLength(LinkUrls.MaxLength);
+            favourite.HasIndex(f => new { f.OwnerAccountId, f.GifId }).IsUnique().HasDatabaseName(GifFavouriteIndex);
         });
 
         // The outbox of the transcoding jobs (ADR-0135): a job leaves only with the upload it is for.

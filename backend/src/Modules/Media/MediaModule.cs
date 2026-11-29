@@ -8,6 +8,7 @@ using Platform.Http.RateLimiting;
 using Platform.Messaging;
 using Platform.Modules.Media.Attachments;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Media.Gifs;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.LinkPreviews;
@@ -44,6 +45,7 @@ public static class MediaModule
         services.AddApiEndpoints<AttachmentEndpoints>();
         AddLinkPreviews(services, configuration);
         AddUrlImports(services, configuration);
+        AddGifs(services, configuration);
         return builder;
     }
 
@@ -106,6 +108,35 @@ public static class MediaModule
     }
 
     /// <summary>
+    /// The GIF search and favourites (E06-11, ADR-0162): the provider of <c>Media:Gifs:Provider</c> — Tenor over the
+    /// <see cref="SafeHttp"/> handler, or the fake — the signed references and the endpoints.
+    /// </summary>
+    private static void AddGifs(IServiceCollection services, IConfiguration configuration)
+    {
+        var settings = GifSettings.Read(configuration);
+        services.TryAddSingleton(settings);
+        services.AddRateLimitPolicy(GifSettings.SearchPolicy, GifSettings.SearchDefaults);
+        services.AddRateLimitPolicy(GifSettings.PreviewPolicy, GifSettings.PreviewDefaults);
+        if (settings.Provider == GifProviderKind.Fake)
+        {
+            services.TryAddSingleton<FakeGifProvider>();
+            services.TryAddSingleton<IGifProvider>(sp => sp.GetRequiredService<FakeGifProvider>());
+        }
+        else
+        {
+            services.AddHttpClient<IGifProvider, TenorGifProvider>(TenorGifProvider.ClientName, client =>
+                {
+                    // The provider's own timeout covers each call; this one only backs it up.
+                    client.Timeout = settings.Timeout + TimeSpan.FromSeconds(1);
+                })
+                .ConfigurePrimaryHttpMessageHandler(sp => SafeHttp.CreateHandler(sp.GetRequiredService<SafeConnector>()));
+        }
+
+        services.TryAddSingleton(sp => new GifRefs(sp.GetRequiredService<GifSettings>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddApiEndpoints<GifEndpoints>();
+    }
+
+    /// <summary>
     /// The module's outbox in the API host (ADR-0005): an uploaded video queues <see cref="TranscodeVideo"/> through
     /// <c>IModuleOutbox&lt;MediaDbContext&gt;</c> with its record (ADR-0135).
     /// </summary>
@@ -141,11 +172,20 @@ public static class MediaModule
         return services;
     }
 
-    /// <summary>The transcoding consumer (ADR-0135). It publishes nothing, so the module needs no outbox here.</summary>
+    /// <summary>
+    /// The transcoding consumer (ADR-0135) and the erasure of a deleted account's favourite GIFs (ADR-0162), the latter
+    /// with the inbox in the module's schema (ADR-0005); the workers publish nothing for the module.
+    /// </summary>
     public static IBusRegistrationConfigurator AddMediaConsumers(this IBusRegistrationConfigurator bus)
     {
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<TranscodeVideoConsumer, TranscodeVideoConsumerDefinition>();
+        bus.AddConsumer<MediaAccountDeletedConsumer, MediaAccountDeletedConsumerDefinition>();
+        bus.AddEntityFrameworkOutbox<MediaDbContext>(outbox =>
+        {
+            outbox.UseModulePostgres();
+            outbox.DuplicateDetectionWindow = TimeSpan.FromDays(1);
+        });
         return bus;
     }
 
