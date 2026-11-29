@@ -32,8 +32,9 @@ ENTRYPOINT ["dotnet", "Platform.Api.dll"]
 FROM runtime AS workers
 # FFmpeg transcodes uploaded videos into HLS qualities and a poster (ADR-0135); the distribution's build is enough.
 USER root
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+# Retries ride out a flaky package mirror (#500).
+RUN apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 USER $APP_UID
 COPY --from=build /out/Workers ./

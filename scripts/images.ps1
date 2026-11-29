@@ -41,7 +41,12 @@ foreach ($name in $images.Keys) {
     foreach ($ref in $refs) { $buildArgs += '-t', $ref }
     $buildArgs += (Join-Path $root $context)
     docker @buildArgs | Out-Null
-    if ($LASTEXITCODE) { throw "docker build of $name failed (exit code $LASTEXITCODE)" }
+    if ($LASTEXITCODE) {
+        # --quiet hides why a build failed: build once more with the plain log so CI shows the cause (#500).
+        Write-Host "docker build of $name failed; building again with the full log"
+        docker @($buildArgs | Where-Object { $_ -ne "--quiet" }) --progress plain
+        if ($LASTEXITCODE) { throw "docker build of $name failed (exit code $LASTEXITCODE)" }
+    }
     if ($Push) {
         foreach ($ref in $refs) {
             docker push --quiet $ref | Out-Null
