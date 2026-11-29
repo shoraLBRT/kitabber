@@ -92,21 +92,15 @@ public sealed class PostPublishedNotificationsConsumerDefinition
 /// away.
 /// </summary>
 public sealed class PostMentionedNotificationsConsumer(
-    NotificationWriter writer, IBlogDirectory blogs, IEnumerable<INotificationSuppression> suppressions)
+    NotificationWriter writer, IBlogOwners blogs, IEnumerable<INotificationSuppression> suppressions)
     : IConsumer<PostMentioned>
 {
     public async Task Consume(ConsumeContext<PostMentioned> context)
     {
         var mentioned = context.Message;
         var ct = context.CancellationToken;
-        var owners = new Dictionary<Guid, Guid>();
-        foreach (var blogId in mentioned.MentionedBlogIds.Distinct())
-        {
-            if (await blogs.FindAsync(blogId, ct) is { Kind: BlogKind.Personal, OwnerAccountId: { } owner })
-            {
-                owners[blogId] = owner;
-            }
-        }
+        var owners = new Dictionary<Guid, Guid>(
+            await blogs.PersonalOwnersAsync([.. mentioned.MentionedBlogIds.Distinct()], ct));
 
         foreach (var suppression in suppressions)
         {

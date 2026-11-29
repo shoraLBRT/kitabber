@@ -94,7 +94,8 @@ public sealed class PostMentionApiTests(PostsApi api) : IClassFixture<PostsApi>,
             $"<a data-mention=\"{_anna.Id}\"></a> и <a data-mention=\"{_anna.Id}\"></a>"))), _author)).Dispose();
         (await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/publish", null, _author)).Dispose();
         var published = await NextAsync(id, 1);
-        Assert.Equal(([_anna.Id], _author), (published.MentionedBlogIds.ToArray(), published.AuthorAccountId));
+        Assert.Equal([_anna.Id], published.MentionedBlogIds);
+        Assert.Equal(_author, published.AuthorAccountId);
 
         (await SendAsync(HttpMethod.Put, $"/api/v1/posts/{id}", Input(Body(Paragraph(
             $"<a data-mention=\"{_boris.Id}\"></a>, <a data-mention=\"{_anna.Id}\"></a>"))), _author)).Dispose();
