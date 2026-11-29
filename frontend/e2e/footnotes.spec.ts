@@ -67,6 +67,8 @@ test.describe('сноски и источники', () => {
     await page.keyboard.press('End')
     await footnoteAt(page, 4)
     await expect(list.getByTestId('editor-footnote')).toHaveCount(2)
+    // The new footnote comes first in the text, so its entry is first in the list; the caret is in its text.
+    await expect(list.locator('.ce-footnotes__text').first()).toBeFocused()
     await page.keyboard.type('Пояснение без ссылки')
     await expect(list.locator('.ce-footnotes__number')).toHaveText(['1', '2'])
     await expect(list.locator('.ce-footnotes__text')).toHaveText([

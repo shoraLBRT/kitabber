@@ -14,9 +14,9 @@ namespace Platform.Modules.Posts.IntegrationTests;
 /// </summary>
 public sealed class PostFootnoteApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsyncLifetime
 {
-    private const string A = "0198c0de-1111-7222-8333-944455556661";
-    private const string B = "0198c0de-1111-7222-8333-944455556662";
-    private const string C = "0198c0de-1111-7222-8333-944455556663";
+    public const string A = "0198c0de-1111-7222-8333-944455556661";
+    public const string B = "0198c0de-1111-7222-8333-944455556662";
+    public const string C = "0198c0de-1111-7222-8333-944455556663";
 
     private HttpClient _client = null!;
     private Guid _author;

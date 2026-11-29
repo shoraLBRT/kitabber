@@ -11,9 +11,9 @@ namespace Platform.Modules.Editor.Tests;
 /// </summary>
 public sealed class FootnoteBlockTests
 {
-    private const string A = "0198c0de-1111-7222-8333-944455556661";
-    private const string B = "0198c0de-1111-7222-8333-944455556662";
-    private const string C = "0198c0de-1111-7222-8333-944455556663";
+    public const string A = "0198c0de-1111-7222-8333-944455556661";
+    public const string B = "0198c0de-1111-7222-8333-944455556662";
+    public const string C = "0198c0de-1111-7222-8333-944455556663";
 
     private readonly BlockDocumentValidator _validator = new(BlockSchemas.All(new InlineHtml()));
 
