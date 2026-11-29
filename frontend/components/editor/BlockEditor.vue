@@ -950,4 +950,50 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   outline: var(--size-focus-ring) solid var(--color-focus);
   outline-offset: 0;
 }
+
+/* Callout, warning and spoiler blocks (E05-17, editor/note.ts): the boxes of the post page (components/post/NoteBlock.vue),
+   the icon before one text field; the spoiler's text is shown in the editor, its box is dashed. */
+.block-editor :deep(.ce-note) {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: var(--space-1) solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.block-editor :deep(.ce-note--warning) {
+  border-inline-start-color: var(--color-warning);
+}
+
+.block-editor :deep(.ce-note--spoiler) {
+  border: var(--size-border) dashed var(--color-border-strong);
+}
+
+.block-editor :deep(.ce-note__icon) {
+  display: flex;
+  flex: none;
+  color: var(--color-accent);
+}
+
+.block-editor :deep(.ce-note--warning .ce-note__icon) {
+  color: var(--color-warning);
+}
+
+.block-editor :deep(.ce-note--spoiler .ce-note__icon) {
+  color: var(--color-muted);
+}
+
+.block-editor :deep(.ce-note__text) {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.block-editor :deep(.ce-note__text:empty::before) {
+  content: attr(data-placeholder);
+  color: var(--color-muted);
+}
 </style>

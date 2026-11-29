@@ -15,6 +15,7 @@ import { VideoTool, type VideoToolConfig } from './video'
 import { EmbedTool } from './embed'
 import { LinkCardTool } from './link-card'
 import { CodeTool } from './code'
+import { CalloutTool, SpoilerTool, WarningTool } from './note'
 import { PollTool } from './poll'
 import { acceptFiles, type FileBlock } from './files'
 import { QuoteTool } from './quote'
@@ -82,6 +83,9 @@ const messages = {
     'Link card': t('editor.linkCardBlock'),
     Code: t('editor.codeBlock'),
     Poll: t('editor.pollBlock'),
+    Callout: t('editor.calloutBlock'),
+    Warning: t('editor.warningBlock'),
+    Spoiler: t('editor.spoilerBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -169,6 +173,20 @@ export const createEditorJs: CreateEngine = async ({
       // «Опрос», E05-16: a question, its options and settings; the server gives the ids and keeps the votes (poll.ts,
       // ADR-0146).
       poll: { class: PollTool as unknown as ToolConstructable },
+      // «Врезка», «Предупреждение» and «Спойлер», E05-17: one text field with the inline tools in a box; the post page
+      // opens a spoiler by a click (note.ts, ADR-0147).
+      callout: {
+        class: CalloutTool as unknown as ToolConstructable,
+        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+      },
+      warning: {
+        class: WarningTool as unknown as ToolConstructable,
+        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+      },
+      spoiler: {
+        class: SpoilerTool as unknown as ToolConstructable,
+        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+      },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.
       link: { class: LinkTool as unknown as ToolConstructable },
