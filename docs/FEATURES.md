@@ -501,6 +501,21 @@
   (имя или переадресация внутрь в том числе) — 422 `media_url_unavailable`. Для модулей — `IMediaImports.ImportFromUrlAsync`
   (`Media.Contracts`). Не сделано: кнопка «Вставить по ссылке» в блоке «Фото» (интерфейс), подключение к блоку
   «Ссылка-карточка» (#133).
+- Пост-ответ (E07-10, #155, [ADR-0163](adr/0163-reply-posts.md), предложено, FR-POST): колонка
+  `posts.reply_to_post_id` (миграция `AddReplyPosts`, индекс с `published_at`). `POST /api/v1/posts` принимает
+  `replyToPostId` — опубликованный пост (репост заменяется оригиналом; черновик, удалённый, неизвестный — 400 по полю
+  `replyToPostId`); `PUT` цель не меняет. `PostView.replyToPostId`, карточка исходного — в `embeddedPosts` по правилам
+  встроенного поста (удалён — нет записи, снят — `unpublished`, заблокирован или скрыт от гостя — `hidden`).
+  `GET /api/v1/posts/{id}/replies` (`PostReplyEndpoints`, `PostRepliesPage { items, nextCursor, total }`) — опубликованные
+  ответы новые сверху карточками `EmbeddedPostView`, без исключений читателя; исходный не опубликован — 404. Первая
+  публикация ответа шлёт `PostReplied` через outbox (не себе, не к снятому исходному); Notifications —
+  `PostRepliedNotificationsConsumer`, тип `post_reply` о самом ответе, ключ `post-reply:<ответ>`, блокировка в обе
+  стороны. Клиент: «Ответить постом» в меню «…» читателя и в разделе «Ответы (N)» (`PostReplies.vue`, `useReplies`,
+  BFF `replies.get.ts`) открывает `/write?reply=<id>`; редактор показывает цель карточкой вверху и передаёт
+  `replyToPostId` при создании черновика; страница ответа — «Ответ на пост» с карточкой над заголовком; строка
+  уведомления «ответил постом на ваш пост». Тесты: `ReplyPostRulesTests`, `ReplyPostApiTests`,
+  `NotificationRulesTests`, `NotificationGenerationTests`, `tests/post/replies.spec.ts`, `e2e/replies.spec.ts`. Не
+  сделано: снять цель у черновика, счётчик и карточка цели в ленте.
 - Поиск GIF и избранные GIF (E06-11, #154, [ADR-0162](adr/0162-gif-search.md), предложено): модуль Media, `Gifs/`.
   Поставщик за `IGifProvider`: `TenorGifProvider` (Tenor API v2, всегда `contentfilter=high`, только
   `tenor.googleapis.com` и файлы с `*.tenor.com`, клиент на обработчике `SafeHttp`) и `FakeGifProvider` (30 GIF на

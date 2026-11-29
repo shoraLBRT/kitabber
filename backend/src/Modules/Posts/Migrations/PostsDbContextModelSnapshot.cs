@@ -320,6 +320,10 @@ namespace Platform.Modules.Posts.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("published_at");
 
+                    b.Property<Guid?>("ReplyToPostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reply_to_post_id");
+
                     b.Property<Guid?>("RepostOfPostId")
                         .HasColumnType("uuid")
                         .HasColumnName("repost_of_post_id");
@@ -398,6 +402,10 @@ namespace Platform.Modules.Posts.Migrations
                         .IsDescending()
                         .HasDatabaseName("ix_posts_fresh_feed")
                         .HasFilter("status = 'Published' AND deleted_at IS NULL");
+
+                    b.HasIndex("ReplyToPostId", "PublishedAt")
+                        .HasDatabaseName("ix_posts_reply_to_post_id_published_at")
+                        .HasFilter("reply_to_post_id IS NOT NULL");
 
                     b.HasIndex("RepostOfPostId", "PublishedAt")
                         .HasDatabaseName("ix_posts_repost_of_post_id_published_at")

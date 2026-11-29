@@ -3,6 +3,7 @@
 // tab saved it, or published it) is refused with 409 and nothing is overwritten; the editor then keeps its text as a
 // separate draft. Reading a draft back is GET /posts/{id}: only its author sees it.
 import type { ApiClient, components } from './client'
+import type { ReplyTarget } from './replies'
 import { commentPolicyOf, type CommentPolicy, type Post, type PostCover } from './posts'
 import { ownProfile } from './profiles'
 import type { PostDocument } from '../editor/document'
@@ -23,6 +24,8 @@ export interface DraftSaveInput {
   cover?: string | null
   /** Who may comment (E05-24, ADR-0150); missing keeps the draft's choice. */
   comments?: CommentPolicy
+  /** The post a new draft replies to (E07-10, ADR-0163); the server sets it once, when the draft is created. */
+  replyToPostId?: string | null
 }
 
 export type DraftSaveOutcome =
@@ -43,6 +46,8 @@ export interface Draft {
   /** The cover with its sources; `null` without one (E05-24, ADR-0150). */
   cover: PostCover | null
   comments: CommentPolicy
+  /** The post it replies to with its card as the author may see it now (E07-10, ADR-0163); `null` for none. */
+  replyTo?: ReplyTarget | null
 }
 
 export type DraftLookup = { status: 'found'; draft: Draft } | { status: 'missing' } | { status: 'error' }
@@ -61,6 +66,7 @@ export async function saveDraft(client: ApiClient, input: DraftSaveInput): Promi
       body: input.body,
       cover: input.cover ?? null,
       comments: input.comments,
+      ...(input.replyToPostId ? { replyToPostId: input.replyToPostId } : {}),
     }
     const saved = input.draftId
       ? await client.PUT('/api/v1/posts/{id}', {
@@ -97,6 +103,9 @@ export function editableOf(data: Post): Draft {
     body: withMentionLabels(data.body as unknown as PostDocument, data.mentions),
     cover: data.cover ?? null,
     comments: commentPolicyOf(data.comments),
+    ...(data.replyToPostId
+      ? { replyTo: { id: data.replyToPostId, card: data.embeddedPosts?.[data.replyToPostId] ?? null } }
+      : {}),
   }
 }
 

@@ -17,7 +17,10 @@
 // and «Сохранить» saves it once, naming the revision it was written from. A post changed meanwhile elsewhere is not
 // overwritten: the editor says so, keeps the text and offers to copy it or open the current version. The topic stays,
 // there is no preview, and leaving with unsaved edits asks first (`beforeunload` here, the page's route guard reads
-// `unsaved`). «?» in the header and Ctrl+/ show «Горячие клавиши» (EditorShortcuts, E05-25, ADR-0161).
+// `unsaved`). «?» in the header and Ctrl+/ show «Горячие клавиши» (EditorShortcuts, E05-25, ADR-0161). A reply post
+// (E07-10, ADR-0163) shows the post it answers at the top as an embedded post's card: `replyToId` of a new reply
+// (/write?reply=<id>, looked up here; a repost stands for its original), or the target the draft or the post keeps;
+// the new draft names it once.
 import { ChevronDown, CircleQuestionMark, Redo2, Undo2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import BlockEditor from './BlockEditor.vue'
@@ -26,6 +29,9 @@ import EditorShortcuts from './EditorShortcuts.vue'
 import EditorWindow from './EditorWindow.vue'
 import PostPreview from './PostPreview.vue'
 import PostSettings from './PostSettings.vue'
+import EmbeddedPostCard from '../post/EmbeddedPostCard.vue'
+import { replyCardOf, type ReplyTarget } from '../../api/replies'
+import type { PostLookup, CommentPolicy } from '../../api/posts'
 import UiButton from '../ui/UiButton.vue'
 import UiMenu from '../ui/UiMenu.vue'
 import { emptyDocument, isEmptyDocument, type PostDocument } from '../../editor/document'
@@ -40,7 +46,6 @@ import { useDraftAutosave, type DraftContent } from '../../composables/useDraftA
 import { draftStorage } from '../../utils/comment-draft'
 import { forgetPostDraft, newPostDraftTab, recoverPostDrafts, savePostDraft } from '../../utils/post-draft'
 import type { Topic } from '../../api/topics'
-import type { CommentPolicy } from '../../api/posts'
 import type { ImageUpload } from '../../editor/image'
 import type { VideoToolConfig } from '../../editor/video'
 import type { AttachmentToolConfig } from '../../editor/attachment'
@@ -72,6 +77,8 @@ const props = defineProps<{
   edit?: EditablePost | null
   /** Saves the edit of `edit` with «Сохранить»; with both the editor edits instead of publishing. */
   saveEdit?: (input: PostEditInput) => Promise<PostEditOutcome>
+  /** The post a new reply answers (/write?reply=<id>, E07-10, ADR-0163); a draft or a post keeps its own. */
+  replyToId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -127,12 +134,31 @@ const topicId = ref<string | null>(opened ? opened.blogId : (props.initial?.topi
 // The settings of publishing (ADR-0150): a saved draft keeps its own; the browser's copy wins once mounted.
 const cover = ref<string | null>(opened?.cover?.media ?? null)
 const comments = ref<CommentPolicy>(opened?.comments ?? 'everyone')
+// The post this one replies to (ADR-0163): kept by the draft or the post, or named by the address of a new reply.
+const replyTo = ref<ReplyTarget | null>(
+  opened ? (opened.replyTo ?? null) : props.replyToId ? { id: props.replyToId, card: undefined } : null,
+)
+onMounted(async () => {
+  const target = replyTo.value
+  if (!target || target.card !== undefined) return
+  const look = (id: string) =>
+    $fetch<PostLookup>('/bff/post', { query: { post: id } }).catch((): PostLookup => ({ status: 'error' }))
+  let lookup = await look(target.id)
+  let id = target.id
+  // A repost is answered by replying to its original, as the server does.
+  if (lookup.status === 'found' && lookup.post.repostOfPostId) {
+    id = lookup.post.repostOfPostId
+    lookup = await look(id)
+  }
+  replyTo.value = { id, card: replyCardOf(id, lookup) }
+})
 const coverSources = computed(() =>
   opened?.cover && opened.cover.media === cover.value ? opened.cover.sources : [],
 )
 const autosave = props.saveDraft
   ? useDraftAutosave({
-      save: props.saveDraft,
+      save: (input) =>
+        props.saveDraft!({ ...input, ...(replyTo.value ? { replyToPostId: replyTo.value.id } : {}) }),
       storage,
       tab,
       draft: props.draft
@@ -343,6 +369,7 @@ async function submit() {
       body: document.value,
       cover: cover.value,
       comments: comments.value,
+      ...(replyTo.value ? { replyToPostId: replyTo.value.id } : {}),
     })
     if (outcome.status === 'published') {
       published = true
@@ -540,6 +567,10 @@ defineExpose({ unsaved })
         {{ t('editor.draftForkedOpen') }}
       </a>
     </p>
+    <div v-if="replyTo" class="post-editor__reply" data-testid="editor-reply-to">
+      <p class="post-editor__reply-label">{{ t('replies.editorTarget') }}</p>
+      <EmbeddedPostCard v-if="replyTo.card !== undefined" :card="replyTo.card" />
+    </div>
     <PostSettings
       v-model:cover="cover"
       v-model:comments="comments"
@@ -639,6 +670,19 @@ defineExpose({ unsaved })
 
 .post-editor__topic {
   margin-right: auto;
+}
+
+.post-editor__reply {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.post-editor__reply-label {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
 }
 
 .post-editor__title {

@@ -156,6 +156,33 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         Assert.Empty(await NotificationsOfAsync(topic.OwnerAccountId!.Value));
     }
 
+    // E07-10, ADR-0163: a reply post notifies the original's author once, even when the event comes again; not when
+    // either of the two blocked the other.
+    [Fact]
+    public async Task ReplyPostNotifiesTheOriginalsAuthorUnlessEitherBlockedTheOther()
+    {
+        var author = NewAccount();
+        var replier = NewAccount();
+        var blocking = NewAccount();
+        var blockedByReplier = NewAccount();
+        _suppression.Block(blocking, replier);
+        _suppression.Block(replier, blockedByReplier);
+        var reply = Guid.CreateVersion7(_at);
+        var replied = new Posts.Contracts.PostReplied(reply, Guid.CreateVersion7(_at), author, replier, _at);
+
+        await PublishAsync(replied);
+        await PublishAsync(replied);
+        await PublishAsync(replied with { ReplyId = Guid.CreateVersion7(_at), PostAuthorAccountId = blocking });
+        await PublishAsync(replied with { ReplyId = Guid.CreateVersion7(_at), PostAuthorAccountId = blockedByReplier });
+
+        var notification = Assert.Single(await NotificationsOfAsync(author));
+        Assert.Equal((NotificationType.PostReply, replier, reply),
+            (notification.Type, notification.ActorAccountId, notification.PostId));
+        Assert.Empty(await NotificationsOfAsync(blocking));
+        Assert.Empty(await NotificationsOfAsync(blockedByReplier));
+        Assert.Empty(await NotificationsOfAsync(replier));
+    }
+
     private static Blogs.Subscriptions.Subscription Bell(Guid account, Guid blog, bool on)
     {
         var subscription = Blogs.Subscriptions.Subscription.Create(account, blog, _at);

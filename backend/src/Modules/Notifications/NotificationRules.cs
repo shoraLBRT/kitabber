@@ -88,6 +88,30 @@ public static class NotificationRules
     }
 
     /// <summary>
+    /// The notification of a reply post (E07-10, ADR-0163): the original's author, about the reply, so the row leads to
+    /// it. The key is the reply: it is notified once, whatever happens to it later. No one is told of their own reply.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForPostReply(PostReplied replied)
+    {
+        ArgumentNullException.ThrowIfNull(replied);
+        if (replied.PostAuthorAccountId == replied.ReplierAccountId)
+        {
+            return [];
+        }
+
+        return
+        [
+            new NotificationDraft(
+                replied.PostAuthorAccountId,
+                NotificationType.PostReply,
+                replied.ReplierAccountId,
+                $"post-reply:{replied.ReplyId:N}",
+                replied.OccurredAt,
+                PostId: replied.ReplyId),
+        ];
+    }
+
+    /// <summary>
     /// The notification of a repost (E10-08, ADR-0117): the original's author, about their post. The key is the post and
     /// the reposter, so deleting a repost and reposting again notifies once.
     /// </summary>

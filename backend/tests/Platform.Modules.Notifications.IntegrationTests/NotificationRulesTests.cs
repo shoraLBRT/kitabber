@@ -100,6 +100,25 @@ public sealed class NotificationRulesTests
         Assert.Empty(NotificationRules.ForSubscription(subscribed with { SubscriberAccountId = _postAuthor }));
     }
 
+    // E07-10, ADR-0163: a reply post notifies the original's author about the reply, once per reply; not oneself.
+    [Fact]
+    public void ReplyPostNotifiesTheOriginalsAuthorAboutTheReply()
+    {
+        var post = Guid.CreateVersion7(_at.AddDays(-3));
+        var reply = Guid.CreateVersion7(_at);
+        var replied = new PostReplied(reply, post, _postAuthor, _actor, _at);
+
+        var draft = Assert.Single(NotificationRules.ForPostReply(replied));
+
+        Assert.Equal((_postAuthor, NotificationType.PostReply, _actor, reply), (draft.RecipientAccountId, draft.Type,
+            draft.ActorAccountId, draft.PostId));
+        Assert.Equal(_at, draft.OccurredAt);
+        Assert.Equal(draft.SourceKey, Assert.Single(NotificationRules.ForPostReply(replied)).SourceKey);
+        Assert.NotEqual(draft.SourceKey, Assert.Single(NotificationRules.ForPostReply(
+            replied with { ReplyId = Guid.CreateVersion7(_at.AddHours(1)) })).SourceKey);
+        Assert.Empty(NotificationRules.ForPostReply(replied with { ReplierAccountId = _postAuthor }));
+    }
+
     // E10-08, ADR-0117.
     [Fact]
     public void RepostNotifiesTheOriginalsAuthorOncePerReposter()

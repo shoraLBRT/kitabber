@@ -4,7 +4,7 @@
 // the author (E11-06). The author opens their post in the editor (E07-16, ADR-0157). An item
 // whose feature is not built yet stays hidden behind its flag (E01-14, ADR-0125: composables/useFeatureFlags.ts)
 // until its own task turns it on.
-import { Ban, EyeOff, Flag, History, Link, Pencil, Pin, PinOff, Trash2, Undo2 } from 'lucide-vue-next'
+import { Ban, EyeOff, Flag, History, Link, Pencil, Pin, PinOff, Reply, Trash2, Undo2 } from 'lucide-vue-next'
 import type { useToast } from '../composables/useToast'
 import type { MenuItem } from '../types/ui'
 import { canonicalUrl } from './share'
@@ -18,7 +18,17 @@ export interface PostMenuFeatures {
 export const noPostMenuFeatures: PostMenuFeatures = { postReport: false }
 
 export type PostMenuAction =
-  'edit' | 'history' | 'pin' | 'unpin' | 'unpublish' | 'delete' | 'report' | 'hide' | 'copy-link' | 'block'
+  | 'edit'
+  | 'reply'
+  | 'history'
+  | 'pin'
+  | 'unpin'
+  | 'unpublish'
+  | 'delete'
+  | 'report'
+  | 'hide'
+  | 'copy-link'
+  | 'block'
 
 /**
  * Whether the author's post may be pinned at the top of their blog (E04-07, ADR-0126): `unpinned` and `pinned` for a
@@ -37,7 +47,9 @@ export interface PostMenuItem extends MenuItem {
  * The author pins their post in the blog or takes the pin off (E04-07, ADR-0126) when `pin` says the post may be pinned,
  * and takes their published post off (E07-08, ADR-0155) when `canUnpublish` says so (published, not a repost).
  * The author opens the history of versions (E07-09, ADR-0156) when `canViewHistory` says so (published once, not a repost),
- * and opens the post in the editor (E07-16, ADR-0157) when `canEdit` says so (not a repost).
+ * and opens the post in the editor (E07-16, ADR-0157) when `canEdit` says so (not a repost). «Ответить постом» (E07-10,
+ * ADR-0163) opens the editor with someone else's post as a reply's target when `canReply` says so (published, not a
+ * repost); the author replies from the list of replies.
  */
 export function postMenuItems(
   own: boolean,
@@ -48,6 +60,7 @@ export function postMenuItems(
   canUnpublish = false,
   canViewHistory = false,
   canEdit = false,
+  canReply = false,
 ): PostMenuItem[] {
   const items: (PostMenuItem | false)[] = own
     ? [
@@ -59,6 +72,7 @@ export function postMenuItems(
         { id: 'delete', label: t('actions.delete'), icon: Trash2, danger: true },
       ]
     : [
+        canReply && { id: 'reply', label: t('replies.write'), icon: Reply },
         features.postReport && { id: 'report', label: t('actions.report'), icon: Flag },
         canHide && { id: 'hide', label: t('actions.hide'), icon: EyeOff },
         { id: 'copy-link', label: t('actions.copyLink'), icon: Link },

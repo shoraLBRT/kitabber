@@ -29,7 +29,7 @@ public sealed record NotificationActorView(
 /// </summary>
 /// <param name="Id">The newest notification of the row; the client marks the row read by it.</param>
 /// <param name="Type">
-/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c> or <c>post_mention</c>; the set grows
+/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c>, <c>post_mention</c> or <c>post_reply</c>; the set grows
 /// with the events of the spec, so a client shows an unknown type as a plain row.
 /// </param>
 /// <param name="Actor">Who acted last.</param>
@@ -122,6 +122,7 @@ public sealed class NotificationEndpoints : IApiEndpoints
         NotificationType.SubscriptionPost => "subscription_post",
         NotificationType.TopicTransferOffer => "topic_transfer_offer",
         NotificationType.PostMention => "post_mention",
+        NotificationType.PostReply => "post_reply",
         _ => type.ToString().ToLowerInvariant(),
     };
 

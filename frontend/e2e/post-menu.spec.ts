@@ -42,9 +42,9 @@ test.describe('меню поста', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await openPost(page, annas)
     const items = await openMenu(page)
-    await expect(items).toHaveText(['Скопировать ссылку'])
+    await expect(items).toHaveText(['Ответить постом', 'Скопировать ссылку'])
     await expectNoHorizontalScroll(page)
-    await press(items.first())
+    await press(items.last())
     await expect(page.getByText('Ссылка скопирована')).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(new URL(annas, baseURL).href)
   })
@@ -52,7 +52,12 @@ test.describe('меню поста', () => {
   test('на чужом посте вошедший видит меню читателя', async ({ page }) => {
     await signIn(page)
     await openPost(page, boriss)
-    await expect(await openMenu(page)).toHaveText(['Скрыть', 'Скопировать ссылку', 'Заблокировать автора'])
+    await expect(await openMenu(page)).toHaveText([
+      'Ответить постом',
+      'Скрыть',
+      'Скопировать ссылку',
+      'Заблокировать автора',
+    ])
   })
 
   test('автор удаляет свой пост после подтверждения', async ({ page }) => {

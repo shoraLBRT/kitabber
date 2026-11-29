@@ -1138,6 +1138,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The published replies to a published post, newest first, page by page with a cursor */
+        get: operations["GetPostReplies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts/{id}/pin": {
         parameters: {
             query?: never;
@@ -2736,6 +2753,8 @@ export interface components {
             /** Format: uuid */
             cover?: null | string;
             comments?: null | string;
+            /** Format: uuid */
+            replyToPostId?: null | string;
         };
         PostMentionView: {
             /** Format: uuid */
@@ -2748,6 +2767,12 @@ export interface components {
             postId: string;
             post: components["schemas"]["ReactionsView"];
             comments: components["schemas"]["CommentReactionsView"][];
+        };
+        PostRepliesPage: {
+            items: components["schemas"]["EmbeddedPostView"][];
+            nextCursor: null | string;
+            /** Format: int32 */
+            total: number;
         };
         PostSourceView: {
             channel: string;
@@ -2842,6 +2867,8 @@ export interface components {
             embeddedPosts?: null | {
                 [key: string]: components["schemas"]["EmbeddedPostView"];
             };
+            /** Format: uuid */
+            replyToPostId?: null | string;
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];
@@ -6484,6 +6511,49 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPostReplies: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostRepliesPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
