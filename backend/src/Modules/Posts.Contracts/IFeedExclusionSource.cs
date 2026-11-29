@@ -33,4 +33,10 @@ public interface IFeedExclusionSource
 {
     /// <summary>What <paramref name="accountId"/> keeps out of their feeds.</summary>
     Task<FeedExclusions> ForReaderAsync(Guid accountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What a guest does not see in the feeds, such as the posts of hidden profiles that are not shown to everyone
+    /// (E04-10, ADR-0128); nothing by default.
+    /// </summary>
+    Task<FeedExclusions> ForGuestAsync(CancellationToken cancellationToken) => Task.FromResult(FeedExclusions.None);
 }

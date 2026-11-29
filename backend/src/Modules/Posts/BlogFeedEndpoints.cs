@@ -24,6 +24,9 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
 {
     public const string BlogNotFoundCode = "posts.blog_not_found";
 
+    /// <summary>A guest asked for the posts tab of a hidden profile (E04-10, ADR-0128): signed-in readers only.</summary>
+    public const string BlogHiddenCode = "posts.blog_hidden";
+
     public void MapV1(IEndpointRouteBuilder v1)
     {
         v1.MapGroup("/feeds").WithTags("Feeds")
@@ -31,6 +34,7 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
             .Produces<CursorPage<FeedPostView>>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetBlogFeed")
             .WithSummary("The published posts of one blog or topic, newest first, page by page with a cursor");
@@ -49,6 +53,12 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
         CancellationToken ct)
     {
         var page = query.ToRequest<FreshFeedCursor>();
+        // The posts tab of a hidden profile is for signed-in readers (ADR-0128); its posts may still be in the feeds.
+        if (PostEndpoints.AccountOf(user) is null && await blogs.FindAsync(blogId, ct) is { Hidden: true })
+        {
+            return ApiProblems.Forbidden(BlogHiddenCode, "Профиль скрыт: его посты здесь видят только вошедшие.");
+        }
+
         // The reader's exclusions after the shared cache (ADR-0091). A topic the reader hid stays readable on its own
         // page (ADR-0119): only the other hidden blogs, the hidden posts and the blocked authors are left out there.
         if (await cache.GetOrReadAsync(

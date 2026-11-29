@@ -48,8 +48,17 @@ internal sealed class BlogDirectory(BlogsDbContext db, PersonalBlogs personal, I
         ];
     }
 
+    public async Task<IReadOnlyCollection<Guid>> AuthorsHiddenFromGuestsAsync(CancellationToken cancellationToken) =>
+        await db.Subsites.AsNoTracking()
+            .Where(s => s.Type == SubsiteType.Personal && s.HiddenProfile && !s.ShowPostsToEveryone
+                && s.OwnerAccountId != null)
+            .Select(s => s.OwnerAccountId!.Value)
+            .ToListAsync(cancellationToken);
+
     private static BlogSummary Summary(Subsite blog) => new(
         blog.Id,
         blog.Type == SubsiteType.Personal ? BlogKind.Personal : BlogKind.Topic,
-        blog.OwnerAccountId);
+        blog.OwnerAccountId,
+        blog.HiddenProfile,
+        blog.PostsHiddenFromGuests);
 }

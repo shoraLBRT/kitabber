@@ -30,6 +30,7 @@ public static class PostsModule
         builder.Services.AddApiEndpoints<PostEndpoints>();
         builder.Services.AddPlatformCache(builder.Configuration);
         builder.Services.AddScoped<FeedPageCache>();
+        builder.Services.AddScoped<IFeedExclusionSource, GuestExclusions>();
         builder.Services.AddApiEndpoints<FreshFeedEndpoints>();
         builder.Services.AddApiEndpoints<BlogFeedEndpoints>();
         builder.Services.AddApiEndpoints<TagFeedEndpoints>();

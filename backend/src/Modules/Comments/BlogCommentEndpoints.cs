@@ -24,6 +24,9 @@ public sealed class BlogCommentEndpoints : IApiEndpoints
 {
     public const string BlogNotFoundCode = "comments.blog_not_found";
 
+    /// <summary>A guest asked for the comments tab of a hidden profile (E04-10, ADR-0128): signed-in readers only.</summary>
+    public const string BlogHiddenCode = "comments.blog_hidden";
+
     public void MapV1(IEndpointRouteBuilder v1)
     {
         v1.MapGroup("/comments").WithTags("Comments")
@@ -31,6 +34,7 @@ public sealed class BlogCommentEndpoints : IApiEndpoints
             .Produces<CursorPage<BlogCommentView>>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetBlogComments")
             .WithSummary("The comments of a blog's owner or under a topic's posts, newest first, page by page");
@@ -50,6 +54,11 @@ public sealed class BlogCommentEndpoints : IApiEndpoints
         if (await blogs.FindAsync(blogId, ct) is not { } blog)
         {
             return ApiProblems.NotFound(BlogNotFoundCode);
+        }
+
+        if (blog.Hidden && CommentEndpoints.AccountOf(user) is null)
+        {
+            return ApiProblems.Forbidden(BlogHiddenCode, "Профиль скрыт: его комментарии здесь видят только вошедшие.");
         }
 
         var blocked = CommentEndpoints.AccountOf(user) is { } reader

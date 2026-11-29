@@ -62,6 +62,10 @@ namespace Platform.Modules.Blogs.Profiles;
 /// The reader turned on the notifications about new posts of the blog (E11-04, ADR-0118); <c>false</c> for a guest and
 /// for a reader who is not subscribed.
 /// </param>
+/// <param name="Hidden">
+/// The owner hid the profile (E04-10, ADR-0128), so the page asks search engines not to index it. A guest then gets only
+/// the name, the nickname and the avatar: no description, cover, numbers, lists or tabs.
+/// </param>
 public sealed record Profile(
     Guid Id,
     string Type,
@@ -81,7 +85,18 @@ public sealed record Profile(
     Guid? AccountId = null,
     bool Blocked = false,
     bool OnboardingPending = false,
-    bool NotifyNewPosts = false);
+    bool NotifyNewPosts = false,
+    bool Hidden = false);
+
+/// <summary>The privacy of the own personal blog (E04-10, FR-PROFILE, ADR-0128).</summary>
+/// <param name="HiddenProfile">
+/// The profile is hidden: guests see only its name, nickname and avatar, search engines are asked not to index it.
+/// </param>
+/// <param name="ShowPostsToEveryone">
+/// «Показывать посты всем»: the posts of a hidden profile stay in the feeds and on their pages for guests. Off, guests see
+/// none of them. Without a hidden profile it changes nothing; <c>true</c> when it is missing.
+/// </param>
+public sealed record ProfilePrivacy(bool HiddenProfile, bool ShowPostsToEveryone = true);
 
 /// <summary>A new nickname of the own personal blog (E04-05, ADR-0090).</summary>
 /// <param name="Nickname">
@@ -126,6 +141,9 @@ public sealed record ProfileInput(string? Name = null, string? Description = nul
 public sealed class ProfileEndpoints : IApiEndpoints
 {
     public const string ProfileNotFoundCode = "profile_not_found";
+
+    /// <summary>The problem code of what a hidden profile shows to signed-in readers only (ADR-0128).</summary>
+    public const string ProfileHiddenCode = "blogs.profile_hidden";
 
     /// <summary>The problem code of a nickname change sooner than 30 days after the last one (ADR-0090).</summary>
     public const string NicknameChangeTooSoonCode = "blogs.nickname_change_too_soon";
@@ -192,6 +210,18 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("RemoveOwnCover")
             .WithSummary("Removes the cover of the signed-in account's personal blog");
+        profiles.MapGet("/me/privacy", GetOwnPrivacyAsync)
+            .RequireAuthorization()
+            .Produces<ProfilePrivacy>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("GetOwnProfilePrivacy")
+            .WithSummary("Whether the signed-in account's personal blog is hidden and shows its posts to everyone");
+        profiles.MapPut("/me/privacy", UpdateOwnPrivacyAsync)
+            .RequireAuthorization()
+            .Produces<ProfilePrivacy>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("UpdateOwnProfilePrivacy")
+            .WithSummary("Hides or shows the signed-in account's personal blog and its posts to guests (ADR-0128)");
         profiles.MapGet("/{id:guid}", GetByIdAsync)
             .Produces<Profile>()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -219,6 +249,35 @@ public sealed class ProfileEndpoints : IApiEndpoints
         }
 
         return TypedResults.Ok(await ViewAsync(await blogs.EnsureAsync(accountId, ct), accountId, db, media, ct));
+    }
+
+    /// <summary>The answer to a guest asking for what a hidden profile keeps (ADR-0128): 403 <see cref="ProfileHiddenCode"/>.</summary>
+    internal static IResult HiddenProblem() =>
+        ApiProblems.Forbidden(ProfileHiddenCode, "Профиль скрыт: его видят только вошедшие.");
+
+    private static async Task<IResult> GetOwnPrivacyAsync(ClaimsPrincipal user, PersonalBlogs blogs, CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } accountId)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var blog = await blogs.EnsureAsync(accountId, ct);
+        return TypedResults.Ok(new ProfilePrivacy(blog.HiddenProfile, blog.ShowPostsToEveryone));
+    }
+
+    private static async Task<IResult> UpdateOwnPrivacyAsync(
+        ProfilePrivacy input, ClaimsPrincipal user, PersonalBlogs blogs, BlogsDbContext db, CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } accountId)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var blog = await blogs.EnsureAsync(accountId, ct);
+        blog.SetPrivacy(input.HiddenProfile, input.ShowPostsToEveryone);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(new ProfilePrivacy(blog.HiddenProfile, blog.ShowPostsToEveryone));
     }
 
     private static async Task<IResult> UpdateOwnAsync(
@@ -444,9 +503,16 @@ public sealed class ProfileEndpoints : IApiEndpoints
 
     // A reader's view of any blog: a topic also names its owner (ADR-0082); a personal blog says whether the reader
     // blocked its owner (ADR-0091), so its page offers «Заблокировать» or «Разблокировать».
+    // A guest gets of a hidden profile (ADR-0128) only what the card of a post shows: the name, the nickname, the avatar.
     private static async Task<Profile> ReadAsync(
-        Subsite blog, Guid? viewer, BlogsDbContext db, IMediaLibrary media, IBlockList blocks, CancellationToken ct) =>
-        await ViewAsync(blog, viewer, db, media, ct) with
+        Subsite blog, Guid? viewer, BlogsDbContext db, IMediaLibrary media, IBlockList blocks, CancellationToken ct)
+    {
+        if (blog.HiddenProfile && viewer is null)
+        {
+            return await BareViewAsync(blog, viewer, media, ct) with { Description = null, Cover = null };
+        }
+
+        return await ViewAsync(blog, viewer, db, media, ct) with
         {
             Owner = await TopicOwnerAsync(blog, db, ct),
             Blocked = blog is { Type: SubsiteType.Personal, OwnerAccountId: { } owner }
@@ -454,6 +520,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
                 && reader != owner
                 && await blocks.IsBlockedAsync(reader, owner, ct),
         };
+    }
 
     // The owner of a topic is shown by the owner's personal blog; a reader's request never creates that blog.
     private static async Task<ProfileOwner?> TopicOwnerAsync(Subsite blog, BlogsDbContext db, CancellationToken ct) =>
@@ -493,7 +560,8 @@ public sealed class ProfileEndpoints : IApiEndpoints
             await CoverAsync(blog, media, ct),
             NicknameChangeableFrom: own && blog.Type == SubsiteType.Personal ? blog.NicknameChangeableFrom : null,
             AccountId: blog.Type == SubsiteType.Personal ? blog.OwnerAccountId : null,
-            OnboardingPending: own && blog.OnboardingPending);
+            OnboardingPending: own && blog.OnboardingPending,
+            Hidden: blog.HiddenProfile);
     }
 
     // A file that is no longer an image of the media library shows no cover rather than a broken picture.

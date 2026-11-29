@@ -55,6 +55,9 @@ public sealed class FakeBlogDirectory : IBlogDirectory
         IReadOnlyCollection<Guid> ownerAccountIds,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<BlogCard>>([.. blogIds.Where(_blogs.ContainsKey).Select(id => _blogs[id])]);
+
+    public Task<IReadOnlyCollection<Guid>> AuthorsHiddenFromGuestsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyCollection<Guid>>([]);
 }
 
 /// <summary>The API host with the posts and blogs of <see cref="FakePostDirectory"/> and <see cref="FakeBlogDirectory"/>.</summary>

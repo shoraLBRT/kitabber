@@ -114,6 +114,23 @@ public sealed class SubsiteRulesTests
     }
 
     [Fact]
+    public void OnlyAPersonalBlogIsHiddenAndItsPostsLeaveGuestsOnlyWithoutShowingThemToEveryone()
+    {
+        var blog = Subsite.CreatePersonal(Guid.CreateVersion7(_now), _now);
+        var topic = Subsite.CreateTopic("Наука", "science", Guid.CreateVersion7(_now), _now);
+
+        Assert.False(blog.HiddenProfile);
+        Assert.True(blog.ShowPostsToEveryone);
+        blog.SetPrivacy(hiddenProfile: false, showPostsToEveryone: false);
+        Assert.False(blog.PostsHiddenFromGuests);
+        blog.SetPrivacy(hiddenProfile: true, showPostsToEveryone: true);
+        Assert.False(blog.PostsHiddenFromGuests);
+        blog.SetPrivacy(hiddenProfile: true, showPostsToEveryone: false);
+        Assert.True(blog.PostsHiddenFromGuests);
+        Assert.Throws<InvalidOperationException>(() => topic.SetPrivacy(hiddenProfile: true, showPostsToEveryone: true));
+    }
+
+    [Fact]
     public void AvatarIsSetAndRemovedButNeverAnEmptyId()
     {
         var blog = Subsite.CreatePersonal(Guid.CreateVersion7(_now), _now);

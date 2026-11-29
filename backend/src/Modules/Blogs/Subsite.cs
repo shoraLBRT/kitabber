@@ -266,6 +266,34 @@ public sealed class Subsite
     }
 
     /// <summary>
+    /// The owner hid the profile (E04-10, ADR-0128): a guest sees only the name, the nickname and the avatar of the blog,
+    /// not its description, cover, numbers, lists and tabs; search engines are asked not to index it. Signed-in readers
+    /// see it whole. Only a personal blog is ever hidden.
+    /// </summary>
+    public bool HiddenProfile { get; private set; }
+
+    /// <summary>
+    /// «Показывать посты всем» (FR-PROFILE, ADR-0128): the posts of a hidden profile stay in the feeds and on their own
+    /// pages for guests too. Off, a guest sees none of the owner's posts. Without a hidden profile it changes nothing.
+    /// </summary>
+    public bool ShowPostsToEveryone { get; private set; } = true;
+
+    /// <summary>The posts of the owner are kept from guests: the profile is hidden and «показывать посты всем» is off.</summary>
+    public bool PostsHiddenFromGuests => HiddenProfile && !ShowPostsToEveryone;
+
+    /// <summary>Sets the privacy of a personal blog (ADR-0128). Throws for a topic: a topic is never hidden.</summary>
+    public void SetPrivacy(bool hiddenProfile, bool showPostsToEveryone)
+    {
+        if (Type != SubsiteType.Personal)
+        {
+            throw new InvalidOperationException("Only a personal blog is hidden.");
+        }
+
+        HiddenProfile = hiddenProfile;
+        ShowPostsToEveryone = showPostsToEveryone;
+    }
+
+    /// <summary>
     /// When the owner of a personal blog finished or skipped the onboarding (E03-10, ADR-0102); <c>null</c> while it is
     /// still ahead. The blogs that existed before the onboarding have the time of their creation, so only new accounts see it.
     /// </summary>
