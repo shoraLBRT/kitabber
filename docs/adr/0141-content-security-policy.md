@@ -34,9 +34,9 @@ imgproxy на стенде, на машине разработчика и в с�
    - `connect-src 'self'` + API и его форма `ws(s)://` (вызовы браузера и хаб реального времени); на стенде API за
      тем же адресом, и `'self'` покрывает и `wss:` того же хоста;
    - `media-src 'self' blob:` + API (HLS-плейлисты и сегменты, MediaSource), `worker-src 'self' blob:` (воркер hls.js);
-   - `frame-src` — ровно хосты плееров ADR-0140 (`embedFrameOrigins` в `frontend/utils/embeds.ts`; тест сверяет их с
+   - `frame-src` — `'self'` (предпросмотр поста, [ADR-0149](0149-post-preview.md)) и хосты плееров ADR-0140 (`embedFrameOrigins` в `frontend/utils/embeds.ts`; тест сверяет их с
      адресами плееров каждого сервиса);
-   - `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `font-src 'self'`;
+   - `frame-ancestors 'none'` (кроме `/write/preview/*`: там `'self'`, ADR-0149), `object-src 'none'`, `base-uri 'self'`, `font-src 'self'`;
    - `form-action 'self'` + origin провайдера входа: вход — переадресации сервера сайта (openid-client, ADR-0018),
      браузер на провайдера ничего не отправляет, но выход — форма POST на `/auth/sign-out`, а Chrome проверяет
      `form-action` и у переадресации после формы, которая ведёт на завершение сеанса у провайдера.

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { addNonce, buildCsp, cspHeaderName, newNonce, originOf, type CspSettings } from '../server/utils/csp'
+import {
+  addNonce,
+  buildCsp,
+  cspHeaderName,
+  isFramedBySelf,
+  newNonce,
+  originOf,
+  type CspSettings,
+} from '../server/utils/csp'
 import { embedFrameOrigins, embedPlayerUrl } from '../utils/embeds'
 
 // The Content-Security-Policy of the site's pages (#497, ADR-0141).
@@ -35,14 +43,31 @@ describe('buildCsp', () => {
     expect(policy.get('form-action')).toEqual(["'self'", 'https://site.example.test'])
   })
 
-  it('frames only the players of the embed block', () => {
+  it('frames only the site itself (the preview of a post) and the players of the embed block', () => {
     expect(directives(buildCsp(stand)).get('frame-src')).toEqual([
+      "'self'",
       'https://www.youtube-nocookie.com',
       'https://rutube.ru',
       'https://vk.com',
       'https://t.me',
       'https://player.vimeo.com',
     ])
+  })
+
+  it('lets the site frame the preview of a post and nothing else (ADR-0149)', () => {
+    expect(directives(buildCsp({ ...stand, framedBySelf: true })).get('frame-ancestors')).toEqual(["'self'"])
+    expect(directives(buildCsp({ ...stand, framedBySelf: false })).get('frame-ancestors')).toEqual(["'none'"])
+    expect(isFramedBySelf('/write/preview/0195f3a0-0000-7000-8000-0000000000cc')).toBe(true)
+    expect(isFramedBySelf('/write/preview/0195f3a0-0000-7000-8000-0000000000cc?v=3')).toBe(true)
+    for (const path of [
+      '/',
+      '/write',
+      '/write?draft=1',
+      '/u/boris/0195f3a0-x',
+      '/write-preview',
+      '/bff/post',
+    ])
+      expect(isFramedBySelf(path)).toBe(false)
   })
 
   it('adds the API on another origin to calls, the realtime hub, pictures and video', () => {

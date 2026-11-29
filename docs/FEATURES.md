@@ -349,12 +349,24 @@
   вернувшемся черновике). Тесты: `InlineHtmlTests`, `PostMentionsTests`, `PostMentionApiTests`, `NotificationRulesTests`,
   `NotificationGenerationTests`, `tests/editor/mentions.spec.ts`, `tests/editor/EditorSuggestions.spec.ts`,
   `e2e/mentions.spec.ts`. Не сделано: упоминания с подсказкой в комментариях (E09-11, #148), индекс тегов под префикс.
+- Предпросмотр поста (E05-23, #138, [ADR-0149](adr/0149-post-preview.md), предложено): «Предпросмотр» в подвале
+  редактора (с автосохранением, ждёт текста) сохраняет последнюю правку сразу и открывает окно
+  `components/editor/PostPreview.vue` (полноэкранный `UiModal`), где в `<iframe>` того же источника — страница
+  `/write/preview/<id>?v=<ревизия>` (`pages/write-preview.vue`, раскладка `layouts/preview.vue`). Она читает
+  черновик через `GET /api/v1/posts/{id}` (`lookUpPost`, чужой пост — «не найден») и рисует его тем же `PostView` и
+  `PostBlocks` с флагом `preview`: без меню, комментариев, репостов и панели действий; опрос не голосуется
+  (`postPreviewKey`), ссылки никуда не ведут, эмбеды — по нажатию, `noindex`, без баннера cookie. «Компьютер / Телефон»
+  — радиокнопки: рамка во всю ширину или 390 px; на телефоне выбора нет. `frame-ancestors 'self'` — только у
+  `/write/preview/*` (`isFramedBySelf`), `frame-src 'self'` — на всех страницах. Гостю — окно входа, сбой сохранения —
+  тост. Тесты: `tests/editor/PostPreview.spec.ts`, `tests/editor/PostEditor.spec.ts`, `tests/post/poll-block.spec.ts`,
+  `tests/post/posts.spec.ts`, `tests/csp.spec.ts`, `e2e/preview.spec.ts`, `e2e/csp.spec.ts`. Не сделано: вид карточки в
+  ленте, предпросмотр в быстром посте и без связи с сервером.
 - Content-Security-Policy (#497, [ADR-0141](adr/0141-content-security-policy.md), предложено): каждая страница сайта
   отдаёт политику с новым nonce (`server/plugins/csp.ts`: nonce — только на скрипты Nuxt в `head` и конце `body`,
   не на разметку приложения; текст — `buildCsp` в `server/utils/csp.ts`): `default-src 'self'`,
   `script-src 'self' 'nonce-…'`, `style-src 'self' 'unsafe-inline'`, `img-src` своё, `data:`, `blob:`, API и
   `NUXT_CSP_IMAGE_ORIGINS`, `connect-src` своё, API и его `ws(s)`, `media-src` своё, `blob:` и API, `worker-src 'self'
-  blob:`, `frame-src` — плееры эмбеда, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`,
+  blob:`, `frame-src` — `'self'` и плееры эмбеда, `frame-ancestors 'none'` (у предпросмотра поста `'self'`, ADR-0149), `object-src 'none'`, `base-uri 'self'`,
   `form-action 'self'` и провайдер входа. `NUXT_CSP_MODE`: `enforce`, `report-only`, `off` (в `nuxt dev`). Админка —
   постоянная политика `admin/csp.ts` из одних своих источников, её отдают nginx и `vite preview`. Нарушение политики
   роняет любой сквозной тест (фикстура слушает `securitypolicyviolation`); `e2e/csp.spec.ts` — заголовок, новый nonce

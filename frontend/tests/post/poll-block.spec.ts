@@ -5,6 +5,7 @@ import { createApiClient } from '../../api/client'
 import { loadPoll, pollShares, votePoll, type PollView } from '../../api/polls'
 import PollBlock from '../../components/post/PollBlock.vue'
 import type { PollData } from '../../utils/polls'
+import { postPreviewKey } from '../../utils/post-preview'
 
 // E05-16, ADR-0146: a poll on the post page — the options for a guest with «Войдите, чтобы проголосовать», the choice
 // for a reader, the counts only after the vote (a new vote replaces it, «Отменить голос» takes it back), the states of
@@ -73,6 +74,28 @@ afterEach(() => {
 })
 
 describe('PollBlock', () => {
+  // E05-23 (ADR-0149): in the preview of a draft the poll is drawn as on the page and cannot be voted in.
+  it('in the preview shows the options, asks nothing and cannot be voted in', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('useAccount', () => ref({ signedIn: true }))
+    vi.stubGlobal('useRequireAccount', () => () => undefined)
+    vi.stubGlobal('useToast', () => ({ show: () => undefined }))
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = mount(PollBlock, {
+      props: { poll },
+      global: { provide: { [postPreviewKey as symbol]: true } },
+    })
+    await flushPromises()
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(wrapper.attributes('data-state')).toBe('preview')
+    expect(wrapper.attributes('aria-busy')).toBe('false')
+    expect(wrapper.findAll(testid('poll-option')).map((o) => o.text())).toEqual(['Чай', 'Кофе'])
+    expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+    expect(wrapper.find(testid('poll-vote')).exists()).toBe(false)
+    expect(wrapper.get(testid('poll-preview')).text()).toBe('В предпросмотре голосовать нельзя.')
+  })
+
   it('shows a guest the options without counts and asks to sign in', async () => {
     const { wrapper, signIns } = setUp({
       signedIn: false,

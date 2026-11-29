@@ -17,5 +17,6 @@ provide(bookmarksKey, useBookmarks())
   <AuthWindowHost />
   <FeedQuickPostSheet />
   <!-- The cookie banner (E02-13, ADR-0066); the cookie settings page asks the same question itself. -->
-  <ShellCookieBanner v-if="route.path !== cookieSettingsPath" />
+  <!-- The preview of a post (E05-23) is framed by the editor, where the banner has been shown already. -->
+  <ShellCookieBanner v-if="route.path !== cookieSettingsPath && !route.meta.preview" />
 </template>

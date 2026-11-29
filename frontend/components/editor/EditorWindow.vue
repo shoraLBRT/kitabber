@@ -33,10 +33,11 @@ function onKeydown(event: KeyboardEvent) {
 
 // Escape is read on the document before the editor: Editor.js handles it in its blocks and stops it there. While a
 // menu of the editor is open, Escape closes that menu, not the window; so it does the suggestion of mentions and tags
-// (EditorSuggestions.vue, drawn over the page).
+// (EditorSuggestions.vue, drawn over the page), and a dialog opened over the window (the preview, E05-23) closes itself.
 function onEscape(event: KeyboardEvent) {
   if (event.key !== 'Escape' || panel.value?.querySelector('.ce-popover--opened')) return
   if (document.querySelector('.editor-suggestions')) return
+  if (event.target instanceof Element && event.target.closest('.ui-dialog')) return
   event.preventDefault()
   emit('close')
 }

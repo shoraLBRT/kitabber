@@ -5,7 +5,8 @@
 // panel PostActions; the «…» menu PostMenu in the header holds the author's or a reader's items (E07-05, ADR-0053).
 // States: loading, not found, a failure with «Повторить», and the post. Under the comments of a published post, its
 // reposts and «Сделать репост» (E10-08, ADR-0117); a repost itself shows its text and leads to the original.
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
+import { postPreviewKey } from '../../utils/post-preview'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import PostActions from './PostActions.vue'
@@ -43,7 +44,14 @@ const props = defineProps<{
    * «Скрыть» (E11-07) in its menu.
    */
   signedIn?: boolean
+  /**
+   * The preview of the author's draft (E05-23, ADR-0149): the same header, title and blocks, without the «…» menu, the
+   * comments, the reposts and the action panel; its polls are not votable (postPreviewKey).
+   */
+  preview?: boolean
 }>()
+
+provide(postPreviewKey, Boolean(props.preview))
 
 defineEmits<{ retry: [] }>()
 
@@ -149,6 +157,7 @@ const inBlog = computed(() =>
         }}</time>
       </p>
       <PostMenu
+        v-if="!preview"
         :own="found.own"
         :path="found.path"
         :features="features"
@@ -177,7 +186,7 @@ const inBlog = computed(() =>
       :previews="found.post.imagePreviews"
       :mentions="found.post.mentions"
     />
-    <div id="comments" class="post__comments">
+    <div v-if="!preview" id="comments" class="post__comments">
       <PostComments
         v-if="found.post.status === 'published'"
         :key="found.post.id"
@@ -187,13 +196,14 @@ const inBlog = computed(() =>
       />
     </div>
     <PostRepostsSection
-      v-if="publishedId && !repostOf"
+      v-if="publishedId && !repostOf && !preview"
       :key="`reposts:${publishedId}`"
       class="post__reposts"
       :post-id="publishedId"
       :can-repost="Boolean(signedIn) && !found.own"
     />
     <PostActions
+      v-if="!preview"
       :path="found.path"
       :title="found.post.title"
       :post-id="publishedId"
