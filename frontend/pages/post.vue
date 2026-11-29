@@ -130,6 +130,15 @@ async function unpublish(): Promise<boolean> {
   return true
 }
 
+// A version brought back from «История версий» (E07-09, ADR-0156): the page shows the post the server answered with,
+// and the feeds' pages in the browser are read again with the new text.
+function onUpdated(post: Post) {
+  const found = data.value
+  if (found?.status !== 'found') return
+  data.value = { ...found, post }
+  clearNuxtData((key) => key.startsWith('feed:'))
+}
+
 useHead(() => ({
   title:
     state.value.status === 'found'
@@ -195,5 +204,6 @@ useHead(() => {
     :bookmarks="bookmarks"
     :signed-in="account.signedIn"
     @retry="refresh()"
+    @updated="onUpdated"
   />
 </template>

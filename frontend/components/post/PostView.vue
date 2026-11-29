@@ -8,7 +8,9 @@
 // post, its reposts and «Сделать репост» (E10-08, ADR-0117); a repost itself shows its text and leads to the original.
 // A long read (E07-15, ADR-0154) shows its reading time in the header and, with at least three H2/H3 headings, a table
 // of contents PostToc with the current section marked: in the shell's right column where it is shown (the default
-// layout provides postTocKey), else in a sheet the action panel opens.
+// layout provides postTocKey), else in a sheet the action panel opens. A post edited after its first publication shows
+// «изменено» by the date, the time of the last edit in its title (E07-09, ADR-0156); its author opens «История версий»
+// (PostVersions) from the menu, and a version brought back is passed up (`updated`) for the page to show.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { postPreviewKey } from '../../utils/post-preview'
 import UiAvatar from '../ui/UiAvatar.vue'
@@ -19,7 +21,9 @@ import PostComments from '../comments/PostComments.vue'
 import PostMenu from './PostMenu.vue'
 import PostRepostsSection from './PostRepostsSection.vue'
 import PostToc from './PostToc.vue'
+import PostVersions from './PostVersions.vue'
 import UiSheet from '../ui/UiSheet.vue'
+import { hasHistory } from '../../api/post-versions'
 import {
   READING_LINE,
   activeHeading,
@@ -30,7 +34,7 @@ import {
 } from '../../utils/post-toc'
 import type { PostMenuFeatures, PostPinState } from '../../utils/post-menu'
 import { blogPath, blogTitle } from '../../api/profiles'
-import { isUnpublished, subsitePath, type PostLookup } from '../../api/posts'
+import { isUnpublished, subsitePath, type Post, type PostLookup } from '../../api/posts'
 import type { Likes } from '../../composables/useLikes'
 import type { Bookmarks } from '../../composables/useBookmarks'
 import { asideQuery, useMediaQuery } from '../../composables/useMediaQuery'
@@ -70,7 +74,7 @@ const props = defineProps<{
 
 provide(postPreviewKey, Boolean(props.preview))
 
-defineEmits<{ retry: [] }>()
+const emit = defineEmits<{ retry: []; updated: [post: Post] }>()
 
 // A fixed time zone keeps the server and the browser on the same text, so hydration does not differ.
 const dateFormat = new Intl.DateTimeFormat(locale, {
@@ -115,6 +119,17 @@ const pinState = computed<PostPinState>(() =>
 // The author takes their published post off from the menu (E07-08, ADR-0155); a repost is only deleted.
 const unpublishable = computed(() => Boolean(found.value?.own && publishedId.value && !repostOf.value))
 const takenOff = computed(() => (found.value ? isUnpublished(found.value.post) : false))
+
+// The history of versions (E07-09, ADR-0156): the author's, for a post published once; not a repost.
+const historyOpen = ref(false)
+const withHistory = computed(() => Boolean(found.value?.own && hasHistory(found.value.post)))
+function onMenuAction(action: string) {
+  if (action === 'history') historyOpen.value = true
+}
+// «изменено» by the date of a published post edited after its first publication.
+const editedAt = computed(() =>
+  found.value?.post.status === 'published' && found.value.post.editedAt ? found.value.post.editedAt : null,
+)
 
 // The blog is named apart from the author only when it is not the author's own: a topic.
 const inBlog = computed(() =>
@@ -247,6 +262,18 @@ async function goFromSheet(id: string) {
         <time v-else-if="found.post.publishedAt" :datetime="found.post.publishedAt" data-testid="post-date">{{
           dateFormat.format(new Date(found.post.publishedAt))
         }}</time>
+        <template v-if="editedAt">
+          <span aria-hidden="true"> · </span>
+          <time
+            :datetime="editedAt"
+            :title="t('post.editedAt', { date: dateFormat.format(new Date(editedAt)) })"
+            data-testid="post-edited"
+            ><span class="visually-hidden">{{
+              t('post.editedAt', { date: dateFormat.format(new Date(editedAt)) })
+            }}</span
+            ><span aria-hidden="true">{{ t('post.edited') }}</span></time
+          >
+        </template>
         <template v-if="readingMinutes > 0">
           <span aria-hidden="true"> · </span>
           <span :title="t('post.readingTime')" data-testid="post-reading-time"
@@ -266,6 +293,15 @@ async function goFromSheet(id: string) {
         :pin-state="pinState"
         :pin="pin"
         :unpublish="unpublishable ? unpublish : undefined"
+        :history="withHistory"
+        @action="onMenuAction"
+      />
+      <PostVersions
+        v-if="withHistory"
+        v-model:open="historyOpen"
+        :post-id="found.post.id"
+        :revision="found.post.revision"
+        @restored="emit('updated', $event)"
       />
     </header>
     <h1 v-if="found.post.title" class="post__title" data-testid="post-title" dir="auto">

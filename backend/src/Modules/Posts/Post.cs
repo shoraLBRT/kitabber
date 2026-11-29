@@ -97,6 +97,12 @@ public sealed class Post
     public DateTimeOffset? DeletedAt { get; private set; }
 
     /// <summary>
+    /// When the author last changed the text of a post that had been published (E07-09, ADR-0156); <c>null</c> while it
+    /// is as it was first published. Readers see «изменено» by the date.
+    /// </summary>
+    public DateTimeOffset? EditedAt { get; private set; }
+
+    /// <summary>
     /// When the author pinned the post at the top of their blog (E04-07, ADR-0126); <c>null</c> when it is not pinned.
     /// A blog shows one pinned post: pinning another one unpins this one (the endpoint does it).
     /// </summary>
@@ -211,6 +217,12 @@ public sealed class Post
         Body = EnsureBody(body);
         UpdatedAt = now;
         Revision++;
+        if (PublishedAt is not null)
+        {
+            // Readers were shown another text (ADR-0156), also when it is edited while taken off.
+            EditedAt = now;
+        }
+
         if (Status == PostStatus.Published)
         {
             Tags = [.. Hashtags.OfBody(Body)];

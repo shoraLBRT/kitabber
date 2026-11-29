@@ -57,6 +57,45 @@ public static class PostPollBlocks
         return new Dictionary<string, string[]>(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// Makes every poll block of <paramref name="version"/> that names a poll the post has now (<paramref name="current"/>)
+    /// that poll as it is now (E07-09, ADR-0156): a rollback brings the text back, never the options of a poll, so a poll
+    /// someone voted in is not touched. A poll of the version the post no longer has comes back as a new poll.
+    /// </summary>
+    public static void KeepCurrent(JsonObject version, JsonObject current)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        ArgumentNullException.ThrowIfNull(current);
+        var now = PollData(current)
+            .Where(d => IdOf(d["poll"]) is not null)
+            .GroupBy(d => IdOf(d["poll"])!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+        if (version["blocks"] is not JsonArray blocks)
+        {
+            return;
+        }
+
+        foreach (var block in blocks.OfType<JsonObject>())
+        {
+            if (block["type"]?.GetValue<string>() == "poll" && block["data"] is JsonObject data
+                && IdOf(data["poll"]) is { } id && now.TryGetValue(id, out var kept))
+            {
+                block["data"] = kept.DeepClone();
+            }
+        }
+    }
+
+    /// <summary>The ids of the polls of a stored document (ADR-0146).</summary>
+    public static IReadOnlySet<Guid> PollIds(JsonObject document) =>
+        PollData(document).Select(d => IdOf(d["poll"])).OfType<Guid>().ToHashSet();
+
+    private static IEnumerable<JsonObject> PollData(JsonObject document) =>
+        document["blocks"] is JsonArray blocks
+            ? blocks.OfType<JsonObject>()
+                .Where(b => b["type"]?.GetValue<string>() == "poll")
+                .Select(b => b["data"]).OfType<JsonObject>()
+            : [];
+
     // The block as the Polls module reads it; the schema made every field present and in canonical form (ADR-0023).
     private static PollDraft Draft(JsonObject data) => new(
         IdOf(data["poll"]),

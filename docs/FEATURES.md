@@ -928,6 +928,20 @@
   дата первой публикации, `PostPublished` и `PostMentioned` второй раз не уходят. В меню «…» автора у опубликованного
   поста — «Снять с публикации» с подтверждением (`server/routes/bff/post-unpublish.post.ts`); страница остаётся на
   адресе с меткой «снят с публикации», в «Черновиках» строка помечена «Снят с публикации» (`DraftView.publishedAt`).
+- История версий (E07-09, #147, [ADR-0156](adr/0156-post-version-history.md), предложено, FR-POST): таблица
+  `posts.post_versions` (`PostVersion`: номер по посту, вид `published`/`edited`/`republished`/`restored`, ревизия,
+  очищенный документ, заголовок, обложка, кто комментирует). Версию делают первая публикация, повторная публикация
+  и каждый сохранённый `PUT` опубликованного поста; автосохранения черновика — нет. Хранятся последние 50; пост,
+  опубликованный до истории, при первой правке сначала получает версию 1 «как опубликован». Только автор:
+  `GET /api/v1/posts/{id}/versions`, `GET …/versions/{n}` (с простым текстом каждого блока, `PostText.Blocks`, и
+  `dropsPolls`), `POST …/versions/{n}/restore` (`expectedRevision`) — откат идёт через `PostEndpoints.SaveEditAsync`
+  со всеми проверками правки и становится новой версией; опросы, которые есть в посте сейчас, остаются как есть
+  (`PostPollBlocks.KeepCurrent`); снятый пост — 409 `posts.not_published`, нет версии — 404
+  `posts.version_not_found`. `Post.EditedAt` (миграция `AddPostVersions`) — время последней правки поста, который
+  публиковался; `PostView.editedAt` — «· изменено» после даты на странице поста. Клиент: «История версий» в меню
+  «…» автора, `components/post/PostVersions.vue` (список, разница блоков и слов — `utils/version-diff.ts`, откат с
+  подтверждением), BFF `server/routes/bff/post-versions.get.ts` и `post-version-restore.post.ts`. Правки
+  опубликованного поста из редактора пока нет — #518.
 - Отрисовка блоков (E07-03, #51, [ADR-0045](adr/0045-post-block-rendering.md), FR-POST): `components/post/PostBlocks.vue`
   (и `PostList.vue`) рисует документ версии 1 на сервере семантической разметкой: `p`, `h2`/`h3` с якорем
   `h-<id>`, `ul`/`ol` с вложенным списком, `figure` с `blockquote` и `figcaption`, `hr`; неизвестный блок или

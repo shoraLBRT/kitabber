@@ -258,6 +258,37 @@ public sealed class PollApiTests(PollsApi api) : IClassFixture<PollsApi>, IAsync
     }
 
     [Fact]
+    public async Task BringingAVersionBackKeepsAVotedPollAsItIsNow()
+    {
+        // E07-09 (ADR-0156): the first version had the poll with «Кофе»; it was changed to «Какао» before anyone
+        // voted; a rollback to the first version brings the text back, not the options of the voted poll.
+        var post = await CreateAsync(Body());
+        var postId = post.GetProperty("id").GetGuid();
+        await PublishAsync(postId);
+        var poll = Poll(post).GetProperty("poll").GetString()!;
+        var options = OptionIds(Poll(post)).Select(o => o.ToString("D")).ToArray();
+        JsonElement now;
+        using (var edited = await SendAsync(
+            HttpMethod.Put, $"/api/v1/posts/{postId}", Body(poll, options, second: "Какао"), _author))
+        {
+            Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+            now = Poll(await edited.Content.ReadFromJsonAsync<JsonElement>(Ct));
+        }
+
+        using (await VoteAsync(Guid.Parse(poll), _reader, OptionIds(now)[0]))
+        {
+        }
+
+        using var restored = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{postId}/versions/1/restore", "{}", _author);
+
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        var kept = Poll(await restored.Content.ReadFromJsonAsync<JsonElement>(Ct));
+        Assert.Equal(poll, kept.GetProperty("poll").GetString());
+        Assert.Equal("Какао", kept.GetProperty("options")[1].GetProperty("text").GetString());
+        Assert.Equal(1, (await GetAsync(Guid.Parse(poll), _reader)).GetProperty("results").GetProperty("voters").GetInt32());
+    }
+
+    [Fact]
     public async Task APollWithoutVotesIsEditedAndKeepsTheIdsOfTheOptionsItKeeps()
     {
         var post = await CreateAsync(Body());

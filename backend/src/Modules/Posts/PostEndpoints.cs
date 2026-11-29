@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Platform.Http;
 using Platform.Http.Problems;
 using Platform.Messaging;
@@ -117,6 +118,10 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// How many minutes the post takes to read (E07-15, ADR-0154), rounded; 0 for a post under half a minute and for a
 /// repost, which show no time.
 /// </param>
+/// <param name="EditedAt">
+/// When the author last changed the text after the post was first published (E07-09, ADR-0156); <c>null</c> while it is
+/// as published. Readers see «изменено» by the date.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -140,7 +145,8 @@ public sealed record PostView(
     int Revision = 1,
     PostCoverView? Cover = null,
     string Comments = "everyone",
-    int ReadingMinutes = 0);
+    int ReadingMinutes = 0,
+    DateTimeOffset? EditedAt = null);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -330,6 +336,32 @@ public sealed class PostEndpoints : IApiEndpoints
             return ApiProblems.Conflict(RepostNotEditableCode, "A repost is not edited.");
         }
 
+        return await SaveEditAsync(
+            post, input, account, new EditServices(db, outbox, blogs, validator, cards, polls, media, feed, time), null, ct);
+    }
+
+    /// <summary>What saving an edit of a post needs (ADR-0029, ADR-0156).</summary>
+    internal sealed record EditServices(
+        PostsDbContext Db,
+        IModuleOutbox<PostsDbContext> Outbox,
+        IBlogDirectory Blogs,
+        IBlockDocumentValidator Validator,
+        ILinkCards Cards,
+        IPostPolls Polls,
+        IMediaLibrary Media,
+        FeedPageCache Feed,
+        TimeProvider Time);
+
+    /// <summary>
+    /// Saves <paramref name="input"/> as the new content of the author's <paramref name="post"/> with every check of an
+    /// edit; an edit of a published post is a new version (E07-09, ADR-0156), <paramref name="restoredFrom"/> naming the
+    /// version a rollback brings back.
+    /// </summary>
+    internal static async Task<IResult> SaveEditAsync(
+        Post post, PostInput input, Guid account, EditServices services, int? restoredFrom, CancellationToken ct)
+    {
+        var (db, outbox, blogs, validator, cards, polls, media, feed, time) = services;
+
         // The post changed since the editor read it, e.g. in another tab (ADR-0131): nothing is overwritten.
         if (input.ExpectedRevision is { } expected && expected != post.Revision)
         {
@@ -368,10 +400,22 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         var mentionedBefore = post.Status == PostStatus.Published ? PostMentions.Notified(post.Body) : [];
+        // A post published before versions were kept gets its first version, as it was published, before the edit.
+        var baseline = await PostVersions.BaselineAsync(db, post, ct);
         post.Configure(input.Cover, commentPolicy);
         post.Edit(input.BlogId ?? post.BlogId, input.Title, body, time.GetUtcNow());
         if (post.Status == PostStatus.Published)
         {
+            // A saved edit of the published post is a version; a draft's autosaves are not (ADR-0156).
+            await PostVersions.RecordAsync(
+                db,
+                post,
+                restoredFrom is null ? PostVersionKind.Edited : PostVersionKind.Restored,
+                post.UpdatedAt,
+                baseline,
+                restoredFrom,
+                ct);
+
             // What readers find the post by changed (ADR-0094); a draft is not in search.
             await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
 
@@ -389,6 +433,11 @@ public sealed class PostEndpoints : IApiEndpoints
         catch (DbUpdateConcurrencyException)
         {
             // Another edit of the same revision was saved first.
+            return RevisionConflict();
+        }
+        catch (DbUpdateException e) when (IsVersionTaken(e))
+        {
+            // Another edit took the number of this version first (ADR-0156).
             return RevisionConflict();
         }
 
@@ -436,6 +485,9 @@ public sealed class PostEndpoints : IApiEndpoints
         // A post taken off and published again (ADR-0155) was announced the first time: no one is notified twice.
         var first = post.PublishedAt is null;
         post.Publish(time.GetUtcNow());
+        // What readers are shown from now on is a version (ADR-0156); publishing again after taking off is one too.
+        await PostVersions.RecordAsync(
+            db, post, first ? PostVersionKind.Published : PostVersionKind.Republished, post.UpdatedAt, ct: ct);
         // The post and its events are one change (ADR-0094): search finds it from then on, and the subscribers who
         // asked for it are notified (ADR-0118).
         await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
@@ -536,6 +588,11 @@ public sealed class PostEndpoints : IApiEndpoints
 
         return TypedResults.NoContent();
     }
+
+    private static bool IsVersionTaken(DbUpdateException e) => e.InnerException is PostgresException
+    {
+        SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: PostsDbContext.PostVersionIndex,
+    };
 
     private static IResult RevisionConflict() =>
         ApiProblems.Conflict(RevisionConflictCode, "The post changed since this edit was made from it.");
@@ -719,7 +776,8 @@ public sealed class PostEndpoints : IApiEndpoints
         post.Revision,
         cover,
         PostRules.CommentPolicyNames[post.CommentPolicy],
-        ReadingTime.Minutes(body));
+        ReadingTime.Minutes(body),
+        post.EditedAt);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>
