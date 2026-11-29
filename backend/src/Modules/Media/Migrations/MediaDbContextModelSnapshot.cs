@@ -242,6 +242,62 @@ namespace Platform.Modules.Media.Migrations
                     b.ToTable("outbox_state", "media");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Media.Gifs.GifFavourite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("added_at");
+
+                    b.Property<string>("GifId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("gif_id");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<string>("OriginalUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("original_url");
+
+                    b.Property<Guid>("OwnerAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_account_id");
+
+                    b.Property<string>("PreviewUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("preview_url");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("Id")
+                        .HasName("pk_media_gif_favourites");
+
+                    b.HasIndex("OwnerAccountId", "GifId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_media_gif_favourites_owner_gif");
+
+                    b.ToTable("media_gif_favourites", "media");
+                });
+
             modelBuilder.Entity("Platform.Modules.Media.LinkCards.StoredLinkCard", b =>
                 {
                     b.Property<Guid>("Id")

@@ -501,6 +501,23 @@
   (имя или переадресация внутрь в том числе) — 422 `media_url_unavailable`. Для модулей — `IMediaImports.ImportFromUrlAsync`
   (`Media.Contracts`). Не сделано: кнопка «Вставить по ссылке» в блоке «Фото» (интерфейс), подключение к блоку
   «Ссылка-карточка» (#133).
+- Поиск GIF и избранные GIF (E06-11, #154, [ADR-0162](adr/0162-gif-search.md), предложено): модуль Media, `Gifs/`.
+  Поставщик за `IGifProvider`: `TenorGifProvider` (Tenor API v2, всегда `contentfilter=high`, только
+  `tenor.googleapis.com` и файлы с `*.tenor.com`, клиент на обработчике `SafeHttp`) и `FakeGifProvider` (30 GIF на
+  `media.gifs.test`; во всех тестовых хостах и в `appsettings.Development.json`). Маршруты `/api/v1/gifs`: `status`
+  (публичный, `{ enabled }`), `search?q=&cursor=` (вошедшему, `media.gif-search` 30/мин на аккаунт; без запроса —
+  тренд; ответ — `GifView { ref, id, title, width, height, favourite }` и `next`), `preview?ref=` (публичный,
+  `media.gif-preview` 300/мин на IP: API скачивает превью до `Media:Gifs:MaxPreviewBytes`, кэш час, `private,
+  max-age=86400`), `pick` `{ ref }` (копия в хранилище через `MediaUploads` как своя загрузка, ответ `UploadedMedia`),
+  `favourites` GET/PUT `{ ref }`/DELETE `{gifId}` (таблица `media_gif_favourites`, до `Media:Gifs:MaxFavourites` = 100,
+  сверх — 409 `gif_favourites_full`). `ref` — подписанная HMAC ссылка на сутки (`GifRefs`, ключ из ключа поставщика).
+  Без `Media:Gifs:ApiKey` при `Tenor` — `enabled: false` и 404 `gifs_disabled`. Удаление аккаунта стирает избранное
+  (`MediaAccountDeletedConsumer` в воркерах, inbox в схеме `media`). Клиент: кнопка «GIF» в форме комментария только
+  при `enabled`, диалог `GifPicker` (вкладки «Поиск»/«Избранное», звёздочка, «Ещё»), вызовы через `bff/gif-*`
+  (`utils/gifs.ts`, `api/gifs.ts`); выбранная GIF — обычное фото-вложение (ADR-0139). Фейк API e2e отвечает тем же
+  (`POST /__gifs-off` выключает поиск для адреса). Тесты: `TenorGifProviderTests`, `GifRefsTests`, `GifApiTests`,
+  `GifsOffApiTests`, `GifFavouriteErasureTests`, `tests/comments/GifPicker.spec.ts`, `e2e/comment-gifs.spec.ts`.
+  Не сделано: ключ Tenor (владелец), GIF в блоке «Фото» редактора постов.
 - Загрузки через сервер сайта потоком (#491, дополнение к [ADR-0135](adr/0135-video-transcoding.md)): `bff/media`
   (фото, аватар, обложки — 20 МБ) и `bff/video` (500 МБ) не разбирают multipart, а передают тело браузера в
   `POST /api/v1/media` как поток (`server/utils/own-upload.ts`, `server/utils/upload-stream.ts`: `fetch` с
@@ -1191,7 +1208,7 @@
   `ImageViewer`, видео `VideoPlayer`. Пришедшие в реальном времени читаются через ветку и приходят со вложениями.
   Фейк API проверяет вложения. Тесты: `CommentAttachmentRulesTests`, `CommentAttachmentApiTests`,
   `tests/comments/CommentAttachments.spec.ts`, `e2e/comment-attachments.spec.ts` в обоих профилях. Не сделано:
-  вложения в черновике, вставка картинки из буфера, поиск GIF (#154), вложения в виджетах популярных, вкладке блога,
+  вложения в черновике, вставка картинки из буфера, вложения в виджетах популярных, вкладке блога,
   закладках и лучшем комментарии ленты.
 - Учёт просмотров (E07-06, #70, [ADR-0071](adr/0071-post-view-counting.md), FR-POST): в модуле Posts счётчики
   `view_count` и `impression_count` у поста, таблицы `posts.post_views` (пост, вид, зритель, сутки UTC) и

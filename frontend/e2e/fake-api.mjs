@@ -3239,6 +3239,117 @@ function recognizeEmbed(request, response, url) {
   return send(response, 422, { status: 422, code: 'embed_unsupported' })
 }
 
+// The GIF search (E06-11, ADR-0162) as the API's fake provider answers it: GET /api/v1/gifs/status is on unless the
+// client address was switched off with POST /__gifs-off (the API without the provider's key); GET /gifs/search finds
+// the GIFs whose title holds the query, twelve a page, the trending ones without it; GET /gifs/preview?ref= gives a
+// tiny GIF (the API passes the provider's preview on: the browser never contacts the provider); POST /gifs/pick
+// becomes the address's upload; the favourites are kept per address.
+const gifTitles = [
+  'Кот машет лапой',
+  'Собака улыбается',
+  'Аплодисменты',
+  'Танец радости',
+  'Кот удивлён',
+  'Ура!',
+]
+const gifCatalogue = Array.from({ length: 30 }, (_, i) => ({
+  id: `fake-${i + 1}`,
+  title: `${gifTitles[i % gifTitles.length]} ${i + 1}`,
+  width: 480,
+  height: 270,
+}))
+const gifPixel = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64')
+const gifsOff = new Set() // client addresses
+const gifFavourites = new Map() // client -> gif ids, the newest first
+
+function gifView(request, gif) {
+  const kept = gifFavourites.get(clientOf(request)) ?? []
+  return {
+    ref: `fake-ref.${gif.id}`,
+    id: gif.id,
+    title: gif.title,
+    width: gif.width,
+    height: gif.height,
+    favourite: kept.includes(gif.id),
+  }
+}
+
+function gifOf(ref) {
+  const id = typeof ref === 'string' && ref.startsWith('fake-ref.') ? ref.slice('fake-ref.'.length) : ''
+  return gifCatalogue.find((gif) => gif.id === id) ?? null
+}
+
+async function gifRequest(request, response, url) {
+  const off = gifsOff.has(clientOf(request))
+  if (url.pathname === '/api/v1/gifs/status') return send(response, 200, { enabled: !off })
+  if (url.pathname === '/api/v1/gifs/preview') {
+    if (!gifOf(url.searchParams.get('ref'))) return send(response, 404, { status: 404, code: 'not_found' })
+    response.writeHead(200, {
+      ...cors,
+      'content-type': 'image/gif',
+      'cache-control': 'private, max-age=86400',
+    })
+    return response.end(gifPixel)
+  }
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  if (off) return send(response, 404, { status: 404, code: 'gifs_disabled' })
+  const client = clientOf(request)
+  const kept = gifFavourites.get(client) ?? []
+  if (url.pathname === '/api/v1/gifs/search' && request.method === 'GET') {
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+    const found = q ? gifCatalogue.filter((gif) => gif.title.toLowerCase().includes(q)) : gifCatalogue
+    const from = Number(url.searchParams.get('cursor') ?? 0) || 0
+    const page = found.slice(from, from + 12)
+    const next = from + page.length < found.length ? String(from + page.length) : null
+    return send(response, 200, { items: page.map((gif) => gifView(request, gif)), next })
+  }
+  if (url.pathname === '/api/v1/gifs/favourites' && request.method === 'GET') {
+    const items = kept.map((id) => gifCatalogue.find((gif) => gif.id === id)).filter(Boolean)
+    return send(response, 200, { items: items.map((gif) => gifView(request, gif)), next: null })
+  }
+  const input = ['POST', 'PUT'].includes(request.method) ? JSON.parse((await readBody(request)) || '{}') : {}
+  if (url.pathname === '/api/v1/gifs/favourites' && request.method === 'PUT') {
+    const gif = gifOf(input.ref)
+    if (!gif)
+      return send(response, 400, {
+        status: 400,
+        code: 'validation',
+        errors: { ref: ['Ссылка на GIF устарела.'] },
+      })
+    if (!kept.includes(gif.id)) gifFavourites.set(client, [gif.id, ...kept])
+    return send(response, 204)
+  }
+  const removed = /^\/api\/v1\/gifs\/favourites\/([^/]+)$/.exec(url.pathname)
+  if (removed && request.method === 'DELETE') {
+    gifFavourites.set(
+      client,
+      kept.filter((id) => id !== decodeURIComponent(removed[1])),
+    )
+    return send(response, 204)
+  }
+  if (url.pathname === '/api/v1/gifs/pick' && request.method === 'POST') {
+    const gif = gifOf(input.ref)
+    if (!gif)
+      return send(response, 400, {
+        status: 400,
+        code: 'validation',
+        errors: { ref: ['Ссылка на GIF устарела.'] },
+      })
+    const file = { client, id: randomUUID(), jpeg: false, size: gifPixel.length }
+    uploads.push(file)
+    return send(response, 201, {
+      id: file.id,
+      kind: 'image',
+      contentType: 'image/gif',
+      size: file.size,
+      fileName: `${gif.id}.gif`,
+      createdAt: new Date().toISOString(),
+      preview: null,
+    })
+  }
+  return send(response, 404, { status: 404, code: 'not_found' })
+}
+
 function linkPreview(request, response, url) {
   if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
   let link
@@ -3813,6 +3924,11 @@ createServer(async (request, response) => {
     return recognizeEmbed(request, response, url)
   if (url.pathname === '/api/v1/link-preview' && request.method === 'GET')
     return linkPreview(request, response, url)
+  if (url.pathname.startsWith('/api/v1/gifs/')) return gifRequest(request, response, url)
+  if (url.pathname === '/__gifs-off' && request.method === 'POST') {
+    gifsOff.add(clientOf(request))
+    return send(response, 204)
+  }
   if (url.pathname === '/api/v1/link-cards' && request.method === 'POST')
     return makeLinkCard(request, response)
   const poll = /^\/api\/v1\/polls\/([^/]+)(\/vote)?$/.exec(url.pathname)

@@ -116,6 +116,12 @@ OpenTelemetry: SDK читает и остальные (`OTEL_EXPORTER_OTLP_PROTO
 | `RateLimiting:Policies:media.from-url:PermitLimit` | `RateLimiting__Policies__media.from-url__PermitLimit` | нет | нет | `10` | политика `media.from-url` — загрузка картинки по ссылке `POST /api/v1/media/from-url` (E06-09, [ADR-0143](adr/0143-upload-by-url.md)): сколько картинок за окно скачивает один аккаунт |
 | `RateLimiting:Policies:media.from-url:WindowSeconds` | `RateLimiting__Policies__media.from-url__WindowSeconds` | нет | нет | `60` | длина окна политики `media.from-url` в секундах |
 | `RateLimiting:Policies:media.from-url:Partition` | `RateLimiting__Policies__media.from-url__Partition` | нет | нет | `Account` | кого считает один счётчик `media.from-url`: `Account` — аккаунт |
+| `RateLimiting:Policies:media.gif-search:PermitLimit` | `RateLimiting__Policies__media.gif-search__PermitLimit` | нет | нет | `30` | политика `media.gif-search` — поиск GIF `GET /api/v1/gifs/search` (E06-11, [ADR-0162](adr/0162-gif-search.md)): сколько поисков за окно делает один аккаунт |
+| `RateLimiting:Policies:media.gif-search:WindowSeconds` | `RateLimiting__Policies__media.gif-search__WindowSeconds` | нет | нет | `60` | длина окна политики `media.gif-search` в секундах |
+| `RateLimiting:Policies:media.gif-search:Partition` | `RateLimiting__Policies__media.gif-search__Partition` | нет | нет | `Account` | кого считает один счётчик `media.gif-search`: `Account` — аккаунт |
+| `RateLimiting:Policies:media.gif-preview:PermitLimit` | `RateLimiting__Policies__media.gif-preview__PermitLimit` | нет | нет | `300` | политика `media.gif-preview` — превью GIF `GET /api/v1/gifs/preview` (E06-11): сколько превью за окно получает один адрес |
+| `RateLimiting:Policies:media.gif-preview:WindowSeconds` | `RateLimiting__Policies__media.gif-preview__WindowSeconds` | нет | нет | `60` | длина окна политики `media.gif-preview` в секундах |
+| `RateLimiting:Policies:media.gif-preview:Partition` | `RateLimiting__Policies__media.gif-preview__Partition` | нет | нет | `Ip` | кого считает один счётчик `media.gif-preview`: `Ip` — адрес клиента (браузер просит превью без токена) |
 | `RateLimiting:Policies:polls.votes:PermitLimit` | `RateLimiting__Policies__polls.votes__PermitLimit` | нет | нет | `20` | политика `polls.votes` — голоса и их отмена `PUT`/`DELETE /api/v1/polls/{id}/vote` (E05-16, [ADR-0146](adr/0146-poll-block.md)): сколько за окно подаёт один аккаунт |
 | `RateLimiting:Policies:polls.votes:WindowSeconds` | `RateLimiting__Policies__polls.votes__WindowSeconds` | нет | нет | `60` | длина окна политики `polls.votes` в секундах |
 | `RateLimiting:Policies:polls.votes:Partition` | `RateLimiting__Policies__polls.votes__Partition` | нет | нет | `Account` | кого считает один счётчик `polls.votes`: `Account` — аккаунт |
@@ -200,6 +206,26 @@ openssl rand -base64 32                                                         
 Адрес не `http(s)` или ключ и соль не в hex останавливают API при старте. Ключ и соль API и imgproxy должны
 совпадать: иначе imgproxy отвечает `403` на каждую ссылку. Смена ключа делает недействительными все выданные
 ссылки (страницы получат новые при следующей загрузке, но закэшированные CDN ответы останутся до срока).
+
+### Поиск GIF: модуль Media в API
+
+Поиск GIF и избранные GIF (E06-11, [ADR-0162](adr/0162-gif-search.md)). Поставщик — Tenor API v2, всегда со
+строгим фильтром `contentfilter=high`; запросы идут только на `tenor.googleapis.com`, файлы — только с хостов
+`*.tenor.com`. Браузер к поставщику не обращается: превью отдаёт API, выбранная GIF копируется в хранилище.
+**Без ключа функция выключена**: `GET /api/v1/gifs/status` отвечает `enabled: false`, кнопка «GIF» скрыта.
+
+| Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
+| --- | --- | --- | --- | --- | --- |
+| `Media:Gifs:Provider` | `Media__Gifs__Provider` | нет | нет | `Tenor` | поставщик GIF: `Tenor` или `Fake` — фейк тестов и локального запуска, сеть не трогает (так в `appsettings.Development.json` и тестовых хостах) |
+| `Media:Gifs:ApiKey` | `Media__Gifs__ApiKey` | да | нет | — | ключ Tenor API (Google Cloud, API «Tenor API»); пустой — поиск GIF и избранное выключены. Из ключа выводится и ключ подписи ссылок на GIF: его смена делает выданные ссылки недействительными |
+| `Media:Gifs:PageSize` | `Media__Gifs__PageSize` | нет | нет | `24` | сколько GIF на одной странице поиска, от 1 до 50 |
+| `Media:Gifs:TimeoutSeconds` | `Media__Gifs__TimeoutSeconds` | нет | нет | `5` | предел одного обращения к поставщику в секундах: поиск, превью или скачивание выбранной GIF |
+| `Media:Gifs:MaxPreviewBytes` | `Media__Gifs__MaxPreviewBytes` | нет | нет | `1048576` (1 МБ) | сколько байт одного превью API передаёт браузеру самое большее; превью больше — ошибка `gif_unavailable` |
+| `Media:Gifs:MaxFavourites` | `Media__Gifs__MaxFavourites` | нет | нет | `100` | сколько избранных GIF хранит один аккаунт; сверх — `409 gif_favourites_full` |
+
+Числа — целые положительные, страница не больше 50; иное останавливает API при старте. Выбранная GIF
+ограничена пределом изображений `Media:MaxBytes:Image`. Ограничения частоты — политики `media.gif-search`,
+`media.gif-preview` (раздел «API» выше) и `media.from-url` для выбора GIF.
 
 ### Медиа: транскодирование видео в воркерах
 

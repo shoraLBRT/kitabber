@@ -6,6 +6,8 @@
 // The buttons «Фото или GIF» and «Видео» attach files (E09-10, ADR-0139): each is uploaded at once and shown under
 // the field with «Убрать»; up to four pictures or one video, as the server allows. A comment of attachments alone may
 // go without text. Attachments are not kept in the draft: a reload drops them, the uploaded files stay the person's.
+// «GIF» (E06-11, ADR-0162), shown only when the API says the search is on, opens the picker: a picked GIF is copied
+// into the storage as the person's picture and attached like an uploaded one.
 import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import { commentTreeKey, formTarget } from './context'
@@ -19,6 +21,9 @@ import {
   type CommentAttachmentDraft,
 } from '../../utils/comment-attachments'
 import { videoAccept } from '../../editor/video'
+import GifPicker from './GifPicker.vue'
+import { gifPreviewPath, type GifView } from '../../api/gifs'
+import { apiBaseKey } from '../../utils/post-blocks'
 import { t } from '../../i18n'
 
 const props = withDefaults(defineProps<{ parentId?: string | null; inviting?: boolean }>(), {
@@ -54,6 +59,31 @@ const allowed = computed(() => attachable(attachments.value))
 const imageInput = ref<HTMLInputElement>()
 const videoInput = ref<HTMLInputElement>()
 let picked = 0
+const apiBase = inject(apiBaseKey, '')
+const gifsOn = ref(false)
+const gifPicker = ref(false)
+
+onMounted(async () => {
+  if (tree.gifs && tree.signedIn.value) gifsOn.value = await tree.gifs.status()
+})
+
+async function attachGif(gif: GifView) {
+  const gifs = tree.gifs
+  if (!gifs || !attachable(attachments.value).image) return
+  const draft: CommentAttachmentDraft = {
+    key: `a${++picked}`,
+    kind: 'image',
+    preview: apiBase + gifPreviewPath(gif.ref),
+    status: 'uploading',
+  }
+  attachments.value = [...attachments.value, draft]
+  const outcome = await gifs.pick(gif.ref)
+  if (!attachments.value.some((item) => item.key === draft.key)) return
+  if (outcome.status === 'picked')
+    change(draft, { status: 'ready', media: outcome.media, width: gif.width, height: gif.height })
+  else change(draft, { status: 'error', message: t('gifs.pickFailed') })
+  if (failure.value && !blocked.value) tree.dismiss(target.value)
+}
 
 // A send that failed after the form emptied: its text and attachments come back unless a new one is being written.
 watch(failure, (next) => {
@@ -278,6 +308,23 @@ onMounted(() => {
           >
             {{ t('comments.attachVideo') }}
           </UiButton>
+          <UiButton
+            v-if="gifsOn"
+            variant="ghost"
+            size="sm"
+            :disabled="!allowed.image || blocked"
+            :title="allowed.image ? undefined : t('comments.attachmentLimit', { max: maxCommentImages })"
+            data-testid="comment-form-gif"
+            @click="gifPicker = true"
+          >
+            {{ t('comments.attachGif') }}
+          </UiButton>
+          <GifPicker
+            v-if="gifsOn && tree.gifs"
+            v-model:open="gifPicker"
+            :gifs="tree.gifs"
+            @pick="attachGif"
+          />
         </div>
         <UiButton
           v-if="reply"

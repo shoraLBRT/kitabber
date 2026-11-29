@@ -72,6 +72,7 @@ public static class MediaSettings
         new(ImagesSaltKey, "imgproxy signing salt in hex: the value of IMGPROXY_SALT") { Secret = true, RequiredWhen = Setting.Always },
         .. LinkPreviewSettings.All,
         .. UrlImportSettings.All,
+        .. Gifs.GifSettings.All,
     ];
 
     /// <summary>
