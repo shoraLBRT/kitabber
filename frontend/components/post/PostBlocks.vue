@@ -20,9 +20,12 @@
 // one link out; a link without a card is a plain address.
 // A code block (E05-15, ADR-0145) is CodeBlock: the code as escaped plain text, highlighted lazily once on screen.
 // A poll (E05-16, ADR-0146) is PollBlock: the question and options from the document, the votes from the Polls API.
+// A callout, a warning and a spoiler (E05-17, ADR-0147) are NoteBlock: a box of its kind; a spoiler's text is drawn only
+// once the reader opens it, so find-in-page does not find it before.
 import { computed, inject, ref } from 'vue'
 import CodeBlock from './CodeBlock.vue'
 import PollBlock from './PollBlock.vue'
+import NoteBlock from './NoteBlock.vue'
 import ImageViewer from './ImageViewer.vue'
 import VideoPlayer from './VideoPlayer.vue'
 import EmbedFrame from './EmbedFrame.vue'
@@ -257,6 +260,7 @@ function openTag(event: MouseEvent) {
       />
       <CodeBlock v-else-if="block.kind === 'code'" :code="block.code" :language="block.language" />
       <PollBlock v-else-if="block.kind === 'poll'" :poll="block.poll" />
+      <NoteBlock v-else-if="block.kind === 'note'" :note="block.note" :html="block.html" />
       <p
         v-else
         class="post-blocks__unknown"

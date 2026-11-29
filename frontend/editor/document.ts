@@ -94,6 +94,17 @@ export type PostBlock =
   | LinkBlock
   | CodeBlock
   | PollBlock
+  | NoteBlock
+
+/**
+ * A callout, a warning or a spoiler (E05-17, ADR-0147): one text in inline HTML, cleaned as a paragraph's, in a box of
+ * its kind; the post page shows a spoiler's text only once the reader opens it.
+ */
+export interface NoteBlock {
+  id: string
+  type: 'callout' | 'warning' | 'spoiler'
+  data: { text: string }
+}
 
 /**
  * A poll (E05-16, ADR-0146): a question, 2 to 10 options of plain text, and its settings. The ids of the poll and of
@@ -219,6 +230,10 @@ export function blockText(block: PostBlock): string {
       return block.data.code
     case 'poll':
       return [block.data.question, ...block.data.options.map((o) => o.text)].join(' ')
+    case 'callout':
+    case 'warning':
+    case 'spoiler':
+      return stripTags(block.data.text)
   }
 }
 
@@ -325,6 +340,13 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
     case 'poll': {
       const poll = pollData(data)
       return poll ? { id, type: 'poll', data: poll } : []
+    }
+    // A box with no text is left out, as empty code is: an empty spoiler would be a button that opens nothing.
+    case 'callout':
+    case 'warning':
+    case 'spoiler': {
+      const html = text(data.text)
+      return stripTags(html).trim() === '' ? [] : { id, type: block.type, data: { text: html } }
     }
     default:
       throw new UnsupportedBlockError(block.type, id)

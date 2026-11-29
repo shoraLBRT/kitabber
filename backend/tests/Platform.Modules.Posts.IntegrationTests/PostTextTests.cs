@@ -22,6 +22,22 @@ public sealed class PostTextTests
     }
 
     [Fact]
+    public void CalloutWarningAndSpoilerTextIsSearchable()
+    {
+        // E05-17, ADR-0147: the boxes are the author's text; a spoiler is found by the site's search too, while the
+        // reader's find-in-page finds it only once opened.
+        const string body = """
+            {"version": 1, "blocks": [
+              {"id": "a", "type": "callout", "data": {"text": "Врезка <b>важно</b>"}},
+              {"id": "b", "type": "warning", "data": {"text": "Осторожно"}},
+              {"id": "c", "type": "spoiler", "data": {"text": "Убийца — садовник"}}
+            ]}
+            """;
+
+        Assert.Equal("Врезка важно\nОсторожно\nУбийца — садовник", PostText.Of(body));
+    }
+
+    [Fact]
     public void DocumentWithoutBlocksHasNoText() => Assert.Equal(string.Empty, PostText.Of("""{"version": 1}"""));
 
     [Fact]

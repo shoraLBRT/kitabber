@@ -24,6 +24,16 @@ public static class BlockSchemas
     public const string Poll = "poll";
 
     /// <summary>
+    /// A callout, a warning and a spoiler (E05-17, ADR-0147): one text in inline HTML, cleaned as a paragraph's, in a
+    /// box of its kind. The reader opens a spoiler by a click; the document keeps its text as any other.
+    /// </summary>
+    public const string Callout = "callout";
+
+    public const string Warning = "warning";
+
+    public const string Spoiler = "spoiler";
+
+    /// <summary>
     /// The fewest and the most options of a poll (E05-16, ADR-0146): two make a choice; ten keep it one glance on a
     /// phone, as in Telegram.
     /// </summary>
@@ -86,7 +96,8 @@ public static class BlockSchemas
     /// Version 1, the blocks of milestone M1: text, H2 and H3 headings, list, quote and delimiter (E05-02…E05-05) and
     /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
     /// block types, so they join this version without changing stored documents, as do the embed (E05-14, ADR-0140) and
-    /// the link card (E05-13, ADR-0144), the code block (E05-15, ADR-0145) and the poll (E05-16, ADR-0146). The rest come with their tasks.
+    /// the link card (E05-13, ADR-0144), the code block (E05-15, ADR-0145), the poll (E05-16, ADR-0146) and the callout,
+    /// warning and spoiler (E05-17, ADR-0147). The rest come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
     [
@@ -144,6 +155,9 @@ public static class BlockSchemas
         {
             Check = CheckPoll,
         },
+        new BlockSchema(Callout, new InlineHtmlField("text", html)),
+        new BlockSchema(Warning, new InlineHtmlField("text", html)),
+        new BlockSchema(Spoiler, new InlineHtmlField("text", html)),
     ]);
 
     // A poll asks something (ADR-0146); the ids of the poll and its options are the Polls module's to check on saving.

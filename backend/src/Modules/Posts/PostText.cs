@@ -7,7 +7,8 @@ namespace Platform.Modules.Posts;
 
 /// <summary>
 /// The text of a post's blocks without markup (ADR-0094), for the search index: the inline HTML of paragraphs, headers,
-/// quotes with their captions, list items and image captions, a block per line. Delimiters and pictures have no text.
+/// quotes with their captions, list items, image captions and the text of callouts, warnings and spoilers (ADR-0147),
+/// a block per line. Delimiters and pictures have no text.
 /// </summary>
 public static partial class PostText
 {

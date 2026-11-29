@@ -61,6 +61,11 @@ export type ViewBlock =
   | { kind: 'code'; key: string; code: string; language: CodeLanguage }
   /** A poll (E05-16, ADR-0146): its question and options as text; the votes come from the Polls API by `poll`. */
   | { kind: 'poll'; key: string; poll: PollData }
+  /**
+   * A callout, a warning or a spoiler (E05-17, ADR-0147): its text in cleaned inline HTML, drawn in a box of its kind;
+   * a spoiler's text is in the DOM only once the reader opens it (NoteBlock.vue).
+   */
+  | { kind: 'note'; key: string; note: 'callout' | 'warning' | 'spoiler'; html: string }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
@@ -211,6 +216,11 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         ? { kind: 'poll', key, poll }
         : null
     }
+    case 'callout':
+    case 'warning':
+    case 'spoiler':
+      if (!isString(data.text) || data.text.trim() === '') return null
+      return { kind: 'note', key, note: type, html: inlineHtml(data.text) }
     default:
       return null
   }
