@@ -24,14 +24,19 @@ export async function uploadMedia(client: ApiClient, file: Blob, fileName: strin
       body: form as never,
       bodySerializer: (body) => body as unknown as FormData,
     })
-    if (data) return { status: 'uploaded', media: data }
-    if (response.status === 415) return { status: 'unsupported' }
-    if (response.status === 413) return { status: 'too-large' }
-    if (response.status === 401) return { status: 'unauthorized' }
-    return { status: 'error' }
+    return mediaUploadOutcome(response.status, data)
   } catch {
     return { status: 'error' }
   }
+}
+
+/** The outcome of POST /media from the answer's status and, when the file was taken, the uploaded file. */
+export function mediaUploadOutcome(status: number, media: UploadedMedia | undefined): MediaUpload {
+  if (media) return { status: 'uploaded', media }
+  if (status === 415) return { status: 'unsupported' }
+  if (status === 413) return { status: 'too-large' }
+  if (status === 401) return { status: 'unauthorized' }
+  return { status: 'error' }
 }
 
 export type VideoState = components['schemas']['VideoState']
