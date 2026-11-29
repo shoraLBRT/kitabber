@@ -356,6 +356,19 @@
   [DEPLOY.md](DEPLOY.md#что-нужно-от-владельца)). API шину и почту ещё не подключает — это сделает первая задача,
   которой нужна почта из API.
 
+- Скрытый профиль и «Показывать посты всем» (E04-10, #181, [ADR-0128](adr/0128-hidden-profile.md), FR-PROFILE):
+  `Subsite.HiddenProfile` и `ShowPostsToEveryone` (только личный блог), `GET`/`PUT /api/v1/profiles/me/privacy`
+  (`ProfilePrivacy`). Гостю скрытый профиль отдаёт только имя, никнейм и аватар (`hidden: true`, описание, обложка и
+  числа пустые); списки подписчиков и подписок — 403 `blogs.profile_hidden`, вкладка «Посты» — 403 `posts.blog_hidden`,
+  «Комментарии» — 403 `comments.blog_hidden`; вошедшим всё открыто. «Показывать посты всем» выключено при скрытом
+  профиле — посты владельца уходят из всех лент гостя (`IFeedExclusionSource.ForGuestAsync`, `GuestExclusions` в Posts
+  через `IBlogDirectory.AuthorsHiddenFromGuestsAsync`, после общего кэша), страница поста гостю — 403
+  `posts.sign_in_required`. Клиент: раздел «Скрытый профиль» в начале `/settings/privacy`
+  (`ProfilePrivacyForm.vue`, через `/bff/profile-privacy`), карточка «Профиль скрыт» с «Войти, чтобы посмотреть» в
+  `BlogView.vue`, `noindex` на странице скрытого блога, «Пост только для вошедших» в `PostView.vue` (HTTP 403). Не
+  сделано: поиск и список реакций (#121) не учитывают «Показывать посты всем». Тесты: `HiddenProfileApiTests`,
+  `HiddenProfileFeedApiTests`, `SubsiteRulesTests`, `tests/settings/ProfilePrivacyForm.spec.ts`,
+  `tests/blog/BlogView.spec.ts`, `tests/post/posts.spec.ts`, `e2e/hidden-profile.spec.ts`.
 - Закреплённый пост в блоге (E04-07, #120, [ADR-0126](adr/0126-pinned-post.md), FR-PROFILE): колонка
   `posts.posts.pinned_at` (миграция `AddPinnedPosts`), `PUT` и `DELETE /api/v1/posts/{id}/pin` (`PinEndpoints`) —
   только автор, только опубликованный пост, только в своём личном блоге (`posts.not_author`, `posts.pin_not_published`,
@@ -572,8 +585,9 @@
   `AccountDeletedErasureTests`, `SharedFeedExclusionsApiTests`, `tests/hidden/hidden.spec.ts`,
   `tests/post/PostMenu.spec.ts`, `e2e/hidden.spec.ts`. Нет здесь: «Скрыть» в карточке ленты (у карточки ещё нет меню
   «…»), меню «…» темы.
-- Списки подписчиков и подписок (E04-06, #96, FR-PROFILE, [ADR-0099](adr/0099-subscriber-lists.md)), **частично: нет
-  правила скрытого профиля — самой настройки ещё нет, критерий проверяется вместе с #181**. `GET
+- Списки подписчиков и подписок (E04-06, #96, FR-PROFILE, [ADR-0099](adr/0099-subscriber-lists.md)); правило скрытого
+  профиля — с #181 ([ADR-0128](adr/0128-hidden-profile.md)): гостю списки скрытого профиля — 403
+  `blogs.profile_hidden`. `GET
   /api/v1/blogs/{id}/subscribers` (у блога и темы) и `GET /api/v1/blogs/{id}/subscriptions` (только у личного блога,
   у темы — 404 `blogs.topic_has_no_subscriptions`), открыты всем, `CursorPage<SubscriptionCard>`, новые подписки
   сначала, курсор `(subscribedAt, key)`; подписчик показан своим личным блогом, строка несёт `subscribed` и `own`
