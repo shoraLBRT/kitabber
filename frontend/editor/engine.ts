@@ -8,6 +8,7 @@ import { HeaderTool } from './header'
 import { cleanPastedHtml } from './inline'
 import { ListTool } from './list'
 import { searchOnPhone } from './menu'
+import { markdownShortcuts } from './shortcuts'
 import { moveBlocks } from './move'
 import { ImageTool, type ImageToolConfig, type ImageUpload } from './image'
 import { GalleryTool } from './gallery'
@@ -46,6 +47,8 @@ export interface EngineOptions {
   attachment?: AttachmentToolConfig
   /** Says that pasted or dropped files were refused (E05-11): the editor shows it as a toast. */
   onRefused?: (message: string) => void
+  /** Records the literal text before a markdown shortcut changes it (E05-25, ADR-0161): undo then brings it back. */
+  beforeShortcut?: () => Promise<void>
 }
 
 export interface EditorEngine {
@@ -126,6 +129,7 @@ export const createEditorJs: CreateEngine = async ({
   video,
   attachment,
   onRefused,
+  beforeShortcut,
 }) => {
   const { default: EditorJS } = await import('@editorjs/editorjs')
   const editor = new EditorJS({
@@ -273,6 +277,8 @@ export const createEditorJs: CreateEngine = async ({
   const stopMoving = moveBlocks(holder, editor)
   const stopSearching = searchOnPhone(holder, messages.ui.popover.Filter)
   const stopMarking = markAtCaret(holder)
+  // Markdown shortcuts and the block hotkeys, E05-25 (shortcuts.ts, ADR-0161).
+  const stopShortcuts = markdownShortcuts(holder, editor, beforeShortcut)
 
   // Each block is added without the caret and given its files at once, so its picker does not open (rendered()).
   const insertFiles = (blocks: FileBlock[], at: number) => {
@@ -334,6 +340,7 @@ export const createEditorJs: CreateEngine = async ({
       stopMoving()
       stopSearching()
       stopMarking()
+      stopShortcuts()
       stopAccepting()
       stopTables()
       editor.destroy()

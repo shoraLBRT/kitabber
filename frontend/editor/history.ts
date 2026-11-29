@@ -89,6 +89,14 @@ export class EditorHistory {
     return true
   }
 
+  /**
+   * Ends the typing step: the next change is a step of its own even in the same block. A markdown shortcut seals the
+   * literal text it is about to change (E05-25, ADR-0161), so undo right after it brings that text back.
+   */
+  seal(): void {
+    this.typingBlock = null
+  }
+
   /** Steps back; returns the snapshot to show, or null at the start. */
   undo(): Snapshot | null {
     if (!this.canUndo) return null

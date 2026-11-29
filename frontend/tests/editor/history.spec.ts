@@ -36,6 +36,21 @@ describe('editor history', () => {
     expect(history.canRedo).toBe(false)
   })
 
+  it('starts a new step after a seal even in the same block without a pause (a markdown shortcut, E05-25)', () => {
+    const time = clock()
+    const history = new EditorHistory({ document: doc(''), caret: null }, { now: time.now })
+
+    history.record({ document: doc('**важно*'), caret: null })
+    time.advance(100)
+    history.record({ document: doc('**важно**'), caret: null })
+    history.seal()
+    time.advance(10)
+    history.record({ document: doc('<b>важно</b>'), caret: null })
+
+    expect(history.undo()?.document).toEqual(doc('**важно**'))
+    expect(history.undo()?.document).toEqual(doc(''))
+  })
+
   it('merges typing in one block without a pause into one step', () => {
     const time = clock()
     const history = new EditorHistory({ document: doc('', 'x'), caret: null }, { now: time.now })

@@ -17,11 +17,12 @@
 // and «Сохранить» saves it once, naming the revision it was written from. A post changed meanwhile elsewhere is not
 // overwritten: the editor says so, keeps the text and offers to copy it or open the current version. The topic stays,
 // there is no preview, and leaving with unsaved edits asks first (`beforeunload` here, the page's route guard reads
-// `unsaved`).
-import { ChevronDown, Redo2, Undo2 } from 'lucide-vue-next'
+// `unsaved`). «?» in the header and Ctrl+/ show «Горячие клавиши» (EditorShortcuts, E05-25, ADR-0161).
+import { ChevronDown, CircleQuestionMark, Redo2, Undo2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import BlockEditor from './BlockEditor.vue'
 import EditorKeyboardBar from './EditorKeyboardBar.vue'
+import EditorShortcuts from './EditorShortcuts.vue'
 import EditorWindow from './EditorWindow.vue'
 import PostPreview from './PostPreview.vue'
 import PostSettings from './PostSettings.vue'
@@ -30,6 +31,7 @@ import UiMenu from '../ui/UiMenu.vue'
 import { emptyDocument, isEmptyDocument, type PostDocument } from '../../editor/document'
 import type { CreateEngine } from '../../editor/engine'
 import { postTitleMaxLength, titleLength } from '../../editor/publish'
+import { helpHotkey, matchesCombo } from '../../editor/shortcuts'
 import type { PublishInput, PublishOutcome } from '../../api/publish'
 import type { Draft, DraftSaveInput, DraftSaveOutcome } from '../../api/drafts'
 import type { EditablePost, PostEditInput, PostEditOutcome } from '../../api/post-edit'
@@ -164,6 +166,8 @@ const saveLabel = computed(() =>
       }[saveState.value],
 )
 const publishing = ref(false)
+// «Горячие клавиши»: the «?» button of the header and Ctrl+/ open it (E05-25, ADR-0161).
+const shortcutsOpen = ref(false)
 const errors = ref<Record<string, string>>({})
 const editor = ref<InstanceType<typeof BlockEditor>>()
 const titleField = ref<HTMLTextAreaElement>()
@@ -409,6 +413,17 @@ async function openPreview() {
 }
 
 function onKeydown(event: KeyboardEvent) {
+  // Ctrl+/ (⌘/ on a Mac) opens «Горячие клавиши» while the focus is in the editor window (E05-25, ADR-0161).
+  if (matchesCombo(event, helpHotkey)) {
+    const scope = titleField.value?.closest('[role="dialog"]')
+    const target = event.target instanceof Node ? event.target : null
+    if (!scope || !(target === window.document.body || (target && scope.contains(target)))) return
+    // Editor.js would open the block's settings on Ctrl+/ too.
+    event.preventDefault()
+    event.stopPropagation()
+    shortcutsOpen.value = true
+    return
+  }
   if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
   event.preventDefault()
   void submit()
@@ -489,6 +504,17 @@ defineExpose({ unsaved })
         @click="editor?.redo()"
       >
         <Redo2 aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class="editor-window__button"
+        :aria-label="t('editor.shortcuts')"
+        :title="t('editor.shortcutsHint')"
+        aria-haspopup="dialog"
+        data-testid="editor-shortcuts-open"
+        @click="shortcutsOpen = true"
+      >
+        <CircleQuestionMark aria-hidden="true" />
       </button>
     </template>
 
@@ -589,6 +615,7 @@ defineExpose({ unsaved })
       </UiButton>
     </template>
   </EditorWindow>
+  <EditorShortcuts v-model:open="shortcutsOpen" />
   <PostPreview
     v-if="previewed"
     v-model:open="previewOpen"
