@@ -22,6 +22,22 @@ public sealed class PostTextTests
     }
 
     [Fact]
+    public void TableCellsAreSearchableRowByRow()
+    {
+        // E05-28, ADR-0153: every cell's text, the heading row too, without markup; an empty cell gives no line.
+        const string body = """
+            {"version": 1, "blocks": [
+              {"id": "t", "type": "table", "data": {"withHeadings": true, "content": [
+                ["<b>Город</b>", "Жители"],
+                ["Казань", ""]
+              ]}}
+            ]}
+            """;
+
+        Assert.Equal("Город\nЖители\nКазань", PostText.Of(body));
+    }
+
+    [Fact]
     public void FootnoteTextIsSearchable()
     {
         // E05-27, ADR-0152: the marker has no text; the footnote's text is the author's, found by the search.

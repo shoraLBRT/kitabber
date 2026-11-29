@@ -8,7 +8,8 @@ namespace Platform.Modules.Posts;
 /// <summary>
 /// The text of a post's blocks without markup (ADR-0094), for the search index: the inline HTML of paragraphs, headers,
 /// quotes with their captions, list items, image captions and the text of callouts, warnings and spoilers (ADR-0147),
-/// the texts of footnotes (ADR-0152), a block per line. Delimiters and pictures have no text.
+/// the texts of footnotes (ADR-0152) and the cells of tables (ADR-0153), a block (a table cell) per line. Delimiters
+/// and pictures have no text.
 /// </summary>
 public static partial class PostText
 {
@@ -50,6 +51,9 @@ public static partial class PostText
             var fields = _textFields.Select(f => data[f])
                 .Concat(data["items"] is JsonArray items
                     ? footnotes ? items.Select(item => item?["text"]) : items
+                    : [])
+                .Concat(data["content"] is JsonArray rows
+                    ? rows.OfType<JsonArray>().SelectMany(row => row) // The cells of a table, row by row (ADR-0153).
                     : []);
             foreach (var field in fields)
             {
