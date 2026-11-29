@@ -5,6 +5,7 @@ using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
+using Platform.Modules.Media.UrlImports;
 using Platform.Modules.Media.Videos;
 
 namespace Platform.Modules.Media;
@@ -70,6 +71,7 @@ public static class MediaSettings
         new(ImagesKeyKey, "imgproxy signing key in hex: the value of IMGPROXY_KEY") { Secret = true, RequiredWhen = Setting.Always },
         new(ImagesSaltKey, "imgproxy signing salt in hex: the value of IMGPROXY_SALT") { Secret = true, RequiredWhen = Setting.Always },
         .. LinkPreviewSettings.All,
+        .. UrlImportSettings.All,
     ];
 
     /// <summary>

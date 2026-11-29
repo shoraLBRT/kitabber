@@ -81,7 +81,7 @@ public sealed record LinkPreviewSettings(TimeSpan Timeout, int MaxBytes, IReadOn
         return new LinkPreviewSettings(TimeSpan.FromSeconds(seconds), bytes, ports);
     }
 
-    private static int ReadPositive(IConfiguration configuration, string key, int fallback)
+    internal static int ReadPositive(IConfiguration configuration, string key, int fallback)
     {
         var value = configuration[key];
         if (string.IsNullOrWhiteSpace(value))

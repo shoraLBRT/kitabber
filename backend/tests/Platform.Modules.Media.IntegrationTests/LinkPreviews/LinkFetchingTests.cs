@@ -134,7 +134,7 @@ public sealed class LinkFetchingTests : IAsyncLifetime
         var fetch = await Fetcher().FetchAsync(Local("site.test", "/loop"), Ct);
 
         Assert.Equal(LinkPreviewFailure.Failed, fetch.Failure);
-        Assert.Equal(HttpLinkPreviewFetcher.MaxRedirects + 1, _hits["/loop"]);
+        Assert.Equal(SafeHttp.MaxRedirects + 1, _hits["/loop"]);
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public sealed class LinkFetchingTests : IAsyncLifetime
 
         // Only the local site is reachable: loopback is allowed here, and only 127.0.0.1.
         connector ??= new SafeConnector(_resolver, address => address.Equals(IPAddress.Loopback));
-        var client = new HttpClient(handler ?? HttpLinkPreviewFetcher.CreateHandler(connector), disposeHandler: handler is null);
+        var client = new HttpClient(handler ?? SafeHttp.CreateHandler(connector), disposeHandler: handler is null);
         return new HttpLinkPreviewFetcher(client, settings, NullLogger<HttpLinkPreviewFetcher>.Instance);
     }
 

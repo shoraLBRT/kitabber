@@ -113,6 +113,9 @@ OpenTelemetry: SDK читает и остальные (`OTEL_EXPORTER_OTLP_PROTO
 | `RateLimiting:Policies:media.link-preview:PermitLimit` | `RateLimiting__Policies__media.link-preview__PermitLimit` | нет | нет | `30` | политика `media.link-preview` — превью ссылок `GET /api/v1/link-preview` (E06-10, [ADR-0138](adr/0138-link-previews.md)): сколько ссылок за окно читает один аккаунт |
 | `RateLimiting:Policies:media.link-preview:WindowSeconds` | `RateLimiting__Policies__media.link-preview__WindowSeconds` | нет | нет | `60` | длина окна политики `media.link-preview` в секундах |
 | `RateLimiting:Policies:media.link-preview:Partition` | `RateLimiting__Policies__media.link-preview__Partition` | нет | нет | `Account` | кого считает один счётчик `media.link-preview`: `Account` — аккаунт |
+| `RateLimiting:Policies:media.from-url:PermitLimit` | `RateLimiting__Policies__media.from-url__PermitLimit` | нет | нет | `10` | политика `media.from-url` — загрузка картинки по ссылке `POST /api/v1/media/from-url` (E06-09, [ADR-0143](adr/0143-upload-by-url.md)): сколько картинок за окно скачивает один аккаунт |
+| `RateLimiting:Policies:media.from-url:WindowSeconds` | `RateLimiting__Policies__media.from-url__WindowSeconds` | нет | нет | `60` | длина окна политики `media.from-url` в секундах |
+| `RateLimiting:Policies:media.from-url:Partition` | `RateLimiting__Policies__media.from-url__Partition` | нет | нет | `Account` | кого считает один счётчик `media.from-url`: `Account` — аккаунт |
 | `Http:TrustedProxies` | `Http__TrustedProxies` | нет | нет | — | сети обратных прокси, чьему `X-Forwarded-For` верим, через запятую в CIDR: `10.0.0.0/8,172.16.0.0/12`; без настройки доверяем только прокси на той же машине (loopback) |
 
 Политику модуля задают в коде (`AddRateLimitPolicy`), её ключи — `RateLimiting:Policies:<имя>:...` — модуль
@@ -207,7 +210,8 @@ openssl rand -base64 32                                                         
 | `Media:LinkPreview:Fetcher` | `Media__LinkPreview__Fetcher` | нет | нет | `Http` | кто читает ссылки для превью (E06-10, [ADR-0138](adr/0138-link-previews.md)): `Http` — сервер по сети с защитой от SSRF; `Fake` — фейк для тестов, сеть не трогает (так в тестовых хостах) |
 | `Media:LinkPreview:TimeoutSeconds` | `Media__LinkPreview__TimeoutSeconds` | нет | нет | `5` | предел всего чтения ссылки в секундах, с переадресациями |
 | `Media:LinkPreview:MaxBytes` | `Media__LinkPreview__MaxBytes` | нет | нет | `1048576` (1 МБ) | сколько байт страницы читается самое большее, после распаковки; чтение кончается раньше на `</head>` |
-| `Media:LinkPreview:AllowedPorts` | `Media__LinkPreview__AllowedPorts` | нет | нет | `80,443` | порты, которые могут называть ссылка и её переадресации, через запятую |
+| `Media:LinkPreview:AllowedPorts` | `Media__LinkPreview__AllowedPorts` | нет | нет | `80,443` | порты, которые могут называть ссылка и её переадресации, через запятую; то же правило у загрузки по ссылке ([ADR-0143](adr/0143-upload-by-url.md)) |
+| `Media:FromUrl:TimeoutSeconds` | `Media__FromUrl__TimeoutSeconds` | нет | нет | `20` | предел всего скачивания картинки по ссылке в секундах, с переадресациями (E06-09, [ADR-0143](adr/0143-upload-by-url.md)); размер ограничен `Media:MaxBytes:Image` |
 
 Длительность — целое положительное число секунд; иное значение останавливает воркеры при старте.
 
