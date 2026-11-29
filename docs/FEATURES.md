@@ -334,8 +334,8 @@
   его же берёт `HttpLinkPreviewFetcher`), тип — по байтам (`FileFormats.Detect`), не по `Content-Type`; только
   JPEG, PNG, WebP, GIF; предел — `Media:MaxBytes:Image` (20 МБ); тайм-аут `Media:FromUrl:TimeoutSeconds` (20 с);
   дальше — `MediaUploads` (ключ, владелец, превью). Имя — последний сегмент адреса, если расширение подходит.
-  Ответы: 400 адрес не по правилам, 415 `media_type_unsupported`, 413 `media_too_large`, любой нечитаемый адрес
-  (внутренний в том числе) — 422 `media_url_unavailable`. Для модулей — `IMediaImports.ImportFromUrlAsync`
+  Ответы: 400 адрес не по правилам или внутренний IP-литерал, 415 `media_type_unsupported`, 413 `media_too_large`, любой нечитаемый адрес
+  (имя или переадресация внутрь в том числе) — 422 `media_url_unavailable`. Для модулей — `IMediaImports.ImportFromUrlAsync`
   (`Media.Contracts`). Не сделано: кнопка «Вставить по ссылке» в блоке «Фото» (интерфейс), подключение к блоку
   «Ссылка-карточка» (#133).
 - Загрузки через сервер сайта потоком (#491, дополнение к [ADR-0135](adr/0135-video-transcoding.md)): `bff/media`

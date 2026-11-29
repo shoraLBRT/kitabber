@@ -111,8 +111,6 @@ public sealed class UrlImportApiTests(UrlImportApi api) : IClassFixture<UrlImpor
     }
 
     [Theory]
-    [InlineData("http://127.0.0.1:{0}/secret.png")]
-    [InlineData("http://169.254.169.254/latest/meta-data/")]
     [InlineData("http://intranet.test:{0}/secret.png")]
     [InlineData("http://pictures.test:{0}/to-metadata")]
     [InlineData("http://pictures.test:{0}/to-loopback")]
@@ -156,7 +154,9 @@ public sealed class UrlImportApiTests(UrlImportApi api) : IClassFixture<UrlImpor
     [InlineData("")]
     [InlineData("not a link")]
     [InlineData("ftp://pictures.test/cat.png")]
-    public async Task ALinkThatBreaksTheRulesIsAValidationError(string? url)
+    [InlineData("http://127.0.0.1/secret.png")]
+    [InlineData("http://169.254.169.254/latest/meta-data/")]
+    public async Task ALinkThatBreaksTheRulesOrNamesAnInternalLiteralIsAValidationError(string? url)
     {
         using var response = await ImportAsync(NewAccount(), url);
 
@@ -167,10 +167,10 @@ public sealed class UrlImportApiTests(UrlImportApi api) : IClassFixture<UrlImpor
     [Fact]
     public async Task UploadByLinkNeedsSignIn()
     {
-        using var response = await ImportAsync(null, api.Site.Url("/pictures/cat.png").ToString());
+        using var response = await ImportAsync(null, api.Site.Url("/pictures/at-limit.png").ToString());
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.False(api.Site.WasHit("/pictures/cat.png"));
+        Assert.False(api.Site.WasHit("/pictures/at-limit.png"));
     }
 
     [Fact]
