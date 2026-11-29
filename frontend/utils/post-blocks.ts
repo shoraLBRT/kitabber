@@ -9,6 +9,7 @@ import { linkHashtags } from './hashtags'
 import { galleryGrid } from './gallery-layout'
 import { videoMasterPath, videoPosterPath } from '../api/media'
 import { embedPlayerUrl, embedServiceOf, linkHost } from './embeds'
+import { isCodeLanguage, type CodeLanguage } from './code-languages'
 import type { InjectionKey } from 'vue'
 
 /**
@@ -55,6 +56,8 @@ export type ViewBlock =
       /** The picture the server copied for the card, a file id of PostView.images; '' for none. */
       image: string
     }
+  /** Code as plain text, never markup (E05-15, ADR-0145); a language off the list is drawn as `plain`. */
+  | { kind: 'code'; key: string; code: string; language: CodeLanguage }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
@@ -192,6 +195,11 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         siteName: isString(siteName) ? siteName : '',
         image: isString(image) ? image : '',
       }
+    }
+    case 'code': {
+      const { code, language } = data
+      if (!isString(code)) return null
+      return { kind: 'code', key, code, language: isCodeLanguage(language) ? language : 'plain' }
     }
     default:
       return null

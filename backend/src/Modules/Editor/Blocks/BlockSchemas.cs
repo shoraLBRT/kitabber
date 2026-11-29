@@ -20,6 +20,23 @@ public static class BlockSchemas
     public const string Video = "video";
     public const string Embed = "embed";
     public const string Link = "link";
+    public const string Code = "code";
+
+    /// <summary>
+    /// The longest code of a code block, in characters (E05-15, ADR-0145): 20 000, a long listing of several hundred
+    /// lines, while a post stays a text to read and not a file store.
+    /// </summary>
+    public const int CodeMaxLength = 20_000;
+
+    /// <summary>
+    /// The languages a code block is highlighted in (E05-15, ADR-0145), by their highlight.js names; <c>plain</c> is
+    /// code without highlighting. The client's list (frontend/utils/code-languages.ts) is the same.
+    /// </summary>
+    public static readonly IReadOnlyList<string> CodeLanguages =
+    [
+        "plain", "bash", "c", "cpp", "csharp", "css", "go", "java", "javascript", "json", "kotlin", "markdown", "php",
+        "python", "ruby", "rust", "sql", "swift", "typescript", "xml", "yaml",
+    ];
 
     /// <summary>
     /// The longest title, description and site name of a link card (E05-13, ADR-0144): those of a link preview
@@ -54,7 +71,7 @@ public static class BlockSchemas
     /// Version 1, the blocks of milestone M1: text, H2 and H3 headings, list, quote and delimiter (E05-02…E05-05) and
     /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
     /// block types, so they join this version without changing stored documents, as do the embed (E05-14, ADR-0140) and
-    /// the link card (E05-13, ADR-0144). The rest come with their tasks.
+    /// the link card (E05-13, ADR-0144) and the code block (E05-15, ADR-0145). The rest come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
     [
@@ -98,6 +115,10 @@ public static class BlockSchemas
             new PlainTextField("description", LinkDescriptionMaxLength, defaultValue: string.Empty),
             new PlainTextField("siteName", LinkSiteNameMaxLength, defaultValue: string.Empty),
             new OptionalMediaIdField("image")),
+        new BlockSchema(
+            Code,
+            new CodeTextField("code", CodeMaxLength),
+            new ChoiceField("language", CodeLanguages, defaultValue: "plain")),
     ]);
 
     // An embed is what the server recognises in its link, never what the client says (ADR-0140): the service and the

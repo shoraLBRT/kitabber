@@ -367,3 +367,46 @@ public sealed class LinkField(string name) : BlockField(name, null)
 
     public override bool HasContent(JsonNode? value) => value is JsonValue;
 }
+
+/// <summary>
+/// The text of a code block (E05-15, ADR-0145): kept as plain text exactly as typed, never as markup, so indentation,
+/// runs of spaces, tabs and blank lines stay. Line ends become <c>\n</c>; control characters other than the tab and the
+/// line end are dropped. The result is at most <paramref name="maxLength"/> characters long.
+/// </summary>
+public sealed class CodeTextField(string name, int maxLength) : BlockField(name, null)
+{
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            errors.Add(new(path, "Must be a string."));
+            return null;
+        }
+
+        var source = value.GetString()!.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var text = new System.Text.StringBuilder(source.Length);
+        foreach (var c in source)
+        {
+            if (c == '\r')
+            {
+                text.Append('\n');
+            }
+            else if (c is '\t' or '\n' || !char.IsControl(c))
+            {
+                text.Append(c);
+            }
+        }
+
+        if (text.Length > maxLength)
+        {
+            errors.Add(new(path, $"Must be at most {maxLength} characters long."));
+            return null;
+        }
+
+        return JsonValue.Create(text.ToString());
+    }
+
+    public override bool HasContent(JsonNode? value) =>
+        value is JsonValue text && text.TryGetValue<string>(out var code) && !string.IsNullOrWhiteSpace(code);
+}

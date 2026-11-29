@@ -18,7 +18,9 @@
 // card for a link the allow list does not embed) and its caption.
 // A link card (E05-13, ADR-0144) is LinkCard: the picture the server copied, the site, the title and the description,
 // one link out; a link without a card is a plain address.
+// A code block (E05-15, ADR-0145) is CodeBlock: the code as escaped plain text, highlighted lazily once on screen.
 import { computed, inject, ref } from 'vue'
+import CodeBlock from './CodeBlock.vue'
 import ImageViewer from './ImageViewer.vue'
 import VideoPlayer from './VideoPlayer.vue'
 import EmbedFrame from './EmbedFrame.vue'
@@ -251,6 +253,7 @@ function openTag(event: MouseEvent) {
         :preview="block.image ? (previews[block.image] ?? null) : null"
         data-testid="post-block-link"
       />
+      <CodeBlock v-else-if="block.kind === 'code'" :code="block.code" :language="block.language" />
       <p
         v-else
         class="post-blocks__unknown"
