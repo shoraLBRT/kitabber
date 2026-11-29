@@ -39,8 +39,8 @@ test('флаг, переключённый на API, меняет меню по�
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
 
   await setFlags(request, client, { postReport: true })
-  await expect(await menuItems(page)).toHaveText(['Пожаловаться', 'Скопировать ссылку'])
+  await expect(await menuItems(page)).toHaveText(['Ответить постом', 'Пожаловаться', 'Скопировать ссылку'])
 
   await setFlags(request, client, { postReport: false })
-  await expect(await menuItems(page)).toHaveText(['Скопировать ссылку'])
+  await expect(await menuItems(page)).toHaveText(['Ответить постом', 'Скопировать ссылку'])
 })

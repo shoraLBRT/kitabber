@@ -96,7 +96,7 @@ test.describe('скрытие из лент', () => {
     const items = isTouch()
       ? page.getByRole('dialog', { name: 'Меню поста' }).getByTestId('post-menu-sheet').getByRole('button')
       : page.getByRole('menu', { name: 'Меню поста' }).getByRole('menuitem')
-    await expect(items).toHaveText(['Скопировать ссылку'])
+    await expect(items).toHaveText(['Ответить постом', 'Скопировать ссылку'])
   })
 })
 
