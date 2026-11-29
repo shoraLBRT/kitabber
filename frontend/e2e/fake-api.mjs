@@ -1662,13 +1662,17 @@ async function writePost(request, response, url) {
     if (!hasText(existing.body)) errors.body = ['Пустой пост опубликовать нельзя.']
     if (Object.keys(errors).length > 0)
       return send(response, 400, { status: 400, code: 'validation', errors })
-    if (existing.status !== 'published')
+    if (existing.status !== 'published') {
+      const first = !existing.publishedAt
       Object.assign(existing, {
         status: 'published',
         // Publishing again a post taken off keeps its first date (E07-08, ADR-0155).
         publishedAt: existing.publishedAt ?? new Date().toISOString(),
         revision: (existing.revision ?? 1) + 1,
       })
+      // What readers are shown from now on is a version (E07-09, ADR-0156).
+      recordVersion(existing, first ? 'published' : 'republished')
+    }
     return send(response, 200, existing)
   }
 
@@ -1694,6 +1698,8 @@ async function writePost(request, response, url) {
     cover: coverOf(uploads.some((file) => file.id === input.cover) ? input.cover : null),
     comments: input.comments ?? existing?.comments ?? 'everyone',
     updatedAt: now,
+    // An edit after the first publication marks the post «изменено» (E07-09, ADR-0156).
+    editedAt: existing?.publishedAt ? now : (existing?.editedAt ?? null),
   }
   const saved = existing
     ? Object.assign(existing, fields, { revision: (existing.revision ?? 1) + 1 })
@@ -1712,7 +1718,112 @@ async function writePost(request, response, url) {
         ...fields,
       }
   written.set(saved.id, saved)
+  // A saved edit of the published post is a version; a draft's autosaves are not (ADR-0156).
+  if (existing?.status === 'published') recordVersion(saved, 'edited')
   return send(response, existing ? 200 : 201, saved)
+}
+
+// The history of versions (E07-09, ADR-0156): GET /api/v1/posts/{id}/versions, GET …/versions/{n} and POST
+// …/versions/{n}/restore of a written post by its author; a version keeps the title and the body, and bringing one
+// back is a new version. The seeded posts have no history.
+const postVersions = new Map() // post id -> versions, oldest first
+
+function recordVersion(post, kind, restoredFrom = null) {
+  const versions = postVersions.get(post.id) ?? []
+  versions.push({
+    number: (versions.at(-1)?.number ?? 0) + 1,
+    kind,
+    restoredFrom,
+    createdAt: new Date().toISOString(),
+    title: post.title,
+    body: structuredClone(post.body),
+    revision: post.revision ?? 1,
+  })
+  postVersions.set(post.id, versions.slice(-50))
+}
+
+const plainText = (html) =>
+  String(html ?? '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .trim()
+
+const blockTexts = (body) =>
+  (body?.blocks ?? []).map((block) => ({
+    id: block.id ?? '',
+    type: block.type ?? '',
+    text: [
+      block.data?.text,
+      block.data?.caption,
+      ...(Array.isArray(block.data?.items) ? block.data.items : []),
+    ]
+      .filter((field) => typeof field === 'string')
+      .map(plainText)
+      .filter((text) => text !== '')
+      .join('\n'),
+  }))
+
+async function versionsOf(request, response, url) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const [, id, number, restore] =
+    url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/versions(?:\/(\d+))?(\/restore)?$/) ?? []
+  if (posts.some((item) => item.id === id))
+    return send(response, 403, { status: 403, code: 'posts.not_author' })
+  const existing = written.get(id)
+  if (!existing || existing.authorAccountId !== account)
+    return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  const versions = postVersions.get(id) ?? []
+  const current = (version) => version.revision === (existing.revision ?? 1)
+  if (!number)
+    return send(response, 200, {
+      items: [...versions].reverse().map((version) => ({
+        number: version.number,
+        kind: version.kind,
+        restoredFrom: version.restoredFrom,
+        createdAt: version.createdAt,
+        title: version.title,
+        words: blockTexts(version.body)
+          .map((block) => block.text)
+          .join(' ')
+          .split(/\s+/)
+          .filter(Boolean).length,
+        current: current(version),
+      })),
+      cap: 50,
+    })
+  const version = versions.find((item) => item.number === Number(number))
+  if (!version) return send(response, 404, { status: 404, code: 'posts.version_not_found' })
+  if (!restore)
+    return send(response, 200, {
+      number: version.number,
+      kind: version.kind,
+      restoredFrom: version.restoredFrom,
+      createdAt: version.createdAt,
+      title: version.title,
+      body: version.body,
+      cover: null,
+      comments: 'everyone',
+      blocks: blockTexts(version.body),
+      current: current(version),
+      dropsPolls: false,
+    })
+  if (existing.status !== 'published')
+    return send(response, 409, { status: 409, code: 'posts.not_published' })
+  const input = JSON.parse((await readBody(request)) || '{}')
+  if (input.expectedRevision != null && input.expectedRevision !== (existing.revision ?? 1))
+    return send(response, 409, { status: 409, code: 'posts.revision_conflict' })
+  const now = new Date().toISOString()
+  Object.assign(existing, {
+    title: version.title,
+    body: structuredClone(version.body),
+    updatedAt: now,
+    editedAt: now,
+    revision: (existing.revision ?? 1) + 1,
+  })
+  recordVersion(existing, 'restored', version.number)
+  return send(response, 200, pinnedView(request, existing))
 }
 
 // Deleting (E07-05): DELETE /api/v1/posts/{id} of a written post by its author; the post is then not found. A seeded
@@ -3534,6 +3645,11 @@ createServer(async (request, response) => {
     return pinPost(request, response, url)
   if (/^\/api\/v1\/posts\/[^/]+\/unpublish$/.test(url.pathname) && request.method === 'POST')
     return unpublishPost(request, response, url)
+  if (
+    (/^\/api\/v1\/posts\/[^/]+\/versions(\/\d+)?$/.test(url.pathname) && request.method === 'GET') ||
+    (/^\/api\/v1\/posts\/[^/]+\/versions\/\d+\/restore$/.test(url.pathname) && request.method === 'POST')
+  )
+    return versionsOf(request, response, url)
   if (url.pathname === '/api/v1/posts/drafts' && request.method === 'GET')
     return ownDrafts(request, response, url)
   if (url.pathname.startsWith('/api/v1/posts/') && request.method === 'GET')

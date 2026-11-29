@@ -320,6 +320,26 @@ describe('PostView', () => {
     expect(gone.find('[data-testid="post"]').exists()).toBe(false)
   })
 
+  // E07-09 (ADR-0156): a post edited after its first publication says so by the date, with the time of the edit.
+  it('marks a post edited after its publication «изменено» with the time of the edit', () => {
+    const edited = { ...post, editedAt: '2026-11-21T08:30:00Z' }
+    const wrapper = mountView({
+      status: 'found',
+      post: edited,
+      blog: anna,
+      author: anna,
+      path: postPath(anna, edited),
+      own: false,
+    })
+    const mark = wrapper.get('time[data-testid="post-edited"]')
+    expect(mark.attributes('datetime')).toBe('2026-11-21T08:30:00Z')
+    expect(mark.attributes('title')).toMatch(/^Изменено 21 ноября 2026.*08:30$/)
+    expect(mark.get('[aria-hidden="true"]').text()).toBe('изменено')
+
+    const asPublished = mountView({ status: 'found', post, blog: anna, author: anna, path: '/p', own: false })
+    expect(asPublished.find('[data-testid="post-edited"]').exists()).toBe(false)
+  })
+
   it('goes without the author when their blog cannot be read', () => {
     const wrapper = mountView({
       status: 'found',
@@ -360,7 +380,7 @@ describe('PostView', () => {
   // E07-05 (ADR-0053): the «…» menu in the header holds the author's items for their own post.
   it('puts the menu of the author or of a reader into the header', async () => {
     for (const [own, item] of [
-      [true, 'Закрепить в блоге Удалить'],
+      [true, 'Закрепить в блоге История версий Удалить'],
       [false, 'Скопировать ссылку'],
     ] as const) {
       const wrapper = mountView({
@@ -414,10 +434,10 @@ describe('PostView', () => {
     }
     const own = { status: 'found', blog: anna, author: anna, path: postPath(anna, post), own: true } as const
     expect(await menu({ ...own, post: { ...post, pinnedAt: '2026-11-21T10:00:00Z' } })).toBe(
-      'Открепить Удалить',
+      'Открепить История версий Удалить',
     )
-    expect(await menu({ ...own, post: { ...post, status: 'draft' } })).toBe('Удалить')
-    expect(await menu({ ...own, post, blog: books })).toBe('Удалить')
+    expect(await menu({ ...own, post: { ...post, status: 'draft' } })).toBe('История версий Удалить')
+    expect(await menu({ ...own, post, blog: books })).toBe('История версий Удалить')
   })
 
   it('moves between the buttons of the panel with the arrow keys', async () => {

@@ -8,6 +8,7 @@
 // «Скрыть» (E11-07, ADR-0119), for a signed-in reader of a published post, hides it from their feeds with a toast.
 // «Закрепить в блоге» and «Открепить» (E04-07, ADR-0126), for the author's published post in their blog, call `pin`.
 // «Снять с публикации» (E07-08, ADR-0155), for the author's published post, asks first in a dialog and calls `unpublish`.
+// «История версий» (E07-09, ADR-0156), for the author's post published once, is passed on (`action`) to the page.
 import { Ellipsis } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
 import BlockDialog from '../blocks/BlockDialog.vue'
@@ -47,6 +48,8 @@ const props = withDefaults(
     pin?: (pinned: boolean) => Promise<boolean>
     /** Takes the author's published post off; `true` once done, `false` when it failed. Missing offers no item. */
     unpublish?: () => Promise<boolean>
+    /** Offers «История версий» (E07-09, ADR-0156): passed on as the `history` action. */
+    history?: boolean
   }>(),
   {
     features: () => noPostMenuFeatures,
@@ -80,6 +83,7 @@ const items = computed(() =>
     props.hidePostId !== null,
     props.pinState,
     props.unpublish !== undefined,
+    props.history,
   ),
 )
 

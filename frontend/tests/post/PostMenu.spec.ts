@@ -86,6 +86,23 @@ describe('postMenuItems', () => {
     expect(ids(true, false)).toEqual(['copy-link'])
   })
 
+  it('offers the author «История версий» only for a post that has a history (E07-09)', () => {
+    const ids = (canViewHistory: boolean, own = true) =>
+      postMenuItems(own, noPostMenuFeatures, false, false, null, true, canViewHistory).map((item) => item.id)
+    expect(ids(true)).toEqual(['history', 'unpublish', 'delete'])
+    expect(ids(false)).toEqual(['unpublish', 'delete'])
+    expect(ids(true, false)).toEqual(['copy-link'])
+  })
+
+  it('passes «История версий» on to the page', async () => {
+    phone(false)
+    mountMenu({ own: true, path, history: true })
+    await open()
+    expect(labels()).toEqual(['История версий', 'Удалить'])
+    await choose('history')
+    expect(wrapper.emitted('action')).toEqual([['history']])
+  })
+
   it('never offers promotion, donations or gifts', () => {
     const labels = [...postMenuItems(true, allOn), ...postMenuItems(false, allOn)].map((item) => item.label)
     expect(labels.join(' ')).not.toMatch(/продвин|донат|подар/i)

@@ -68,7 +68,7 @@ test.describe('меню поста', () => {
     await waitForHydration(page)
 
     const items = await openMenu(page)
-    await expect(items).toHaveText(['Закрепить в блоге', 'Снять с публикации', 'Удалить'])
+    await expect(items).toHaveText(['Закрепить в блоге', 'История версий', 'Снять с публикации', 'Удалить'])
     await press(items.last())
     await expect(confirmDialog(page)).toBeVisible()
     await press(confirmDialog(page).getByRole('button', { name: 'Отмена' }))
