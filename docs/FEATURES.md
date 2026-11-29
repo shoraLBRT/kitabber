@@ -343,8 +343,8 @@
   `@Имя`, пропавший блог — «удалённый аккаунт». Публикация шлёт `PostMentioned` со всеми упомянутыми блогами, правка
   опубликованного поста — только с новыми, не больше 20; `PostMentionedNotificationsConsumer` уведомляет владельцев
   личных блогов (тип `post_mention`, ключ `post-mention:<пост>`), не автора, не при блокировке в любую сторону.
-  `GET /api/v1/tags/suggestions?q=` (`TagSuggestionEndpoints`): теги опубликованных постов по префиксу, частые первыми,
-  до 8. Редактор — `components/editor/EditorSuggestions.vue` (после `@`/`#` пауза 250 мс, ↑↓ Enter/Tab Esc, нажатие;
+  `GET /api/v1/tags/suggestions?q=` (`TagSuggestionEndpoints`): теги постов, опубликованных за 90 дней, по префиксу,
+  частые первыми, до 8; только для вошедших, политика `posts.tag-suggestions` (60/мин на аккаунт), кэш префикса 5 мин. Редактор — `components/editor/EditorSuggestions.vue` (после `@`/`#` пауза 250 мс, ↑↓ Enter/Tab Esc, нажатие;
   блоги — `/bff/search-blogs?kind=personal`, теги — `/bff/tag-suggestions`), `editor/mentions.ts` (триггер, имена в
   вернувшемся черновике). Тесты: `InlineHtmlTests`, `PostMentionsTests`, `PostMentionApiTests`, `NotificationRulesTests`,
   `NotificationGenerationTests`, `tests/editor/mentions.spec.ts`, `tests/editor/EditorSuggestions.spec.ts`,

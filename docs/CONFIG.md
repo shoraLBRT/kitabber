@@ -119,6 +119,9 @@ OpenTelemetry: SDK читает и остальные (`OTEL_EXPORTER_OTLP_PROTO
 | `RateLimiting:Policies:polls.votes:PermitLimit` | `RateLimiting__Policies__polls.votes__PermitLimit` | нет | нет | `20` | политика `polls.votes` — голоса и их отмена `PUT`/`DELETE /api/v1/polls/{id}/vote` (E05-16, [ADR-0146](adr/0146-poll-block.md)): сколько за окно подаёт один аккаунт |
 | `RateLimiting:Policies:polls.votes:WindowSeconds` | `RateLimiting__Policies__polls.votes__WindowSeconds` | нет | нет | `60` | длина окна политики `polls.votes` в секундах |
 | `RateLimiting:Policies:polls.votes:Partition` | `RateLimiting__Policies__polls.votes__Partition` | нет | нет | `Account` | кого считает один счётчик `polls.votes`: `Account` — аккаунт |
+| `RateLimiting:Policies:posts.tag-suggestions:PermitLimit` | `RateLimiting__Policies__posts.tag-suggestions__PermitLimit` | нет | нет | `60` | политика `posts.tag-suggestions` — подсказка тегов в редакторе `GET /api/v1/tags/suggestions` (E05-21, [ADR-0148](adr/0148-mentions-and-hashtag-suggestions.md)): сколько префиксов за окно спрашивает один аккаунт |
+| `RateLimiting:Policies:posts.tag-suggestions:WindowSeconds` | `RateLimiting__Policies__posts.tag-suggestions__WindowSeconds` | нет | нет | `60` | длина окна политики `posts.tag-suggestions` в секундах |
+| `RateLimiting:Policies:posts.tag-suggestions:Partition` | `RateLimiting__Policies__posts.tag-suggestions__Partition` | нет | нет | `Account` | кого считает один счётчик `posts.tag-suggestions`: `Account` — аккаунт |
 | `Http:TrustedProxies` | `Http__TrustedProxies` | нет | нет | — | сети обратных прокси, чьему `X-Forwarded-For` верим, через запятую в CIDR: `10.0.0.0/8,172.16.0.0/12`; без настройки доверяем только прокси на той же машине (loopback) |
 
 Политику модуля задают в коде (`AddRateLimitPolicy`), её ключи — `RateLimiting:Policies:<имя>:...` — модуль

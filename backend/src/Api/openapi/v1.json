@@ -3416,7 +3416,7 @@
         "tags": [
           "Tags"
         ],
-        "summary": "The tags of published posts that begin with a prefix, the most used first",
+        "summary": "The tags of recently published posts that begin with a prefix, the most used first",
         "operationId": "SuggestTags",
         "parameters": [
           {
@@ -3447,6 +3447,26 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }

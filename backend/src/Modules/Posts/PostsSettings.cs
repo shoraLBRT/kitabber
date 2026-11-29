@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Platform.Configuration;
+using Platform.Http.RateLimiting;
 
 namespace Platform.Modules.Posts;
 
@@ -71,6 +72,8 @@ public static class PostsSettings
         {
             Default = Format(HotnessCoefficients.Default.DecayHours),
         },
+        .. RateLimitingSettings.Policy(
+            TagSuggestionEndpoints.Policy, TagSuggestionEndpoints.PolicyDefaults, "tag suggestions in the editor"),
     ];
 
     /// <summary>

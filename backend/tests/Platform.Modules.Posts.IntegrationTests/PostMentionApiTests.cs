@@ -119,17 +119,50 @@ public sealed class PostMentionApiTests(PostsApi api) : IClassFixture<PostsApi>,
     }
 
     [Fact]
-    public async Task TagSuggestionsArePublishedTagsByPrefixTheMostUsedFirst()
+    public async Task TagSuggestionsAreRecentlyPublishedTagsByPrefixTheMostUsedFirst()
     {
+        await SavePostAsync("#кинозал давно", published: true);
+        api.Time.Advance(TagSuggestionEndpoints.Window);
         await SavePostAsync("#кино и #кинотеатр", published: true);
         await SavePostAsync("Снова #кино", published: true);
         await SavePostAsync("#кинодраф в черновике", published: false);
         await SavePostAsync("#театр", published: true);
 
-        var tags = await _client.GetFromJsonAsync<JsonElement>("/api/v1/tags/suggestions?q=%23КИН", Ct);
+        Assert.Equal(["кино:2", "кинотеатр:1"], await SuggestAsync("%23КИН"));
+    }
 
-        Assert.Equal(["кино:2", "кинотеатр:1"],
-            tags.EnumerateArray().Select(t => $"{t.GetProperty("name").GetString()}:{t.GetProperty("posts").GetInt32()}"));
+    [Fact]
+    public async Task TagSuggestionsAreForSignedInAccountsOnly()
+    {
+        using var response = await SendAsync(HttpMethod.Get, "/api/v1/tags/suggestions?q=кин", null, null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TagSuggestionsOfAPrefixComeFromTheCacheForAWhile()
+    {
+        await SavePostAsync("#весна", published: true);
+        Assert.Equal(["весна:1"], await SuggestAsync("вес"));
+
+        await SavePostAsync("#весна и #весло", published: true);
+
+        Assert.Equal(["весна:1"], await SuggestAsync("ВЕС"));
+        Assert.Equal(["весло:1"], await SuggestAsync("весл"));
+    }
+
+    [Fact]
+    public async Task TagSuggestionsAreLimitedPerAccount()
+    {
+        for (var i = 0; i < TagSuggestionEndpoints.PolicyDefaults.PermitLimit; i++)
+        {
+            using var accepted = await SendAsync(HttpMethod.Get, "/api/v1/tags/suggestions?q=два%20слова", null, _author);
+            Assert.Equal(HttpStatusCode.BadRequest, accepted.StatusCode);
+        }
+
+        using var limited = await SendAsync(HttpMethod.Get, "/api/v1/tags/suggestions?q=кин", null, _author);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
     }
 
     [Theory]
@@ -137,9 +170,17 @@ public sealed class PostMentionApiTests(PostsApi api) : IClassFixture<PostsApi>,
     [InlineData("два%20слова")]
     public async Task PrefixThatCannotBeginATagIsAValidationError(string q)
     {
-        using var response = await _client.GetAsync($"/api/v1/tags/suggestions?q={q}", Ct);
+        using var response = await SendAsync(HttpMethod.Get, $"/api/v1/tags/suggestions?q={q}", null, _author);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private async Task<string[]> SuggestAsync(string q)
+    {
+        using var response = await SendAsync(HttpMethod.Get, $"/api/v1/tags/suggestions?q={q}", null, _author);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var tags = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        return [.. tags.EnumerateArray().Select(t => $"{t.GetProperty("name").GetString()}:{t.GetProperty("posts").GetInt32()}")];
     }
 
     private async Task<PostMentioned> NextAsync(Guid id, int count)
