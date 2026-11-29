@@ -6,6 +6,7 @@
 import type { InjectionKey, Ref } from 'vue'
 import type { Profile } from '../../api/profiles'
 import type { Likes } from '../../composables/useLikes'
+import type { GifOperations } from '../../utils/gifs'
 import type {
   AttachmentKind,
   AttachmentUpload,
@@ -66,6 +67,8 @@ export type CommentTreeContext = {
   send: (text: string, parentId: string | null, attachments: CommentAttachmentDraft[]) => void
   /** Uploads a file picked as an attachment of a form (E09-10, ADR-0139). */
   upload: (file: File, kind: AttachmentKind) => Promise<AttachmentUpload>
+  /** The GIF search and favourites of the forms (E06-11, ADR-0162); `null` shows no «GIF». */
+  gifs: GifOperations | null
   /** Changes an own comment's text: `null` once kept, otherwise the reason to show under the form. */
   edit: (id: string, text: string) => Promise<string | null>
   /** Deletes an own comment: `false` when it failed. */
