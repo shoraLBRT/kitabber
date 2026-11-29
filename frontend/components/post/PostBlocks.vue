@@ -510,7 +510,7 @@ function openTag(event: MouseEvent) {
 
 .post-blocks__file-download:focus-visible {
   outline: var(--size-focus-ring) solid var(--color-focus);
-  outline-offset: 2px;
+  outline-offset: var(--size-focus-ring);
 }
 
 /* Gallery (E05-12, ADR-0133): rows of equal tiles; a wide tile over a row of two or three, squares in a row of two or

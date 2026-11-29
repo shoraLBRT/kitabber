@@ -3,15 +3,7 @@
 // draw them alike.
 import { t } from '../i18n'
 
-/** An uploaded audio file for the player: GET /api/v1/media/{id}/audio, public, in byte ranges (ADR-0158). */
-export function audioPath(media: string): string {
-  return `/api/v1/media/${encodeURIComponent(media)}/audio`
-}
-
-/** An attached file as a download under its original name: GET /api/v1/media/{id}/file, public (ADR-0158). */
-export function filePath(media: string): string {
-  return `/api/v1/media/${encodeURIComponent(media)}/file`
-}
+export { audioPath, filePath } from '../api/media'
 
 /** «512 Б», «12,5 КБ», «3,4 МБ»: one decimal from a kilobyte on, a comma as in Russian. */
 export function fileSizeText(bytes: number): string {

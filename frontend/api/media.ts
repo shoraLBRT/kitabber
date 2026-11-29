@@ -39,6 +39,16 @@ export function mediaUploadOutcome(status: number, media: UploadedMedia | undefi
   return { status: 'error' }
 }
 
+/** An uploaded audio file for the player: GET /api/v1/media/{id}/audio, public, in byte ranges (E05-18, ADR-0158). */
+export function audioPath(media: string): string {
+  return `/api/v1/media/${encodeURIComponent(media)}/audio`
+}
+
+/** An attached file as a download under its original name: GET /api/v1/media/{id}/file, public (E05-18, ADR-0158). */
+export function filePath(media: string): string {
+  return `/api/v1/media/${encodeURIComponent(media)}/file`
+}
+
 export type VideoState = components['schemas']['VideoState']
 
 /** The poster of a ready video (E06-14, ADR-0136): GET /api/v1/media/{id}/video/poster.jpg, public (ADR-0135). */
