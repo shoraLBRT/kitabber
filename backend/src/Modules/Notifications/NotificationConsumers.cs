@@ -121,6 +121,36 @@ public sealed class PostMentionedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<PostMentionedNotificationsConsumer, NotificationsDbContext>;
 
 /// <summary>
+/// The first publication of a reply post notifies the original's author (E07-10, ADR-0163). The black list works both
+/// ways, as for a mention: the author who blocked the replier is left out by the writer, and so is the author the
+/// replier blocked.
+/// </summary>
+public sealed class PostRepliedNotificationsConsumer(
+    NotificationWriter writer, IEnumerable<INotificationSuppression> suppressions)
+    : IConsumer<PostReplied>
+{
+    public async Task Consume(ConsumeContext<PostReplied> context)
+    {
+        var replied = context.Message;
+        foreach (var suppression in suppressions)
+        {
+            var blockedByReplier = await suppression.SuppressedActorsAsync(
+                replied.ReplierAccountId, [replied.PostAuthorAccountId], context.CancellationToken);
+            if (blockedByReplier.Contains(replied.PostAuthorAccountId))
+            {
+                return;
+            }
+        }
+
+        await writer.AddAndAnnounceAsync(context, NotificationRules.ForPostReply(replied));
+    }
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="PostRepliedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class PostRepliedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<PostRepliedNotificationsConsumer, NotificationsDbContext>;
+
+/// <summary>
 /// Erases the notifications of a deleted account (FR-ID-5, ADR-0087): those it received and those its actions caused.
 /// A repeat finds nothing and does nothing.
 /// </summary>

@@ -84,6 +84,12 @@ public sealed class Post
 
     public bool IsRepost => RepostOfPostId is not null;
 
+    /// <summary>
+    /// The post this one replies to (E07-10, ADR-0163); <c>null</c> for a post that replies to nothing. A reply is an
+    /// ordinary post of its own; deleting or taking off the original leaves it as it is, with a placeholder card.
+    /// </summary>
+    public Guid? ReplyToPostId { get; private set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -248,6 +254,21 @@ public sealed class Post
 
         CoverMediaId = coverMediaId == Guid.Empty ? null : coverMediaId;
         CommentPolicy = commentPolicy;
+    }
+
+    /// <summary>
+    /// Makes the new draft a reply to <paramref name="originalPostId"/> (E07-10, ADR-0163). The endpoint checks first
+    /// that the original is a published post and not a repost; the target is set once, when the draft is created.
+    /// </summary>
+    public void ReplyTo(Guid originalPostId)
+    {
+        EnsureNotDeleted();
+        if (IsRepost || originalPostId == Id || originalPostId == Guid.Empty)
+        {
+            throw new InvalidOperationException("A repost replies to nothing, and a post does not reply to itself.");
+        }
+
+        ReplyToPostId = originalPostId;
     }
 
     /// <summary>

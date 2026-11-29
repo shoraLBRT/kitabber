@@ -36,13 +36,18 @@ namespace Platform.Modules.Posts;
 /// Who may comment (E05-24, ADR-0150): <c>everyone</c>, <c>subscribers</c> (of the author's blog) or <c>nobody</c>.
 /// Like the blog, missing means <c>everyone</c> on creation and keeps the choice on editing.
 /// </param>
+/// <param name="ReplyToPostId">
+/// On creation only, the published post the new one replies to (E07-10, ADR-0163); a repost names its original. It is
+/// set once: editing ignores it and keeps the target.
+/// </param>
 public sealed record PostInput(
     JsonElement Body,
     Guid? BlogId = null,
     string? Title = null,
     int? ExpectedRevision = null,
     Guid? Cover = null,
-    string? Comments = null);
+    string? Comments = null,
+    Guid? ReplyToPostId = null);
 
 /// <summary>The cover of a post (E05-24, ADR-0150), cut to the proportions of a link preview.</summary>
 /// <param name="Media">The uploaded image it is.</param>
@@ -124,7 +129,12 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// </param>
 /// <param name="EmbeddedPosts">
 /// The cards of the posts the body embeds (E05-20, ADR-0160), keyed by the id an <c>embeddedPost</c> block holds, as
-/// they are now for the reader; a deleted post has no entry and is drawn as «Пост удалён».
+/// they are now for the reader; a deleted post has no entry and is drawn as «Пост удалён». The card of the post this
+/// one replies to (<paramref name="ReplyToPostId"/>) is here too, by the same rules.
+/// </param>
+/// <param name="ReplyToPostId">
+/// The post this one replies to (E07-10, ADR-0163); <c>null</c> for a post that replies to nothing. Its card is in
+/// <paramref name="EmbeddedPosts"/> under this id, or missing when the original is deleted.
 /// </param>
 public sealed record PostView(
     Guid Id,
@@ -151,7 +161,8 @@ public sealed record PostView(
     string Comments = "everyone",
     int ReadingMinutes = 0,
     DateTimeOffset? EditedAt = null,
-    IReadOnlyDictionary<Guid, EmbeddedPostView>? EmbeddedPosts = null);
+    IReadOnlyDictionary<Guid, EmbeddedPostView>? EmbeddedPosts = null,
+    Guid? ReplyToPostId = null);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -260,6 +271,15 @@ public sealed class PostEndpoints : IApiEndpoints
             return unset;
         }
 
+        // A reply names a published post; a repost stands for its original (ADR-0163).
+        var original = input.ReplyToPostId is { } replyTo ? await PostReplies.TargetAsync(replyTo, db, ct) : null;
+        if (input.ReplyToPostId is not null && original is null)
+        {
+            return ApiProblems.Validation(
+                new Dictionary<string, string[]> { ["replyToPostId"] = [PostReplies.NoTargetMessage] },
+                "The post replied to is not a published post.");
+        }
+
         var blog = input.BlogId is { } blogId
             ? await blogs.FindAsync(blogId, ct)
             : await blogs.EnsurePersonalBlogAsync(account, ct);
@@ -279,6 +299,11 @@ public sealed class PostEndpoints : IApiEndpoints
 
         var post = Post.CreateDraft(postId, account, blog!.Id, input.Title, body, now);
         post.Configure(input.Cover, commentPolicy);
+        if (original is not null)
+        {
+            post.ReplyTo(original.Id);
+        }
+
         db.Posts.Add(post);
         await db.SaveChangesAsync(ct);
         return TypedResults.Created($"/api/v1/posts/{post.Id}", await ViewAsync(post, db, media, blogs, ct));
@@ -515,6 +540,12 @@ public sealed class PostEndpoints : IApiEndpoints
             await outbox.Publish(new PostPublished(post.Id, post.BlogId, post.AuthorAccountId, post.PublishedAt!.Value), ct);
         }
 
+        if (first && await PostReplies.RepliedAsync(post, db, ct) is { } replied)
+        {
+            // The original's author is told of a reply once, at its first publication (ADR-0163).
+            await outbox.Publish(replied, ct);
+        }
+
         if (first && PostMentions.Notified(post.Body) is { Count: > 0 } mentioned)
         {
             // The blogs the post mentions are told (ADR-0148).
@@ -737,7 +768,11 @@ public sealed class PostEndpoints : IApiEndpoints
         IReadOnlyList<Post> posts, PostsDbContext db, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct)
     {
         var bodies = posts.Select(p => JsonNode.Parse(p.Body)!.AsObject()).ToList();
-        var embeds = bodies.Select(b => PostEmbeds.IdsOf(b).Distinct().ToList()).ToList();
+        // The card of the original a reply answers is read with the embedded posts, by the same rules (ADR-0163).
+        var embeds = bodies.Select((b, i) => PostEmbeds.IdsOf(b)
+            .Concat(posts[i].ReplyToPostId is { } original ? [original] : [])
+            .Distinct()
+            .ToList()).ToList();
         var embedded = await PostEmbeds.RowsAsync([.. embeds.SelectMany(e => e).Distinct()], db, ct);
         var sources = await PostImages.SourcesAsync(bodies, media, ct);
         var previews = await PostImages.PreviewsAsync(bodies, media, ct);
@@ -812,7 +847,8 @@ public sealed class PostEndpoints : IApiEndpoints
         PostRules.CommentPolicyNames[post.CommentPolicy],
         ReadingTime.Minutes(body),
         post.EditedAt,
-        embedded);
+        embedded,
+        post.ReplyToPostId);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

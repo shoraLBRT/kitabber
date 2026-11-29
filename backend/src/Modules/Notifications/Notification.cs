@@ -33,6 +33,9 @@ public enum NotificationType
 
     /// <summary>Someone mentioned the recipient's personal blog in a post (E05-21, ADR-0148).</summary>
     PostMention = 9,
+
+    /// <summary>Someone published a post in reply to the recipient's post (E07-10, ADR-0163).</summary>
+    PostReply = 10,
 }
 
 /// <summary>
