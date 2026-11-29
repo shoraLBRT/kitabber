@@ -262,6 +262,7 @@ public sealed partial class SearchResultEndpoints : IApiEndpoints
         var blocked = SearchEndpoints.AccountOf(user) is { } reader
             ? await blocks.BlockedByAsync(reader, ct)
             : new HashSet<Guid>();
+        var hiddenAuthors = await SearchEndpoints.PostAuthorsHiddenAsync(user, blocked, blogs, ct);
         IReadOnlyList<IndexedDocument> found;
         try
         {
@@ -274,7 +275,7 @@ public sealed partial class SearchResultEndpoints : IApiEndpoints
                     searchOrder!.Value,
                     titlesOnly ?? false,
                     Since(searchPeriod!.Value, time.GetUtcNow()),
-                    ExcludedAccounts: [.. blocked]),
+                    ExcludedAccounts: [.. hiddenAuthors]),
                 ct);
         }
         catch (HttpRequestException exception)

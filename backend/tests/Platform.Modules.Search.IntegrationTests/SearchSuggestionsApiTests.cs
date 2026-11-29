@@ -105,6 +105,32 @@ public sealed class SearchSuggestionsApiTests(SearchApi api) : IClassFixture<Sea
     }
 
     [Fact]
+    public async Task GuestIsNotSuggestedPostsOfAHiddenProfileNotShownToEveryoneButKeepsItsBlog()
+    {
+        var boris = await NamedBlogAsync(_boris, "Борис о кактусах");
+        await api.Index.PutAsync(new IndexedBlog(boris, IndexedBlog.PersonalKind, _boris, "Борис о кактусах", null, null), Ct);
+        var post = new IndexedPost(Guid.CreateVersion7(), boris, _boris, "Кактус зацвёл", "Текст", _at);
+        await api.Index.PutAsync(post, Ct);
+        using var client = api.CreateClient();
+        using (var privacy = new HttpRequestMessage(HttpMethod.Put, "/api/v1/profiles/me/privacy")
+        {
+            Content = JsonContent.Create(new { hiddenProfile = true, showPostsToEveryone = false }),
+        })
+        {
+            privacy.As(_boris.ToString("D"));
+            using var saved = await client.SendAsync(privacy, Ct);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        }
+
+        var forGuest = await ReadAsync(client, "кактус", null);
+        var forAnna = await ReadAsync(client, "кактус", _anna);
+
+        Assert.Equal([boris], Ids(forGuest, "blogs"));
+        Assert.Empty(Ids(forGuest, "posts"));
+        Assert.Equal([post.Id], Ids(forAnna, "posts"));
+    }
+
+    [Fact]
     public async Task NothingFoundIsEmptyLists()
     {
         using var client = api.CreateClient();

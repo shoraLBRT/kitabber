@@ -363,7 +363,8 @@
   «Комментарии» — 403 `comments.blog_hidden`; вошедшим всё открыто. «Показывать посты всем» выключено при скрытом
   профиле — посты владельца уходят из всех лент гостя (`IFeedExclusionSource.ForGuestAsync`, `GuestExclusions` в Posts
   через `IBlogDirectory.GuestPrivacyAsync`, после общего кэша), страница поста гостю — 403
-  `posts.sign_in_required`. Клиент: раздел «Скрытый профиль» в начале `/settings/privacy`
+  `posts.sign_in_required`, в поиске (подсказки и `/search/posts`) гость их не находит (#479), а сам блог находит.
+  Клиент: раздел «Скрытый профиль» в начале `/settings/privacy`
   (`ProfilePrivacyForm.vue`, через `/bff/profile-privacy`), карточка «Профиль скрыт» с «Войти, чтобы посмотреть» в
   `BlogView.vue`, `noindex` на странице скрытого блога, «Пост только для вошедших» в `PostView.vue` (HTTP 403). Не
   сделано: поиск и список реакций (#121) не учитывают «Показывать посты всем». Тесты: `HiddenProfileApiTests`,

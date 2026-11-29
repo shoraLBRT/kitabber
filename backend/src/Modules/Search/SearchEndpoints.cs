@@ -138,13 +138,14 @@ public sealed partial class SearchEndpoints : IApiEndpoints
         IReadOnlySet<Guid> blocked = AccountOf(user) is { } reader
             ? await blocks.BlockedByAsync(reader, ct)
             : new HashSet<Guid>();
+        var hiddenAuthors = await PostAuthorsHiddenAsync(user, blocked, blogs, ct);
         IReadOnlyList<IndexedDocument> foundBlogs;
         IReadOnlyList<IndexedDocument> foundPosts;
         try
         {
             // More than shown by the blocked ones, so leaving them out rarely makes the list short.
             foundBlogs = await index.SuggestAsync(SearchIndexKind.Blogs, query, MaxBlogs + blocked.Count, ct);
-            foundPosts = await index.SuggestAsync(SearchIndexKind.Posts, query, MaxPosts + blocked.Count, ct);
+            foundPosts = await index.SuggestAsync(SearchIndexKind.Posts, query, MaxPosts + hiddenAuthors.Count, ct);
         }
         catch (HttpRequestException exception)
             when (exception.StatusCode is null or >= HttpStatusCode.InternalServerError)
@@ -172,13 +173,24 @@ public sealed partial class SearchEndpoints : IApiEndpoints
         List<SuggestedPostView> postViews =
         [
             .. foundPosts.OfType<IndexedPost>()
-                .Where(p => !blocked.Contains(p.AuthorAccountId))
+                .Where(p => !hiddenAuthors.Contains(p.AuthorAccountId))
                 .Take(MaxPosts)
                 .Select(p => new SuggestedPostView(
                     p.Id, p.BlogId, string.IsNullOrWhiteSpace(p.Title) ? null : p.Title, Excerpt(p.Text), p.PublishedAt)),
         ];
         return TypedResults.Ok(new SearchSuggestionsView(query, blogViews, postViews));
     }
+
+    /// <summary>
+    /// The authors whose posts a search does not show this reader: whom a signed-in reader blocked (ADR-0091); for a
+    /// guest, the owners of hidden profiles with «показывать посты всем» off (ADR-0128), from the shared cache of the
+    /// Blogs module. Their blogs stay findable: a guest sees a hidden profile's name, nickname and avatar.
+    /// </summary>
+    internal static async Task<IReadOnlySet<Guid>> PostAuthorsHiddenAsync(
+        ClaimsPrincipal user, IReadOnlySet<Guid> blocked, IBlogDirectory blogs, CancellationToken ct) =>
+        AccountOf(user) is null
+            ? (await blogs.GuestPrivacyAsync(ct)).AuthorsHiddenFromGuests.ToHashSet()
+            : blocked;
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>
