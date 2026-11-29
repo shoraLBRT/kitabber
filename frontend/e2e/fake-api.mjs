@@ -1276,6 +1276,7 @@ const hasText = (body) =>
       block?.type === 'image' ||
       block?.type === 'gallery' ||
       block?.type === 'video' ||
+      block?.type === 'embed' ||
       String(block?.data?.text ?? block?.data?.code ?? '')
         .replace(/<[^>]*>|&nbsp;/g, '')
         .trim(),
@@ -2701,6 +2702,52 @@ async function saveGeneral(request, response) {
   return send(response, 200, preferencesOf(request))
 }
 
+// The «Эмбед» block (E05-14, ADR-0140): GET /api/v1/editor/embeds recognises a YouTube or Telegram link as the
+// server's allow list does (the rest of the list is EmbedBlockTests'), anything else is embed_unsupported; GET
+// /api/v1/link-preview (ADR-0138) titles a link by its host, and a host ending in .invalid has no preview.
+function recognizeEmbed(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const link = url.searchParams.get('url') ?? ''
+  if (!/^https?:\/\/[^\s/@]+\/?\S*$/i.test(link))
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { url: ['Not a link.'] } })
+  const youtube = /^https:\/\/(?:www\.)?(?:youtu\.be\/|youtube\.com\/watch\?v=)([A-Za-z0-9_-]{11})/.exec(link)
+  if (youtube)
+    return send(response, 200, {
+      service: 'youtube',
+      id: youtube[1],
+      url: `https://www.youtube.com/watch?v=${youtube[1]}`,
+    })
+  const telegram = /^https:\/\/t\.me\/([A-Za-z][A-Za-z0-9_]{3,31})\/(\d+)$/.exec(link)
+  if (telegram) {
+    const id = `${telegram[1].toLowerCase()}/${telegram[2]}`
+    return send(response, 200, { service: 'telegram', id, url: `https://t.me/${id}` })
+  }
+  return send(response, 422, { status: 422, code: 'embed_unsupported' })
+}
+
+function linkPreview(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  let link
+  try {
+    link = new URL(url.searchParams.get('url') ?? '')
+  } catch {
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { url: ['Not a link.'] } })
+  }
+  if (link.hostname.endsWith('.invalid'))
+    return send(response, 422, { status: 422, code: 'link_preview_unavailable' })
+  return send(response, 200, {
+    url: link.href,
+    host: link.hostname,
+    title: `Страница ${link.hostname}`,
+    description: null,
+    siteName: null,
+    imageUrl: null,
+    authorName: null,
+    provider: null,
+    embedUrl: null,
+  })
+}
+
 async function uploadMedia(request, response) {
   if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
   const body = await readBytes(request)
@@ -3135,6 +3182,10 @@ createServer(async (request, response) => {
   if (url.pathname.startsWith('/api/v1/feeds/tags/') && request.method === 'GET')
     return tagFeed(request, response, url)
   if (url.pathname === '/api/v1/media' && request.method === 'POST') return uploadMedia(request, response)
+  if (url.pathname === '/api/v1/editor/embeds' && request.method === 'GET')
+    return recognizeEmbed(request, response, url)
+  if (url.pathname === '/api/v1/link-preview' && request.method === 'GET')
+    return linkPreview(request, response, url)
   const video = /^\/api\/v1\/media\/([^/]+)\/video(?:\/([a-z0-9_]+\.(?:m3u8|ts|jpg)))?$/.exec(url.pathname)
   if (video && request.method === 'GET')
     return video[2] ? videoFile(response, video[1], video[2]) : videoOf(request, response, video[1])

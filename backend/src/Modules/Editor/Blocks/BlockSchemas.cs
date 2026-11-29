@@ -18,6 +18,10 @@ public static class BlockSchemas
     public const string Image = "image";
     public const string Gallery = "gallery";
     public const string Video = "video";
+    public const string Embed = "embed";
+
+    /// <summary>The longest title of an embed, in characters (E05-14, ADR-0140), as the title of a link preview.</summary>
+    public const int EmbedTitleMaxLength = 300;
 
     /// <summary>
     /// The most pictures one gallery holds (E05-12, ADR-0133): ten, as many as one Telegram album, so a gallery can
@@ -37,7 +41,8 @@ public static class BlockSchemas
     /// <summary>
     /// Version 1, the blocks of milestone M1: text, H2 and H3 headings, list, quote and delimiter (E05-02…E05-05) and
     /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
-    /// block types, so they join this version without changing stored documents. The rest come with their tasks.
+    /// block types, so they join this version without changing stored documents, as does the embed (E05-14, ADR-0140). The
+    /// rest come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
     [
@@ -64,7 +69,46 @@ public static class BlockSchemas
             Video,
             new MediaIdField("media"),
             new InlineHtmlField("caption", html, defaultValue: string.Empty, maxTextLength: ImageCaptionMaxLength)),
+        new BlockSchema(
+            Embed,
+            new ChoiceField("service", [.. EmbedLinks.Services, EmbedLinks.Card]),
+            new PlainTextField("id", 64, defaultValue: string.Empty),
+            new LinkField("url"),
+            new PlainTextField("title", EmbedTitleMaxLength, defaultValue: string.Empty),
+            new InlineHtmlField("caption", html, defaultValue: string.Empty, maxTextLength: ImageCaptionMaxLength))
+        {
+            Check = CheckEmbed,
+        },
     ]);
+
+    // An embed is what the server recognises in its link, never what the client says (ADR-0140): the service and the
+    // id must be those of the allow list for the link, and the link is stored in the service's canonical form. A card
+    // (a link the list does not embed) has no id.
+    private static void CheckEmbed(JsonObject data, string path, ICollection<BlockDocumentError> errors)
+    {
+        var service = data["service"]!.GetValue<string>();
+        var id = data["id"]!.GetValue<string>();
+        var url = data["url"]!.GetValue<string>();
+        if (service == EmbedLinks.Card)
+        {
+            if (id.Length > 0)
+            {
+                errors.Add(new(JsonObjects.Child(path, "id"), "A link card has no id."));
+            }
+
+            return;
+        }
+
+        if (EmbedLinks.Recognize(url) is not { } link || link.Service != service
+            || !string.Equals(link.Id, id, StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add(new(JsonObjects.Child(path, "url"), $"Must be a link of {service} with the id given."));
+            return;
+        }
+
+        data["id"] = link.Id;
+        data["url"] = link.Url;
+    }
 
     // A list's levels are empty (every item at the top, as in documents saved before E05-04) or one per item; the first
     // item has no parent, so it is at the top (ADR-0033).

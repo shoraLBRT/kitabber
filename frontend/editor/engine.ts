@@ -12,6 +12,7 @@ import { moveBlocks } from './move'
 import { ImageTool, type ImageToolConfig, type ImageUpload } from './image'
 import { GalleryTool } from './gallery'
 import { VideoTool, type VideoToolConfig } from './video'
+import { EmbedTool } from './embed'
 import { QuoteTool } from './quote'
 import { TextTool } from './text'
 import { LinkTool, MarkerTool } from './tools'
@@ -71,6 +72,7 @@ const messages = {
     Image: t('editor.image'),
     Gallery: t('editor.galleryBlock'),
     Video: t('editor.videoBlock'),
+    Embed: t('editor.embedBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -143,6 +145,11 @@ export const createEditorJs: CreateEngine = async ({
         class: VideoTool as unknown as ToolConstructable,
         inlineToolbar: ['bold', 'italic', 'marker', 'link'],
         ...(video ? { config: video } : {}),
+      },
+      // «Эмбед», E05-14: the content of a service of the allow list by its link, or a card (embed.ts, ADR-0140).
+      embed: {
+        class: EmbedTool as unknown as ToolConstructable,
+        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
       },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.

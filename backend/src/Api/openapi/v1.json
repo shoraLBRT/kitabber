@@ -1032,6 +1032,67 @@
         }
       }
     },
+    "/api/v1/editor/embeds": {
+      "get": {
+        "tags": [
+          "Editor"
+        ],
+        "summary": "Recognises a link of the embed allow list for the «Эмбед» block",
+        "description": "url is an absolute http(s) link of at most 2048 characters without a user name. A link of YouTube, RuTube, VK Video, a public Telegram channel's post or Vimeo gives the service, the content's id and the canonical link the «Эмбед» block keeps; any other link is embed_unsupported and becomes a link card. Nothing is fetched: the answer comes from the allow list in code.",
+        "operationId": "RecognizeEmbed",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/me": {
       "get": {
         "tags": [
@@ -7708,6 +7769,25 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "EmbedLink": {
+        "required": [
+          "service",
+          "id",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },

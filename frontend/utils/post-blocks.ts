@@ -8,6 +8,7 @@ import { cleanInlineHtml } from './inline-html'
 import { linkHashtags } from './hashtags'
 import { galleryGrid } from './gallery-layout'
 import { videoMasterPath, videoPosterPath } from '../api/media'
+import { embedPlayerUrl, embedServiceOf, linkHost } from './embeds'
 import type { InjectionKey } from 'vue'
 
 /**
@@ -30,6 +31,19 @@ export type ViewBlock =
   | { kind: 'image'; key: string; media: string; width: number; height: number; caption: string }
   | { kind: 'gallery'; key: string; rows: GalleryPicture[][]; count: number; caption: string }
   | { kind: 'video'; key: string; media: string; poster: string; master: string; caption: string }
+  | {
+      kind: 'embed'
+      key: string
+      /** The service's name; null for a card. */
+      service: string | null
+      /** The player built from the service and the id (utils/embeds.ts); null for a card. */
+      player: string | null
+      shape: 'video' | 'post'
+      url: string
+      host: string
+      title: string
+      caption: string
+    }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
@@ -130,6 +144,25 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         media,
         poster: videoPosterPath(media),
         master: videoMasterPath(media),
+        caption: isString(caption) ? inlineHtml(caption) : '',
+      }
+    }
+    // E05-14, ADR-0140: the player only from a service of the allow list and an id of its pattern; anything else with
+    // an http(s) link is a card, and without one nothing at all.
+    case 'embed': {
+      const { service, id, url, title, caption } = data
+      if (!isString(url) || !/^https?:\/\//i.test(url)) return null
+      const known = isString(service) ? embedServiceOf(service) : null
+      const player = known && isString(service) && isString(id) ? embedPlayerUrl(service, id) : null
+      return {
+        kind: 'embed',
+        key,
+        service: player ? known!.name : null,
+        player,
+        shape: known?.shape ?? 'video',
+        url,
+        host: linkHost(url),
+        title: isString(title) ? title : '',
         caption: isString(caption) ? inlineHtml(caption) : '',
       }
     }

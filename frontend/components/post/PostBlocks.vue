@@ -14,9 +14,12 @@
 // a gallery's pictures are paged in reading order from the one pressed, a photo alone is not paged.
 // A video (E06-14, ADR-0136) is a `figure` with its player (E06-07, ADR-0137: the poster in a 16:9 frame, then HLS
 // with its controls) and its caption; in a feed (`feed`) the most visible video plays muted while in view.
+// An embed (E05-14, ADR-0140) is a `figure` with EmbedFrame (a facade, then a sandboxed iframe of the service, or a
+// card for a link the allow list does not embed) and its caption.
 import { computed, inject, ref } from 'vue'
 import ImageViewer from './ImageViewer.vue'
 import VideoPlayer from './VideoPlayer.vue'
+import EmbedFrame from './EmbedFrame.vue'
 import PostList from './PostList.vue'
 import UiImage from '../ui/UiImage.vue'
 import type { ImagePreview, ImageSource, ViewerPicture } from '../../types/ui'
@@ -211,6 +214,22 @@ function openTag(event: MouseEvent) {
       </figure>
       <figure v-else-if="block.kind === 'video'" class="post-blocks__video" data-testid="post-block-video">
         <VideoPlayer :master="apiBase + block.master" :poster="apiBase + block.poster" :feed="feed" />
+        <figcaption
+          v-if="block.caption"
+          class="post-blocks__image-caption"
+          dir="auto"
+          v-html="block.caption"
+        />
+      </figure>
+      <figure v-else-if="block.kind === 'embed'" class="post-blocks__video" data-testid="post-block-embed">
+        <EmbedFrame
+          :service="block.service"
+          :player="block.player"
+          :shape="block.shape"
+          :url="block.url"
+          :host="block.host"
+          :title="block.title"
+        />
         <figcaption
           v-if="block.caption"
           class="post-blocks__image-caption"
