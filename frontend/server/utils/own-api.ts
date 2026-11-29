@@ -6,13 +6,15 @@ import { createApiClient, type ApiClient } from '~/api/client'
 import { forwardedHeaders } from '~/api/forwarded'
 
 export function ownApiClient(event: H3Event): ApiClient {
+  return createApiClient({ baseUrl: useRuntimeConfig().apiBase, headers: ownApiHeaders(event) })
+}
+
+/** The headers of a signed-in person's API call: the bearer token and the client address. Throws 401 without a session. */
+export function ownApiHeaders(event: H3Event): Record<string, string> {
   const session = event.context.auth
   if (!session) throw createError({ statusCode: 401, message: 'Not signed in' })
-  return createApiClient({
-    baseUrl: useRuntimeConfig().apiBase,
-    headers: {
-      ...forwardedHeaders(getRequestHeader(event, 'x-forwarded-for')),
-      authorization: `Bearer ${session.accessToken}`,
-    },
-  })
+  return {
+    ...forwardedHeaders(getRequestHeader(event, 'x-forwarded-for')),
+    authorization: `Bearer ${session.accessToken}`,
+  }
 }
