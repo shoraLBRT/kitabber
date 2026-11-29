@@ -543,6 +543,41 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   display: none;
 }
 
+/* Link card block (E05-13, editor/link-card.ts): the link field of the embed, then the card as the post page draws it —
+   the picture the server copied, the site, the title and the description — or the plain address. */
+.block-editor :deep(.ce-link-card__card) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.block-editor :deep(.ce-link-card__image) {
+  width: 100%;
+  aspect-ratio: 1200 / 630;
+  object-fit: cover;
+  background: var(--color-surface-subtle);
+}
+
+.block-editor :deep(.ce-link-card__text) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.block-editor :deep(.ce-link-card__description) {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.block-editor :deep(.ce-link-card__url) {
+  overflow-wrap: anywhere;
+  color: var(--color-accent);
+}
+
 /* Gallery block (E05-12, editor/gallery.ts): rows of square tiles by count, as on the post page; each tile has its
    state over the picture and the buttons to move it earlier, later or remove it under it. */
 .block-editor :deep(.ce-gallery) {

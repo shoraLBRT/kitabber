@@ -34,7 +34,7 @@ function tool(resolve: (url: string) => Promise<EmbedResolution>, data: Partial<
   })
   const element = instance.render()
   const get = (testid: string) => element.querySelector<HTMLElement>(`[data-testid="${testid}"]`)!
-  return { instance, element, get, dispatchChange, remove }
+  return { instance, element, get, dispatchChange, remove, api }
 }
 
 const youtube: EmbedResolution = {
@@ -82,16 +82,31 @@ describe('EmbedTool', () => {
     expect(dispatchChange).toHaveBeenCalled()
   })
 
-  it('turns a link off the allow list into a card and says the service cannot be embedded', async () => {
-    const { element, get, instance } = tool(async (url) => ({ status: 'card', url, title: 'Статья' }))
+  it('hands a link off the allow list to a «Ссылка-карточка» block in its place (ADR-0144)', async () => {
+    const { api, get, instance } = tool(async (url) => ({ status: 'card', url, title: '' }))
     ;(get('embed-input') as HTMLInputElement).value = 'https://example.com/a'
     await instance.submit()
 
+    expect(api.blocks.insert).toHaveBeenCalledWith(
+      'linkCard',
+      { url: 'https://example.com/a', resolve: true },
+      undefined,
+      2,
+      true,
+      true,
+    )
+  })
+
+  it('still opens an embed saved as a card before the link card block', () => {
+    const { element, get } = tool(async () => youtube, {
+      service: 'link',
+      id: '',
+      url: 'https://example.com/a',
+      title: 'Статья',
+    })
     expect(element.dataset.state).toBe('card')
-    expect(get('embed-status').getAttribute('role')).toBe('status')
     expect(get('embed-status').textContent).toBe(embedMessages.card)
     expect(get('embed-preview').textContent).toBe('example.comСтатья')
-    expect(instance.save()).toMatchObject({ service: 'link', id: '', url: 'https://example.com/a' })
   })
 
   it('shows why a link cannot be used, keeps the field to fix it and retries a failure', async () => {
@@ -169,10 +184,10 @@ describe('resolveEmbed', () => {
     })
   })
 
-  it('gives a card for a link off the list, with no title when the link has no preview', async () => {
+  it('gives a card without a title for a link off the list: the link card block asks for the rest', async () => {
     const api = client({
       '/api/v1/editor/embeds': { status: 422 },
-      '/api/v1/link-preview': { status: 422 },
+      '/api/v1/link-preview': { status: 200, data: { title: 'Не нужен' } },
     })
     expect(await resolveEmbed(api, 'https://example.com')).toEqual({
       status: 'card',

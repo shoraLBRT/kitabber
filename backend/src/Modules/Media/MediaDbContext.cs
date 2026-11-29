@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Messaging;
+using Platform.Modules.Media.LinkCards;
+using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Videos;
 using Platform.Persistence;
 
@@ -16,12 +18,18 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
     /// <summary>No two files share a storage key.</summary>
     public const string StorageKeyIndex = "ux_media_files_storage_key";
 
+    /// <summary>An account has one card per link (ADR-0144).</summary>
+    public const string LinkCardIndex = "ux_media_link_cards_owner_url";
+
     public static string Schema => "media";
 
     public DbSet<MediaFile> Files => Set<MediaFile>();
 
     /// <summary>The processing of uploaded videos (E06-06, ADR-0135).</summary>
     public DbSet<MediaVideo> Videos => Set<MediaVideo>();
+
+    /// <summary>The link cards made for each account (E05-13, ADR-0144).</summary>
+    public DbSet<StoredLinkCard> LinkCards => Set<StoredLinkCard>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -48,6 +56,19 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
             video.Property(v => v.Status).HasConversion<string>().HasMaxLength(16);
             video.Property(v => v.Failure).HasMaxLength(32);
             video.Property(v => v.OutputKey).HasMaxLength(255);
+        });
+
+        modelBuilder.Entity<StoredLinkCard>(card =>
+        {
+            card.ToTable("media_link_cards");
+            card.HasKey(c => c.Id);
+            card.Property(c => c.Id).ValueGeneratedNever();
+            card.Property(c => c.Url).HasMaxLength(LinkUrls.MaxLength);
+            card.Property(c => c.Host).HasMaxLength(255);
+            card.Property(c => c.Title).HasMaxLength(PreviewParsing.MaxTitle);
+            card.Property(c => c.Description).HasMaxLength(PreviewParsing.MaxDescription);
+            card.Property(c => c.SiteName).HasMaxLength(PreviewParsing.MaxName);
+            card.HasIndex(c => new { c.OwnerAccountId, c.Url }).IsUnique().HasDatabaseName(LinkCardIndex);
         });
 
         // The outbox of the transcoding jobs (ADR-0135): a job leaves only with the upload it is for.

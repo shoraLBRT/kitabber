@@ -1348,6 +1348,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/link-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The card of a link for the editor: title, description, site and the picture copied by the server
+         * @description url is an absolute http(s) link of at most 2048 characters, without a user name, on port 80 or 443. The server reads it as GET /link-preview does and copies its picture into the storage as the caller's image upload; the card is kept for the caller, and saving a post fills its link blocks from it.
+         */
+        post: operations["MakeLinkCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/from-url": {
         parameters: {
             query?: never;
@@ -2215,6 +2235,19 @@ export interface components {
         };
         JsonElement: unknown;
         JsonObject: Record<string, never>;
+        LinkCardInput: {
+            url: null | string;
+        };
+        LinkCardView: {
+            url: string;
+            host: string;
+            title: null | string;
+            description: null | string;
+            siteName: null | string;
+            /** Format: uuid */
+            image: null | string;
+            imageUrl: null | string;
+        };
         LinkPreview: {
             url: string;
             host: string;
@@ -6590,6 +6623,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkPreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    MakeLinkCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["LinkCardInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCardView"];
                 };
             };
             /** @description Bad Request */

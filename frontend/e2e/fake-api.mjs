@@ -1277,6 +1277,7 @@ const hasText = (body) =>
       block?.type === 'gallery' ||
       block?.type === 'video' ||
       block?.type === 'embed' ||
+      block?.type === 'link' ||
       String(block?.data?.text ?? block?.data?.code ?? '')
         .replace(/<[^>]*>|&nbsp;/g, '')
         .trim(),
@@ -1291,7 +1292,9 @@ const imagesOf = (body) =>
           ? [block.data?.media]
           : block?.type === 'gallery'
             ? (block.data?.items ?? []).map((item) => item?.media)
-            : [],
+            : block?.type === 'link'
+              ? [block.data?.image]
+              : [],
       )
       .filter(Boolean)
       .map((media) => [
@@ -1368,6 +1371,7 @@ async function writePost(request, response, url) {
     return send(response, 409, { status: 409, code: 'posts.revision_conflict' })
   const own = blogs.find((blog) => blog.owner === account)
   const now = new Date().toISOString()
+  fillLinkCards(input.body, account)
   const fields = {
     blogId: input.blogId ?? existing?.blogId ?? own?.id ?? blogs[0].id,
     title: (input.title ?? '').trim() || null,
@@ -2748,6 +2752,62 @@ function linkPreview(request, response, url) {
   })
 }
 
+// The «Ссылка-карточка» block (E05-13, ADR-0144): POST /api/v1/link-cards makes the card of a link as the server does —
+// titled by its host, its picture «copied» as an upload of the caller — and keeps it per account and link; a host
+// ending in .invalid has no preview, so the link stays a plain address. Saving a post fills its link blocks from these
+// cards, whatever the client sent.
+const linkCards = new Map() // `${account} ${url}` -> card
+
+function linkCardOf(account, href) {
+  let link
+  try {
+    link = new URL(href)
+  } catch {
+    return null
+  }
+  if (!/^https?:$/.test(link.protocol) || link.hostname.endsWith('.invalid')) return null
+  link.hash = ''
+  const key = `${account} ${link.href}`
+  if (!linkCards.has(key))
+    linkCards.set(key, {
+      url: link.href,
+      host: link.hostname,
+      title: `Страница ${link.hostname}`,
+      description: `Описание страницы ${link.hostname}`,
+      siteName: `Сайт ${link.hostname}`,
+      image: randomUUID(),
+    })
+  return linkCards.get(key)
+}
+
+function fillLinkCards(body, account) {
+  for (const block of body?.blocks ?? []) {
+    if (block?.type !== 'link' || typeof block.data?.url !== 'string') continue
+    const card = linkCardOf(account, block.data.url)
+    block.data = {
+      url: block.data.url,
+      title: card?.title ?? '',
+      description: card?.description ?? '',
+      siteName: card?.siteName ?? '',
+      image: card?.image ?? '',
+    }
+  }
+}
+
+async function makeLinkCard(request, response) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const input = JSON.parse((await readBody(request)) || '{}')
+  if (typeof input.url !== 'string' || !/^https?:\/\/[^\s/@]+\/?\S*$/i.test(input.url))
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { url: ['Not a link.'] } })
+  const card = linkCardOf(account, input.url)
+  if (!card) return send(response, 422, { status: 422, code: 'link_card_unavailable' })
+  return send(response, 200, {
+    ...card,
+    imageUrl: `http://127.0.0.1:${port}/__images/${card.image}-640.webp`,
+  })
+}
+
 async function uploadMedia(request, response) {
   if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
   const body = await readBytes(request)
@@ -3186,6 +3246,8 @@ createServer(async (request, response) => {
     return recognizeEmbed(request, response, url)
   if (url.pathname === '/api/v1/link-preview' && request.method === 'GET')
     return linkPreview(request, response, url)
+  if (url.pathname === '/api/v1/link-cards' && request.method === 'POST')
+    return makeLinkCard(request, response)
   const video = /^\/api\/v1\/media\/([^/]+)\/video(?:\/([a-z0-9_]+\.(?:m3u8|ts|jpg)))?$/.exec(url.pathname)
   if (video && request.method === 'GET')
     return video[2] ? videoFile(response, video[1], video[2]) : videoOf(request, response, video[1])

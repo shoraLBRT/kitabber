@@ -198,6 +198,30 @@ public sealed class MediaIdField(string name) : BlockField(name, null)
     public override bool HasContent(JsonNode? value) => value is JsonValue;
 }
 
+/// <summary>
+/// The identifier of an uploaded file, or an empty string for none (the picture of a link card, E05-13, ADR-0144).
+/// </summary>
+public sealed class OptionalMediaIdField(string name) : BlockField(name, JsonValue.Create(string.Empty))
+{
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind == JsonValueKind.String && value.GetString() is { Length: 0 })
+        {
+            return JsonValue.Create(string.Empty);
+        }
+
+        if (value.ValueKind == JsonValueKind.String && Guid.TryParseExact(value.GetString(), "D", out var id)
+            && id != Guid.Empty)
+        {
+            return JsonValue.Create(id.ToString("D"));
+        }
+
+        errors.Add(new(path, "Must be empty or the identifier of an uploaded file."));
+        return null;
+    }
+}
+
 /// <summary>An integer from 1 to a maximum: a side of a picture in pixels.</summary>
 public sealed class PixelSizeField(string name, int max) : BlockField(name, null)
 {

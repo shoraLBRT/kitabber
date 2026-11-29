@@ -16,10 +16,13 @@
 // with its controls) and its caption; in a feed (`feed`) the most visible video plays muted while in view.
 // An embed (E05-14, ADR-0140) is a `figure` with EmbedFrame (a facade, then a sandboxed iframe of the service, or a
 // card for a link the allow list does not embed) and its caption.
+// A link card (E05-13, ADR-0144) is LinkCard: the picture the server copied, the site, the title and the description,
+// one link out; a link without a card is a plain address.
 import { computed, inject, ref } from 'vue'
 import ImageViewer from './ImageViewer.vue'
 import VideoPlayer from './VideoPlayer.vue'
 import EmbedFrame from './EmbedFrame.vue'
+import LinkCard from './LinkCard.vue'
 import PostList from './PostList.vue'
 import UiImage from '../ui/UiImage.vue'
 import type { ImagePreview, ImageSource, ViewerPicture } from '../../types/ui'
@@ -237,6 +240,17 @@ function openTag(event: MouseEvent) {
           v-html="block.caption"
         />
       </figure>
+      <LinkCard
+        v-else-if="block.kind === 'link'"
+        :url="block.url"
+        :host="block.host"
+        :title="block.title"
+        :description="block.description"
+        :site-name="block.siteName"
+        :sources="block.image ? (images[block.image] ?? []) : []"
+        :preview="block.image ? (previews[block.image] ?? null) : null"
+        data-testid="post-block-link"
+      />
       <p
         v-else
         class="post-blocks__unknown"

@@ -28,9 +28,9 @@ public static class PostImages
     ];
 
     /// <summary>
-    /// The files the image and gallery blocks (E05-12, ADR-0133) of a cleaned document name, in reading order, each with
-    /// the path of its field in the post input: <c>body.blocks[i].data.media</c> or
-    /// <c>body.blocks[i].data.items[j].media</c>.
+    /// The files the image and gallery blocks (E05-12, ADR-0133) and the pictures of link cards (E05-13, ADR-0144) of a
+    /// cleaned document name, in reading order, each with the path of its field in the post input:
+    /// <c>body.blocks[i].data.media</c>, <c>body.blocks[i].data.items[j].media</c> or <c>body.blocks[i].data.image</c>.
     /// </summary>
     public static IEnumerable<(string Path, Guid MediaId)> MediaIds(JsonObject document)
     {
@@ -51,6 +51,12 @@ public static class PostImages
             if (type == "image" && MediaOf(block["data"]) is { } id)
             {
                 yield return ($"body.blocks[{i}].data.media", id);
+            }
+            else if (type == "link" && block["data"]?["image"]?.GetValue<string>() is { } image
+                && Guid.TryParse(image, out var cardImage))
+            {
+                // The picture the server copied for a link card (E05-13, ADR-0144), an upload of the author.
+                yield return ($"body.blocks[{i}].data.image", cardImage);
             }
             else if (type == "gallery" && block["data"]?["items"] is JsonArray items)
             {
