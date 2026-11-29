@@ -11,6 +11,7 @@ using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Editor.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Polls.Contracts;
 using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Posts;
@@ -163,6 +164,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IBlogDirectory blogs,
         IBlockDocumentValidator validator,
         ILinkCards cards,
+        IPostPolls polls,
         IMediaLibrary media,
         TimeProvider time,
         CancellationToken ct)
@@ -186,7 +188,16 @@ public sealed class PostEndpoints : IApiEndpoints
             return problem;
         }
 
-        var post = Post.CreateDraft(account, blog!.Id, input.Title, body, time.GetUtcNow());
+        // The post's id comes first: its polls are saved under it before the post itself (ADR-0146).
+        var now = time.GetUtcNow();
+        var postId = Guid.CreateVersion7(now);
+        (body, invalid) = await WithPollsAsync(body, postId, account, polls, ct);
+        if (invalid is not null)
+        {
+            return invalid;
+        }
+
+        var post = Post.CreateDraft(postId, account, blog!.Id, input.Title, body, now);
         db.Posts.Add(post);
         await db.SaveChangesAsync(ct);
         return TypedResults.Created($"/api/v1/posts/{post.Id}", await ViewAsync(post, media, ct));
@@ -219,6 +230,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IBlogDirectory blogs,
         IBlockDocumentValidator validator,
         ILinkCards cards,
+        IPostPolls polls,
         IMediaLibrary media,
         FeedPageCache feed,
         TimeProvider time,
@@ -264,6 +276,12 @@ public sealed class PostEndpoints : IApiEndpoints
             && PostChecks.Problems(PostRules.CleanTitle(input.Title), body, validator) is { Count: > 0 } unpublishable)
         {
             return ApiProblems.Validation(unpublishable, "The post does not pass the checks of publishing.");
+        }
+
+        (body, var pollsInvalid) = await WithPollsAsync(body, post.Id, account, polls, ct);
+        if (pollsInvalid is not null)
+        {
+            return pollsInvalid;
         }
 
         post.Edit(input.BlogId ?? post.BlogId, input.Title, body, time.GetUtcNow());
@@ -429,6 +447,18 @@ public sealed class PostEndpoints : IApiEndpoints
         await PostLinkCards.FillAsync(document, account, cards, ct);
         body = document.ToJsonString();
         return (body, await ImageProblemAsync(body, account, media, ct));
+    }
+
+    // The body with the server's ids of its polls, saved under the post (ADR-0146); or the problem with them. It runs
+    // after every other check, right before the post is saved, so a refused save leaves no polls behind.
+    private static async Task<(string Body, IResult? Problem)> WithPollsAsync(
+        string body, Guid postId, Guid account, IPostPolls polls, CancellationToken ct)
+    {
+        var document = JsonNode.Parse(body)!.AsObject();
+        var errors = await PostPollBlocks.SaveAsync(document, postId, account, polls, ct);
+        return errors.Count > 0
+            ? (body, ApiProblems.Validation(errors, "The polls of the body cannot be saved."))
+            : (document.ToJsonString(), null);
     }
 
     // A picture only its author uploaded may be in a post (ADR-0049).

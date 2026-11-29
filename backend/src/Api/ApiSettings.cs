@@ -8,6 +8,7 @@ using Platform.Modules.Blogs.Topics;
 using Platform.Modules.Comments;
 using Platform.Modules.Identity.SignIn;
 using Platform.Modules.Media;
+using Platform.Modules.Polls;
 using Platform.Modules.Posts;
 using Platform.Modules.Search;
 using Platform.Observability;
@@ -23,7 +24,7 @@ public static class ApiSettings
     public static IReadOnlyList<Setting> All { get; } =
     [
         .. ObservabilitySettings.All, .. CacheSettings.All, .. RateLimitingSettings.All, .. IdentitySettings.All,
-        .. MessagingSettings.All, .. MediaSettings.All, .. CommentsSettings.All, .. PostsSettings.All,
+        .. MessagingSettings.All, .. MediaSettings.All, .. CommentsSettings.All, .. PostsSettings.All, .. PollsSettings.All,
         .. BlogsSettings.All, .. SearchModule.ApiSettings,
     ];
 

@@ -10,6 +10,7 @@ import { galleryGrid } from './gallery-layout'
 import { videoMasterPath, videoPosterPath } from '../api/media'
 import { embedPlayerUrl, embedServiceOf, linkHost } from './embeds'
 import { isCodeLanguage, type CodeLanguage } from './code-languages'
+import { pollData, type PollData } from './polls'
 import type { InjectionKey } from 'vue'
 
 /**
@@ -58,6 +59,8 @@ export type ViewBlock =
     }
   /** Code as plain text, never markup (E05-15, ADR-0145); a language off the list is drawn as `plain`. */
   | { kind: 'code'; key: string; code: string; language: CodeLanguage }
+  /** A poll (E05-16, ADR-0146): its question and options as text; the votes come from the Polls API by `poll`. */
+  | { kind: 'poll'; key: string; poll: PollData }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
@@ -200,6 +203,13 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
       const { code, language } = data
       if (!isString(code)) return null
       return { kind: 'code', key, code, language: isCodeLanguage(language) ? language : 'plain' }
+    }
+    // A poll the server has not given an id is not one readers can vote in (a document saved before E05-16 has none).
+    case 'poll': {
+      const poll = pollData(data)
+      return poll && poll.poll !== '' && poll.options.every((o) => o.id !== '')
+        ? { kind: 'poll', key, poll }
+        : null
     }
     default:
       return null

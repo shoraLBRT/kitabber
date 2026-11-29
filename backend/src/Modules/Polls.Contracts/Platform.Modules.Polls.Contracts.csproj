@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      The public contracts of the Polls module (docs/ARCHITECTURE.md, "Границы модулей"): what the Posts module asks of
+      it when a post with poll blocks is saved — the server's ids of each poll and its options — without reading the
+      schema `polls` (E05-16, ADR-0146).
+    -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Modules.Polls.Contracts</RootNamespace>
+    </PropertyGroup>
+
+</Project>

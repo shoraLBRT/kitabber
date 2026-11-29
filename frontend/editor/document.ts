@@ -5,6 +5,7 @@
 import type { OutputBlockData, OutputData } from '@editorjs/editorjs'
 import { galleryMaxItems } from '../utils/gallery-layout'
 import { codeMaxLength, isCodeLanguage, type CodeLanguage } from '../utils/code-languages'
+import { pollData } from '../utils/polls'
 import { cleanInline } from './inline'
 
 /** The schema version the client writes (ADR-0023, Platform.Modules.Editor BlockSchemas.V1). */
@@ -92,6 +93,24 @@ export type PostBlock =
   | EmbedBlock
   | LinkBlock
   | CodeBlock
+  | PollBlock
+
+/**
+ * A poll (E05-16, ADR-0146): a question, 2 to 10 options of plain text, and its settings. The ids of the poll and of
+ * its options are the server's ('' for new ones): it gives them when the post is saved and keeps only those of this
+ * post's polls, so the editor carries them over unchanged. The votes are not in the document.
+ */
+export interface PollBlock {
+  id: string
+  type: 'poll'
+  data: {
+    poll: string
+    question: string
+    options: { id: string; text: string }[]
+    anonymous: boolean
+    multiple: boolean
+  }
+}
 
 /**
  * Code in a language of the allow list (E05-15, ADR-0145): plain text exactly as typed, never markup, so indentation,
@@ -198,6 +217,8 @@ export function blockText(block: PostBlock): string {
       return block.data.title
     case 'code':
       return block.data.code
+    case 'poll':
+      return [block.data.question, ...block.data.options.map((o) => o.text)].join(' ')
   }
 }
 
@@ -298,6 +319,12 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
             type: 'code',
             data: { code, language: isCodeLanguage(data.language) ? data.language : 'plain' },
           }
+    }
+    // A poll is plain text (ADR-0146); one without its question or without two different options is left out, so an
+    // unfinished poll never makes a save of the draft fail.
+    case 'poll': {
+      const poll = pollData(data)
+      return poll ? { id, type: 'poll', data: poll } : []
     }
     default:
       throw new UnsupportedBlockError(block.type, id)

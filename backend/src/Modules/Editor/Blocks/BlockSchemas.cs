@@ -21,6 +21,21 @@ public static class BlockSchemas
     public const string Embed = "embed";
     public const string Link = "link";
     public const string Code = "code";
+    public const string Poll = "poll";
+
+    /// <summary>
+    /// The fewest and the most options of a poll (E05-16, ADR-0146): two make a choice; ten keep it one glance on a
+    /// phone, as in Telegram.
+    /// </summary>
+    public const int PollMinOptions = 2;
+
+    public const int PollMaxOptions = 10;
+
+    /// <summary>The longest question of a poll, in characters (ADR-0146), as the title of a link card.</summary>
+    public const int PollQuestionMaxLength = 300;
+
+    /// <summary>The longest text of a poll option, in characters (ADR-0146): one line on a phone.</summary>
+    public const int PollOptionMaxLength = 100;
 
     /// <summary>
     /// The longest code of a code block, in characters (E05-15, ADR-0145): 20 000, a long listing of several hundred
@@ -71,7 +86,7 @@ public static class BlockSchemas
     /// Version 1, the blocks of milestone M1: text, H2 and H3 headings, list, quote and delimiter (E05-02…E05-05) and
     /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
     /// block types, so they join this version without changing stored documents, as do the embed (E05-14, ADR-0140) and
-    /// the link card (E05-13, ADR-0144) and the code block (E05-15, ADR-0145). The rest come with their tasks.
+    /// the link card (E05-13, ADR-0144), the code block (E05-15, ADR-0145) and the poll (E05-16, ADR-0146). The rest come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
     [
@@ -119,7 +134,26 @@ public static class BlockSchemas
             Code,
             new CodeTextField("code", CodeMaxLength),
             new ChoiceField("language", CodeLanguages, defaultValue: "plain")),
+        new BlockSchema(
+            Poll,
+            new OptionalIdField("poll"),
+            new PlainTextField("question", PollQuestionMaxLength),
+            new PollOptionsField("options", PollMinOptions, PollMaxOptions, PollOptionMaxLength),
+            new BooleanField("anonymous", false),
+            new BooleanField("multiple", false))
+        {
+            Check = CheckPoll,
+        },
     ]);
+
+    // A poll asks something (ADR-0146); the ids of the poll and its options are the Polls module's to check on saving.
+    private static void CheckPoll(JsonObject data, string path, ICollection<BlockDocumentError> errors)
+    {
+        if (data["question"]!.GetValue<string>().Length == 0)
+        {
+            errors.Add(new(JsonObjects.Child(path, "question"), "A poll needs its question."));
+        }
+    }
 
     // An embed is what the server recognises in its link, never what the client says (ADR-0140): the service and the
     // id must be those of the allow list for the link, and the link is stored in the service's canonical form. A card

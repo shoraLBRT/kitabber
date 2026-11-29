@@ -851,4 +851,103 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   outline: var(--size-focus-ring) solid var(--color-focus);
   outline-offset: 0;
 }
+
+/* Poll block (E05-16, editor/poll.ts): the question and the options as plain fields in the box of the post page's poll
+   (components/post/PollBlock.vue), each option with its cross, then «Добавить вариант» and the two settings. */
+.block-editor :deep(.ce-poll) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.block-editor :deep(.ce-poll__options) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block-editor :deep(.ce-poll__item) {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.block-editor :deep(.ce-poll__question),
+.block-editor :deep(.ce-poll__option) {
+  box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--size-touch);
+  padding-inline: var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  /* Not smaller than the body text: a phone zooms into a smaller field on focus. */
+  font-size: var(--font-size-md);
+}
+
+.block-editor :deep(.ce-poll__question) {
+  font-weight: var(--font-weight-medium);
+}
+
+.block-editor :deep(.ce-poll__remove),
+.block-editor :deep(.ce-poll__add) {
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+  padding-inline: var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.block-editor :deep(.ce-poll__add) {
+  align-self: flex-start;
+}
+
+.block-editor :deep(.ce-poll__remove:disabled),
+.block-editor :deep(.ce-poll__add:disabled) {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.block-editor :deep(.ce-poll__settings) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.block-editor :deep(.ce-poll__setting) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-touch);
+  font-size: var(--font-size-sm);
+}
+
+.block-editor :deep(.ce-poll__hint) {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
+.block-editor :deep(.ce-poll__question:focus-visible),
+.block-editor :deep(.ce-poll__option:focus-visible),
+.block-editor :deep(.ce-poll__remove:focus-visible),
+.block-editor :deep(.ce-poll__add:focus-visible) {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: 0;
+}
 </style>

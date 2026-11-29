@@ -318,6 +318,17 @@
   «Копировать» (Clipboard API); подсветка — highlight.js (зависимость сайта, без CDN) в `utils/highlight.ts`,
   подгружается `import()`, когда блок у экрана, цвета — классы на токенах темы. Не сделано: подсветка в редакторе,
   код в быстром посте.
+- Блок «Опрос» (E05-16, #135, [ADR-0146](adr/0146-poll-block.md), предложено): тип `poll` версии 1 схем — `poll` (id
+  опроса), `question` (простой текст до 300 символов), `options` (2–10 `{id, text}`, текст до 100 символов, без
+  повторов), `anonymous`, `multiple`. Новый модуль `Platform.Modules.Polls` (схема `polls`: `polls`, `poll_options`,
+  `ballots` с ключом `(poll_id, account_id)`, `ballot_choices`) и контракт `Polls.Contracts/IPostPolls`: при каждом
+  сохранении поста (`PostPollBlocks`) блоки становятся опросами поста, id опроса и вариантов — сервера, чужие id
+  дают новый опрос; опрос с голосами менять нельзя (ошибка `body.blocks[i].data`), убрать можно — голоса уходят с ним.
+  API: `GET /api/v1/polls/{id}` (свой голос, счётчики — проголосовавшему и автору), `PUT`/`DELETE …/vote` (один голос,
+  новый заменяет старый, лимит `polls.votes` 20 в минуту), `GET …/voters?option=` (курсор; в анонимном опросе 403 всем,
+  включая автора). Удаление аккаунта стирает его голоса. Редактор — `frontend/editor/poll.ts` (неполный опрос в
+  документ не попадает), страница поста — `components/post/PollBlock.vue` через `/bff/poll` и `/bff/poll-vote`. Не
+  сделано: экран списка голосовавших, обновление счётчиков в реальном времени, опрос в быстром посте.
 - Content-Security-Policy (#497, [ADR-0141](adr/0141-content-security-policy.md), предложено): каждая страница сайта
   отдаёт политику с новым nonce (`server/plugins/csp.ts`: nonce — только на скрипты Nuxt в `head` и конце `body`,
   не на разметку приложения; текст — `buildCsp` в `server/utils/csp.ts`): `default-src 'self'`,
