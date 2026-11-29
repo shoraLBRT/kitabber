@@ -4,9 +4,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Http;
+using Platform.Http.RateLimiting;
 using Platform.Messaging;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Media.Images;
+using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
 using Platform.Modules.Media.Videos;
@@ -36,7 +38,39 @@ public static class MediaModule
         services.AddScoped<IMediaLibrary, MediaLibrary>();
         services.AddApiEndpoints<UploadEndpoints>();
         services.AddApiEndpoints<VideoEndpoints>();
+        AddLinkPreviews(services, configuration);
         return builder;
+    }
+
+    /// <summary>
+    /// The previews of links (E06-10, ADR-0138): the fetcher of <c>Media:LinkPreview:Fetcher</c> — the HTTP client whose
+    /// every connection goes through <see cref="SafeConnector"/>, or the fake — the cache over it and the endpoint.
+    /// </summary>
+    private static void AddLinkPreviews(IServiceCollection services, IConfiguration configuration)
+    {
+        var settings = LinkPreviewSettings.Read(configuration);
+        services.TryAddSingleton(settings);
+        services.AddRateLimitPolicy(LinkPreviewSettings.Policy, LinkPreviewSettings.PolicyDefaults);
+        if (LinkPreviewSettings.ReadFetcher(configuration) == LinkPreviewFetcherProvider.Fake)
+        {
+            services.TryAddSingleton<FakeLinkPreviewFetcher>();
+            services.TryAddSingleton<ILinkPreviewFetcher>(sp => sp.GetRequiredService<FakeLinkPreviewFetcher>());
+        }
+        else
+        {
+            services.TryAddSingleton<IDnsResolver, SystemDnsResolver>();
+            services.AddHttpClient<ILinkPreviewFetcher, HttpLinkPreviewFetcher>(HttpLinkPreviewFetcher.ClientName, client =>
+                {
+                    // The fetcher's own timeout covers the redirects; this one only backs it up.
+                    client.Timeout = settings.Timeout + TimeSpan.FromSeconds(1);
+                    client.MaxResponseContentBufferSize = settings.MaxBytes;
+                })
+                .ConfigurePrimaryHttpMessageHandler(sp =>
+                    HttpLinkPreviewFetcher.CreateHandler(new SafeConnector(sp.GetRequiredService<IDnsResolver>())));
+        }
+
+        services.AddScoped<LinkPreviewCache>();
+        services.AddApiEndpoints<LinkPreviewEndpoints>();
     }
 
     /// <summary>
