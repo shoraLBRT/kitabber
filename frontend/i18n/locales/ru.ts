@@ -589,6 +589,9 @@ export default {
     galleryRemove: 'Убрать фото',
     galleryPicture: 'Фото {number} из {count}',
     galleryLimit: 'В галерее не больше {max} фото: лишние не добавлены.',
+    filesRefused:
+      'Такой файл нельзя вставить: {names}. Подходят фото JPEG, PNG, GIF, WebP и видео MP4, MOV, WebM.',
+    filesUnnamed: 'файл без имени',
     videoBlock: 'Видео',
     videoChoose: 'Выбрать видео',
     videoReplace: 'Заменить',

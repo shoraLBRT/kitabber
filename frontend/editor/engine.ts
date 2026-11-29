@@ -13,6 +13,7 @@ import { ImageTool, type ImageToolConfig, type ImageUpload } from './image'
 import { GalleryTool } from './gallery'
 import { VideoTool, type VideoToolConfig } from './video'
 import { EmbedTool } from './embed'
+import { acceptFiles, type FileBlock } from './files'
 import { QuoteTool } from './quote'
 import { TextTool } from './text'
 import { LinkTool, MarkerTool } from './tools'
@@ -28,6 +29,8 @@ export interface EngineOptions {
   uploadImage?: (file: File) => Promise<ImageUpload>
   /** Uploads a video for the «Видео» block and follows its processing (E06-14); without it every upload fails. */
   video?: VideoToolConfig
+  /** Says that pasted or dropped files were refused (E05-11): the editor shows it as a toast. */
+  onRefused?: (message: string) => void
 }
 
 export interface EditorEngine {
@@ -93,6 +96,7 @@ export const createEditorJs: CreateEngine = async ({
   onChange,
   uploadImage,
   video,
+  onRefused,
 }) => {
   const { default: EditorJS } = await import('@editorjs/editorjs')
   const editor = new EditorJS({
@@ -170,6 +174,20 @@ export const createEditorJs: CreateEngine = async ({
   const stopSearching = searchOnPhone(holder, messages.ui.popover.Filter)
   const stopMarking = markAtCaret(holder)
 
+  // Each block is added without the caret and given its files at once, so its picker does not open (rendered()).
+  const insertFiles = (blocks: FileBlock[], at: number) => {
+    blocks.forEach((item, offset) => {
+      const block = editor.blocks.insert(item.type, {}, undefined, at + offset, false)
+      if (item.type === 'gallery') block.call('addFiles', item.files as unknown as object)
+      else block.call('uploadFile', item.file as unknown as object)
+    })
+  }
+  const stopAccepting = acceptFiles(holder, {
+    current: () => editor.blocks.getCurrentBlockIndex(),
+    insert: insertFiles,
+    refuse: (message) => onRefused?.(message),
+  })
+
   const inputOf = (index: number): HTMLElement | null => {
     const block = editor.blocks.getBlockByIndex(index)
     return block?.holder.querySelector<HTMLElement>('[contenteditable="true"]') ?? null
@@ -207,9 +225,7 @@ export const createEditorJs: CreateEngine = async ({
     },
     addImage(file) {
       const current = editor.blocks.getCurrentBlockIndex()
-      const index = current < 0 ? editor.blocks.getBlocksCount() : current + 1
-      const block = editor.blocks.insert('image', {}, undefined, index, false)
-      block.call('uploadFile', file as unknown as object)
+      insertFiles([{ type: 'image', file }], current < 0 ? editor.blocks.getBlocksCount() : current + 1)
     },
     destroy() {
       stopCleaning()
@@ -218,6 +234,7 @@ export const createEditorJs: CreateEngine = async ({
       stopMoving()
       stopSearching()
       stopMarking()
+      stopAccepting()
       editor.destroy()
     },
   }

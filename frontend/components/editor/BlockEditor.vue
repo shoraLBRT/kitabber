@@ -8,6 +8,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { toEditorData, toPostDocument, type PostDocument } from '../../editor/document'
 import { createEditorJs, type CreateEngine, type EditorEngine, type InlineMark } from '../../editor/engine'
 import { EditorHistory, type Snapshot } from '../../editor/history'
+import { useToast } from '../../composables/useToast'
 import type { ImageUpload } from '../../editor/image'
 import type { VideoToolConfig } from '../../editor/video'
 import { t } from '../../i18n'
@@ -26,6 +27,7 @@ const props = withDefaults(
 )
 
 const document = defineModel<PostDocument>('document', { required: true })
+const toast = useToast()
 
 const state = ref<'loading' | 'ready' | 'error'>('loading')
 const canUndo = ref(false)
@@ -67,6 +69,7 @@ async function start() {
       onChange: () => void enqueue(capture),
       uploadImage: props.uploadImage,
       video: props.video,
+      onRefused: (message) => toast.show(message, { tone: 'error' }),
     })
     if (disposed) {
       started.destroy()
@@ -674,6 +677,14 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 
 .block-editor :deep(.ce-block[data-drop='after']) {
   box-shadow: inset 0 calc(-1 * var(--size-focus-ring)) 0 var(--color-accent);
+}
+
+/* Files dragged over the editor (E05-11, editor/files.ts): the editor is the drop zone, and the line of the block move
+   above shows where the files land. */
+.block-editor__holder[data-file-drop='true'] {
+  outline: var(--size-focus-ring) dashed var(--color-accent);
+  outline-offset: var(--space-2);
+  border-radius: var(--radius-md);
 }
 
 /* The block menu with its search (E05-07): on a phone Editor.js shows it fixed at the bottom; here it is a bottom
