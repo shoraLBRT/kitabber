@@ -12,7 +12,7 @@ namespace Platform.Modules.Media.IntegrationTests.Gifs;
 /// </summary>
 public sealed class TenorGifProviderTests
 {
-    private const string Answer = """
+    private const string _answer = """
         {
           "results": [
             {
@@ -41,7 +41,7 @@ public sealed class TenorGifProviderTests
     [Fact]
     public async Task ASearchGoesToTheApiHostWithTheStrictFilterAndTheKey()
     {
-        var handler = new StubHandler(_ => Json(Answer));
+        var handler = new StubHandler(_ => Json(_answer));
         var provider = Provider(handler, "secret-key");
 
         var page = await provider.SearchAsync("кот", "CAQQAA", 24, Ct);
@@ -87,7 +87,7 @@ public sealed class TenorGifProviderTests
     [Fact]
     public async Task WithoutAKeyNothingIsAsked()
     {
-        var handler = new StubHandler(_ => Json(Answer));
+        var handler = new StubHandler(_ => Json(_answer));
 
         Assert.Null(await Provider(handler, null).SearchAsync("кот", null, 10, Ct));
         Assert.Empty(handler.Requests);
