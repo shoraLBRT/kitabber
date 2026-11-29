@@ -145,7 +145,7 @@ public sealed class SearchResultsApiTests(SearchApi api) : IClassFixture<SearchA
 
         var forGuest = await ReadAsync(client, "/api/v1/search/posts?q=слив", null);
         var forAnna = await ReadAsync(client, "/api/v1/search/posts?q=слив", _anna);
-        var blogsForGuest = await ReadAsync(client, "/api/v1/search/blogs?q=слив", null);
+        var blogsForGuest = await ReadAsync(client, "/api/v1/search/blogs?q=слив&kind=personal", null);
 
         Assert.Equal([open.Id], Ids(forGuest));
         Assert.Equal(new[] { hidden.Id, open.Id }.Order(), Ids(forAnna).Order());
