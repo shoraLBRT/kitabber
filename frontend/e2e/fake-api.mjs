@@ -883,6 +883,8 @@ const posts = [
   images: {},
   imagePreviews: {},
   viewCount: id.endsWith('c1') ? 1234 : 0,
+  // The reading time the server counts (E07-15, ADR-0154): «Привет, мир» is the feed's long read.
+  readingMinutes: id.endsWith('c1') ? 4 : 0,
 }))
 
 // A post of Arabic quotes (E02-14, ADR-0068): an Arabic block with harakat, an Arabic block with a Russian word, a
@@ -1282,6 +1284,26 @@ async function changeComment(request, response, id) {
 // feed (tests run in parallel against this one fake), are found by GET /api/v1/posts/{id} and have no slug.
 const written = new Map() // id -> post
 written.set(arabicPost.id, arabicPost)
+// A long read with a table of contents (E07-15, ADR-0154): three H2 and one H3, paragraphs enough to scroll between
+// them, and the reading time the server would count. Out of the feed, found by its id.
+const longReadId = '0195f3a0-0000-7000-8000-0000000000e9'
+written.set(longReadId, {
+  ...arabicPost,
+  id: longReadId,
+  title: 'Большой разбор',
+  readingMinutes: 6,
+  body: {
+    version: 1,
+    blocks: ['Введение', 'Подробности', 'Примеры', 'Итоги'].flatMap((text, i) => [
+      { id: `lh${i}`, type: 'header', data: { text, level: i === 2 ? 3 : 2 } },
+      ...Array.from({ length: 6 }, (_, j) => ({
+        id: `lp${i}-${j}`,
+        type: 'paragraph',
+        data: { text: 'Абзац длинного текста, чтобы было что листать. '.repeat(12) },
+      })),
+    ]),
+  },
+})
 const titleMaxLength = 120
 const hasText = (body) =>
   (body?.blocks ?? []).some(

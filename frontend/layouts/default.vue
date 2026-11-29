@@ -10,6 +10,8 @@ import ShellAside from '~/components/shell/ShellAside.vue'
 import PopularCommentList from '~/components/comments/PopularCommentList.vue'
 import { asideQuery } from '~/composables/useMediaQuery'
 import { useNotificationChanges } from '~/composables/useUnreadNotifications'
+import PostToc from '~/components/post/PostToc.vue'
+import { goToHeading, postTocKey, type PostTocSlot } from '~/utils/post-toc'
 import { t } from '~/i18n'
 
 const route = useRoute()
@@ -45,6 +47,9 @@ async function openResults(query: string, close: () => void) {
 // The right column's «Популярные комментарии» (E08-12, ADR-0105): read only while the column is on the screen.
 const asideShown = useMediaQuery(asideQuery)
 const popular = usePopularComments(asideShown)
+// The post page puts its table of contents (E07-15, ADR-0154) at the top of the right column while it is shown.
+const postToc = shallowRef<PostTocSlot | null>(null)
+provide(postTocKey, postToc)
 // The account menu's "Выйти" (E03-03); its other items lead to pages of their own.
 function onAccount(id: string) {
   if (id === 'logout') signOut()
@@ -81,6 +86,9 @@ function onAccount(id: string) {
       <SettingsNav :current-path="route.path" />
     </template>
     <template v-else #aside>
+      <div v-if="asideShown && postToc" class="layout-toc">
+        <PostToc :entries="postToc.entries" :active="postToc.active" heading @go="goToHeading" />
+      </div>
       <ShellAside
         :comments-state="popular.state.value"
         @retry="(widget) => widget === 'comments' && popular.refresh()"
@@ -92,3 +100,13 @@ function onAccount(id: string) {
     </template>
   </ShellLayout>
 </template>
+
+<style scoped>
+/* The table of contents over the widgets, drawn as one of them (E07-15, ADR-0154). */
+.layout-toc {
+  margin-bottom: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+</style>
