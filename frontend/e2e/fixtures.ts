@@ -1,21 +1,39 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test'
 
 // Shared fixtures of the e2e tests (docs/TESTING.md): a page that fails the test on any script error or console
-// error (hydration mismatches included), and small layout helpers.
-export const test = base.extend<{ page: Page; missingResources: string[]; cookieChoice: boolean }>({
+// error (hydration mismatches included) or any breach of the Content-Security-Policy (#497), and small layout helpers.
+export const test = base.extend<{
+  page: Page
+  missingResources: string[]
+  allowedViolations: string[]
+  cookieChoice: boolean
+}>({
   // Paths a page is expected to fail to load, e.g. the broken avatar of the /ui showcase.
   missingResources: [[], { option: true }],
+  // Directives of the Content-Security-Policy a test breaches on purpose: e2e/editor.spec.ts pastes a page with onclick
+  // attributes, and Chrome reports script-src-attr even while parsing it into an inert document (nothing runs).
+  allowedViolations: [[], { option: true }],
   // The visitor has already answered the cookie banner (E02-13, ADR-0066), so it covers nothing a test presses;
   // e2e/cookie-consent.spec.ts turns this off to see the banner.
   cookieChoice: [true, { option: true }],
-  page: async ({ page, missingResources, cookieChoice, baseURL }, use) => {
+  page: async ({ page, missingResources, allowedViolations, cookieChoice, baseURL }, use) => {
     if (cookieChoice)
       await page.context().addCookies([{ name: 'cookie_consent', value: 'v1.analytics-0', url: baseURL! }])
     const errors: string[] = []
+    // Every resource or script the policy blocks (or would block, in report-only) fails the test, with what and why.
+    await page.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (event) =>
+        console.error(`CSP violation: ${event.effectiveDirective} blocked ${event.blockedURI || 'inline'}`),
+      )
+    })
     page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`))
     page.on('console', (message) => {
       const url = message.location().url
       if (missingResources.some((path) => url.endsWith(path))) return
+      // Chrome's own line about a breach repeats the one of the listener above, which names the directive.
+      if (/violates the following Content Security Policy/.test(message.text())) return
+      const breach = /^CSP violation: (\S+)/.exec(message.text())
+      if (breach && allowedViolations.includes(breach[1]!)) return
       if (message.type() === 'error' || /hydration/i.test(message.text()))
         errors.push(`console: ${message.text()}`)
     })

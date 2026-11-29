@@ -40,6 +40,9 @@ export default defineNuxtConfig({
     sessionPassword: '',
     sessionRedisUrl: '',
     sessionRedisPassword: '',
+    // The Content-Security-Policy of the pages (#497, ADR-0141): NUXT_CSP_MODE enforce | report-only | off, and
+    // NUXT_CSP_IMAGE_ORIGINS, more origins of pictures (imgproxy on an origin of its own) through commas.
+    csp: { mode: 'enforce', imageOrigins: '' },
     // The flags of features come from the API on every page load (E01-14, ADR-0125: plugins/feature-flags.server.ts).
     public: { apiBase: '' },
   },
@@ -51,6 +54,8 @@ export default defineNuxtConfig({
     runtimeConfig: {
       apiBase: 'http://localhost:5103',
       oidc: { issuer: 'http://localhost:5103/', redirectUri: 'http://localhost:3000/auth/callback' },
+      // Vite's dev server runs code the policy would block; the e2e run checks the policy on the production build.
+      csp: { mode: 'off' },
     },
     nitro: {
       devProxy: {

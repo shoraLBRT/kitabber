@@ -351,8 +351,14 @@ openssl rand -base64 32                                                         
   | `NUXT_SESSION_PASSWORD` | да | в `nuxt dev` создаётся при старте | ключ шифрования cookie сессии и входа, не короче 32 символов; без него собранный сайт не впускает |
   | `NUXT_SESSION_REDIS_URL` | нет | — (память процесса) | Redis сессий сайта (ADR-0024), на стенде `redis://redis:6379`; без него сессии в памяти и кончаются с процессом, собранный сайт пишет об этом предупреждение |
   | `NUXT_SESSION_REDIS_PASSWORD` | да | — | пароль этого Redis, отдельно от адреса — экранировать не нужно |
+  | `NUXT_CSP_MODE` | нет | `enforce`; в `nuxt dev` — `off` | Content-Security-Policy страниц ([ADR-0141](adr/0141-content-security-policy.md)): `enforce` — заголовок `Content-Security-Policy`, `report-only` — `Content-Security-Policy-Report-Only` (браузер только пишет нарушения в консоль), `off` — без политики |
+  | `NUXT_CSP_IMAGE_ORIGINS` | нет | — | ещё адреса картинок через запятую (берётся только origin): imgproxy или CDN на своём адресе. Свой адрес сайта и `NUXT_PUBLIC_API_BASE` входят и так; на стенде imgproxy под `/img` сайта — не нужна |
+
+  Остальные источники политики берутся из уже названных настроек: API (`connect-src` с `ws(s)`, `img-src`,
+  `media-src`) — из `NUXT_PUBLIC_API_BASE`, провайдер входа (`form-action`) — из `NUXT_OIDC_ISSUER`.
 
   Токены хранит только сервер Nuxt — в Redis под ключами `site:auth-sessions:*` со сроком жизни сессии (ADR-0024);
   браузер получает cookie `auth.session` (HttpOnly, SameSite=Lax, Secure на HTTPS) с одним случайным идентификатором
   сессии.
 - `admin/` настроек пока не читает. Когда появятся — через `VITE_*` на этапе сборки; секретов в админке нет.
+  Её Content-Security-Policy постоянна (`admin/csp.ts`, только свои источники, ADR-0141).

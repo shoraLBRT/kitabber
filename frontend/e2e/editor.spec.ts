@@ -313,24 +313,29 @@ test('cleans text pasted from Word to the allowed markup', async ({ page }) => {
     ])
 })
 
-test('cleans text pasted from a web page to the allowed markup', async ({ page }) => {
-  await open(page)
-  await paste(page, webHtml)
+test.describe('a web page with onclick attributes', () => {
+  // The Content-Security-Policy refuses its onclick attributes as soon as they are parsed (#497): nothing runs.
+  test.use({ allowedViolations: ['script-src-attr'] })
 
-  await expect(paragraphs(page)).toHaveCount(2)
-  await expect
-    .poll(() => htmls(page))
-    .toEqual([
-      'Заголовок <i>статьи</i>',
-      `Текст с <b>важным</b> и <a href="https://example.test/" rel="${linkRel}">ссылкой</a>, относительной и цветом.`,
-    ])
-  await expect(page.locator('.cdx-list__item')).toHaveCount(2)
-  await expect
-    .poll(() => page.locator('.cdx-list__item').evaluateAll((items) => items.map((item) => item.innerHTML)))
-    .toEqual(['Пункт один', 'Пункт <mark>два</mark>'])
-  await expect(
-    page.locator('.codex-editor script, .codex-editor iframe, .codex-editor [onclick]'),
-  ).toHaveCount(0)
+  test('cleans text pasted from a web page to the allowed markup', async ({ page }) => {
+    await open(page)
+    await paste(page, webHtml)
+
+    await expect(paragraphs(page)).toHaveCount(2)
+    await expect
+      .poll(() => htmls(page))
+      .toEqual([
+        'Заголовок <i>статьи</i>',
+        `Текст с <b>важным</b> и <a href="https://example.test/" rel="${linkRel}">ссылкой</a>, относительной и цветом.`,
+      ])
+    await expect(page.locator('.cdx-list__item')).toHaveCount(2)
+    await expect
+      .poll(() => page.locator('.cdx-list__item').evaluateAll((items) => items.map((item) => item.innerHTML)))
+      .toEqual(['Пункт один', 'Пункт <mark>два</mark>'])
+    await expect(
+      page.locator('.codex-editor script, .codex-editor iframe, .codex-editor [onclick]'),
+    ).toHaveCount(0)
+  })
 })
 
 /** The blocks of the editor in order: a text block by its HTML, a list by its kind and its items with their levels. */

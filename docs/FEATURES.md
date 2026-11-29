@@ -287,7 +287,19 @@
   ошибка с полем для исправления; ссылка известного хоста, вставленная в текст, сама становится блоком. Страница
   поста (`components/post/EmbedFrame.vue`): фасад сайта и «Загрузить содержимое <сервис>», лишь после нажатия —
   `iframe` в песочнице с адресом плеера, построенным по сервису и id (`utils/embeds.ts`). X — карточка (нужен скрипт).
-  CSP у сайта нет, `frame-src` не добавлялся. Не сделано: полная карточка ссылки (#133), эмбед в быстром посте.
+  `frame-src` политики сайта — ровно хосты этих плееров (`embedFrameOrigins`, #497, ADR-0141). Не сделано: полная
+  карточка ссылки (#133), эмбед в быстром посте.
+- Content-Security-Policy (#497, [ADR-0141](adr/0141-content-security-policy.md), предложено): каждая страница сайта
+  отдаёт политику с новым nonce (`server/plugins/csp.ts`: nonce — только на скрипты Nuxt в `head` и конце `body`,
+  не на разметку приложения; текст — `buildCsp` в `server/utils/csp.ts`): `default-src 'self'`,
+  `script-src 'self' 'nonce-…'`, `style-src 'self' 'unsafe-inline'`, `img-src` своё, `data:`, `blob:`, API и
+  `NUXT_CSP_IMAGE_ORIGINS`, `connect-src` своё, API и его `ws(s)`, `media-src` своё, `blob:` и API, `worker-src 'self'
+  blob:`, `frame-src` — плееры эмбеда, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`,
+  `form-action 'self'` и провайдер входа. `NUXT_CSP_MODE`: `enforce`, `report-only`, `off` (в `nuxt dev`). Админка —
+  постоянная политика `admin/csp.ts` из одних своих источников, её отдают nginx и `vite preview`. Нарушение политики
+  роняет любой сквозной тест (фикстура слушает `securitypolicyviolation`); `e2e/csp.spec.ts` — заголовок, новый nonce
+  и невыполненный внедрённый скрипт. Не сделано: картинки превью со сторонних хостов не разрешены (ждут imgproxy, #144),
+  отчётов о нарушениях (`report-to`) нет.
 - Видеоплеер (E06-07, #128, [ADR-0137](adr/0137-video-player.md), предложено): `components/post/VideoPlayer.vue` в
   `PostBlocks` — постер и «Смотреть», затем панель: пауза, перемотка, время, звук, «Качество» (меню «Авто» и качеств
   master-плейлиста, `parseMasterPlaylist`), во весь экран. HLS — сам браузер (Safari) или hls.js (зависимость

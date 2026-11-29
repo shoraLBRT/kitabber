@@ -210,6 +210,12 @@ posts.MapPost("/", Create).WithRateLimit("posts.create");
 60 секунд и открывает только хаб. Клиент сайта — `frontend/realtime/channel.ts` и `plugins/realtime.client.ts`,
 компонентам — `useRealtimeTopic(тема, обработчик)`.
 
+Content-Security-Policy ([ADR-0141](adr/0141-content-security-policy.md)): страницы сайта — плагин Nitro
+`frontend/server/plugins/csp.ts` (nonce на страницу, источники из runtime config: `public.apiBase`, `oidc.issuer`,
+`csp.imageOrigins`, режим `csp.mode`), текст политики — `frontend/server/utils/csp.ts`; админка — `admin/csp.ts`,
+отдают `admin/nginx.conf` и `vite preview`. Новый внешний источник добавляется в политику, иначе сквозной тест
+упадёт на нарушении.
+
 ## Настройки и секреты
 
 Правила — [ADR-0007](adr/0007-configuration-and-secrets.md), перечень настроек — [CONFIG.md](CONFIG.md), код —
