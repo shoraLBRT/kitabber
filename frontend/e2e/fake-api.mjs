@@ -1248,16 +1248,25 @@ const hasText = (body) =>
   (body?.blocks ?? []).some(
     (block) =>
       block?.type === 'image' ||
+      block?.type === 'gallery' ||
       String(block?.data?.text ?? block?.data?.code ?? '')
         .replace(/<[^>]*>|&nbsp;/g, '')
         .trim(),
   )
-// The sources of the pictures of image blocks (E05-06, PostView.images): the widths of PostImages.Variants.
+// The sources of the pictures of image and gallery blocks (E05-06, E05-12, PostView.images): the widths of
+// PostImages.Variants.
 const imagesOf = (body) =>
   Object.fromEntries(
     (body?.blocks ?? [])
-      .filter((block) => block?.type === 'image' && block.data?.media)
-      .map(({ data: { media } }) => [
+      .flatMap((block) =>
+        block?.type === 'image'
+          ? [block.data?.media]
+          : block?.type === 'gallery'
+            ? (block.data?.items ?? []).map((item) => item?.media)
+            : [],
+      )
+      .filter(Boolean)
+      .map((media) => [
         media,
         [320, 640, 960, 1280, 1920].map((width) => ({
           url: `http://127.0.0.1:${port}/__images/${media}-${width}.webp`,

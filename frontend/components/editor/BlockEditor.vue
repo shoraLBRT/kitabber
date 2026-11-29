@@ -451,10 +451,128 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   outline: none;
 }
 
-.block-editor :deep(.ce-image__caption:empty::before) {
+.block-editor :deep(.ce-image__caption:empty::before),
+.block-editor :deep(.ce-gallery__caption:empty::before) {
   content: attr(data-placeholder);
   color: var(--color-muted);
   opacity: 0.6;
+}
+
+/* Gallery block (E05-12, editor/gallery.ts): rows of square tiles by count, as on the post page; each tile has its
+   state over the picture and the buttons to move it earlier, later or remove it under it. */
+.block-editor :deep(.ce-gallery) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-block: var(--space-2);
+}
+
+.block-editor :deep(.ce-gallery[data-state='empty']) {
+  align-items: center;
+  padding: var(--space-6);
+  border: var(--size-border) dashed var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.block-editor :deep(.ce-gallery__grid) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.block-editor :deep(.ce-gallery__row) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+.block-editor :deep(.ce-gallery__row[data-size='2']) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.block-editor :deep(.ce-gallery__row[data-size='3']) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.block-editor :deep(.ce-gallery__item) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.block-editor :deep(.ce-gallery__picture) {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.block-editor :deep(.ce-gallery__item[data-state='uploading'] .ce-gallery__picture) {
+  opacity: 0.5;
+}
+
+.block-editor :deep(.ce-gallery__status) {
+  position: absolute;
+  inset-inline: var(--space-1);
+  inset-block-start: var(--space-1);
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--font-size-xs);
+}
+
+.block-editor :deep(.ce-gallery__item[data-state='error'] .ce-gallery__status) {
+  color: var(--color-danger);
+}
+
+.block-editor :deep(.ce-gallery__tools) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.block-editor :deep(.ce-gallery__tool) {
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.block-editor :deep(.ce-gallery__tool:disabled) {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.block-editor :deep(.ce-gallery__notice) {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.block-editor :deep(.ce-gallery__actions) {
+  display: flex;
+  justify-content: center;
+}
+
+.block-editor :deep(.ce-gallery__caption) {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+  outline: none;
 }
 
 /* Moving blocks (E05-07, editor/move.ts): «⋮⋮» is the drag handle, so a finger on it drags instead of scrolling; the

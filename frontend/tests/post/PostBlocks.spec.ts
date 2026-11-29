@@ -196,6 +196,53 @@ describe('PostBlocks: an image (E05-06)', () => {
   })
 })
 
+describe('PostBlocks: a gallery (E05-12)', () => {
+  const gallery = (count: number, caption = '') =>
+    doc({
+      id: 'g1',
+      type: 'gallery',
+      data: {
+        items: Array.from({ length: count }, (_, i) => ({ media: `m-${i}`, width: 800, height: 600 })),
+        caption,
+      },
+    })
+
+  it('draws the pictures in rows that depend on the count, in order, with the sources and one caption', () => {
+    const wrapper = mount(PostBlocks, {
+      props: {
+        document: gallery(5, 'Поход <b>в горы</b>'),
+        images: { 'm-0': [{ url: 'http://img.test/m-0-320.webp', width: 320 }] },
+      },
+    })
+
+    const figure = wrapper.get('figure[data-testid="post-block-gallery"]')
+    expect(figure.attributes('data-count')).toBe('5')
+    expect(
+      wrapper.findAll('[data-testid="post-gallery-row"]').map((row) => row.attributes('data-size')),
+    ).toEqual(['2', '3'])
+    const first = wrapper.get('[data-testid="post-gallery-picture"]')
+    expect(first.attributes('srcset')).toBe('http://img.test/m-0-320.webp 320w')
+    expect(first.attributes('sizes')).toBe('(max-width: 720px) 50vw, 340px')
+    expect(first.attributes('alt')).toBe('Фото 1 из 5')
+    expect(first.classes()).toContain('ui-image--cover')
+    expect(wrapper.findAll('[data-testid="post-gallery-picture"]').at(-1)!.attributes('aria-label')).toBe(
+      'Фото 5 из 5',
+    )
+    expect(figure.get('figcaption').html()).toContain('Поход <b>в горы</b>')
+  })
+
+  it('keeps the proportions of a single picture', () => {
+    const wrapper = mount(PostBlocks, { props: { document: gallery(1) } })
+    expect(wrapper.findAll('[data-testid="post-gallery-row"]')).toHaveLength(1)
+    expect(wrapper.find('figcaption').exists()).toBe(false)
+  })
+
+  it('makes a gallery without pictures, or with a broken one, unknown', () => {
+    for (const items of [[], [{ media: 'm-1', width: 0, height: 3 }], 'x'])
+      expect(viewBlocks(doc({ id: 'g', type: 'gallery', data: { items } }))[0]!.kind).toBe('unknown')
+  })
+})
+
 describe('viewBlocks', () => {
   it('reads anything that is not a document as no blocks', () => {
     for (const value of [null, undefined, 'text', {}, { blocks: 'x' }]) expect(viewBlocks(value)).toEqual([])

@@ -25,8 +25,12 @@ public static class PostImages
         ImageVariant.ToWidth(1920, ImageFormat.WebP),
     ];
 
-    /// <summary>The files the image blocks of a cleaned document name, by block index.</summary>
-    public static IEnumerable<(int Index, Guid MediaId)> MediaIds(JsonObject document)
+    /// <summary>
+    /// The files the image and gallery blocks (E05-12, ADR-0133) of a cleaned document name, in reading order, each with
+    /// the path of its field in the post input: <c>body.blocks[i].data.media</c> or
+    /// <c>body.blocks[i].data.items[j].media</c>.
+    /// </summary>
+    public static IEnumerable<(string Path, Guid MediaId)> MediaIds(JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (document["blocks"] is not JsonArray blocks)
@@ -36,19 +40,35 @@ public static class PostImages
 
         for (var i = 0; i < blocks.Count; i++)
         {
-            if (blocks[i] is JsonObject block
-                && block["type"]?.GetValue<string>() == "image"
-                && block["data"]?["media"]?.GetValue<string>() is { } value
-                && Guid.TryParse(value, out var id))
+            if (blocks[i] is not JsonObject block)
             {
-                yield return (i, id);
+                continue;
+            }
+
+            var type = block["type"]?.GetValue<string>();
+            if (type == "image" && MediaOf(block["data"]) is { } id)
+            {
+                yield return ($"body.blocks[{i}].data.media", id);
+            }
+            else if (type == "gallery" && block["data"]?["items"] is JsonArray items)
+            {
+                for (var j = 0; j < items.Count; j++)
+                {
+                    if (MediaOf(items[j]) is { } itemId)
+                    {
+                        yield return ($"body.blocks[{i}].data.items[{j}].media", itemId);
+                    }
+                }
             }
         }
     }
 
+    private static Guid? MediaOf(JsonNode? picture) =>
+        picture?["media"]?.GetValue<string>() is { } value && Guid.TryParse(value, out var id) ? id : null;
+
     /// <summary>
-    /// The image blocks that name a file which is not an image uploaded by <paramref name="accountId"/>, by the path
-    /// <c>body.blocks[i].data.media</c>; empty when every picture is the author's own.
+    /// The pictures that name a file which is not an image uploaded by <paramref name="accountId"/>, by the path of the
+    /// field (<see cref="MediaIds"/>); empty when every picture is the author's own.
     /// </summary>
     public static async Task<Dictionary<string, string[]>> ProblemsAsync(
         JsonObject document, Guid accountId, IMediaLibrary media, CancellationToken cancellationToken)
@@ -56,7 +76,7 @@ public static class PostImages
         ArgumentNullException.ThrowIfNull(media);
         var problems = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var checkedIds = new Dictionary<Guid, bool>();
-        foreach (var (index, id) in MediaIds(document))
+        foreach (var (path, id) in MediaIds(document))
         {
             if (!checkedIds.TryGetValue(id, out var allowed))
             {
@@ -67,7 +87,7 @@ public static class PostImages
 
             if (!allowed)
             {
-                problems[$"body.blocks[{index}].data.media"] = [NotYoursMessage];
+                problems[path] = [NotYoursMessage];
             }
         }
 

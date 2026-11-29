@@ -215,3 +215,64 @@ public sealed class PixelSizeField(string name, int max) : BlockField(name, null
         return null;
     }
 }
+
+/// <summary>
+/// The pictures of a gallery (E05-12, ADR-0133): an array of 1 to <paramref name="maxItems"/> objects
+/// <c>{"media", "width", "height"}</c>, each read as the same fields of an image block, in the order the reader sees.
+/// The limit is the server's: a client that sends more is refused, whatever its own editor allows.
+/// </summary>
+public sealed class GalleryItemsField(string name, int maxItems, int maxSide) : BlockField(name, null)
+{
+    private readonly BlockField[] _itemFields =
+        [new MediaIdField("media"), new PixelSizeField("width", maxSide), new PixelSizeField("height", maxSide)];
+
+    public int MaxItems { get; } = maxItems;
+
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0 || value.GetArrayLength() > MaxItems)
+        {
+            errors.Add(new(path, $"Must be an array of 1 to {MaxItems} pictures."));
+            return null;
+        }
+
+        var before = errors.Count;
+        var items = new JsonArray();
+        var index = 0;
+        foreach (var item in value.EnumerateArray())
+        {
+            var itemPath = $"{path}[{index++}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new(itemPath, "Must be an object."));
+                continue;
+            }
+
+            var given = JsonObjects.Properties(item, itemPath, errors);
+            foreach (var unknown in given.Keys.Where(key => !_itemFields.Any(f => f.Name == key)))
+            {
+                errors.Add(new(JsonObjects.Child(itemPath, unknown), "Unknown field of a gallery picture."));
+            }
+
+            var picture = new JsonObject();
+            foreach (var field in _itemFields)
+            {
+                if (given.TryGetValue(field.Name, out var fieldValue))
+                {
+                    picture[field.Name] = field.Read(fieldValue, JsonObjects.Child(itemPath, field.Name), errors);
+                }
+                else
+                {
+                    errors.Add(new(JsonObjects.Child(itemPath, field.Name), "Required."));
+                }
+            }
+
+            items.Add(picture);
+        }
+
+        return errors.Count == before ? items : null;
+    }
+
+    public override bool HasContent(JsonNode? value) => value is JsonArray { Count: > 0 };
+}

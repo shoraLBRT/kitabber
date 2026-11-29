@@ -406,6 +406,55 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
         Assert.Equal(0, await CountAsync());
     }
 
+    [Fact]
+    public async Task GalleryGivesTheSourcesOfEveryPictureAndRefusesAnotherAccountsPicture()
+    {
+        var first = await UploadAsync(_author, "one.png");
+        var second = await UploadAsync(_author, "two.png");
+        var theirs = await UploadAsync(_stranger, "theirs.png");
+
+        using var created = await SendAsync(
+            HttpMethod.Post, "/api/v1/posts", Input(body: GalleryBody(first, second)), _author);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var view = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var items = view.GetProperty("body").GetProperty("blocks")[0].GetProperty("data").GetProperty("items");
+        Assert.Equal(
+            [second.ToString("D"), first.ToString("D")],
+            items.EnumerateArray().Select(i => i.GetProperty("media").GetString()));
+        Assert.True(view.GetProperty("images").TryGetProperty(first.ToString("D"), out _));
+        Assert.True(view.GetProperty("images").TryGetProperty(second.ToString("D"), out _));
+
+        using var refused = await SendAsync(
+            HttpMethod.Post, "/api/v1/posts", Input(body: GalleryBody(first, theirs)), _author);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var errors = (await refused.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors");
+        Assert.True(errors.TryGetProperty("body.blocks[0].data.items[0].media", out _));
+    }
+
+    [Fact]
+    public async Task GalleryOverTheServersLimitIsAValidationError()
+    {
+        // Eleven: one over the limit of the Editor module's schema (BlockSchemas.GalleryMaxItems, ADR-0133).
+        var pictures = Enumerable.Range(0, 11)
+            .Select(i => $$"""{"media": "{{Guid.CreateVersion7():D}}", "width": 4, "height": 3}""");
+        var body = $$$"""
+            {"version": 1, "blocks": [{"id": "g1", "type": "gallery", "data": {"items": [{{{string.Join(", ", pictures)}}}]}}]}
+            """;
+
+        using var response = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(body: body), _author);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors");
+        Assert.True(errors.TryGetProperty("body.blocks[0].data.items", out _));
+        Assert.Equal(0, await CountAsync());
+    }
+
+    // The second picture first: the gallery keeps the order the author gave.
+    private static string GalleryBody(Guid first, Guid second) => $$$"""
+        {"version": 1, "blocks": [{"id": "g1", "type": "gallery", "data": {"items": [
+          {"media": "{{{second}}}", "width": 800, "height": 600}, {"media": "{{{first}}}", "width": 600, "height": 800}]}}]}
+        """;
+
     private static string ImageBody(Guid media) => $$"""
         {"version": 1, "blocks": [{"id": "i1", "type": "image",
           "data": {"media": "{{media}}", "width": 800, "height": 600, "caption": "Подпись"} }]}

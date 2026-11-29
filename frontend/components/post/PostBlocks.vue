@@ -4,7 +4,9 @@
 // anchor (ADR-0031; the post's title is the page's `h1`), a list `ul` or `ol` with nested lists, a quote a `figure`
 // with `blockquote` and `figcaption`, a delimiter `hr`. A block the renderer does not know is a placeholder.
 // An image (E05-06, ADR-0049) is a `figure` with the picture (UiImage: its place held by the block's size, the
-// sources from PostView.images, the blurred stand-in from PostView.imagePreviews, ADR-0067) and its caption.
+// sources from PostView.images, the blurred stand-in from PostView.imagePreviews, ADR-0067) and its caption. A gallery
+// (E05-12, ADR-0133) is a `figure` with rows of one to three pictures by count (utils/gallery-layout.ts), each in a
+// tile of fixed proportions (the picture cropped to fill it; one picture alone keeps its own), and one caption.
 // Every block of text and every caption is `dir="auto"` (E02-14, ADR-0068; a quote takes its direction from its text,
 // its caption has its own): a block that starts with Arabic letters is drawn right to left, its line on the right and
 // its punctuation where Arabic puts it, the rest left to right.
@@ -28,6 +30,10 @@ const props = withDefaults(
 
 /** The text column is at most --size-measure (680 px) wide; on a phone the picture takes the screen's width. */
 const imageSizes = '(max-width: 720px) 100vw, 680px'
+
+/** A picture of a gallery row of `size` takes that share of the column, less the gaps (E05-12, ADR-0133). */
+const gallerySizes = (size: number) =>
+  size <= 1 ? imageSizes : `(max-width: 720px) ${Math.ceil(100 / size)}vw, ${Math.ceil(680 / size)}px`
 
 const blocks = computed(() => viewBlocks(props.document))
 
@@ -87,6 +93,42 @@ function openTag(event: MouseEvent) {
           :alt="block.caption ? '' : t('post.photo')"
           fit="contain"
         />
+        <figcaption
+          v-if="block.caption"
+          class="post-blocks__image-caption"
+          dir="auto"
+          v-html="block.caption"
+        />
+      </figure>
+      <figure
+        v-else-if="block.kind === 'gallery'"
+        class="post-blocks__gallery"
+        data-testid="post-block-gallery"
+        :data-count="block.count"
+      >
+        <div class="post-blocks__gallery-grid">
+          <div
+            v-for="(row, r) in block.rows"
+            :key="r"
+            class="post-blocks__gallery-row"
+            data-testid="post-gallery-row"
+            :data-size="row.length"
+          >
+            <div v-for="picture in row" :key="picture.index" class="post-blocks__gallery-tile">
+              <UiImage
+                class="post-blocks__gallery-picture"
+                data-testid="post-gallery-picture"
+                :sources="images[picture.media] ?? []"
+                :preview="previews[picture.media]"
+                :sizes="gallerySizes(row.length)"
+                :width="picture.width"
+                :height="picture.height"
+                :alt="t('post.galleryPhoto', { number: picture.index + 1, count: block.count })"
+                :fit="block.count === 1 ? 'contain' : 'cover'"
+              />
+            </div>
+          </div>
+        </div>
         <figcaption
           v-if="block.caption"
           class="post-blocks__image-caption"
@@ -183,6 +225,59 @@ function openTag(event: MouseEvent) {
   font-size: var(--font-size-sm);
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+/* Gallery (E05-12, ADR-0133): rows of equal tiles; a wide tile over a row of two or three, squares in a row of two or
+   three. A gallery of one keeps the picture's proportions. */
+.post-blocks__gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.post-blocks__gallery-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.post-blocks__gallery-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+.post-blocks__gallery-row[data-size='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.post-blocks__gallery-row[data-size='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.post-blocks__gallery-tile {
+  min-width: 0;
+  aspect-ratio: 1;
+}
+
+.post-blocks__gallery-row[data-size='1'] .post-blocks__gallery-tile {
+  aspect-ratio: 16 / 9;
+}
+
+.post-blocks__gallery[data-count='1'] .post-blocks__gallery-tile {
+  aspect-ratio: auto;
+}
+
+.post-blocks__gallery-picture {
+  width: 100%;
+  height: 100%;
+}
+
+.post-blocks__gallery[data-count='1'] .post-blocks__gallery-picture {
+  height: auto;
 }
 
 /* The delimiter as in the editor (E05-05): three dots drawn by styles over an empty rule. */
