@@ -13,6 +13,7 @@ import { videoMasterPath, videoPosterPath } from '../api/media'
 import { embedPlayerUrl, embedServiceOf, linkHost } from './embeds'
 import { isCodeLanguage, type CodeLanguage } from './code-languages'
 import { pollData, type PollData } from './polls'
+import { normalizeTable } from './table'
 import type { InjectionKey } from 'vue'
 
 /**
@@ -78,6 +79,11 @@ export type ViewBlock =
    * its source ('' for none); `anchors` false in a feed, where the list has no ids and no back links.
    */
   | { kind: 'footnotes'; key: string; anchors: boolean; items: FootnoteItem[] }
+  /**
+   * A table (E05-28, ADR-0153): its rows of cells in cleaned inline HTML, padded to one width; the first row is the
+   * heading row when `headings` is set. TableBlock.vue draws it in a container that scrolls sideways.
+   */
+  | { kind: 'table'; key: string; headings: boolean; rows: string[][] }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A footnote drawn in the list at the end of a post. */
@@ -276,6 +282,13 @@ function readBlock(
           url: entry.url,
         })),
       }
+    case 'table': {
+      const rows = normalizeTable(data.content).map((row) =>
+        row.map((cell) => inlineHtml(withoutMarkers(cell), mentions, noFootnotes)),
+      )
+      if (rows.length === 0) return null
+      return { kind: 'table', key, headings: data.withHeadings === true, rows }
+    }
     default:
       return null
   }

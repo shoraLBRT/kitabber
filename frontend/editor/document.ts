@@ -7,6 +7,7 @@ import { galleryMaxItems } from '../utils/gallery-layout'
 import { codeMaxLength, isCodeLanguage, type CodeLanguage } from '../utils/code-languages'
 import { pollData } from '../utils/polls'
 import { formulaMaxLength } from '../utils/formula'
+import { normalizeTable } from '../utils/table'
 import { cleanInline } from './inline'
 import { reconcileFootnotes } from './footnotes'
 import { footnoteEntries, footnotesMaxItems, withoutMarkers, type FootnoteEntry } from '../utils/footnotes'
@@ -100,6 +101,17 @@ export type PostBlock =
   | NoteBlock
   | FormulaBlock
   | FootnotesBlock
+  | TableBlock
+
+/**
+ * A table (E05-28, ADR-0153): rows of cells in inline HTML, cleaned as a paragraph's text and without footnote markers,
+ * every row with the same number of cells; the first row is a heading row when withHeadings is set.
+ */
+export interface TableBlock {
+  id: string
+  type: 'table'
+  data: { withHeadings: boolean; content: string[][] }
+}
 
 /**
  * The list of footnotes and sources (E05-27, ADR-0152): the entries the markers of the text point to
@@ -264,6 +276,8 @@ export function blockText(block: PostBlock): string {
       return block.data.latex
     case 'footnotes':
       return stripTags(block.data.items.map((item) => item.text).join(' '))
+    case 'table':
+      return stripTags(block.data.content.map((row) => row.join(' ')).join(' '))
   }
 }
 
@@ -391,6 +405,14 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
         .slice(0, footnotesMaxItems)
         .map((entry) => ({ ...entry, text: withoutMarkers(cleanInline(entry.text)) }))
       return { id, type: 'footnotes', data: { items } }
+    }
+    // Rows padded to the widest one and cut to the limits (ADR-0153); a table with no text in any cell is left out, as an
+    // empty callout is.
+    case 'table': {
+      const content = normalizeTable(data.content).map((row) => row.map((cell) => withoutMarkers(text(cell))))
+      return content.some((row) => row.some((cell) => stripTags(cell).trim() !== ''))
+        ? { id, type: 'table', data: { withHeadings: data.withHeadings === true, content } }
+        : []
     }
     default:
       throw new UnsupportedBlockError(block.type, id)

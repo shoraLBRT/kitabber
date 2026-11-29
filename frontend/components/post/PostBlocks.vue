@@ -23,6 +23,7 @@
 // A callout, a warning and a spoiler (E05-17, ADR-0147) are NoteBlock: a box of its kind; a spoiler's text is drawn only
 // once the reader opens it, so find-in-page does not find it before.
 // A formula (E05-26, ADR-0151) is FormulaBlock: the MathML the site's server drew, or the LaTeX source as text.
+// A table (E05-28, ADR-0153) is TableBlock: a `<table>` with its heading row in `thead`, scrolling sideways inside the block.
 // Footnotes (E05-27, ADR-0152): a marker is its number in `sup`, a link to the footnote; the list at the end is
 // FootnoteList, each footnote with a link back to its marker.
 import { computed, inject, ref } from 'vue'
@@ -30,6 +31,7 @@ import CodeBlock from './CodeBlock.vue'
 import PollBlock from './PollBlock.vue'
 import NoteBlock from './NoteBlock.vue'
 import FormulaBlock from './FormulaBlock.vue'
+import TableBlock from './TableBlock.vue'
 import FootnoteList from './FootnoteList.vue'
 import ImageViewer from './ImageViewer.vue'
 import VideoPlayer from './VideoPlayer.vue'
@@ -271,6 +273,7 @@ function openTag(event: MouseEvent) {
       <PollBlock v-else-if="block.kind === 'poll'" :poll="block.poll" />
       <NoteBlock v-else-if="block.kind === 'note'" :note="block.note" :html="block.html" />
       <FormulaBlock v-else-if="block.kind === 'formula'" :latex="block.latex" :html="block.html" />
+      <TableBlock v-else-if="block.kind === 'table'" :headings="block.headings" :rows="block.rows" />
       <FootnoteList v-else-if="block.kind === 'footnotes'" :items="block.items" :anchors="block.anchors" />
       <p
         v-else

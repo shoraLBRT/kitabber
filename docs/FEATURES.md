@@ -375,6 +375,18 @@
   nonce — от плагина CSP, `<`/`>`/`&` экранированы. Тексты сносок идут в поиск. Тесты: `FootnoteBlockTests`,
   `InlineHtmlTests`, `PostTextTests`, `PostFootnoteApiTests`, `tests/editor/footnotes.spec.ts`,
   `tests/post/footnotes.spec.ts`, `e2e/footnotes.spec.ts`. Не сделано: сноски в мосте с Telegram.
+- Блок «Таблица» (E05-28, #142, [ADR-0153](adr/0153-table-block.md), предложено, FR-EDITOR): в меню блоков
+  «Таблица» (`editor/table.ts`, `TableTool`) — сетка 2×2 из полей с панелью (жирный, курсив, маркер, ссылка; без
+  «Сноска»), под ней кнопки «Добавить строку», «Добавить столбец», «Удалить строку n», «Удалить столбец n» (строки и
+  столбца курсора) и флажок «Первая строка — заголовок»; Enter — ячейка ниже (в последней строке — новая строка).
+  Таблица из буфера обмена (`acceptTables`: HTML `<table>` из Excel, Google Таблиц, с веб-страницы или текст с
+  табуляциями) становится блоком: ячейки очищены до белого списка, объединённые ячейки разложены в сетку, размер
+  обрезан по пределам. Схема: тип `table`, `{withHeadings, content: string[][]}`, до 20 столбцов, 200 строк и
+  20 000 символов текста; строки разной длины сервер отклоняет, клиент дополняет (`utils/table.ts`); маркеры сносок в
+  ячейках убираются. На странице (`components/post/TableBlock.vue`) — `<table>` с `<thead>` из `<th scope="col">`
+  в прокручиваемой вбок области с фокусом и именем. Текст ячеек идёт в поиск. Тесты: `TableBlockTests`,
+  `PostTextTests`, `PostTableApiTests`, `tests/editor/table.spec.ts`, `e2e/table.spec.ts`. Не сделано: таблица в
+  мосте с Telegram, сноски в ячейках.
 - Блок «Формула» (E05-26, #140, [ADR-0151](adr/0151-formula-block.md), предложено, FR-EDITOR): в меню блоков
   «Формула» — поле LaTeX (`editor/formula.ts`) и под ним живой предпросмотр через 250 мс после ввода
   (`POST /bff/formula`, `server/routes/bff/formula.post.ts`); ошибка разбора — под полем «Ошибка в формуле: …»,
