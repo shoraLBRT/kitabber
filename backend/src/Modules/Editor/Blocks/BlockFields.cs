@@ -276,3 +276,70 @@ public sealed class GalleryItemsField(string name, int maxItems, int maxSide) : 
 
     public override bool HasContent(JsonNode? value) => value is JsonArray { Count: > 0 };
 }
+
+/// <summary>
+/// A line of plain text, such as the title of an embed (E05-14, ADR-0140): kept as text, never as markup; runs of white
+/// space, line breaks and control characters become single spaces, and the result is at most
+/// <paramref name="maxLength"/> characters long.
+/// </summary>
+public sealed class PlainTextField(string name, int maxLength, string? defaultValue = null)
+    : BlockField(name, defaultValue is null ? null : JsonValue.Create(defaultValue))
+{
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            errors.Add(new(path, "Must be a string."));
+            return null;
+        }
+
+        var text = new System.Text.StringBuilder();
+        var space = false;
+        foreach (var c in value.GetString()!)
+        {
+            if (char.IsWhiteSpace(c) || char.IsControl(c))
+            {
+                space = text.Length > 0;
+                continue;
+            }
+
+            if (space)
+            {
+                text.Append(' ');
+                space = false;
+            }
+
+            text.Append(c);
+        }
+
+        if (text.Length > maxLength)
+        {
+            errors.Add(new(path, $"Must be at most {maxLength} characters long."));
+            return null;
+        }
+
+        return JsonValue.Create(text.ToString());
+    }
+}
+
+/// <summary>
+/// An absolute http(s) link of at most <see cref="EmbedLinks.MaxUrlLength"/> characters without a user name (E05-14,
+/// ADR-0140), kept in its canonical form and without its fragment.
+/// </summary>
+public sealed class LinkField(string name) : BlockField(name, null)
+{
+    public override JsonNode? Read(JsonElement value, string path, ICollection<BlockDocumentError> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (value.ValueKind == JsonValueKind.String && EmbedLinks.ParseLink(value.GetString()) is { } link)
+        {
+            return JsonValue.Create(link.AbsoluteUri);
+        }
+
+        errors.Add(new(path, "Must be an absolute http(s) link without a user name."));
+        return null;
+    }
+
+    public override bool HasContent(JsonNode? value) => value is JsonValue;
+}
