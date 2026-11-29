@@ -129,7 +129,7 @@ describe('post document', () => {
   })
 
   it('rejects a block type the schema does not have', () => {
-    const output = { blocks: [{ id: 'x', type: 'person', data: {} }] } as OutputData
+    const output = { blocks: [{ id: 'x', type: 'weather', data: {} }] } as OutputData
 
     expect(() => toPostDocument(output)).toThrow(UnsupportedBlockError)
   })

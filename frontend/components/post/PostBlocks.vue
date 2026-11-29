@@ -23,6 +23,8 @@
 // A callout, a warning and a spoiler (E05-17, ADR-0147) are NoteBlock: a box of its kind; a spoiler's text is drawn only
 // once the reader opens it, so find-in-page does not find it before.
 // A formula (E05-26, ADR-0151) is FormulaBlock: the MathML the site's server drew, or the LaTeX source as text.
+// A person (E05-19, ADR-0159) is PersonBlock: a `figure` with the round photo and the name and caption in its
+// `figcaption`; a number is NumberBlock: the value in large type over its caption.
 // A table (E05-28, ADR-0153) is TableBlock: a `<table>` with its heading row in `thead`, scrolling sideways inside the block.
 // Footnotes (E05-27, ADR-0152): a marker is its number in `sup`, a link to the footnote; the list at the end is
 // FootnoteList, each footnote with a link back to its marker.
@@ -32,6 +34,8 @@ import PollBlock from './PollBlock.vue'
 import NoteBlock from './NoteBlock.vue'
 import FormulaBlock from './FormulaBlock.vue'
 import TableBlock from './TableBlock.vue'
+import PersonBlock from './PersonBlock.vue'
+import NumberBlock from './NumberBlock.vue'
 import FootnoteList from './FootnoteList.vue'
 import ImageViewer from './ImageViewer.vue'
 import VideoPlayer from './VideoPlayer.vue'
@@ -310,6 +314,14 @@ function openTag(event: MouseEvent) {
       <NoteBlock v-else-if="block.kind === 'note'" :note="block.note" :html="block.html" />
       <FormulaBlock v-else-if="block.kind === 'formula'" :latex="block.latex" :html="block.html" />
       <TableBlock v-else-if="block.kind === 'table'" :headings="block.headings" :rows="block.rows" />
+      <PersonBlock
+        v-else-if="block.kind === 'person'"
+        :name="block.name"
+        :caption="block.caption"
+        :sources="block.photo ? (images[block.photo] ?? []) : []"
+        :preview="block.photo ? (previews[block.photo] ?? null) : null"
+      />
+      <NumberBlock v-else-if="block.kind === 'number'" :value="block.value" :caption="block.caption" />
       <FootnoteList v-else-if="block.kind === 'footnotes'" :items="block.items" :anchors="block.anchors" />
       <p
         v-else

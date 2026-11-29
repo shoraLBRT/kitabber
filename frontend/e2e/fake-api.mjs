@@ -1391,7 +1391,8 @@ function tagSuggestions(response, url) {
   )
 }
 
-// The sources of the pictures of image and gallery blocks (E05-06, E05-12, PostView.images): the widths of
+// The sources of the pictures of image and gallery blocks (E05-06, E05-12, PostView.images), link cards and person
+// photos (E05-19): the widths of
 // PostImages.Variants.
 const imagesOf = (body) =>
   Object.fromEntries(
@@ -1403,7 +1404,9 @@ const imagesOf = (body) =>
             ? (block.data?.items ?? []).map((item) => item?.media)
             : block?.type === 'link'
               ? [block.data?.image]
-              : [],
+              : block?.type === 'person'
+                ? [block.data?.photo]
+                : [],
       )
       .filter(Boolean)
       .map((media) => [
@@ -1529,6 +1532,31 @@ written.set('0195f3a0-0000-7000-8000-0000000000cf', {
           ],
         },
       },
+    ],
+  },
+  images: {},
+})
+
+// A post with person cards and big numbers (E05-19, ADR-0159, e2e/person-number.spec.ts): a long name and a long
+// caption without spaces, and a long value, that must wrap inside the content column on a phone; one card has no photo.
+written.set('0195f3a0-0000-7000-8000-0000000000d0', {
+  ...arabicPost,
+  id: '0195f3a0-0000-7000-8000-0000000000d0',
+  title: 'Персоны и числа',
+  body: {
+    version: 1,
+    blocks: [
+      {
+        id: 'p1',
+        type: 'person',
+        data: {
+          photo: '',
+          name: 'Константинопольская-Длиннофамильная Анна-Мария',
+          caption: 'Главный <b>редактор</b> и автор-составитель-иллюстратор-переводчик сборника',
+        },
+      },
+      { id: 'n1', type: 'number', data: { value: '1 000 000 000 000 ₽', caption: 'оборот <i>за год</i>' } },
+      { id: 'n2', type: 'number', data: { value: '42 %', caption: '' } },
     ],
   },
   images: {},

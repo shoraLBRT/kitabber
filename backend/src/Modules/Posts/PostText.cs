@@ -8,7 +8,8 @@ namespace Platform.Modules.Posts;
 /// <summary>
 /// The text of a post's blocks without markup (ADR-0094), for the search index: the inline HTML of paragraphs, headers,
 /// quotes with their captions, list items, image captions and the text of callouts, warnings and spoilers (ADR-0147),
-/// the texts of footnotes (ADR-0152) and the cells of tables (ADR-0153), a block (a table cell) per line. Delimiters
+/// the texts of footnotes (ADR-0152), the cells of tables (ADR-0153) and the names, values and captions of person
+/// and number blocks (ADR-0159), a block (a table cell) per line. Delimiters
 /// and pictures have no text.
 /// </summary>
 public static partial class PostText
@@ -26,12 +27,9 @@ public static partial class PostText
     public static string Of(JsonObject? body)
     {
         var text = new StringBuilder();
-        foreach (var inline in InlineFields(body))
+        foreach (var plain in BlocksOf(body).SelectMany(TextOf))
         {
-            if (Plain(inline) is { Length: > 0 } plain)
-            {
-                text.Append(plain).Append('\n');
-            }
+            text.Append(plain).Append('\n');
         }
 
         return text.ToString().TrimEnd('\n');
@@ -49,8 +47,25 @@ public static partial class PostText
         .. BlocksOf(body).Select(block => new BlockText(
             block["id"] is JsonValue id && id.TryGetValue<string>(out var key) ? key : string.Empty,
             block["type"] is JsonValue type && type.TryGetValue<string>(out var name) ? name : string.Empty,
-            string.Join('\n', InlineFieldsOf(block).Select(Plain).Concat(PollTextOf(block)).Where(text => text.Length > 0)))),
+            string.Join('\n', TextOf(block).Concat(PollTextOf(block).Where(text => text.Length > 0))))),
     ];
+
+    // The plain fields of a block first (the name of a person, the value of a number, ADR-0159), then its inline HTML
+    // without markup; an empty field gives no line.
+    private static IEnumerable<string> TextOf(JsonObject block) =>
+        PlainFieldsOf(block).Concat(InlineFieldsOf(block).Select(Plain)).Where(text => text.Length > 0);
+
+    // The name of a person's card and the value of a number block (E05-19, ADR-0159): plain text already, never HTML.
+    private static IEnumerable<string> PlainFieldsOf(JsonObject block)
+    {
+        var field = block["type"] is JsonValue type && type.TryGetValue<string>(out var name)
+            ? name switch { "person" => "name", "number" => "value", _ => null }
+            : null;
+        if (field is not null && block["data"]?[field] is JsonValue value && value.TryGetValue<string>(out var text))
+        {
+            yield return text.Trim();
+        }
+    }
 
     // The question and the options of a poll block (ADR-0146): plain text already, not inline HTML.
     private static IEnumerable<string> PollTextOf(JsonObject block)

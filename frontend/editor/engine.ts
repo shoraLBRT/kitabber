@@ -20,6 +20,7 @@ import { CalloutTool, SpoilerTool, WarningTool } from './note'
 import { FormulaTool } from './formula'
 import { acceptTables, TableTool, tableType, type TableData } from './table'
 import { PollTool } from './poll'
+import { NumberTool, PersonTool, type PersonToolConfig } from './person'
 import { acceptFiles, type FileBlock } from './files'
 import { QuoteTool } from './quote'
 import { TextTool } from './text'
@@ -99,6 +100,8 @@ const messages = {
     Spoiler: t('editor.spoilerBlock'),
     Formula: t('editor.formulaBlock'),
     Table: t('editor.tableBlock'),
+    Person: t('editor.personBlock'),
+    Number: t('editor.numberBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -220,6 +223,17 @@ export const createEditorJs: CreateEngine = async ({
       table: {
         class: TableTool as unknown as ToolConstructable,
         inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+      },
+      // «Персона» and «Число», E05-19: a person's card with an optional photo, a name and a caption; a big value with a
+      // caption (person.ts, ADR-0159). The photo goes through the upload of the «Фото» block.
+      person: {
+        class: PersonTool as unknown as ToolConstructable,
+        inlineToolbar: inlineTools,
+        config: { upload: uploadImage ?? (async () => ({ status: 'error' })) } satisfies PersonToolConfig,
+      },
+      number: {
+        class: NumberTool as unknown as ToolConstructable,
+        inlineToolbar: inlineTools,
       },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.

@@ -508,6 +508,44 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
     }
 
     [Fact]
+    public async Task PersonPhotoIsTheAuthorsOwnPictureAndComesWithItsSources()
+    {
+        // E05-19, ADR-0159: the photo of a person's card is an upload of the author, served as any picture of the post.
+        var own = await UploadAsync(_author, "anna.png");
+        var theirs = await UploadAsync(_stranger, "theirs.png");
+
+        using var created = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(body: PersonBody(own)), _author);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var view = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var data = view.GetProperty("body").GetProperty("blocks")[0].GetProperty("data");
+        Assert.Equal(own.ToString("D"), data.GetProperty("photo").GetString());
+        Assert.Equal("Анна Петрова", data.GetProperty("name").GetString());
+        Assert.True(view.GetProperty("images").TryGetProperty(own.ToString("D"), out _));
+
+        foreach (var refused in new[] { theirs, Guid.CreateVersion7() })
+        {
+            using var response = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(body: PersonBody(refused)), _author);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var errors = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors");
+            Assert.Equal(PostImages.NotYoursMessage, errors.GetProperty("body.blocks[0].data.photo")[0].GetString());
+        }
+
+        // Without a photo the card is a name and a caption; the number block next to it needs only its value.
+        const string withoutPhoto = """
+            {"version": 1, "blocks": [
+              {"id": "p1", "type": "person", "data": {"name": "Анна"}},
+              {"id": "n1", "type": "number", "data": {"value": "42 %", "caption": "рост за год"}}]}
+            """;
+        using var plain = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(body: withoutPhoto), _author);
+        Assert.Equal(HttpStatusCode.Created, plain.StatusCode);
+    }
+
+    private static string PersonBody(Guid photo) => $$"""
+        {"version": 1, "blocks": [{"id": "p1", "type": "person",
+          "data": {"photo": "{{photo}}", "name": "Анна Петрова", "caption": "Главный редактор"} }]}
+        """;
+
+    [Fact]
     public async Task GalleryOverTheServersLimitIsAValidationError()
     {
         // Eleven: one over the limit of the Editor module's schema (BlockSchemas.GalleryMaxItems, ADR-0133).

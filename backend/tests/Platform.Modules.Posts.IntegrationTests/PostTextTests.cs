@@ -84,6 +84,25 @@ public sealed class PostTextTests
     }
 
     [Fact]
+    public void PersonAndNumberTextIsSearchable()
+    {
+        // E05-19, ADR-0159: the name and the value are plain text, taken as typed (markup in them is text); the captions
+        // are inline HTML without markup. A person's photo has no text.
+        const string body = """
+            {"version": 1, "blocks": [
+              {"id": "a", "type": "person", "data": {"photo": "", "name": "Анна <Петрова>", "caption": "Главный <b>редактор</b>"}},
+              {"id": "b", "type": "number", "data": {"value": "42 %", "caption": "рост за год"}},
+              {"id": "c", "type": "number", "data": {"value": "×10", "caption": ""}}
+            ]}
+            """;
+
+        Assert.Equal("Анна <Петрова>\nГлавный редактор\n42 %\nрост за год\n×10", PostText.Of(body));
+        Assert.Equal(
+            ["Анна <Петрова>\nГлавный редактор", "42 %\nрост за год", "×10"],
+            PostText.Blocks(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()).Select(block => block.Text));
+    }
+
+    [Fact]
     public void DocumentWithoutBlocksHasNoText() => Assert.Equal(string.Empty, PostText.Of("""{"version": 1}"""));
 
     [Fact]
