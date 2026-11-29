@@ -17,6 +17,7 @@ public static class BlockSchemas
     public const string Delimiter = "delimiter";
     public const string Image = "image";
     public const string Gallery = "gallery";
+    public const string Video = "video";
 
     /// <summary>
     /// The most pictures one gallery holds (E05-12, ADR-0133): ten, as many as one Telegram album, so a gallery can
@@ -35,8 +36,8 @@ public static class BlockSchemas
 
     /// <summary>
     /// Version 1, the blocks of milestone M1: text, H2 and H3 headings, list, quote and delimiter (E05-02…E05-05) and
-    /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) is a new block type, so it joins this
-    /// version without changing stored documents. Video and the rest come with their tasks.
+    /// one image with a caption (E05-06, ADR-0049). The gallery (E05-12, ADR-0133) and the video (E06-14, ADR-0136) are new
+    /// block types, so they join this version without changing stored documents. The rest come with their tasks.
     /// </summary>
     public static BlockSchemaSet V1(InlineHtml html) => new(1,
     [
@@ -58,6 +59,10 @@ public static class BlockSchemas
         new BlockSchema(
             Gallery,
             new GalleryItemsField("items", GalleryMaxItems, ImageMaxSide),
+            new InlineHtmlField("caption", html, defaultValue: string.Empty, maxTextLength: ImageCaptionMaxLength)),
+        new BlockSchema(
+            Video,
+            new MediaIdField("media"),
             new InlineHtmlField("caption", html, defaultValue: string.Empty, maxTextLength: ImageCaptionMaxLength)),
     ]);
 

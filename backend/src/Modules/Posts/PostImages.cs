@@ -12,6 +12,8 @@ public static class PostImages
 {
     public const string NotYoursMessage = "Такого изображения нет среди ваших загрузок.";
 
+    public const string NotYourVideoMessage = "Такого видео нет среди ваших загрузок.";
+
     /// <summary>
     /// The widths offered for a picture of a post (ADR-0040): the text column is at most 680 CSS pixels wide, so 1920
     /// covers it at density 3 and 320 a narrow phone at density 1.
@@ -63,31 +65,58 @@ public static class PostImages
         }
     }
 
+    /// <summary>
+    /// The files the video blocks (E06-14, ADR-0136) of a cleaned document name, in reading order, each with the path of
+    /// its field in the post input: <c>body.blocks[i].data.media</c>.
+    /// </summary>
+    public static IEnumerable<(string Path, Guid MediaId)> VideoIds(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (document["blocks"] is not JsonArray blocks)
+        {
+            yield break;
+        }
+
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i] is JsonObject block && block["type"]?.GetValue<string>() == "video"
+                && MediaOf(block["data"]) is { } id)
+            {
+                yield return ($"body.blocks[{i}].data.media", id);
+            }
+        }
+    }
+
     private static Guid? MediaOf(JsonNode? picture) =>
         picture?["media"]?.GetValue<string>() is { } value && Guid.TryParse(value, out var id) ? id : null;
 
     /// <summary>
-    /// The pictures that name a file which is not an image uploaded by <paramref name="accountId"/>, by the path of the
-    /// field (<see cref="MediaIds"/>); empty when every picture is the author's own.
+    /// The pictures that name a file which is not an image uploaded by <paramref name="accountId"/> and the video blocks
+    /// that name a file which is not a video uploaded by them (<see cref="VideoIds"/>), by the path of the field; empty
+    /// when every file is the author's own and of the block's kind. A video still processing, or one whose processing
+    /// failed, is the author's own all the same (ADR-0136): the post page shows its poster once it is ready.
     /// </summary>
     public static async Task<Dictionary<string, string[]>> ProblemsAsync(
         JsonObject document, Guid accountId, IMediaLibrary media, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(media);
         var problems = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        var checkedIds = new Dictionary<Guid, bool>();
-        foreach (var (path, id) in MediaIds(document))
+        var files = new Dictionary<Guid, MediaFileSummary?>();
+        var named = MediaIds(document)
+            .Select(m => (m.Path, m.MediaId, Kind: MediaFileKind.Image, Message: NotYoursMessage))
+            .Concat(VideoIds(document)
+                .Select(m => (m.Path, m.MediaId, Kind: MediaFileKind.Video, Message: NotYourVideoMessage)));
+        foreach (var (path, id, kind, message) in named)
         {
-            if (!checkedIds.TryGetValue(id, out var allowed))
+            if (!files.TryGetValue(id, out var file))
             {
-                var file = await media.FindAsync(id, cancellationToken);
-                allowed = file is { Kind: MediaFileKind.Image } && file.OwnerAccountId == accountId;
-                checkedIds[id] = allowed;
+                file = await media.FindAsync(id, cancellationToken);
+                files[id] = file;
             }
 
-            if (!allowed)
+            if (file is null || file.Kind != kind || file.OwnerAccountId != accountId)
             {
-                problems[path] = [NotYoursMessage];
+                problems[path] = [message];
             }
         }
 

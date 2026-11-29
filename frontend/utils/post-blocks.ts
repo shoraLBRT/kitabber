@@ -7,6 +7,14 @@ import { isolateRtlHtml } from './bidi'
 import { cleanInlineHtml } from './inline-html'
 import { linkHashtags } from './hashtags'
 import { galleryGrid } from './gallery-layout'
+import { videoPosterPath } from '../api/media'
+import type { InjectionKey } from 'vue'
+
+/**
+ * The API origin the browser opens the posters of videos from (public.apiBase, '' behind the stand's proxy), given to
+ * the renderer by plugins/api.ts; without it the poster's path stays relative to the site.
+ */
+export const apiBaseKey: InjectionKey<string> = Symbol('apiBase')
 
 export interface ListNode {
   html: string
@@ -21,6 +29,7 @@ export type ViewBlock =
   | { kind: 'delimiter'; key: string }
   | { kind: 'image'; key: string; media: string; width: number; height: number; caption: string }
   | { kind: 'gallery'; key: string; rows: GalleryPicture[][]; count: number; caption: string }
+  | { kind: 'video'; key: string; media: string; poster: string; caption: string }
   | { kind: 'unknown'; key: string; type: string }
 
 /** A picture of a gallery (E05-12, ADR-0133) and its place in reading order, from 0. */
@@ -109,6 +118,17 @@ function readBlock(type: string, data: Data, key: string): ViewBlock | null {
         key,
         rows: galleryGrid(pictures),
         count: pictures.length,
+        caption: isString(caption) ? inlineHtml(caption) : '',
+      }
+    }
+    case 'video': {
+      const { media, caption } = data
+      if (!isString(media) || media === '') return null
+      return {
+        kind: 'video',
+        key,
+        media,
+        poster: videoPosterPath(media),
         caption: isString(caption) ? inlineHtml(caption) : '',
       }
     }

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import PostBlocks from '../../components/post/PostBlocks.vue'
-import { listTree, viewBlocks } from '../../utils/post-blocks'
+import { apiBaseKey, listTree, viewBlocks } from '../../utils/post-blocks'
 import { cleanInlineHtml, linkRel } from '../../utils/inline-html'
 
 const doc = (...blocks: unknown[]) => ({ version: 1, blocks })
@@ -242,6 +242,30 @@ describe('PostBlocks: a gallery (E05-12)', () => {
   it('makes a gallery without pictures, or with a broken one, unknown', () => {
     for (const items of [[], [{ media: 'm-1', width: 0, height: 3 }], 'x'])
       expect(viewBlocks(doc({ id: 'g', type: 'gallery', data: { items } }))[0]!.kind).toBe('unknown')
+  })
+})
+
+describe('PostBlocks: a video (E06-14)', () => {
+  const video = (caption = '') => doc({ id: 'v1', type: 'video', data: { media: 'm-1', caption } })
+
+  it('is a figure with the poster from the API origin in a frame and its cleaned caption', () => {
+    const wrapper = mount(PostBlocks, {
+      props: { document: video('Закат <b>у моря</b><script>x</script>') },
+      global: { provide: { [apiBaseKey as symbol]: 'http://api.test' } },
+    })
+    const figure = wrapper.get('figure[data-testid="post-block-video"]')
+    expect(figure.get('[role="img"]').attributes('aria-label')).toBe('Видео')
+    expect(figure.get('[data-testid="post-video-poster"]').attributes('src')).toBe(
+      'http://api.test/api/v1/media/m-1/video/poster.jpg',
+    )
+    expect(figure.get('figcaption').html()).toContain('Закат <b>у моря</b>')
+    expect(figure.get('figcaption').html()).not.toContain('script')
+  })
+
+  it('without an API origin keeps the poster on the site; without a file it is unknown', async () => {
+    expect(await serverHtml(video())).toContain('src="/api/v1/media/m-1/video/poster.jpg"')
+    expect(viewBlocks(doc({ id: 'v', type: 'video', data: { media: '' } }))[0]!.kind).toBe('unknown')
+    expect(viewBlocks(doc({ id: 'v', type: 'video', data: {} }))[0]!.kind).toBe('unknown')
   })
 })
 

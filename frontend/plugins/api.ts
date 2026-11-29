@@ -5,9 +5,12 @@
 import { createApiClient } from '~/api/client'
 import { forwardedHeaders } from '~/api/forwarded'
 import { pageTrace } from '~/api/trace'
+import { apiBaseKey } from '~/utils/post-blocks'
 
-export default defineNuxtPlugin(() => {
+export default defineNuxtPlugin((nuxtApp) => {
   const config = useRuntimeConfig()
+  // The links the browser opens straight from the API, such as the posters of videos (E06-14), on both sides.
+  nuxtApp.vueApp.provide(apiBaseKey, config.public.apiBase as string)
   if (import.meta.server) {
     const incoming = useRequestHeaders(['traceparent', 'x-forwarded-for'])
     const trace = pageTrace(incoming.traceparent)

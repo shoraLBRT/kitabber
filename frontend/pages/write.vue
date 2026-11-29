@@ -18,7 +18,7 @@ const route = useRoute()
 const topicId = typeof route.query.topic === 'string' ? route.query.topic : null
 const draftKey = typeof route.query.draft === 'string' && route.query.draft !== '' ? route.query.draft : null
 const authWindow = useAuthWindow()
-const { account, publish, saveDraft, uploadImage, openPublished } = usePostPublishing()
+const { account, publish, saveDraft, uploadImage, video, openPublished } = usePostPublishing()
 const { data: topics } = await useTopics()
 const { $api } = useNuxtApp()
 const { data: lookup } = await useAsyncData(`draft:${draftKey}`, (): Promise<DraftLookup> =>
@@ -60,6 +60,7 @@ function onDraft(id: string) {
     :draft="draft"
     :draft-key="draftKey"
     :upload-image="uploadImage"
+    :video="video"
     :initial="initial"
     :topic-id="topicId"
     @close="close"

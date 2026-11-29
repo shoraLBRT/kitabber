@@ -69,8 +69,25 @@ export interface GalleryBlock {
   data: { items: { media: string; width: number; height: number }[]; caption: string }
 }
 
+/**
+ * One uploaded video and its caption (E06-14, ADR-0136): the file id the media service gave. The server makes the
+ * qualities and the poster (ADR-0135); the document holds neither.
+ */
+export interface VideoBlock {
+  id: string
+  type: 'video'
+  data: { media: string; caption: string }
+}
+
 export type PostBlock =
-  ParagraphBlock | HeaderBlock | ListBlock | QuoteBlock | DelimiterBlock | ImageBlock | GalleryBlock
+  | ParagraphBlock
+  | HeaderBlock
+  | ListBlock
+  | QuoteBlock
+  | DelimiterBlock
+  | ImageBlock
+  | GalleryBlock
+  | VideoBlock
 
 export type BlockType = PostBlock['type']
 
@@ -97,7 +114,11 @@ export function emptyDocument(): PostDocument {
 /** True when the document has no block with any text (the "empty post" check of docs/ui/editor.md). */
 export function isEmptyDocument(document: PostDocument): boolean {
   return document.blocks.every(
-    (block) => block.type !== 'image' && block.type !== 'gallery' && blockText(block).trim() === '',
+    (block) =>
+      block.type !== 'image' &&
+      block.type !== 'gallery' &&
+      block.type !== 'video' &&
+      blockText(block).trim() === '',
   )
 }
 
@@ -128,6 +149,7 @@ export function blockText(block: PostBlock): string {
       return ''
     case 'image':
     case 'gallery':
+    case 'video':
       return stripTags(block.data.caption)
   }
 }
@@ -144,7 +166,8 @@ export function toPostDocument(output: OutputData): PostDocument {
   return { version: documentVersion, blocks: output.blocks.flatMap(toPostBlock) }
 }
 
-// An image block without an uploaded file (on its way, or its upload failed) is left out: the document stays valid.
+// An image or video block without an uploaded file (on its way, or its upload failed) is left out, as is a video whose
+// processing failed (video.ts gives no file for it): the document stays valid.
 function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
   const id = block.id ?? ''
   const data = (block.data ?? {}) as Record<string, unknown>
@@ -178,6 +201,10 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
       const items = galleryItems(data.items)
       return items.length > 0 ? { id, type: 'gallery', data: { items, caption: text(data.caption) } } : []
     }
+    case 'video':
+      return typeof data.media === 'string' && data.media !== ''
+        ? { id, type: 'video', data: { media: data.media, caption: text(data.caption) } }
+        : []
     default:
       throw new UnsupportedBlockError(block.type, id)
   }

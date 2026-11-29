@@ -1249,6 +1249,7 @@ const hasText = (body) =>
     (block) =>
       block?.type === 'image' ||
       block?.type === 'gallery' ||
+      block?.type === 'video' ||
       String(block?.data?.text ?? block?.data?.code ?? '')
         .replace(/<[^>]*>|&nbsp;/g, '')
         .trim(),
@@ -2679,6 +2680,7 @@ async function uploadMedia(request, response) {
   // The part's content starts after the blank line that ends its headers.
   const start = body.indexOf('\r\n\r\n') + 4
   const jpeg = body[start] === 0xff && body[start + 1] === 0xd8 && body[start + 2] === 0xff
+  if (isVideo(body, start)) return uploadVideo(request, response, body.length)
   if (!jpeg) return send(response, 415, { status: 415, code: 'media_type_unsupported' })
   const file = { client: clientOf(request), id: randomUUID(), jpeg, size: body.length }
   uploads.push(file)
@@ -2691,6 +2693,81 @@ async function uploadMedia(request, response) {
     createdAt: new Date().toISOString(),
     preview: null,
   })
+}
+
+// Videos (E06-06, E06-14, ADR-0135, ADR-0136): POST /api/v1/media takes an MP4 (`ftyp` at the fifth byte) as a video
+// whose processing is pending; GET /api/v1/media/{id}/video gives its state to the client address that uploaded it
+// (404 to anyone else) and GET /api/v1/media/{id}/video/poster.jpg the poster of a ready one. The workers host stands
+// in as POST /__video-progress with the client address in `x-forwarded-for`: it moves the address's latest video to the
+// state in the body ({ status, progress, failure }) and tells the address's open tabs `media.video`, unless the body
+// says `silent` (an event lost in a break of the channel).
+const videos = new Map() // id -> { client, state }
+
+function isVideo(body, start) {
+  return body.subarray(start + 4, start + 8).toString('latin1') === 'ftyp'
+}
+
+function videoState(id, patch = {}) {
+  const ready = patch.status === 'ready'
+  return {
+    mediaId: id,
+    status: 'pending',
+    progress: 0,
+    failure: null,
+    width: ready ? 1280 : null,
+    height: ready ? 720 : null,
+    durationSeconds: ready ? 12 : null,
+    qualities: ready ? ['360p', '720p'] : [],
+    playlistUrl: ready ? `/api/v1/media/${id}/video/master.m3u8` : null,
+    posterUrl: ready ? `/api/v1/media/${id}/video/poster.jpg` : null,
+    ...patch,
+  }
+}
+
+function uploadVideo(request, response, size) {
+  const id = randomUUID()
+  const video = { client: clientOf(request), state: videoState(id) }
+  videos.set(id, video)
+  uploads.push({ client: video.client, id, jpeg: false, size })
+  return send(response, 201, {
+    id,
+    kind: 'video',
+    contentType: 'video/mp4',
+    size,
+    fileName: 'clip.mp4',
+    createdAt: new Date().toISOString(),
+    preview: null,
+    video: video.state,
+  })
+}
+
+function videoOf(request, response, id) {
+  const video = videos.get(id)
+  if (!subject(request) || !video || video.client !== clientOf(request))
+    return send(response, 404, { status: 404, code: 'not_found' })
+  return send(response, 200, video.state)
+}
+
+function videoPoster(response, id) {
+  if (videos.get(id)?.state.status !== 'ready') return send(response, 404, { status: 404, code: 'not_found' })
+  response.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=31536000' })
+  return response.end(pixel)
+}
+
+async function videoProgress(request, response) {
+  const client = clientOf(request)
+  const latest = [...videos.entries()].reverse().find(([, video]) => video.client === client)
+  if (!latest) return send(response, 404, { status: 404, code: 'not_found' })
+  const [id, video] = latest
+  const { silent, ...patch } = JSON.parse((await readBody(request)) || '{}')
+  video.state = videoState(id, patch)
+  if (!silent) {
+    const event = { topic: `account:${owner}`, type: 'media.video', data: video.state }
+    for (const connection of connections.values())
+      if (connection.open && connection.address === client)
+        enqueue(connection, { type: 1, target: 'Receive', arguments: [event] })
+  }
+  return send(response, 200, video.state)
 }
 
 function profile(request, response, url) {
@@ -2980,6 +3057,11 @@ createServer(async (request, response) => {
   if (url.pathname.startsWith('/api/v1/feeds/tags/') && request.method === 'GET')
     return tagFeed(request, response, url)
   if (url.pathname === '/api/v1/media' && request.method === 'POST') return uploadMedia(request, response)
+  const video = /^\/api\/v1\/media\/([^/]+)\/video(\/poster\.jpg)?$/.exec(url.pathname)
+  if (video && request.method === 'GET')
+    return video[2] ? videoPoster(response, video[1]) : videoOf(request, response, video[1])
+  if (url.pathname === '/__video-progress' && request.method === 'POST')
+    return videoProgress(request, response)
   // imgproxy stands in: any delivered image is the same 1×1 WebP.
   if (url.pathname.startsWith('/__images/') && request.method === 'GET') {
     response.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=31536000' })

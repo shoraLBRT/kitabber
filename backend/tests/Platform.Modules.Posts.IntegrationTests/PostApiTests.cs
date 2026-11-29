@@ -407,6 +407,42 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
     }
 
     [Fact]
+    public async Task VideoBlockTakesOnlyTheAuthorsOwnVideo()
+    {
+        // An MP4 header: the API takes it as a video and queues its processing (ADR-0135); the block does not wait for it.
+        byte[] mp4 = [0x00, 0x00, 0x00, 0x20, .. "ftypisom"u8, 0x00, 0x00, 0x02, 0x00, .. "isomiso2mp41"u8, .. new byte[480]];
+        var own = await UploadAsync(_author, "clip.mp4", mp4);
+        var theirs = await UploadAsync(_stranger, "theirs.mp4", mp4);
+        var picture = await UploadAsync(_author, "picture.png");
+
+        using var created = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(body: VideoBody(own)), _author);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var data = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct))
+            .GetProperty("body").GetProperty("blocks")[0].GetProperty("data");
+        Assert.Equal(own.ToString("D"), data.GetProperty("media").GetString());
+        Assert.Equal("Ролик", data.GetProperty("caption").GetString());
+
+        foreach (var refused in new[] { theirs, picture, Guid.CreateVersion7() })
+        {
+            using var response = await SendAsync(
+                HttpMethod.Post, "/api/v1/posts", Input(body: VideoBody(refused)), _author);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var errors = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors");
+            Assert.Equal(
+                "Такого видео нет среди ваших загрузок.",
+                errors.GetProperty("body.blocks[0].data.media")[0].GetString());
+        }
+
+        // A video is not a picture either.
+        using var asImage = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(body: ImageBody(own)), _author);
+        Assert.Equal(HttpStatusCode.BadRequest, asImage.StatusCode);
+    }
+
+    private static string VideoBody(Guid media) => $$$"""
+        {"version": 1, "blocks": [{"id": "v1", "type": "video", "data": {"media": "{{{media}}}", "caption": "Ролик"}}]}
+        """;
+
+    [Fact]
     public async Task GalleryGivesTheSourcesOfEveryPictureAndRefusesAnotherAccountsPicture()
     {
         var first = await UploadAsync(_author, "one.png");

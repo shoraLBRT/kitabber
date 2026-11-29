@@ -9,6 +9,7 @@ import { toEditorData, toPostDocument, type PostDocument } from '../../editor/do
 import { createEditorJs, type CreateEngine, type EditorEngine, type InlineMark } from '../../editor/engine'
 import { EditorHistory, type Snapshot } from '../../editor/history'
 import type { ImageUpload } from '../../editor/image'
+import type { VideoToolConfig } from '../../editor/video'
 import { t } from '../../i18n'
 
 const props = withDefaults(
@@ -18,8 +19,10 @@ const props = withDefaults(
     now?: () => number
     /** Uploads a picture of the «Фото» block (E05-06). */
     uploadImage?: (file: File) => Promise<ImageUpload>
+    /** Uploads a video of the «Видео» block and follows its processing (E06-14). */
+    video?: VideoToolConfig
   }>(),
-  { createEngine: createEditorJs, now: undefined, uploadImage: undefined },
+  { createEngine: createEditorJs, now: undefined, uploadImage: undefined, video: undefined },
 )
 
 const document = defineModel<PostDocument>('document', { required: true })
@@ -63,6 +66,7 @@ async function start() {
       placeholder: t('editor.placeholder'),
       onChange: () => void enqueue(capture),
       uploadImage: props.uploadImage,
+      video: props.video,
     })
     if (disposed) {
       started.destroy()
@@ -366,8 +370,10 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   color: var(--color-muted);
 }
 
-/* Image block (E05-06, editor/image.ts): the picture at the column's width, the state under it, the caption below. */
-.block-editor :deep(.ce-image) {
+/* Image block (E05-06, editor/image.ts): the picture at the column's width, the state under it, the caption below.
+   The video block (E06-14, editor/video.ts) is drawn alike: the poster, the progress or the failure, the caption. */
+.block-editor :deep(.ce-image),
+.block-editor :deep(.ce-video) {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -386,14 +392,37 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   opacity: 0.5;
 }
 
-.block-editor :deep(.ce-image[data-state='empty']) {
+.block-editor :deep(.ce-video__poster) {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  object-fit: contain;
+}
+
+.block-editor :deep(.ce-video[data-state='processing'] .ce-video__status) {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.block-editor :deep(.ce-video__bar) {
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+
+.block-editor :deep(.ce-image[data-state='empty']),
+.block-editor :deep(.ce-video[data-state='empty']) {
   align-items: center;
   padding: var(--space-6);
   border: var(--size-border) dashed var(--color-border);
   border-radius: var(--radius-md);
 }
 
-.block-editor :deep(.ce-image__status) {
+.block-editor :deep(.ce-image__status),
+.block-editor :deep(.ce-video__status) {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -402,7 +431,8 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   font-size: var(--font-size-sm);
 }
 
-.block-editor :deep(.ce-image[data-state='error'] .ce-image__status) {
+.block-editor :deep(.ce-image[data-state='error'] .ce-image__status),
+.block-editor :deep(.ce-video[data-state='error'] .ce-video__status) {
   color: var(--color-danger);
 }
 
@@ -427,7 +457,8 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   }
 }
 
-.block-editor :deep(.ce-image__actions) {
+.block-editor :deep(.ce-image__actions),
+.block-editor :deep(.ce-video__actions) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -444,7 +475,8 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   cursor: pointer;
 }
 
-.block-editor :deep(.ce-image__caption) {
+.block-editor :deep(.ce-image__caption),
+.block-editor :deep(.ce-video__caption) {
   color: var(--color-muted);
   font-size: var(--font-size-sm);
   text-align: center;
@@ -452,6 +484,7 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
 }
 
 .block-editor :deep(.ce-image__caption:empty::before),
+.block-editor :deep(.ce-video__caption:empty::before),
 .block-editor :deep(.ce-gallery__caption:empty::before) {
   content: attr(data-placeholder);
   color: var(--color-muted);

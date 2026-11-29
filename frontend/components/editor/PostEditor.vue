@@ -26,6 +26,7 @@ import { draftStorage } from '../../utils/comment-draft'
 import { forgetPostDraft, newPostDraftTab, recoverPostDrafts, savePostDraft } from '../../utils/post-draft'
 import type { Topic } from '../../api/topics'
 import type { ImageUpload } from '../../editor/image'
+import type { VideoToolConfig } from '../../editor/video'
 import type { QuickPostHandoff } from '../../editor/quick-post'
 import { useToast } from '../../composables/useToast'
 import { t } from '../../i18n'
@@ -36,6 +37,8 @@ const props = defineProps<{
   createEngine?: CreateEngine
   /** Uploads a picture of the «Фото» block (E05-06, ADR-0049). */
   uploadImage?: (file: File) => Promise<ImageUpload>
+  /** Uploads a video of the «Видео» block and follows its processing (E06-14, ADR-0136). */
+  video?: VideoToolConfig
   /** What the quick post above the feed hands over with «Развернуть» (E05-29, ADR-0055): the start of the post. */
   initial?: QuickPostHandoff | null
   /** The topic chosen at the start, such as «Написать в тему» on a topic page (E11-01); the quick post's wins. */
@@ -345,6 +348,7 @@ onBeforeUnmount(() => {
       v-model:document="document"
       :create-engine="createEngine"
       :upload-image="uploadImage"
+      :video="video"
     />
 
     <template #toolbar>
