@@ -7863,6 +7863,12 @@
             "items": {
               "$ref": "#/components/schemas/CommentView"
             }
+          },
+          "closed": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -9604,6 +9610,41 @@
           }
         }
       },
+      "PostCoverView": {
+        "required": [
+          "media",
+          "sources",
+          "preview",
+          "openGraphImage"
+        ],
+        "type": "object",
+        "properties": {
+          "media": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSource"
+            }
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImagePreview"
+              }
+            ]
+          },
+          "openGraphImage": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
       "PostInput": {
         "required": [
           "body"
@@ -9632,6 +9673,19 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "cover": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "comments": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -9834,6 +9888,20 @@
             "type": "integer",
             "format": "int32",
             "default": 1
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PostCoverView"
+              }
+            ]
+          },
+          "comments": {
+            "type": "string",
+            "default": "everyone"
           }
         }
       },

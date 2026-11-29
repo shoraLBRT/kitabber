@@ -63,6 +63,7 @@ public sealed class ImgproxyUrls(ImgproxyOptions options)
         {
             ImageFormat.WebP => "webp",
             ImageFormat.Avif => "avif",
+            ImageFormat.Jpeg => "jpg",
             _ => throw new ArgumentOutOfRangeException(nameof(variant), variant.Format, "Unknown image format."),
         };
         return $"/{resize}/{Base64Url(Encoding.UTF8.GetBytes(storageKey))}.{extension}";

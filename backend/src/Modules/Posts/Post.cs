@@ -1,3 +1,5 @@
+using Platform.Modules.Posts.Contracts;
+
 namespace Platform.Modules.Posts;
 
 /// <summary>Where a post is in its life (FR-POST, ADR-0029).</summary>
@@ -108,6 +110,15 @@ public sealed class Post
     /// </summary>
     public int Revision { get; private set; } = 1;
 
+    /// <summary>
+    /// The cover the author chose for the post's card and its link preview (E05-24, ADR-0150): an image the author
+    /// uploaded, checked by the endpoint; <c>null</c> without one.
+    /// </summary>
+    public Guid? CoverMediaId { get; private set; }
+
+    /// <summary>Who may write comments under the post (E05-24, ADR-0150); the Comments module enforces it.</summary>
+    public PostCommentPolicy CommentPolicy { get; private set; } = PostCommentPolicy.Everyone;
+
     public bool IsDeleted => DeletedAt is not null;
 
     /// <summary>The source of a carried-over post; <c>null</c> for a native one.</summary>
@@ -191,6 +202,27 @@ public sealed class Post
         {
             Tags = [.. Hashtags.OfBody(Body)];
         }
+    }
+
+    /// <summary>
+    /// Sets the settings of publishing (E05-24, ADR-0150): the cover, <c>null</c> for none, and who may comment. The
+    /// endpoint checks first that the cover is an image of the author's; a repost has neither.
+    /// </summary>
+    public void Configure(Guid? coverMediaId, PostCommentPolicy commentPolicy)
+    {
+        EnsureNotDeleted();
+        if (IsRepost)
+        {
+            throw new InvalidOperationException("A repost is not edited.");
+        }
+
+        if (!Enum.IsDefined(commentPolicy))
+        {
+            throw new ArgumentOutOfRangeException(nameof(commentPolicy), commentPolicy, "Unknown comment policy.");
+        }
+
+        CoverMediaId = coverMediaId == Guid.Empty ? null : coverMediaId;
+        CommentPolicy = commentPolicy;
     }
 
     /// <summary>

@@ -27,7 +27,29 @@ namespace Platform.Modules.Posts;
 /// On editing, the <see cref="PostView.Revision"/> the change was made from (ADR-0131): when the post has moved on since,
 /// the edit is refused with 409 and nothing is overwritten. Missing edits whatever the post is now.
 /// </param>
-public sealed record PostInput(JsonElement Body, Guid? BlogId = null, string? Title = null, int? ExpectedRevision = null);
+/// <param name="Cover">
+/// The cover of the post's card and of its link preview (E05-24, ADR-0150): an image the author uploaded. Like the
+/// title, missing means none, also on editing.
+/// </param>
+/// <param name="Comments">
+/// Who may comment (E05-24, ADR-0150): <c>everyone</c>, <c>subscribers</c> (of the author's blog) or <c>nobody</c>.
+/// Like the blog, missing means <c>everyone</c> on creation and keeps the choice on editing.
+/// </param>
+public sealed record PostInput(
+    JsonElement Body,
+    Guid? BlogId = null,
+    string? Title = null,
+    int? ExpectedRevision = null,
+    Guid? Cover = null,
+    string? Comments = null);
+
+/// <summary>The cover of a post (E05-24, ADR-0150), cut to the proportions of a link preview.</summary>
+/// <param name="Media">The uploaded image it is.</param>
+/// <param name="Sources">The signed sources of the card's picture, 1.91 : 1, narrowest first (ADR-0040).</param>
+/// <param name="Preview">What the card shows until it loads (ADR-0067); <c>null</c> without a preview.</param>
+/// <param name="OpenGraphImage">The absolute link of the 1200 by 630 JPEG that <c>og:image</c> names.</param>
+public sealed record PostCoverView(
+    Guid Media, IReadOnlyList<ImageSource> Sources, ImagePreview? Preview, Uri OpenGraphImage);
 
 /// <summary>The external source of a post carried over from Telegram (ADR-0003).</summary>
 /// <param name="Channel">The channel in the external service.</param>
@@ -84,6 +106,10 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// The version of the text (E05-22, ADR-0131): 1 for a new post, one more with every edit; an edit names it in
 /// <see cref="PostInput.ExpectedRevision"/>.
 /// </param>
+/// <param name="Cover">
+/// The cover the author chose (E05-24, ADR-0150); <c>null</c> without one, or when the file is no longer an image.
+/// </param>
+/// <param name="Comments">Who may comment (E05-24, ADR-0150): <c>everyone</c>, <c>subscribers</c> or <c>nobody</c>.</param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -104,7 +130,9 @@ public sealed record PostView(
     Guid? RepostOfPostId = null,
     string? RepostText = null,
     DateTimeOffset? PinnedAt = null,
-    int Revision = 1);
+    int Revision = 1,
+    PostCoverView? Cover = null,
+    string Comments = "everyone");
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -191,6 +219,12 @@ public sealed class PostEndpoints : IApiEndpoints
             return invalid;
         }
 
+        var (commentPolicy, unset) = await SettingsAsync(input, PostCommentPolicy.Everyone, account, media, ct);
+        if (unset is not null)
+        {
+            return unset;
+        }
+
         var blog = input.BlogId is { } blogId
             ? await blogs.FindAsync(blogId, ct)
             : await blogs.EnsurePersonalBlogAsync(account, ct);
@@ -209,6 +243,7 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         var post = Post.CreateDraft(postId, account, blog!.Id, input.Title, body, now);
+        post.Configure(input.Cover, commentPolicy);
         db.Posts.Add(post);
         await db.SaveChangesAsync(ct);
         return TypedResults.Created($"/api/v1/posts/{post.Id}", await ViewAsync(post, media, blogs, ct));
@@ -276,6 +311,12 @@ public sealed class PostEndpoints : IApiEndpoints
             return invalid;
         }
 
+        var (commentPolicy, unset) = await SettingsAsync(input, post.CommentPolicy, account, media, ct);
+        if (unset is not null)
+        {
+            return unset;
+        }
+
         if (input.BlogId is { } blogId && blogId != post!.BlogId
             && BlogProblem(await blogs.FindAsync(blogId, ct), account) is { } problem)
         {
@@ -296,6 +337,7 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         var mentionedBefore = post.Status == PostStatus.Published ? PostMentions.Notified(post.Body) : [];
+        post.Configure(input.Cover, commentPolicy);
         post.Edit(input.BlogId ?? post.BlogId, input.Title, body, time.GetUtcNow());
         if (post.Status == PostStatus.Published)
         {
@@ -486,6 +528,37 @@ public sealed class PostEndpoints : IApiEndpoints
             : (document.ToJsonString(), null);
     }
 
+    // The settings of publishing (ADR-0150): who may comment, missing keeping `current`, and a cover that is an image
+    // the author uploaded; or the problem with them.
+    private static async Task<(PostCommentPolicy Policy, IResult? Problem)> SettingsAsync(
+        PostInput input, PostCommentPolicy current, Guid account, IMediaLibrary media, CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var policy = current;
+        if (input.Comments is { } name)
+        {
+            if (PostRules.CommentPolicyOf(name) is { } chosen)
+            {
+                policy = chosen;
+            }
+            else
+            {
+                errors["comments"] = ["Кто может комментировать — everyone, subscribers или nobody."];
+            }
+        }
+
+        if (input.Cover is { } cover)
+        {
+            var file = await media.FindAsync(cover, ct);
+            if (file is null || file.Kind != MediaFileKind.Image || file.OwnerAccountId != account)
+            {
+                errors["cover"] = [PostImages.NotYourCoverMessage];
+            }
+        }
+
+        return (policy, errors.Count > 0 ? ApiProblems.Validation(errors, "The settings of the post are not valid.") : null);
+    }
+
     // A picture only its author uploaded may be in a post (ADR-0049).
     private static async Task<IResult?> ImageProblemAsync(
         string body, Guid account, IMediaLibrary media, CancellationToken ct) =>
@@ -507,6 +580,7 @@ public sealed class PostEndpoints : IApiEndpoints
         var bodies = posts.Select(p => JsonNode.Parse(p.Body)!.AsObject()).ToList();
         var sources = await PostImages.SourcesAsync(bodies, media, ct);
         var previews = await PostImages.PreviewsAsync(bodies, media, ct);
+        var covers = await PostImages.CoversAsync(posts.Select(p => p.CoverMediaId).OfType<Guid>(), media, ct);
         var mentioned = bodies.Select(PostMentions.OfBody).ToList();
         var ids = mentioned.SelectMany(m => m).Distinct().ToList();
         var cards = ids.Count == 0
@@ -521,7 +595,8 @@ public sealed class PostEndpoints : IApiEndpoints
                 bodies[i],
                 sources,
                 previews,
-                mentioned[i].Where(cards.ContainsKey).ToDictionary(id => id, id => cards[id]))),
+                mentioned[i].Where(cards.ContainsKey).ToDictionary(id => id, id => cards[id]),
+                post.CoverMediaId is { } cover ? covers.GetValueOrDefault(cover) : null)),
         ];
     }
 
@@ -530,7 +605,8 @@ public sealed class PostEndpoints : IApiEndpoints
         JsonObject body,
         IReadOnlyDictionary<Guid, IReadOnlyList<ImageSource>> sources,
         IReadOnlyDictionary<Guid, ImagePreview> previews,
-        IReadOnlyDictionary<Guid, PostMentionView> mentions) => new(
+        IReadOnlyDictionary<Guid, PostMentionView> mentions,
+        PostCoverView? cover) => new(
         post.Id,
         post.BlogId,
         post.AuthorAccountId,
@@ -558,7 +634,9 @@ public sealed class PostEndpoints : IApiEndpoints
         post.RepostOfPostId,
         post.RepostText,
         post.PinnedAt,
-        post.Revision);
+        post.Revision,
+        cover,
+        PostRules.CommentPolicyNames[post.CommentPolicy]);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

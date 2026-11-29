@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Platform.Http;
 using Platform.Http.Problems;
 using Platform.Messaging;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Posts.Contracts;
@@ -91,7 +92,13 @@ public sealed record CommentView(
 /// Depth first: a parent before its replies, older replies first. The comments under the post come in the order the
 /// read asked for (<c>sort</c>); a branch is one thread and keeps the order of the tree.
 /// </param>
-public sealed record CommentTreeView(Guid PostId, int MaxDepth, IReadOnlyList<CommentView> Comments);
+/// <param name="Closed">
+/// Why the reader may not write under the post (E05-24, ADR-0150): <c>nobody</c> — the author takes no comments,
+/// <c>subscribers</c> — only from the subscribers of their blog; <c>null</c> when the reader may (or would after signing
+/// in). The comments already written are shown all the same.
+/// </param>
+public sealed record CommentTreeView(
+    Guid PostId, int MaxDepth, IReadOnlyList<CommentView> Comments, string? Closed = null);
 
 /// <summary>
 /// Where a comment stands in its post's tree (E09-07, ADR-0107): what a link to the comment needs to read the branch
@@ -115,6 +122,9 @@ public sealed class CommentEndpoints : IApiEndpoints
     public const string NotAuthorCode = "comments.not_author";
     public const string EditClosedCode = "comments.edit_closed";
     public const string BlockedCode = "comments.blocked";
+
+    /// <summary>The post's author closed the comments to the person (E05-24, ADR-0150).</summary>
+    public const string ClosedCode = "comments.closed";
 
     public void MapV1(IEndpointRouteBuilder v1)
     {
@@ -184,6 +194,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         IBlockList blocks,
         IMediaLibrary media,
+        IBlogDirectory blogs,
+        IBlogSubscriptions subscriptions,
         CancellationToken ct)
     {
         if (LevelsProblem(levels) is { } problem)
@@ -199,7 +211,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             });
         }
 
-        if (await posts.FindPublishedAsync(postId, ct) is null)
+        if (await posts.FindPublishedAsync(postId, ct) is not { } post)
         {
             return ApiProblems.NotFound(PostNotFoundCode);
         }
@@ -209,7 +221,9 @@ public sealed class CommentEndpoints : IApiEndpoints
         var shown = CommentTree.Sorted(CommentTree.Shown(tree, 0, levels), order, rated);
         var blocked = await BlockedByReaderAsync(user, blocks, ct);
         var attachments = await AttachmentsAsync(db, media, shown, ct);
-        return TypedResults.Ok(new CommentTreeView(postId, limits.MaxDepth, Views(shown, limits, blocked, attachments)));
+        var closed = await CommentPermissions.ClosedAsync(post, AccountOf(user), blogs, subscriptions, ct);
+        return TypedResults.Ok(
+            new CommentTreeView(postId, limits.MaxDepth, Views(shown, limits, blocked, attachments), closed));
     }
 
     private static async Task<IResult> GetBranchAsync(
@@ -221,6 +235,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         IBlockList blocks,
         IMediaLibrary media,
+        IBlogDirectory blogs,
+        IBlogSubscriptions subscriptions,
         CancellationToken ct)
     {
         if (LevelsProblem(levels) is { } problem)
@@ -229,7 +245,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         }
 
         var branch = await CommentTree.Branch(db, id).ToListAsync(ct);
-        if (branch.Count == 0 || await posts.FindPublishedAsync(branch[0].PostId, ct) is null)
+        if (branch.Count == 0 || await posts.FindPublishedAsync(branch[0].PostId, ct) is not { } post)
         {
             return ApiProblems.NotFound(CommentNotFoundCode);
         }
@@ -237,8 +253,9 @@ public sealed class CommentEndpoints : IApiEndpoints
         var shown = CommentTree.Shown(branch, branch[0].Depth, levels);
         var blocked = await BlockedByReaderAsync(user, blocks, ct);
         var attachments = await AttachmentsAsync(db, media, shown, ct);
+        var closed = await CommentPermissions.ClosedAsync(post, AccountOf(user), blogs, subscriptions, ct);
         return TypedResults.Ok(
-            new CommentTreeView(branch[0].PostId, limits.MaxDepth, Views(shown, limits, blocked, attachments)));
+            new CommentTreeView(branch[0].PostId, limits.MaxDepth, Views(shown, limits, blocked, attachments), closed));
     }
 
     private static async Task<IResult> GetPlaceAsync(
@@ -389,6 +406,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         IRealtimePublisher realtime,
         ILogger<CommentEndpoints> logger,
         IMediaLibrary media,
+        IBlogDirectory blogs,
+        IBlogSubscriptions subscriptions,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
@@ -399,6 +418,16 @@ public sealed class CommentEndpoints : IApiEndpoints
         if (await posts.FindPublishedAsync(postId, ct) is not { } post)
         {
             return ApiProblems.NotFound(PostNotFoundCode);
+        }
+
+        // The author chose who may write under the post (ADR-0150): a reply is a comment all the same.
+        if (await CommentPermissions.ClosedAsync(post, account, blogs, subscriptions, ct) is { } closed)
+        {
+            return ApiProblems.Forbidden(
+                ClosedCode,
+                closed == CommentPermissions.Nobody
+                    ? "Автор закрыл комментарии к посту."
+                    : "Комментировать пост могут только подписчики автора.");
         }
 
         // The attachments are the author's own uploads, within the limits (E09-10, ADR-0139).

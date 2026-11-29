@@ -2039,6 +2039,7 @@ export interface components {
             /** Format: int32 */
             maxDepth: number;
             comments: components["schemas"]["CommentView"][];
+            closed?: null | string;
         };
         CommentView: {
             /** Format: uuid */
@@ -2456,6 +2457,14 @@ export interface components {
             post: components["schemas"]["BookmarkView"];
             comments: components["schemas"]["BookmarkMarkView"][];
         };
+        PostCoverView: {
+            /** Format: uuid */
+            media: string;
+            sources: components["schemas"]["ImageSource"][];
+            preview: null | components["schemas"]["ImagePreview"];
+            /** Format: uri */
+            openGraphImage: string;
+        };
         PostInput: {
             body: components["schemas"]["JsonElement"];
             /** Format: uuid */
@@ -2463,6 +2472,9 @@ export interface components {
             title?: null | string;
             /** Format: int32 */
             expectedRevision?: null | number;
+            /** Format: uuid */
+            cover?: null | string;
+            comments?: null | string;
         };
         PostMentionView: {
             /** Format: uuid */
@@ -2521,6 +2533,9 @@ export interface components {
              * @default 1
              */
             revision: number;
+            cover?: null | components["schemas"]["PostCoverView"];
+            /** @default everyone */
+            comments: string;
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];

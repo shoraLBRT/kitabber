@@ -1,4 +1,5 @@
 using Platform.Modules.Blogs.Contracts;
+using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Posts;
 
@@ -8,6 +9,32 @@ public static class PostRules
     /// <summary>The title trimmed; an empty or blank one becomes <c>null</c> (a short post, FR-EDITOR).</summary>
     public static string? CleanTitle(string? title) =>
         string.IsNullOrWhiteSpace(title) ? null : title.Trim();
+
+    /// <summary>The names of <see cref="PostCommentPolicy"/> in the API (E05-24, ADR-0150).</summary>
+    public static readonly IReadOnlyDictionary<PostCommentPolicy, string> CommentPolicyNames =
+        new Dictionary<PostCommentPolicy, string>
+        {
+            [PostCommentPolicy.Everyone] = "everyone",
+            [PostCommentPolicy.Subscribers] = "subscribers",
+            [PostCommentPolicy.Nobody] = "nobody",
+        };
+
+    /// <summary>
+    /// The policy named <paramref name="name"/> (<c>everyone</c>, <c>subscribers</c> or <c>nobody</c>, any case);
+    /// <c>null</c> for any other name.
+    /// </summary>
+    public static PostCommentPolicy? CommentPolicyOf(string? name)
+    {
+        foreach (var (policy, known) in CommentPolicyNames)
+        {
+            if (string.Equals(known, name?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return policy;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>The longest text over a repost, in characters (E10-08, ADR-0117).</summary>
     public const int RepostTextMaxLength = 1000;

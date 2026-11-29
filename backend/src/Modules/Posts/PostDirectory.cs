@@ -9,7 +9,7 @@ internal sealed class PostDirectory(PostsDbContext db) : IPostDirectory
     public async Task<PostSummary?> FindPublishedAsync(Guid postId, CancellationToken cancellationToken) =>
         await db.Posts.AsNoTracking()
             .Where(p => p.Id == postId && p.Status == PostStatus.Published)
-            .Select(p => new PostSummary(p.Id, p.BlogId, p.AuthorAccountId))
+            .Select(p => new PostSummary(p.Id, p.BlogId, p.AuthorAccountId, p.CommentPolicy))
             .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<Guid, PostHeadline>> PublishedHeadlinesAsync(
