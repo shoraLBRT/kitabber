@@ -998,4 +998,65 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   content: attr(data-placeholder);
   color: var(--color-muted);
 }
+
+/* Formula block (E05-26, editor/formula.ts): the LaTeX field over its live preview, drawn as on the post page
+   (components/post/FormulaBlock.vue); a wide formula scrolls inside the preview, an error is under it. */
+.block-editor :deep(.ce-formula) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.block-editor :deep(.ce-formula__input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-family-mono);
+  /* Not smaller than the body text: a phone zooms into a smaller field on focus. */
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  resize: none;
+}
+
+.block-editor :deep(.ce-formula__input:focus-visible) {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.block-editor :deep(.ce-formula__input[aria-invalid='true']) {
+  border-color: var(--color-danger);
+}
+
+.block-editor :deep(.ce-formula__preview) {
+  min-width: 0;
+  overflow-x: auto;
+  font-size: var(--font-size-lg);
+}
+
+.block-editor :deep(.ce-formula__preview[data-state='empty']) {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.block-editor :deep(.ce-formula__preview[data-state='stale']) {
+  opacity: 0.5;
+}
+
+.block-editor :deep(.ce-formula__error) {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
 </style>

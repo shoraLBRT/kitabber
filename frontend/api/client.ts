@@ -20,6 +20,17 @@ export function createApiClient(options: ClientOptions = {}, trace: () => TraceC
       return request
     },
   })
+  // Formulas (E05-26, ADR-0151) are drawn here, on the site's server, in every answer that holds a post's blocks: the
+  // first render and every BFF answer carry the MathML, so a reader's browser never runs KaTeX. The browser build
+  // drops this branch, and with it the import of KaTeX.
+  if (import.meta.server) {
+    client.use({
+      async onResponse({ response }) {
+        const { withRenderedFormulas } = await import('../utils/formula-render')
+        return withRenderedFormulas(response)
+      },
+    })
+  }
   return client
 }
 

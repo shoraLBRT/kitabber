@@ -16,6 +16,7 @@ import { EmbedTool } from './embed'
 import { LinkCardTool } from './link-card'
 import { CodeTool } from './code'
 import { CalloutTool, SpoilerTool, WarningTool } from './note'
+import { FormulaTool } from './formula'
 import { PollTool } from './poll'
 import { acceptFiles, type FileBlock } from './files'
 import { QuoteTool } from './quote'
@@ -86,6 +87,7 @@ const messages = {
     Callout: t('editor.calloutBlock'),
     Warning: t('editor.warningBlock'),
     Spoiler: t('editor.spoilerBlock'),
+    Formula: t('editor.formulaBlock'),
     Bold: t('editor.bold'),
     Italic: t('editor.italic'),
     Marker: t('editor.marker'),
@@ -187,6 +189,8 @@ export const createEditorJs: CreateEngine = async ({
         class: SpoilerTool as unknown as ToolConstructable,
         inlineToolbar: ['bold', 'italic', 'marker', 'link'],
       },
+      // «Формула», E05-26: LaTeX source and its live preview, drawn by KaTeX loaded lazily (formula.ts, ADR-0151).
+      formula: { class: FormulaTool as unknown as ToolConstructable },
       marker: { class: MarkerTool as unknown as ToolConstructable, shortcut: 'CMD+SHIFT+M' },
       // The same name as the built-in link tool, so it takes its place.
       link: { class: LinkTool as unknown as ToolConstructable },

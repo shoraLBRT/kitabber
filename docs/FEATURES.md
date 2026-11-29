@@ -361,6 +361,17 @@
   тост. Тесты: `tests/editor/PostPreview.spec.ts`, `tests/editor/PostEditor.spec.ts`, `tests/post/poll-block.spec.ts`,
   `tests/post/posts.spec.ts`, `tests/csp.spec.ts`, `e2e/preview.spec.ts`, `e2e/csp.spec.ts`. Не сделано: вид карточки в
   ленте, предпросмотр в быстром посте и без связи с сервером.
+- Блок «Формула» (E05-26, #140, [ADR-0151](adr/0151-formula-block.md), предложено, FR-EDITOR): в меню блоков
+  «Формула» — поле LaTeX (`editor/formula.ts`) и под ним живой предпросмотр через 250 мс после ввода
+  (`POST /bff/formula`, `server/routes/bff/formula.post.ts`); ошибка разбора — под полем «Ошибка в формуле: …»,
+  `aria-invalid`. Схема: тип `formula`, `latex` простым текстом до 2000 символов (`BlockSchemas.FormulaMaxLength`).
+  Отрисовка — KaTeX 0.19.1 в `utils/formula-render.ts`: только MathML, `trust` отказывает `\href`/`\url`/
+  `\includegraphics`/`\html*`, `strict`, `maxExpand` 1000, `maxSize` 10; на сервере сайта API-клиент
+  (`api/client.ts`) рисует формулы в каждом ответе с документом, так что страница поста, лента и BFF отдают готовый
+  MathML, а KaTeX не попадает в браузер. На странице — `components/post/FormulaBlock.vue`; не разобралась — исходник в
+  `<code>` с пометкой. Исходник не идёт в поиск. Тесты: `FormulaBlockTests`, `PostTextTests`,
+  `tests/editor/formula.spec.ts`, `tests/post/formula-security.spec.ts`, `e2e/formula.spec.ts`. Не сделано: формулы в
+  строке абзаца.
 - Своя обложка и «кто может комментировать» (E05-24, #139, [ADR-0150](adr/0150-post-cover-and-comment-permission.md),
   предложено, FR-EDITOR): над заголовком в редакторе — `components/editor/PostSettings.vue`: «Добавить обложку»
   (загрузка как у «Фото», миниатюра, «Заменить», «Убрать обложку») и меню «Комментарии: все / подписчики / никто»;

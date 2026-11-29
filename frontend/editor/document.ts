@@ -6,6 +6,7 @@ import type { OutputBlockData, OutputData } from '@editorjs/editorjs'
 import { galleryMaxItems } from '../utils/gallery-layout'
 import { codeMaxLength, isCodeLanguage, type CodeLanguage } from '../utils/code-languages'
 import { pollData } from '../utils/polls'
+import { formulaMaxLength } from '../utils/formula'
 import { cleanInline } from './inline'
 
 /** The schema version the client writes (ADR-0023, Platform.Modules.Editor BlockSchemas.V1). */
@@ -95,6 +96,17 @@ export type PostBlock =
   | CodeBlock
   | PollBlock
   | NoteBlock
+  | FormulaBlock
+
+/**
+ * A formula (E05-26, ADR-0151): LaTeX source as plain text, exactly as typed. The site's server draws it for the reader;
+ * the drawing (`html`) is never part of the document the editor saves.
+ */
+export interface FormulaBlock {
+  id: string
+  type: 'formula'
+  data: { latex: string }
+}
 
 /**
  * A callout, a warning or a spoiler (E05-17, ADR-0147): one text in inline HTML, cleaned as a paragraph's, in a box of
@@ -234,6 +246,8 @@ export function blockText(block: PostBlock): string {
     case 'warning':
     case 'spoiler':
       return stripTags(block.data.text)
+    case 'formula':
+      return block.data.latex
   }
 }
 
@@ -347,6 +361,13 @@ function toPostBlock(block: OutputBlockData): PostBlock | PostBlock[] {
     case 'spoiler': {
       const html = text(data.text)
       return stripTags(html).trim() === '' ? [] : { id, type: block.type, data: { text: html } }
+    }
+    // A formula is its source as typed (ADR-0151), never cleaned as HTML; one of only white space is left out, as empty
+    // code is.
+    case 'formula': {
+      const latex =
+        typeof data.latex === 'string' ? data.latex.replace(/\r\n?/g, '\n').slice(0, formulaMaxLength) : ''
+      return latex.trim() === '' ? [] : { id, type: 'formula', data: { latex } }
     }
     default:
       throw new UnsupportedBlockError(block.type, id)
