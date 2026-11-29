@@ -16,6 +16,7 @@ import {
   Settings,
   Trophy,
   User,
+  Users,
 } from 'lucide-vue-next'
 import { t } from '../i18n'
 
@@ -100,6 +101,7 @@ export const accountNav: NavItem[] = [
   { id: 'profile', label: t('nav.profile'), to: '/profile', icon: User },
   { id: 'drafts', label: t('nav.drafts'), to: '/drafts', icon: FileText },
   { id: 'bookmarks', label: t('nav.bookmarks'), to: '/bookmarks', icon: Bookmark },
+  { id: 'subscriptions', label: t('nav.subscriptions'), to: '/subscriptions', icon: Users },
   { id: 'settings', label: t('nav.settings'), to: '/settings', icon: Settings },
 ]
 

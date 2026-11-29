@@ -538,7 +538,7 @@
   подписка сама после входа; изменение идёт через `/bff/subscription`. Тесты: `SubscriptionApiTests`,
   `SubscriptionRulesTests`, `tests/blog/subscriptions.spec.ts`, `BlogView.spec.ts`, `TopicView.spec.ts`,
   `e2e/subscriptions.spec.ts`. Нет здесь: событий о подписке (уведомление «новый подписчик», FR-NOTIFY), кнопки
-  на карточках ленты и в шапке поста, раздела «Подписки» с массовой отпиской.
+  на карточках ленты и в шапке поста; раздел «Подписки» с массовой отпиской — E11-05 (#122), ниже.
 - Уведомления о новых постах подписки (E11-04, #111, FR-NOTIFY, [ADR-0118](adr/0118-subscription-post-notifications.md)):
   столбец `blogs.subscriptions.notify_new_posts` (миграция `AddNewPostNotifications`, новая подписка — без него, отписка
   удаляет его со строкой). `PUT`/`DELETE /api/v1/blogs/{id}/subscription/notifications` — только вошедшему подписчику,
@@ -551,6 +551,18 @@
   Тесты: `NewPostNotificationApiTests`, `NotificationGenerationTests`, `NotificationRulesTests`, `PublishApiTests`,
   `tests/blog/subscription-bell.spec.ts`, `e2e/subscription-bell.spec.ts`. Нет здесь: пакетной записи уведомлений для
   блогов с тысячами подписчиков (ADR-0118, последствия), каналов push и писем (E12-03).
+- Раздел «Подписки» (E11-05, #122, FR-SUB, [ADR-0130](adr/0130-subscriptions-section.md)): `GET /api/v1/subscriptions`
+  (`OwnSubscriptionEndpoints`, только вошедшему, аккаунт из токена) — свои блоги и темы новыми сначала по курсору
+  ADR-0099, `CursorPage<SubscriptionCard>`; `q` — простой фильтр `ILIKE` по имени и никнейму (правила
+  `TopicCatalogRules`, до 50 символов, без поискового движка), `type` — `all` / `personal` / `topic`.
+  `POST /api/v1/subscriptions/unsubscribe` `{ blogIds }` — 1–100 блогов за раз (`OwnSubscriptionRules.MaxBulk`), удаляет
+  только свои строки, чужие и неизвестные пропускает, идемпотентен, отвечает `{ unsubscribed }`. Клиент:
+  `pages/subscriptions.vue` (`/subscriptions`, пункт «Подписки» в меню аккаунта и на экране «Меню»),
+  `OwnSubscriptionList.vue` — поиск с паузой, «Все / Блоги / Темы», флажки, «Выбрать все», «Отписаться (N)» (выбор
+  больше 100 уходит частями), заглушки, ошибка с «Повторить», пустые состояния, «Показать ещё»; BFF
+  `own-subscriptions.get.ts` и `unsubscribe-many.post.ts`. Тесты: `OwnSubscriptionApiTests`, `OwnSubscriptionRulesTests`,
+  `tests/subscriptions/OwnSubscriptionList.spec.ts`, `e2e/own-subscriptions.spec.ts`. Нет здесь: колокольчика в строке
+  раздела, сортировки по имени, подтверждения перед отпиской.
 - Управление темой (E11-12, #114, FR-TOPIC, [ADR-0121](adr/0121-topic-management.md)): столбец `blogs.subsites.rules`
   (до 2000 графем), таблицы `blogs.topic_moderators` и `blogs.topic_transfer_offers` (миграция `AddTopicManagement`).
   `TopicManagementEndpoints`: `GET /api/v1/topics/{id}/management` всем (правила, владелец, модераторы, роль читателя

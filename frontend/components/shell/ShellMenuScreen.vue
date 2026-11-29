@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // "Меню" screen of the phone shell (E02-06, docs/spec.md section 5, docs/ui/README.md). It replaces the left
-// column below breakpoint.md: profile or "Войти", drafts, bookmarks, settings, topics with "Показать все", the
-// colour theme switch and the service links. "Коллекция", "подписка" and donations are not shown.
+// column below breakpoint.md: profile or "Войти", drafts, bookmarks, subscriptions, settings, topics with "Показать все", the
+// colour theme switch and the service links. "Коллекция", the paid "подписка" and donations are not shown.
 import { ChevronRight, LogIn, LogOut } from 'lucide-vue-next'
 import { computed } from 'vue'
 import {
@@ -30,7 +30,7 @@ const props = withDefaults(
 const emit = defineEmits<{ logout: [] }>()
 
 const profile = accountNav.find((item) => item.id === 'profile')!
-// Drafts, bookmarks and settings need an account; a guest sees "Войти" instead.
+// Drafts, bookmarks, subscriptions and settings need an account; a guest sees "Войти" instead.
 const accountLinks = computed(() => (props.user ? accountNav.filter((item) => item.id !== 'profile') : []))
 </script>
 

@@ -2218,6 +2218,39 @@ function subscriptionList(request, response, url, blogId) {
   return sendListPage(response, url, cards)
 }
 
+// The section «Подписки» (E11-05, ADR-0130): GET /api/v1/subscriptions lists the client's own subscriptions, the newest
+// first, searched by name or nickname (`q`) and narrowed by `type`; POST /api/v1/subscriptions/unsubscribe drops the
+// given ones at once, only the client's own, and says how many went. The real rules are tested by the backend
+// (OwnSubscriptionApiTests).
+function ownSubscriptionList(request, response, url) {
+  const reader = subject(request)
+  if (!reader) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+  const type = url.searchParams.get('type') ?? 'all'
+  const cards = [...subscribedBy(request)]
+    .reverse()
+    .map((id) => blogs.find((item) => item.id === id))
+    .filter(Boolean)
+    .filter((blog) => type === 'all' || blog.type === type)
+    .filter((blog) => !q || [blog.name, blog.nickname].some((text) => (text ?? '').toLowerCase().includes(q)))
+    .map((blog) => listCard(blog, request, reader))
+  return sendListPage(response, url, cards)
+}
+
+async function unsubscribeFromMany(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const { blogIds } = JSON.parse((await readBody(request)) || '{}')
+  if (!Array.isArray(blogIds) || blogIds.length === 0 || blogIds.length > 100)
+    return send(response, 400, { status: 400, code: 'validation', errors: { blogIds: ['1–100'] } })
+  const own = subscribedBy(request)
+  let unsubscribed = 0
+  for (const id of new Set(blogIds)) {
+    if (own.delete(id)) unsubscribed++
+    bellsOf(request).delete(id)
+  }
+  return send(response, 200, { unsubscribed })
+}
+
 function readBytes(request) {
   return new Promise((resolve) => {
     const chunks = []
@@ -2781,6 +2814,10 @@ createServer(async (request, response) => {
     return listKind === 'subscribers'
       ? subscriberList(request, response, url, listedBlog)
       : subscriptionList(request, response, url, listedBlog)
+  if (url.pathname === '/api/v1/subscriptions' && request.method === 'GET')
+    return ownSubscriptionList(request, response, url)
+  if (url.pathname === '/api/v1/subscriptions/unsubscribe' && request.method === 'POST')
+    return unsubscribeFromMany(request, response)
   if (url.pathname === '/api/v1/bookmarks/posts' && request.method === 'GET')
     return feedBookmarks(request, response, url)
   const [, repostedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/reposts$/) ?? []
