@@ -237,6 +237,36 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
     }
 
     [Fact]
+    public async Task TheQueueIsReadByPagesOldestFirst()
+    {
+        (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+        List<Guid> posts = [];
+        foreach (var n in new[] { 1, 2, 3 })
+        {
+            var id = await DraftAsync(_author, $"Казино {n}", $"Заходите {n}.");
+            (await PublishAsync(id, _author)).Dispose();
+            posts.Add(id);
+        }
+
+        using var first = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review?limit=2", _moderator);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var page = await first.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(2, page.GetProperty("items").GetArrayLength());
+        var cursor = page.GetProperty("nextCursor").GetString();
+        Assert.NotNull(cursor);
+        using var second = await SendAsync(HttpMethod.Get, $"/api/v1/moderation/review?limit=2&cursor={cursor}", _moderator);
+        var rest = await second.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(JsonValueKind.Null, rest.GetProperty("nextCursor").ValueKind);
+        var listed = page.GetProperty("items").EnumerateArray().Concat(rest.GetProperty("items").EnumerateArray())
+            .Select(i => i.GetProperty("contentId").GetGuid()).ToList();
+        Assert.Equal(posts.Order(), listed.Order());
+
+        using var other = await SendAsync(
+            HttpMethod.Get, $"/api/v1/moderation/review?status=rejected&cursor={cursor}", _moderator);
+        Assert.Equal(HttpStatusCode.BadRequest, other.StatusCode);
+    }
+
+    [Fact]
     public async Task TheSameTextTwiceIsRefusedAndFromManyAuthorsGoesToReview()
     {
         var first = await DraftAsync(_author, "Пост", _longText);
@@ -296,8 +326,8 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         Assert.Contains(heldId, tree);
         Assert.DoesNotContain(otherId, tree);
         using var decided = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review?status=rejected", _moderator);
-        Assert.Equal(otherId, Assert.Single((await decided.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray())
-            .GetProperty("contentId").GetGuid());
+        Assert.Equal(otherId, Assert.Single((await decided.Content.ReadFromJsonAsync<JsonElement>(Ct))
+            .GetProperty("items").EnumerateArray()).GetProperty("contentId").GetGuid());
         var journal = await JournalAsync(post);
         Assert.Equal(
             [("rejected", "review_comment"), ("approved", "review_comment")],
@@ -486,7 +516,7 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
     {
         using var response = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review", _moderator);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray()];
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").EnumerateArray()];
     }
 
     private async Task<List<JsonElement>> JournalAsync(Guid post)

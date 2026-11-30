@@ -2513,7 +2513,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists the review queue of the antispam: the pending items oldest first, or the decided ones */
+        /** Lists the review queue of the antispam by pages: the pending items oldest first, or the decided ones */
         get: operations["ListReviewItems"];
         put?: never;
         post?: never;
@@ -2996,6 +2996,10 @@ export interface components {
         };
         CursorPageOfRepostView: {
             items: components["schemas"]["RepostView"][];
+            nextCursor: null | string;
+        };
+        CursorPageOfReviewItemView: {
+            items: components["schemas"]["ReviewItemView"][];
             nextCursor: null | string;
         };
         CursorPageOfSubscriptionCard: {
@@ -11932,6 +11936,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
+                cursor?: string;
                 limit?: number;
             };
             header?: never;
@@ -11946,7 +11951,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReviewItemView"][];
+                    "application/json": components["schemas"]["CursorPageOfReviewItemView"];
                 };
             };
             /** @description Bad Request */

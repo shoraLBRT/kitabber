@@ -10203,11 +10203,18 @@
         "tags": [
           "Moderation"
         ],
-        "summary": "Lists the review queue of the antispam: the pending items oldest first, or the decided ones",
+        "summary": "Lists the review queue of the antispam by pages: the pending items oldest first, or the decided ones",
         "operationId": "ListReviewItems",
         "parameters": [
           {
             "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
             "in": "query",
             "schema": {
               "type": "string"
@@ -10228,10 +10235,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ReviewItemView"
-                  }
+                  "$ref": "#/components/schemas/CursorPageOfReviewItemView"
                 }
               }
             }
@@ -12189,6 +12193,27 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RepostView"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CursorPageOfReviewItemView": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewItemView"
             }
           },
           "nextCursor": {
