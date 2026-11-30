@@ -19,7 +19,7 @@ namespace Platform.Modules.Identity.IntegrationTests.Lifecycle;
 /// </summary>
 public sealed class AccountLifecycleTests(EmailApi api) : IClassFixture<EmailApi>, IAsyncLifetime
 {
-    private const string Path = "/api/v1/account/lifecycle";
+    private const string _path = "/api/v1/account/lifecycle";
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
     private readonly ConcurrentQueue<(string Name, Guid AccountId, object Message)> _events = new();
     private HostReceiveEndpointHandle? _endpoint;
@@ -53,18 +53,18 @@ public sealed class AccountLifecycleTests(EmailApi api) : IClassFixture<EmailApi
     {
         var account = await ConfirmedAccountAsync();
 
-        var frozen = await OkAsync(HttpMethod.Put, $"{Path}/freeze", account);
+        var frozen = await OkAsync(HttpMethod.Put, $"{_path}/freeze", account);
         Assert.Equal(api.Time.GetUtcNow(), frozen.GetProperty("frozenAt").GetDateTimeOffset());
         Assert.Equal(JsonValueKind.Null, frozen.GetProperty("deletionRequestedAt").ValueKind);
         await EventuallyAsync(account, AccountEventNames.Frozen);
 
-        var again = await OkAsync(HttpMethod.Put, $"{Path}/freeze", account);
+        var again = await OkAsync(HttpMethod.Put, $"{_path}/freeze", account);
         Assert.Equal(
             frozen.GetProperty("frozenAt").GetDateTimeOffset(),
             again.GetProperty("frozenAt").GetDateTimeOffset(),
             TimeSpan.FromMilliseconds(1));
 
-        var unfrozen = await OkAsync(HttpMethod.Delete, $"{Path}/freeze", account);
+        var unfrozen = await OkAsync(HttpMethod.Delete, $"{_path}/freeze", account);
         Assert.Equal(JsonValueKind.Null, unfrozen.GetProperty("frozenAt").ValueKind);
         await EventuallyAsync(account, AccountEventNames.Unfrozen);
         Assert.Single(_events, e => e.AccountId == account && e.Name == AccountEventNames.Frozen);
@@ -75,7 +75,7 @@ public sealed class AccountLifecycleTests(EmailApi api) : IClassFixture<EmailApi
     {
         var account = await ConfirmedAccountAsync();
 
-        var requested = await OkAsync(HttpMethod.Put, $"{Path}/deletion", account, new { content = "delete" });
+        var requested = await OkAsync(HttpMethod.Put, $"{_path}/deletion", account, new { content = "delete" });
         Assert.Equal("delete", requested.GetProperty("content").GetString());
         Assert.Equal(
             api.Time.GetUtcNow() + AccountLifecycleRules.ErasureDelay, requested.GetProperty("erasureAt").GetDateTimeOffset());
@@ -83,7 +83,7 @@ public sealed class AccountLifecycleTests(EmailApi api) : IClassFixture<EmailApi
 
         api.Time.Advance(AccountLifecycleRules.ErasureDelay - TimeSpan.FromHours(1));
         await EraseDueAsync();
-        var restored = await OkAsync(HttpMethod.Delete, $"{Path}/deletion", account);
+        var restored = await OkAsync(HttpMethod.Delete, $"{_path}/deletion", account);
         Assert.Equal(JsonValueKind.Null, restored.GetProperty("deletionRequestedAt").ValueKind);
         await EventuallyAsync(account, AccountEventNames.Unfrozen);
 
@@ -99,7 +99,7 @@ public sealed class AccountLifecycleTests(EmailApi api) : IClassFixture<EmailApi
     public async Task AfterTheWaitingPeriodTheAccountIsErasedWithTheChoice(string content)
     {
         var account = await ConfirmedAccountAsync();
-        await OkAsync(HttpMethod.Put, $"{Path}/deletion", account, new { content });
+        await OkAsync(HttpMethod.Put, $"{_path}/deletion", account, new { content });
 
         api.Time.Advance(AccountLifecycleRules.ErasureDelay + TimeSpan.FromMinutes(1));
         await EraseDueAsync();
@@ -107,7 +107,7 @@ public sealed class AccountLifecycleTests(EmailApi api) : IClassFixture<EmailApi
         Assert.False(await ExistsAsync(account));
         var deleted = (AccountDeleted)(await EventuallyAsync(account, AccountEventNames.Deleted)).Message;
         Assert.Equal(content, deleted.Content);
-        using var gone = await api.SendAsync(HttpMethod.Get, Path, account);
+        using var gone = await api.SendAsync(HttpMethod.Get, _path, account);
         Assert.Equal(HttpStatusCode.Unauthorized, gone.StatusCode);
     }
 
@@ -116,9 +116,9 @@ public sealed class AccountLifecycleTests(EmailApi api) : IClassFixture<EmailApi
     {
         var account = await ConfirmedAccountAsync();
 
-        using var guest = await api.SendAsync(HttpMethod.Put, $"{Path}/freeze", null);
-        using var invalid = await api.SendAsync(HttpMethod.Put, $"{Path}/deletion", account, new { content = "sell" });
-        var state = await OkAsync(HttpMethod.Get, Path, account);
+        using var guest = await api.SendAsync(HttpMethod.Put, $"{_path}/freeze", null);
+        using var invalid = await api.SendAsync(HttpMethod.Put, $"{_path}/deletion", account, new { content = "sell" });
+        var state = await OkAsync(HttpMethod.Get, _path, account);
 
         Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
