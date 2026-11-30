@@ -45,6 +45,8 @@ services:
       # redirect of the web client; the keys are secrets of the stand (docs/CONFIG.md).
       Identity__Issuer: ${SITE_URL:?set in the env file}/
       Identity__Clients__Web__RedirectUris: ${SITE_URL:?set in the env file}/auth/callback
+      # The admin panel signs in as its own public client (#160, ADR-0170) and comes back to its /auth/callback.
+      Identity__Clients__Admin__RedirectUris: https://${ADMIN_ADDRESS:?set in the env file}/auth/callback
       Identity__SigningKey: ${IDENTITY_SIGNING_KEY:?set in the env file}
       Identity__EncryptionKey: ${IDENTITY_ENCRYPTION_KEY:?set in the env file}
       # The stand's S3 bucket of media (ADR-0030): any S3-compatible service, chosen by the owner (docs/DEPLOY.md).
@@ -342,6 +344,10 @@ configs:
       }
       {$$ADMIN_ADDRESS} {
         encode
+        # The admin panel calls the API, the discovery document and the token endpoints on its own origin (ADR-0170),
+        # so its CSP stays connect-src 'self' and the API needs no CORS; it signs in and out at the site's address.
+        @api path /api/* /.well-known/openid-configuration /connect/token /connect/revoke
+        reverse_proxy @api api:8080
         reverse_proxy admin:8080
       }
       {$$GRAFANA_ADDRESS} {

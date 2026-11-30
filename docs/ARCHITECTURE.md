@@ -27,7 +27,7 @@ backend/                   решение .NET (Platform.slnx)
   tests/ArchitectureFixtures/  модули-образцы с нарочным нарушением границ (Platform.Architecture.Tests)
   tools/Seed/              Platform.Seed — команда демо-данных: dotnet run --project backend/tools/Seed (ADR-0009)
 frontend/                  веб-клиент на Nuxt 3 (Vue 3, TypeScript); api/ — типизированный клиент API (ADR-0014)
-admin/                     админ-панель на Vue 3 + Vite (TypeScript); src/api/ — клиент API (ADR-0014)
+admin/                     админ-панель на Vue 3 + Vite (TypeScript); src/api/ — клиент API (ADR-0014), src/auth/ — вход (ADR-0170)
 brand/                     временный бренд: название, знак, палитра, набор иконок — brand.json (ADR-0011);
                            дизайн-токены tokens.json → tokens.css и правила линтера стилей (ADR-0012)
 tools/                     инструменты не на .NET: фейковые сервисы (появится в своих задачах)
@@ -222,6 +222,13 @@ Content-Security-Policy ([ADR-0141](adr/0141-content-security-policy.md)): ст�
 `csp.imageOrigins`, режим `csp.mode`), текст политики — `frontend/server/utils/csp.ts`; админка — `admin/csp.ts`,
 отдают `admin/nginx.conf` и `vite preview`. Новый внешний источник добавляется в политику, иначе сквозной тест
 упадёт на нарушении.
+
+Вход в админку ([ADR-0170](adr/0170-admin-panel-sign-in.md)): панель — публичный клиент `admin` провайдера, сама
+проходит authorization code flow с PKCE в браузере (`admin/src/auth/session.ts`), токены держит только в памяти.
+Сессию укорачивает провайдер (свои сроки токенов клиента в `OidcClients`, вход не старше 12 часов) и он же выдаёт
+код только модераторам и выше; разделы панель показывает по правам из `GET /api/v1/account/roles`
+(`admin/src/access.ts`). API, discovery и токены панель зовёт на своём адресе: Caddy под `ADMIN_ADDRESS` (и прокси
+Vite локально и в сквозных тестах) передаёт их API, поэтому её CSP — `connect-src 'self'`, а CORS не нужен.
 
 ## Настройки и секреты
 

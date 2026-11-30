@@ -53,7 +53,10 @@ Caddy, а также телеметрия (ниже). Наружу смотри�
   (WebSocket проходит через Caddy без настроек, ADR-0019) → `api` (`/metrics` наружу не отдаётся), остальное →
   `frontend`; `/img/*` → `imgproxy` (ресайз и конвертация изображений по подписанным ссылкам, ADR-0037; бакет
   он читает тем же ключом `MEDIA_STORAGE_*`, ответы кэшируются на год — CDN можно поставить перед сайтом);
-- `ADMIN_ADDRESS` (например `admin.stage.example.org`) → `admin`;
+- `ADMIN_ADDRESS` (например `admin.stage.example.org`): `/api/*`, `/.well-known/openid-configuration`,
+  `/connect/token` и `/connect/revoke` → `api` (панель зовёт API и токены на своём адресе, ADR-0170), остальное →
+  `admin`. Клиент `admin` провайдера регистрируется с адресом возврата `https://<ADMIN_ADDRESS>/auth/callback`
+  (`Identity__Clients__Admin__RedirectUris` в compose-файле); войти в панель могут только модераторы и выше;
 - `GRAFANA_ADDRESS` (например `grafana.stage.example.org`) → `grafana` (вход только паролем администратора).
 
 Хосты бэкенда работают в окружении `Staging`: секрет в файле настроек там — ошибка запуска (ADR-0007). Строки
@@ -169,7 +172,8 @@ docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrat
 `roles` печатает держателей ролей, `roles audit` — последние 200 строк журнала. Роль действует со следующего запроса,
 перевходить не нужно. Каждая выдача и снятие пишется в журнал `identity.role_audit` с источником `command`; последнего
 администратора снять нельзя — сначала выдайте роль другому. Дальше роли меняет администратор через API
-`/api/v1/admin/roles` (будущая админ-панель).
+`/api/v1/admin/roles` (раздел «Роли» админ-панели — #167). В панель (`https://<ADMIN_ADDRESS>/`) входят тем же
+аккаунтом, что на сайте; без роли от модератора и выше она отвечает «Нет доступа».
 
 ## Проверка
 

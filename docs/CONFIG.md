@@ -405,5 +405,9 @@ ADR-0125) и oles (роли платформы, [ADR-0168](adr/0168-roles-and-p
   Токены хранит только сервер Nuxt — в Redis под ключами `site:auth-sessions:*` со сроком жизни сессии (ADR-0024);
   браузер получает cookie `auth.session` (HttpOnly, SameSite=Lax, Secure на HTTPS) с одним случайным идентификатором
   сессии.
-- `admin/` настроек пока не читает. Когда появятся — через `VITE_*` на этапе сборки; секретов в админке нет.
-  Её Content-Security-Policy постоянна (`admin/csp.ts`, только свои источники, ADR-0141).
+- `admin/` настроек не читает: API, discovery и токены провайдера она зовёт на своём адресе — на стенде их
+  передаёт Caddy, локально прокси Vite на `http://localhost:5103` (`ADMIN_API_PROXY` меняет адрес; так сквозные тесты
+  подменяют его фейком), а адреса входа и выхода берёт из discovery (ADR-0170). Клиент `admin` регистрирует
+  `Identity:Clients:Admin:RedirectUris` (на стенде `https://<ADMIN_ADDRESS>/auth/callback`, в Development
+  `http://localhost:5173/auth/callback`). Секретов в админке нет. Её Content-Security-Policy постоянна
+  (`admin/csp.ts`, только свои источники, ADR-0141).

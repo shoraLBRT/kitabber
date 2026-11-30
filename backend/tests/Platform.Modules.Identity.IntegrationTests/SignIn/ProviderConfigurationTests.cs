@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
+using OpenIddict.Abstractions;
 using Platform.Configuration;
 using Platform.Modules.Identity.SignIn;
 
@@ -89,6 +90,37 @@ public sealed class ProviderConfigurationTests
         Assert.Null(web.ClientSecret);
         Assert.Contains("ft:pkce", web.Requirements);
         Assert.Equal(["https://example.org/auth/callback", "http://localhost:3000/auth/callback"], web.RedirectUris.Select(u => u.ToString()));
+    }
+
+    [Fact]
+    public void AdminPanelHasItsOwnShorterTokenLifetimes()
+    {
+        var clients = OidcClients.FromConfiguration(Settings(new()
+        {
+            [IdentitySettings.WebRedirectUrisKey] = "https://example.org/auth/callback",
+            [IdentitySettings.AdminRedirectUrisKey] = "https://admin.example.org/auth/callback",
+        }));
+
+        var web = clients.Single(c => c.ClientId == OidcClients.WebClientId);
+        var admin = clients.Single(c => c.ClientId == OidcClients.AdminClientId);
+        Assert.Empty(web.Settings);
+        Assert.Equal("00:05:00", admin.Settings[OpenIddictConstants.Settings.TokenLifetimes.AccessToken]);
+        Assert.Equal("01:00:00", admin.Settings[OpenIddictConstants.Settings.TokenLifetimes.RefreshToken]);
+        Assert.True(OidcClients.AdminRefreshTokenLifetime < IdentityModule.RefreshTokenLifetime);
+        Assert.Equal(["https://admin.example.org/"], admin.PostLogoutRedirectUris.Select(u => u.ToString()));
+    }
+
+    [Theory]
+    [InlineData(null, false, null)]
+    [InlineData(60L, false, 60.0)]
+    [InlineData(null, true, 43200.0)]
+    [InlineData(600L, true, 600.0)]
+    [InlineData(86400L, true, 43200.0)]
+    public void AdminPanelCapsTheSignInAge(long? requested, bool admin, double? expectedSeconds)
+    {
+        Assert.Equal(
+            expectedSeconds,
+            OidcClients.SignInMaxAge(admin ? OidcClients.AdminClientId : OidcClients.WebClientId, requested)?.TotalSeconds);
     }
 
     [Theory]

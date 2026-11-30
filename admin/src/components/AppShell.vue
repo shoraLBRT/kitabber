@@ -1,0 +1,187 @@
+<script setup lang="ts">
+// The shell of the panel (#160): the header with the account and the sign-out, the navigation of the sections the
+// account's rights open, and the open section. On a phone the navigation is a row of tabs above the section.
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { LogOut, ScrollText, ShieldAlert, Users } from 'lucide-vue-next'
+import BrandLogo from './BrandLogo.vue'
+import JournalSection from './JournalSection.vue'
+import type { ApiClient } from '../api/client'
+import { roleTitle, sectionFor, visibleSections, type SectionId } from '../access'
+
+const props = defineProps<{
+  api: ApiClient
+  roles: string[]
+  permissions: string[]
+  busy?: boolean
+}>()
+defineEmits<{ 'sign-out': [] }>()
+
+const icons = { moderation: ShieldAlert, roles: Users, journal: ScrollText } satisfies Record<
+  SectionId,
+  unknown
+>
+const nav = computed(() => visibleSections(props.permissions))
+const hash = ref(window.location.hash)
+const current = computed(() => sectionFor(hash.value, props.permissions))
+const onHash = () => (hash.value = window.location.hash)
+onMounted(() => window.addEventListener('hashchange', onHash))
+onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
+</script>
+
+<template>
+  <div class="shell">
+    <header class="shell__header">
+      <BrandLogo />
+      <div class="shell__account">
+        <span class="shell__role" data-testid="account-role">{{ roleTitle(roles) }}</span>
+        <button type="button" class="shell__sign-out" :disabled="busy" @click="$emit('sign-out')">
+          <LogOut :size="16" aria-hidden="true" />
+          Выйти
+        </button>
+      </div>
+    </header>
+    <nav class="shell__nav" aria-label="Разделы">
+      <a
+        v-for="section in nav"
+        :key="section.id"
+        class="shell__link"
+        :href="`#${section.id}`"
+        :aria-current="section.id === current?.id ? 'page' : undefined"
+      >
+        <component :is="icons[section.id]" :size="18" aria-hidden="true" />
+        {{ section.title }}
+      </a>
+    </nav>
+    <main v-if="current" class="shell__main">
+      <h1 class="shell__title">{{ current.title }}</h1>
+      <JournalSection v-if="current.id === 'journal'" :api="api" />
+      <p v-else class="shell__placeholder" :data-issue="current.issue">
+        Раздел появится в следующих версиях панели.
+      </p>
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.shell {
+  display: grid;
+  grid-template-areas:
+    'header header'
+    'nav main';
+  grid-template-columns: var(--size-menu) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.shell__header {
+  display: flex;
+  grid-area: header;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--size-border) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.shell__account {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+}
+
+.shell__role {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell__sign-out {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--size-touch);
+  padding: 0 var(--space-3);
+  border: var(--size-border) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.shell__nav {
+  display: flex;
+  flex-direction: column;
+  grid-area: nav;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-3);
+  border-right: var(--size-border) solid var(--color-border);
+}
+
+.shell__link {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: var(--size-touch);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.shell__link:hover {
+  background: var(--color-surface-subtle);
+}
+
+.shell__link[aria-current='page'] {
+  background: var(--color-surface-subtle);
+  font-weight: var(--font-weight-medium);
+}
+
+.shell__main {
+  grid-area: main;
+  min-width: 0;
+  padding: var(--space-6);
+}
+
+.shell__title {
+  margin: 0 0 var(--space-5);
+  font-size: var(--font-size-2xl);
+  line-height: var(--line-height-tight);
+}
+
+.shell__placeholder {
+  color: var(--color-muted);
+}
+
+@media (width < 768px) {
+  .shell {
+    grid-template-areas:
+      'header'
+      'nav'
+      'main';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .shell__nav {
+    flex-direction: row;
+    padding: var(--space-2) var(--space-3);
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: var(--size-border) solid var(--color-border);
+  }
+
+  .shell__link {
+    flex: none;
+  }
+
+  .shell__main {
+    padding: var(--space-4);
+  }
+}
+</style>

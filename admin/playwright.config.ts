@@ -5,6 +5,8 @@ import { defineConfig, devices } from '@playwright/test'
 // Reports: JUnit XML for the verify summary; on a failure the trace and a screenshot stay in
 // artifacts/test-results/admin-e2e/failures (uploaded by CI as the test-results artifact).
 const port = 4174
+// e2e/sign-in.spec.ts addresses the fake by this port too.
+const fakePort = 4175
 const reports = '../artifacts/test-results/admin-e2e'
 
 export default defineConfig({
@@ -38,10 +40,22 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: `pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
-    url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
+  // The fake platform (provider and API, e2e/fake-platform.mjs) and the build, which forwards the panel's same-origin
+  // calls to it as Caddy forwards them to the API on the stand (ADR-0170).
+  webServer: [
+    {
+      command: 'node e2e/fake-platform.mjs',
+      url: `http://127.0.0.1:${fakePort}/`,
+      env: { FAKE_PLATFORM_PORT: String(fakePort), FAKE_ADMIN_ORIGIN: `http://127.0.0.1:${port}` },
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      command: `pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+      url: `http://127.0.0.1:${port}`,
+      env: { ADMIN_API_PROXY: `http://127.0.0.1:${fakePort}` },
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+  ],
 })
