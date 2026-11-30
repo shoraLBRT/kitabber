@@ -450,11 +450,20 @@ export function withPinned(comments: readonly Comment[], id: string | null): Com
   return [...marked.slice(at, end), ...marked.slice(0, at), ...marked.slice(end)]
 }
 
+/**
+ * The person's own answers about the post's comments (E09-05): `ids` take «Редактировать» and «Удалить»; `held` are
+ * their comments the antispam holds for a moderator (E15-23a, ADR-0183), hidden from the tree read without the token,
+ * which the page puts back for them marked «На проверке».
+ */
+export type OwnComments = {
+  ids: string[]
+  closed?: CommentsClosed | null
+  postAuthor?: boolean
+  held?: Comment[]
+}
+
 /** The person's comments under the post, which take «Редактировать» and «Удалить»; none when they cannot be read. */
-export async function loadOwnComments(
-  client: ApiClient,
-  postId: string,
-): Promise<{ ids: string[]; closed?: CommentsClosed | null; postAuthor?: boolean }> {
+export async function loadOwnComments(client: ApiClient, postId: string): Promise<OwnComments> {
   try {
     const { data } = await client.GET('/api/v1/posts/{postId}/comments/mine', {
       params: { path: { postId } },
@@ -462,7 +471,12 @@ export async function loadOwnComments(
     // Whether the person may write (E05-24, ADR-0150): the tree is read without their token, so it comes here; so
     // does whether they wrote the post, which lets them pin a comment (E09-12, ADR-0167).
     return data
-      ? { ids: data.ids, closed: commentsClosedOf(data.closed), postAuthor: data.postAuthor === true }
+      ? {
+          ids: data.ids,
+          closed: commentsClosedOf(data.closed),
+          postAuthor: data.postAuthor === true,
+          held: data.held ?? [],
+        }
       : { ids: [] }
   } catch {
     return { ids: [] }

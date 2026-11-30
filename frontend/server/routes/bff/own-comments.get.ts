@@ -4,15 +4,14 @@
 // them comes whether the person may write under the post (E05-24, ADR-0150), which the tree read in the browser,
 // without the token, cannot tell; a guest gets nothing and the tree's answer stands. `postAuthor`: the person wrote the
 // post, so the comments' menus offer «Закрепить» (E09-12, ADR-0167).
-import { loadOwnComments, type CommentsClosed } from '~/api/comments'
+// `held`: the person's comments the antispam holds (E15-23a, ADR-0183), which only they see, marked «На проверке».
+import { loadOwnComments, type OwnComments } from '~/api/comments'
 
-export default defineEventHandler(
-  async (event): Promise<{ ids: string[]; closed?: CommentsClosed | null; postAuthor?: boolean }> => {
-    setResponseHeader(event, 'cache-control', 'private, no-store')
-    const postId = getQuery(event).postId
-    if (typeof postId !== 'string' || postId === '')
-      throw createError({ statusCode: 400, message: 'The post is missing' })
-    if (!event.context.auth) return { ids: [] }
-    return loadOwnComments(ownApiClient(event), postId)
-  },
-)
+export default defineEventHandler(async (event): Promise<OwnComments> => {
+  setResponseHeader(event, 'cache-control', 'private, no-store')
+  const postId = getQuery(event).postId
+  if (typeof postId !== 'string' || postId === '')
+    throw createError({ statusCode: 400, message: 'The post is missing' })
+  if (!event.context.auth) return { ids: [] }
+  return loadOwnComments(ownApiClient(event), postId)
+})

@@ -34,7 +34,7 @@ import {
   type CommentEdit,
   type CommentSend,
   type CommentSort,
-  type CommentsClosed,
+  type OwnComments,
   type CommentsState,
 } from '../api/comments'
 import type { Profile } from '../api/profiles'
@@ -90,8 +90,6 @@ async function arrival(postId: string, commentId: string): Promise<CommentArriva
     return { comment: null, own: [] }
   }
 }
-
-type OwnComments = { ids: string[]; closed?: CommentsClosed | null; postAuthor?: boolean }
 
 async function ownComments(postId: string): Promise<OwnComments> {
   try {
@@ -230,12 +228,22 @@ export function useComments(postId: () => string, branchId: () => string | null 
 
   async function addOwn() {
     if (!account.value.signedIn) return
-    const { ids, closed, postAuthor: author } = await ownComments(postId())
+    const { ids, closed, postAuthor: author, held = [] } = await ownComments(postId())
     own.value = { ...own.value, ...Object.fromEntries(ids.map((id) => [id, true as const])) }
     ownRead.value = true
     postAuthor.value = author === true
     // The person's own answer to who may write (ADR-0150) replaces the tree's, read without their token.
     if (closed !== undefined && state.value.status === 'found') state.value = { ...state.value, closed }
+    // Their comments the antispam holds (E15-23a, ADR-0183) go back where the tree puts them, marked «На проверке»;
+    // a branch's own screen takes only the replies under it.
+    const shown = branchId() === null ? held : held.filter((comment) => comment.parentId !== null)
+    update((comments) =>
+      shown.reduce(
+        (tree, comment) =>
+          tree.some((c) => c.id === comment.id) ? tree : withComment(tree, comment, sort.value),
+        comments,
+      ),
+    )
   }
 
   /** The reader blocked `accountId` (E11-06): that author's comments fold at once. */
@@ -283,6 +291,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
       attachments: localAttachments(drafts),
       mentions: {},
       pinned: false,
+      underReview: false,
     }
     failures.value = Object.fromEntries(Object.entries(failures.value).filter(([key]) => key !== target))
     pending.value = { ...pending.value, [local.id]: true }

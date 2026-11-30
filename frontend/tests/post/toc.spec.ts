@@ -115,6 +115,7 @@ describe('PostView with a table of contents', () => {
     revision: 1,
     comments: 'everyone',
     readingMinutes: 7,
+    underReview: false,
     ...extra,
   })
   const found = (p: Post): PostLookup => ({

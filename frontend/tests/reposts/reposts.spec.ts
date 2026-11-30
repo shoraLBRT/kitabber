@@ -66,6 +66,7 @@ function post(extra: Partial<Post> = {}): Post {
     revision: 1,
     comments: 'everyone',
     readingMinutes: 0,
+    underReview: false,
     ...extra,
   }
 }
