@@ -14,6 +14,8 @@
 // Password (E03-05): POST /api/v1/password-reset and /{id}/confirmation, PUT /api/v1/account/password.
 // Email (E03-06): GET/PUT /api/v1/account/email and POST /api/v1/account/email/confirmation; see accountEmailRoute.
 // Devices (E03-09): GET /api/v1/account/sessions, DELETE /{id}, POST /sign-out-others; see accountSessionsRoute.
+// Freezing and deletion (E03-11): GET /api/v1/account/lifecycle, PUT/DELETE /freeze and /deletion; see
+// accountLifecycleRoute.
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 
@@ -726,6 +728,36 @@ function accountSessionsRoute(request, response, url) {
     sessions.filter((s) => s.id !== id),
   )
   return send(response, 204)
+}
+
+// Freezing and deleting the account (E03-11): GET /api/v1/account/lifecycle, PUT/DELETE /freeze and /deletion, kept per
+// client address. The waiting period is 30 days, as the API's.
+const accountLifecycles = new Map() // client address -> { frozenAt, deletionRequestedAt, erasureAt, content }
+
+async function accountLifecycleRoute(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const client = clientOf(request)
+  const state = accountLifecycles.get(client) ?? {
+    frozenAt: null,
+    deletionRequestedAt: null,
+    erasureAt: null,
+    content: null,
+  }
+  const now = new Date()
+  if (url.pathname.endsWith('/freeze'))
+    state.frozenAt = request.method === 'PUT' ? (state.frozenAt ?? now.toISOString()) : null
+  if (url.pathname.endsWith('/deletion') && request.method === 'DELETE')
+    Object.assign(state, { deletionRequestedAt: null, erasureAt: null, content: null })
+  if (url.pathname.endsWith('/deletion') && request.method === 'PUT') {
+    const { content } = JSON.parse((await readBody(request)) || '{}')
+    if (content !== 'anonymize' && content !== 'delete')
+      return send(response, 400, { status: 400, errors: { content: ['anonymize или delete'] } })
+    state.deletionRequestedAt ??= now.toISOString()
+    state.erasureAt = new Date(Date.parse(state.deletionRequestedAt) + 30 * 86_400_000).toISOString()
+    state.content = content
+  }
+  accountLifecycles.set(client, state)
+  return send(response, 200, state)
 }
 
 function send(response, status, body, type = 'application/json') {
@@ -3950,6 +3982,12 @@ createServer(async (request, response) => {
     (url.pathname.startsWith('/api/v1/account/sessions/') && request.method === 'DELETE')
   )
     return accountSessionsRoute(request, response, url)
+  if (
+    (url.pathname === '/api/v1/account/lifecycle' && request.method === 'GET') ||
+    (['/api/v1/account/lifecycle/freeze', '/api/v1/account/lifecycle/deletion'].includes(url.pathname) &&
+      ['PUT', 'DELETE'].includes(request.method))
+  )
+    return accountLifecycleRoute(request, response, url)
   if (
     (url.pathname === '/api/v1/preferences/me/blocks' && request.method === 'GET') ||
     (url.pathname.startsWith('/api/v1/preferences/me/blocks/') && ['PUT', 'DELETE'].includes(request.method))
