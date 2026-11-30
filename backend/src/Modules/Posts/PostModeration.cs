@@ -1,0 +1,115 @@
+using Microsoft.EntityFrameworkCore;
+using Platform.Messaging;
+using Platform.Modules.Posts.Contracts;
+
+namespace Platform.Modules.Posts;
+
+/// <summary>
+/// <see cref="IPostModeration"/> over the schema <c>posts</c> (E15-04, ADR-0169). Each change is saved with the same
+/// <see cref="PostChanged"/> event as the author's own action (search follows, ADR-0094) and drops the cached feed pages
+/// (ADR-0080). Taking off and publishing again announce nothing new: the post was announced at its first publication.
+/// </summary>
+internal sealed class PostModeration(
+    PostsDbContext db, IModuleOutbox<PostsDbContext> outbox, FeedPageCache feed, TimeProvider time) : IPostModeration
+{
+    public async Task<ModeratedPost?> FindAsync(Guid postId, CancellationToken cancellationToken) =>
+        await db.Posts.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.Id == postId)
+            .Select(p => new ModeratedPost(
+                p.Id,
+                p.BlogId,
+                p.AuthorAccountId,
+                p.Status == PostStatus.Published,
+                p.DeletedAt != null,
+                p.RepostOfPostId != null))
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<bool> HoldAsync(Guid postId, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null || post.IsRepost || post.Status != PostStatus.Published)
+        {
+            return false;
+        }
+
+        post.Hold(time.GetUtcNow());
+        return await SaveAsync(post, cancellationToken);
+    }
+
+    public async Task<bool> ReleaseAsync(Guid postId, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null || !post.IsHeldByModeration)
+        {
+            return false;
+        }
+
+        post.Release();
+        if (post.IsUnpublished)
+        {
+            // Published again as it was taken off (ADR-0155): a version of what readers see, announced to no one.
+            post.Publish(time.GetUtcNow());
+            await PostVersions.RecordAsync(db, post, PostVersionKind.Republished, post.UpdatedAt, ct: cancellationToken);
+        }
+
+        return await SaveAsync(post, cancellationToken);
+    }
+
+    public async Task<bool> DeleteAsync(Guid postId, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null)
+        {
+            return false;
+        }
+
+        post.Delete(time.GetUtcNow());
+        return await SaveAsync(post, cancellationToken);
+    }
+
+    public async Task<bool> RestoreAsync(Guid postId, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.IgnoreQueryFilters().SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null || !post.IsDeleted)
+        {
+            return false;
+        }
+
+        post.Restore();
+        return await SaveAsync(post, cancellationToken);
+    }
+
+    public async Task<bool> MoveAsync(Guid postId, Guid blogId, Guid? barredBlogId, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.IgnoreQueryFilters().SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null)
+        {
+            return false;
+        }
+
+        post.MoveByModeration(blogId, barredBlogId, time.GetUtcNow());
+        return await SaveAsync(post, cancellationToken);
+    }
+
+    public async Task<bool> PurgeAsync(Guid postId, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.IgnoreQueryFilters().SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null)
+        {
+            return false;
+        }
+
+        post.Purge(time.GetUtcNow());
+        // What the author wrote goes with every version of it.
+        db.PostVersions.RemoveRange(await db.PostVersions.Where(v => v.PostId == postId).ToListAsync(cancellationToken));
+        return await SaveAsync(post, cancellationToken);
+    }
+
+    private async Task<bool> SaveAsync(Post post, CancellationToken ct)
+    {
+        await outbox.Publish(new PostChanged(post.Id, time.GetUtcNow()), ct);
+        await db.SaveChangesAsync(ct);
+        await feed.InvalidateAsync(ct);
+        return true;
+    }
+}

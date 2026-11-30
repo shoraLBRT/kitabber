@@ -1,0 +1,209 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Platform.Messaging;
+using Platform.Modules.Blogs.Contracts;
+using Platform.Modules.Moderation.Contracts;
+using Platform.Modules.Posts.Contracts;
+
+namespace Platform.Modules.Moderation;
+
+/// <summary>How putting or lifting a sanction ended.</summary>
+public enum SanctionOutcome
+{
+    Done,
+    PostNotFound,
+    PostDeleted,
+    NotApplicable,
+    NotInTopic,
+    AlreadyApplied,
+    NotApplied,
+}
+
+/// <summary>
+/// The sanctions of posts (E15-04, ADR-0169). Putting one writes the sanction, its journal line and the event that tells
+/// the author in one transaction of the schema <c>moderation</c>, then changes the post through
+/// <see cref="IPostModeration"/> before the transaction commits: a post the change does not apply to rolls everything
+/// back, and two moderators putting the same sanction at once meet the unique index — one wins, the other is told it is
+/// already there. Lifting is the same in reverse and never fails on the post's side: the post may have changed since.
+/// </summary>
+public sealed class PostSanctions(
+    ModerationDbContext db,
+    IModuleOutbox<ModerationDbContext> outbox,
+    IPostModeration posts,
+    IBlogDirectory blogs,
+    TimeProvider time)
+{
+    /// <summary>The sanctions that hold on <paramref name="postId"/>, oldest first.</summary>
+    public async Task<IReadOnlyList<Sanction>> HoldingAsync(Guid postId, CancellationToken ct) =>
+        await db.Sanctions.AsNoTracking()
+            .Where(s => s.PostId == postId && s.LiftedAt == null)
+            .OrderBy(s => s.AppliedAt)
+            .ToListAsync(ct);
+
+    /// <summary>Puts the sanction <paramref name="kind"/> (a reversible one) on the post; the reason is checked first.</summary>
+    public async Task<(SanctionOutcome Outcome, Sanction? Sanction)> PutAsync(
+        Guid postId, string kind, string reason, string? note, Guid moderator, CancellationToken ct)
+    {
+        var post = await posts.FindAsync(postId, ct);
+        if (post is null)
+        {
+            return (SanctionOutcome.PostNotFound, null);
+        }
+
+        if (post.Deleted)
+        {
+            return (SanctionOutcome.PostDeleted, null);
+        }
+
+        Guid? personalBlog = null;
+        switch (kind)
+        {
+            case SanctionKinds.FeedExclusion when !post.Published:
+            case SanctionKinds.Unpublishing when !post.Published || post.IsRepost:
+                return (SanctionOutcome.NotApplicable, null);
+            case SanctionKinds.TopicRemoval:
+                if ((await blogs.FindAsync(post.BlogId, ct))?.Kind != BlogKind.Topic)
+                {
+                    return (SanctionOutcome.NotInTopic, null);
+                }
+
+                personalBlog = (await blogs.EnsurePersonalBlogAsync(post.AuthorAccountId, ct)).Id;
+                break;
+        }
+
+        if (await db.Sanctions.AnyAsync(s => s.PostId == postId && s.Kind == kind && s.LiftedAt == null, ct))
+        {
+            return (SanctionOutcome.AlreadyApplied, null);
+        }
+
+        var now = time.GetUtcNow();
+        var sanction = Sanction.Put(
+            postId,
+            post.AuthorAccountId,
+            kind,
+            reason,
+            note,
+            kind == SanctionKinds.TopicRemoval ? post.BlogId : null,
+            moderator,
+            now);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        db.Sanctions.Add(sanction);
+        db.Journal.Add(JournalEntry.Of(sanction, JournalAction.Applied, moderator, now));
+        await outbox.Publish(
+            new PostSanctioned(sanction.Id, postId, post.AuthorAccountId, kind, TitleOf(reason), note, now), ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ModerationDbContext.HoldingIndex,
+        })
+        {
+            return (SanctionOutcome.AlreadyApplied, null);
+        }
+
+        var changed = kind switch
+        {
+            SanctionKinds.Unpublishing => await posts.HoldAsync(postId, ct),
+            SanctionKinds.Deletion => await posts.DeleteAsync(postId, ct),
+            SanctionKinds.TopicRemoval => await posts.MoveAsync(postId, personalBlog!.Value, post.BlogId, ct),
+            // The feeds leave it out by the sanction itself (ModerationFeedExclusions): the post does not change.
+            _ => true,
+        };
+        if (!changed)
+        {
+            return (SanctionOutcome.NotApplicable, null);
+        }
+
+        await transaction.CommitAsync(ct);
+        return (SanctionOutcome.Done, sanction);
+    }
+
+    /// <summary>Lifts the sanction <paramref name="kind"/> that holds on the post and undoes what it did.</summary>
+    public async Task<SanctionOutcome> LiftAsync(Guid postId, string kind, Guid moderator, CancellationToken ct)
+    {
+        var sanction = await db.Sanctions
+            .SingleOrDefaultAsync(s => s.PostId == postId && s.Kind == kind && s.LiftedAt == null, ct);
+        if (sanction is null)
+        {
+            return SanctionOutcome.NotApplied;
+        }
+
+        var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        sanction.Lift(moderator, now);
+        db.Journal.Add(JournalEntry.Of(sanction, JournalAction.Lifted, moderator, now));
+        await outbox.Publish(new PostSanctionLifted(sanction.Id, postId, sanction.AuthorAccountId, kind, now), ct);
+        await db.SaveChangesAsync(ct);
+        switch (kind)
+        {
+            case SanctionKinds.Unpublishing:
+                await posts.ReleaseAsync(postId, ct);
+                break;
+            case SanctionKinds.Deletion:
+                await posts.RestoreAsync(postId, ct);
+                break;
+            case SanctionKinds.TopicRemoval:
+                await MoveBackAsync(postId, sanction.FromBlogId, ct);
+                break;
+        }
+
+        await transaction.CommitAsync(ct);
+        return SanctionOutcome.Done;
+    }
+
+    /// <summary>
+    /// Erases the post for good (an admin's right): the sanctions that hold on it end with it, the journal keeps the
+    /// purge, and the author is told.
+    /// </summary>
+    public async Task<SanctionOutcome> PurgeAsync(
+        Guid postId, string reason, string? note, Guid admin, CancellationToken ct)
+    {
+        var post = await posts.FindAsync(postId, ct);
+        if (post is null)
+        {
+            return SanctionOutcome.PostNotFound;
+        }
+
+        var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        foreach (var holding in await db.Sanctions.Where(s => s.PostId == postId && s.LiftedAt == null).ToListAsync(ct))
+        {
+            // Nothing is left to lift: the sanction ends with the post, without a notification of its own.
+            holding.Lift(admin, now);
+        }
+
+        db.Journal.Add(JournalEntry.OfPurge(postId, post.AuthorAccountId, reason, note, admin, now));
+        await outbox.Publish(
+            new PostSanctioned(
+                Guid.CreateVersion7(now), postId, post.AuthorAccountId, SanctionKinds.Purge, TitleOf(reason), note, now),
+            ct);
+        await db.SaveChangesAsync(ct);
+        await posts.PurgeAsync(postId, ct);
+        await transaction.CommitAsync(ct);
+        return SanctionOutcome.Done;
+    }
+
+    /// <summary>The newest lines of the journal, of one post or of all.</summary>
+    public async Task<IReadOnlyList<JournalEntry>> JournalAsync(Guid? postId, int limit, CancellationToken ct) =>
+        await db.Journal.AsNoTracking()
+            .Where(e => postId == null || e.PostId == postId)
+            .OrderByDescending(e => e.Id)
+            .Take(Math.Clamp(limit, 1, ModerationEndpoints.MaxJournalLines))
+            .ToListAsync(ct);
+
+    private static string TitleOf(string reason) => SanctionReasons.Find(reason)?.Title ?? reason;
+
+    // Back into the topic it was removed from; a topic that is gone meanwhile leaves the post where it is, unbarred.
+    private async Task MoveBackAsync(Guid postId, Guid? topicId, CancellationToken ct)
+    {
+        if (await posts.FindAsync(postId, ct) is not { } post)
+        {
+            return;
+        }
+
+        var topic = topicId is { } id ? await blogs.FindAsync(id, ct) : null;
+        await posts.MoveAsync(postId, topic?.Kind == BlogKind.Topic ? topic.Id : post.BlogId, null, ct);
+    }
+}

@@ -36,6 +36,15 @@ public enum NotificationType
 
     /// <summary>Someone published a post in reply to the recipient's post (E07-10, ADR-0163).</summary>
     PostReply = 10,
+
+    /// <summary>
+    /// A moderator put a sanction on the recipient's post (E15-04, ADR-0169), with its kind and reason; no actor is
+    /// named — the row is from «Модерация».
+    /// </summary>
+    ModerationSanction = 11,
+
+    /// <summary>A moderator lifted a sanction of the recipient's post (E15-04, ADR-0169).</summary>
+    ModerationSanctionLifted = 12,
 }
 
 /// <summary>
@@ -67,6 +76,18 @@ public sealed class Notification
 
     /// <summary>The reaction, as the client names it (<c>like</c>); <c>null</c> for the other types.</summary>
     public string? ReactionKind { get; init; }
+
+    /// <summary>
+    /// The sanction of a moderation notification (E15-04, ADR-0169): one of the kinds of the Moderation module;
+    /// <c>null</c> for the other types.
+    /// </summary>
+    public string? Sanction { get; init; }
+
+    /// <summary>The name of the reason of a sanction put; <c>null</c> for the other types and a sanction lifted.</summary>
+    public string? Reason { get; init; }
+
+    /// <summary>The moderator's words to the author; <c>null</c> without any.</summary>
+    public string? ReasonNote { get; init; }
 
     /// <summary>The action, the same for every repeat of its event (<see cref="NotificationRules"/>).</summary>
     public string SourceKey { get; init; } = string.Empty;

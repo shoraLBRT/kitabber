@@ -29,7 +29,7 @@ public sealed record NotificationActorView(
 /// </summary>
 /// <param name="Id">The newest notification of the row; the client marks the row read by it.</param>
 /// <param name="Type">
-/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c>, <c>post_mention</c> or <c>post_reply</c>; the set grows
+/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c>, <c>post_mention</c>, <c>post_reply</c>, <c>moderation_sanction</c> or <c>moderation_sanction_lifted</c>; the set grows
 /// with the events of the spec, so a client shows an unknown type as a plain row.
 /// </param>
 /// <param name="Actor">Who acted last.</param>
@@ -44,6 +44,10 @@ public sealed record NotificationActorView(
 /// </param>
 /// <param name="Group">The row's key, the same while new notifications join it; the client keeps one row per key.</param>
 /// <param name="ActorCount">How many people the row stands for, 1 or more: «Имя и ещё 9» for 10.</param>
+/// <param name="Moderation">
+/// For <c>moderation_sanction</c> and <c>moderation_sanction_lifted</c>, the sanction and its reason; <c>null</c> for
+/// the other types. Such a row names no actor: it is from «Модерация».
+/// </param>
 public sealed record NotificationView(
     Guid Id,
     string Type,
@@ -55,7 +59,16 @@ public sealed record NotificationView(
     bool Read,
     Guid? BlogId = null,
     string Group = "",
-    int ActorCount = 1);
+    int ActorCount = 1,
+    NotificationModerationView? Moderation = null);
+
+/// <summary>What a moderation notification tells (E15-04, ADR-0169).</summary>
+/// <param name="Sanction">
+/// <c>feed_exclusion</c>, <c>topic_removal</c>, <c>unpublishing</c>, <c>deletion</c> or <c>purge</c>.
+/// </param>
+/// <param name="Reason">The name of the reason; <c>null</c> for a sanction lifted.</param>
+/// <param name="Note">The moderator's words to the author; <c>null</c> without any.</param>
+public sealed record NotificationModerationView(string Sanction, string? Reason, string? Note);
 
 /// <summary>The number of the signed-in account's unread rows of the feed: the counter of the header.</summary>
 /// <param name="Unread">How many rows of the feed have an unread notification (a group counts once).</param>
@@ -123,6 +136,8 @@ public sealed class NotificationEndpoints : IApiEndpoints
         NotificationType.TopicTransferOffer => "topic_transfer_offer",
         NotificationType.PostMention => "post_mention",
         NotificationType.PostReply => "post_reply",
+        NotificationType.ModerationSanction => "moderation_sanction",
+        NotificationType.ModerationSanctionLifted => "moderation_sanction_lifted",
         _ => type.ToString().ToLowerInvariant(),
     };
 
@@ -199,7 +214,8 @@ public sealed class NotificationEndpoints : IApiEndpoints
                 g.Unread == 0,
                 n.BlogId,
                 g.Key,
-                g.Actors);
+                g.Actors,
+                n.Sanction is { } sanction ? new NotificationModerationView(sanction, n.Reason, n.ReasonNote) : null);
         }).ToList();
         return TypedResults.Ok(new CursorPage<NotificationView>(views, result.NextCursor));
     }

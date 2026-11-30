@@ -71,8 +71,24 @@ export function badgeText(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
 
-/** The person who acted, as the row names them: the blog's name, else its nickname, else «Пользователь». */
-export function actorName(notification: Pick<Notification, 'actor'>): string {
+/** The types of a moderator's decision about the reader's post (E15-04, ADR-0169): from «Модерация», not a person. */
+const moderationTypes = new Set(['moderation_sanction', 'moderation_sanction_lifted'])
+
+const sanctions = ['feed_exclusion', 'topic_removal', 'unpublishing', 'deletion', 'purge'] as const
+
+/** Whether the row is a moderator's decision (E15-04): it names no person. */
+export function isModeration(notification: Partial<Pick<Notification, 'type'>>): boolean {
+  return moderationTypes.has(notification.type ?? '')
+}
+
+/**
+ * The person who acted, as the row names them: the blog's name, else its nickname, else «Пользователь»; a moderator's
+ * decision is from «Модерация» (E15-04).
+ */
+export function actorName(
+  notification: Pick<Notification, 'actor'> & Partial<Pick<Notification, 'type'>>,
+): string {
+  if (isModeration(notification)) return t('notifications.moderation')
   const { name, nickname } = notification.actor
   return name ?? (nickname ? `@${nickname}` : t('notifications.someone'))
 }
@@ -88,8 +104,16 @@ export function othersText(notification: Partial<Pick<Notification, 'actorCount'
  * «оценили вашу публикацию». An unknown type is a plain row.
  */
 export function actionText(
-  notification: Pick<Notification, 'type'> & Partial<Pick<Notification, 'actorCount'>>,
+  notification: Pick<Notification, 'type'> & Partial<Pick<Notification, 'actorCount' | 'moderation'>>,
 ): string {
+  if (isModeration(notification)) {
+    const sanction = sanctions.find((s) => s === notification.moderation?.sanction)
+    const lifted = notification.type === 'moderation_sanction_lifted'
+    if (!sanction || (lifted && sanction === 'purge')) return t('notifications.sanctionChanged')
+    return lifted
+      ? t(`notifications.sanctionLifted.${sanction as Exclude<typeof sanction, 'purge'>}`)
+      : t(`notifications.sanction.${sanction}`)
+  }
   if ((notification.actorCount ?? 1) > 1) {
     switch (notification.type) {
       case 'post_comment':
@@ -129,11 +153,28 @@ export function actionText(
 }
 
 /**
+ * The reason of a moderator's sanction and their words (E15-04): «Причина: Спам и обман. Ссылки на казино»; `null` for
+ * the other rows and a sanction lifted.
+ */
+export function reasonText(notification: Partial<Pick<Notification, 'moderation'>>): string | null {
+  const moderation = notification.moderation
+  if (!moderation?.reason) return null
+  const reason = t('notifications.reason', { reason: moderation.reason })
+  return moderation.note ? `${reason} ${moderation.note}` : reason
+}
+
+/**
  * Where the row leads: the post (to the comment, when there is one), the management page of a topic offered to the
  * reader (E11-12), or, for a subscriber, their blog. The id alone finds
  * a post and the site leads on to its canonical address (ADR-0041), so the row needs no blog of the post.
  */
 export function notificationLink(notification: Notification): string | null {
+  // A post a moderator deleted is not there to open (E15-04).
+  if (
+    notification.type === 'moderation_sanction' &&
+    ['deletion', 'purge'].includes(notification.moderation?.sanction ?? '')
+  )
+    return null
   if (notification.type === 'topic_transfer_offer' && notification.blogId)
     return `/topics/${notification.blogId}/manage`
   if (notification.postId) {

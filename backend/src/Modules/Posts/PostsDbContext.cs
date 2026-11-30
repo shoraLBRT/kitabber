@@ -79,6 +79,7 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             // Two edits made from one revision race: the later save finds the row changed (ADR-0131).
             post.Property(p => p.Revision).HasDefaultValue(1).IsConcurrencyToken();
             post.Ignore(p => p.IsDeleted);
+            post.Ignore(p => p.IsHeldByModeration);
             post.Ignore(p => p.IsRepost);
             post.Ignore(p => p.Source);
             post.HasQueryFilter(p => p.DeletedAt == null);

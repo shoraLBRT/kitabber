@@ -78,6 +78,7 @@ public static class Permissions
     public const string ReportsHandle = "reports.handle";
     public const string AccountsBan = "accounts.ban";
     public const string PostsUnpublish = "posts.unpublish";
+    public const string PostsDelete = "posts.delete";
     public const string FeedsExclude = "feeds.exclude";
     public const string PostsWarn = "posts.warn";
     public const string ReviewQueue = "review.queue";
@@ -87,6 +88,7 @@ public static class Permissions
 
     public const string RolesManage = "roles.manage";
     public const string AuditRead = "audit.read";
+    public const string PostsPurge = "posts.purge";
     public const string TopicsManage = "topics.manage";
     public const string DictionariesManage = "dictionaries.manage";
     public const string AchievementsManage = "achievements.manage";
@@ -108,6 +110,7 @@ public static class Permissions
         new(ReportsHandle, Roles.Moderator, "Разбирать жалобы"),
         new(AccountsBan, Roles.Moderator, "Банить"),
         new(PostsUnpublish, Roles.Moderator, "Снимать посты с публикации"),
+        new(PostsDelete, Roles.Moderator, "Удалять посты с возможностью вернуть"),
         new(FeedsExclude, Roles.Moderator, "Убирать посты из лент"),
         new(PostsWarn, Roles.Moderator, "Ставить предупреждение от модерации"),
         new(ReviewQueue, Roles.Moderator, "Работать с очередью проверки контента"),
@@ -115,6 +118,7 @@ public static class Permissions
         new(HomePin, Roles.Editor, "Закреплять посты на главной"),
         new(RolesManage, Roles.Admin, "Управлять ролями"),
         new(AuditRead, Roles.Admin, "Читать журнал назначения ролей и действий модераторов"),
+        new(PostsPurge, Roles.Admin, "Удалять посты окончательно, без возврата"),
         new(TopicsManage, Roles.Admin, "Управлять темами"),
         new(DictionariesManage, Roles.Admin, "Управлять справочниками"),
         new(AchievementsManage, Roles.Admin, "Управлять ачивками"),

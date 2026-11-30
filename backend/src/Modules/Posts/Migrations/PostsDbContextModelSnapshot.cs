@@ -269,6 +269,10 @@ namespace Platform.Modules.Posts.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("author_account_id");
 
+                    b.Property<Guid?>("BarredBlogId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("barred_blog_id");
+
                     b.Property<Guid>("BlogId")
                         .HasColumnType("uuid")
                         .HasColumnName("blog_id");
@@ -305,6 +309,10 @@ namespace Platform.Modules.Posts.Migrations
                     b.Property<int>("ImpressionCount")
                         .HasColumnType("integer")
                         .HasColumnName("impression_count");
+
+                    b.Property<DateTimeOffset?>("ModerationHeldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("moderation_held_at");
 
                     b.Property<string>("Origin")
                         .IsRequired()

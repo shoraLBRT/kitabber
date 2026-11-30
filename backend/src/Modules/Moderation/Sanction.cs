@@ -1,0 +1,142 @@
+namespace Platform.Modules.Moderation;
+
+/// <summary>
+/// A sanction a moderator put on a post (E15-04, ADR-0169), one of <see cref="Contracts.SanctionKinds.Reversible"/>.
+/// It holds while <see cref="LiftedAt"/> is <c>null</c>; a post has at most one sanction of a kind that holds (a
+/// unique index), and lifting keeps the row with who lifted it and when.
+/// </summary>
+public sealed class Sanction
+{
+    private Sanction()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>The post the sanction is on.</summary>
+    public Guid PostId { get; private set; }
+
+    /// <summary>The post's author, who is told.</summary>
+    public Guid AuthorAccountId { get; private set; }
+
+    /// <summary>One of <see cref="Contracts.SanctionKinds.Reversible"/>.</summary>
+    public string Kind { get; private set; } = string.Empty;
+
+    /// <summary>The code of the reason (<see cref="Contracts.SanctionReasons"/>).</summary>
+    public string Reason { get; private set; } = string.Empty;
+
+    /// <summary>The moderator's words to the author; <c>null</c> without any.</summary>
+    public string? Note { get; private set; }
+
+    /// <summary>The topic the post was removed from, for <see cref="Contracts.SanctionKinds.TopicRemoval"/>.</summary>
+    public Guid? FromBlogId { get; private set; }
+
+    public Guid AppliedBy { get; private set; }
+
+    public DateTimeOffset AppliedAt { get; private set; }
+
+    public Guid? LiftedBy { get; private set; }
+
+    public DateTimeOffset? LiftedAt { get; private set; }
+
+    public bool Holds => LiftedAt is null;
+
+    public static Sanction Put(
+        Guid postId, Guid author, string kind, string reason, string? note, Guid? fromBlogId, Guid by, DateTimeOffset at) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(at),
+            PostId = postId,
+            AuthorAccountId = author,
+            Kind = kind,
+            Reason = reason,
+            Note = note,
+            FromBlogId = fromBlogId,
+            AppliedBy = by,
+            AppliedAt = at,
+        };
+
+    public void Lift(Guid by, DateTimeOffset at)
+    {
+        LiftedBy ??= by;
+        LiftedAt ??= at;
+    }
+}
+
+/// <summary>What a line of the journal records.</summary>
+public enum JournalAction
+{
+    /// <summary>A sanction was put.</summary>
+    Applied = 1,
+
+    /// <summary>A sanction was lifted.</summary>
+    Lifted = 2,
+}
+
+/// <summary>
+/// A line of the journal of the moderators' actions (E15-04, ADR-0169): who did what to which post, when and why. The
+/// journal only grows: the application has no path to change a line and the database refuses an <c>UPDATE</c>. It
+/// keeps only identifiers, no names, so a deleted account leaves nothing personal in it.
+/// </summary>
+public sealed class JournalEntry
+{
+    private JournalEntry()
+    {
+    }
+
+    /// <summary>The number of the line, in the order of writing.</summary>
+    public long Id { get; private set; }
+
+    public DateTimeOffset At { get; private set; }
+
+    /// <summary>The moderator or admin who acted.</summary>
+    public Guid ActorAccountId { get; private set; }
+
+    public JournalAction Action { get; private set; }
+
+    /// <summary>One of <see cref="Contracts.SanctionKinds"/>.</summary>
+    public string Kind { get; private set; } = string.Empty;
+
+    public Guid PostId { get; private set; }
+
+    public Guid AuthorAccountId { get; private set; }
+
+    /// <summary>The code of the reason; <c>null</c> for a lift.</summary>
+    public string? Reason { get; private set; }
+
+    public string? Note { get; private set; }
+
+    /// <summary>The sanction put or lifted; <c>null</c> for a purge, which leaves no sanction.</summary>
+    public Guid? SanctionId { get; private set; }
+
+    public static JournalEntry Of(Sanction sanction, JournalAction action, Guid actor, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(sanction);
+        return new()
+        {
+            At = at,
+            ActorAccountId = actor,
+            Action = action,
+            Kind = sanction.Kind,
+            PostId = sanction.PostId,
+            AuthorAccountId = sanction.AuthorAccountId,
+            Reason = action == JournalAction.Applied ? sanction.Reason : null,
+            Note = action == JournalAction.Applied ? sanction.Note : null,
+            SanctionId = sanction.Id,
+        };
+    }
+
+    public static JournalEntry OfPurge(
+        Guid postId, Guid author, string reason, string? note, Guid actor, DateTimeOffset at) =>
+        new()
+        {
+            At = at,
+            ActorAccountId = actor,
+            Action = JournalAction.Applied,
+            Kind = Contracts.SanctionKinds.Purge,
+            PostId = postId,
+            AuthorAccountId = author,
+            Reason = reason,
+            Note = note,
+        };
+}

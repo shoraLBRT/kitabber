@@ -27,6 +27,7 @@ public static class PostsModule
         builder.Services.AddModuleDbContext<PostsDbContext>(
             builder.Configuration.GetConnectionString(ConnectionStringName)!);
         builder.Services.AddScoped<IPostDirectory, PostDirectory>();
+        builder.Services.AddScoped<IPostModeration, PostModeration>();
         builder.Services.AddScoped<IPostSearchSource, PostSearchSource>();
         builder.Services.AddApiEndpoints<PostEndpoints>();
         builder.Services.AddApiEndpoints<PostVersionEndpoints>();

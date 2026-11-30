@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      The public contracts of the Moderation module (docs/ARCHITECTURE.md, "Границы модулей", E15-04, ADR-0169): the
+      kinds of the sanctions, the reasons a moderator gives and the events of a sanction put and lifted, which the
+      Notifications module turns into a notification of the author.
+    -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Modules.Moderation.Contracts</RootNamespace>
+    </PropertyGroup>
+
+</Project>
