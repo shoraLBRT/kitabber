@@ -293,6 +293,10 @@ namespace Platform.Modules.Comments.Migrations
                         .HasColumnName("path")
                         .UseCollation("C");
 
+                    b.Property<DateTimeOffset?>("PinnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pinned_at");
+
                     b.Property<Guid>("PostId")
                         .HasColumnType("uuid")
                         .HasColumnName("post_id");

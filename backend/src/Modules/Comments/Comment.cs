@@ -77,6 +77,12 @@ public sealed class Comment
 
     public bool IsDeleted => DeletedAt is not null;
 
+    /// <summary>
+    /// When the post's author pinned it at the top of the comments (E09-12, ADR-0167); <c>null</c> for a comment not
+    /// pinned. Only a comment under the post itself is pinned, and a post has one: the endpoint unpins the previous one.
+    /// </summary>
+    public DateTimeOffset? PinnedAt { get; private set; }
+
     /// <summary>The guest author; <c>null</c> for a native comment.</summary>
     public GuestAuthor? Guest => Kind == CommentKind.Guest && GuestName is not null
         ? new GuestAuthor(GuestName, GuestUrl is null ? null : new Uri(GuestUrl))
@@ -161,7 +167,26 @@ public sealed class Comment
 
         Text = string.Empty;
         DeletedAt = now;
+        // A stub holds the place of the replies only: it is not shown at the top (ADR-0167).
+        PinnedAt = null;
     }
+
+    /// <summary>
+    /// Pins the comment at the top of its post's comments (E09-12, ADR-0167). Whether it may be pinned
+    /// (<see cref="CommentRules.PinProblem"/>) and who pins it are checked by the endpoint.
+    /// </summary>
+    public void Pin(DateTimeOffset now)
+    {
+        if (CommentRules.PinProblem(this) is not CommentPin.Allowed)
+        {
+            throw new InvalidOperationException("Only a comment under the post itself that is not deleted is pinned.");
+        }
+
+        PinnedAt ??= now;
+    }
+
+    /// <summary>Takes the pin off.</summary>
+    public void Unpin() => PinnedAt = null;
 
     private static Comment Create(
         Guid id, Guid postId, Comment? parent, string text, DateTimeOffset now, Func<Fields, Fields> author, bool attached = false)

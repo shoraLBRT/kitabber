@@ -42,7 +42,11 @@ public sealed record CommentEditInput(string? Text);
 /// Besides <c>nobody</c> and <c>subscribers</c> it may say <c>blocked</c>: the post's author blocked the account
 /// (ADR-0091, ADR-0166).
 /// </param>
-public sealed record OwnCommentsView(Guid PostId, IReadOnlyList<Guid> Ids, string? Closed = null);
+/// <param name="PostAuthor">
+/// The account wrote the post (E09-12, ADR-0167): the comments under it offer «Закрепить» and «Открепить».
+/// </param>
+public sealed record OwnCommentsView(
+    Guid PostId, IReadOnlyList<Guid> Ids, string? Closed = null, bool PostAuthor = false);
 
 /// <summary>The outside author of a guest comment.</summary>
 /// <param name="Name">The name shown instead of a blog.</param>
@@ -79,6 +83,9 @@ public sealed record GuestAuthorView(string Name, string? Url);
 /// (<c>&lt;a data-mention="&lt;blog id&gt;"&gt;&lt;/a&gt;</c> in <paramref name="Text"/>), with their names as they are
 /// now; a blog that is gone is not there, and the page shows «удалённый аккаунт».
 /// </param>
+/// <param name="Pinned">
+/// The post's author pinned it (E09-12, ADR-0167): it comes first under the post, marked «Закреплено автором».
+/// </param>
 public sealed record CommentView(
     Guid Id,
     Guid PostId,
@@ -95,7 +102,8 @@ public sealed record CommentView(
     int Replies,
     bool AuthorBlocked,
     IReadOnlyList<CommentAttachmentView> Attachments,
-    IReadOnlyDictionary<Guid, CommentMentionView> Mentions);
+    IReadOnlyDictionary<Guid, CommentMentionView> Mentions,
+    bool Pinned);
 
 /// <summary>A tree or a branch of comments, in the order of the tree.</summary>
 /// <param name="PostId">The post the comments are under.</param>
@@ -319,7 +327,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .OrderBy(c => c.Path)
             .Select(c => c.Id)
             .ToListAsync(ct);
-        return TypedResults.Ok(new OwnCommentsView(postId, ids, closed));
+        return TypedResults.Ok(new OwnCommentsView(postId, ids, closed, post.AuthorAccountId == account));
     }
 
     private static async Task<IResult> EditAsync(
@@ -612,7 +620,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         comment.IsDeleted ? [] : attachments ?? [],
         comment.IsDeleted || mentions is null
             ? new Dictionary<Guid, CommentMentionView>()
-            : CommentMentions.Of(comment.Text, mentions));
+            : CommentMentions.Of(comment.Text, mentions),
+        comment.PinnedAt is not null);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

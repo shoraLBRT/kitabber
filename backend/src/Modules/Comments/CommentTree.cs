@@ -104,7 +104,8 @@ public static class CommentTree
     /// post with the replies after it — put in the order of <paramref name="sort"/> (E09-04, ADR-0058). The replies
     /// inside a thread keep the order of the tree. <see cref="CommentSort.Popular"/>: the highest rated first (E10-05,
     /// ADR-0081; a comment missing in <paramref name="ratings"/> has zero), then the most replies, then the older;
-    /// <see cref="CommentSort.Date"/>: the newest first.
+    /// <see cref="CommentSort.Date"/>: the newest first. The thread of the pinned comment (E09-12, ADR-0167) comes first
+    /// in either order and only there.
     /// </summary>
     public static IReadOnlyList<ShownComment> Sorted(
         IReadOnlyList<ShownComment> shown, CommentSort sort, IReadOnlyDictionary<Guid, int>? ratings = null)
@@ -131,7 +132,13 @@ public static class CommentTree
                 .ThenByDescending(t => t[0].Replies)
                 .ThenBy(t => t[0].Comment.CreatedAt)
                 .ThenBy(t => t[0].Comment.Path, StringComparer.Ordinal);
-        return [.. ordered.SelectMany(t => t)];
+        // The pinned thread leads in either order and is not repeated (E09-12, ADR-0167); the later pin wins.
+        var pinned = threads
+            .Where(t => t[0].Comment.Depth == 1 && t[0].Comment.PinnedAt is not null)
+            .MaxBy(t => t[0].Comment.PinnedAt);
+        return pinned is null
+            ? [.. ordered.SelectMany(t => t)]
+            : [.. pinned, .. ordered.Where(t => t != pinned).SelectMany(t => t)];
     }
 }
 
