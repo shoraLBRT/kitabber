@@ -30,12 +30,14 @@ public sealed class SessionEndpoints : IApiEndpoints
             .WithName("ListAccountSessions")
             .WithSummary("Lists the devices signed in to the account, the most recently active first");
         sessions.MapDelete("/{sessionId:guid}", EndAsync)
+            .AllowedWhileRestricted("Ending a session is signing out.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("EndAccountSession")
             .WithSummary("Signs one device of the account out");
         sessions.MapPost("/sign-out-others", EndOthersAsync)
+            .AllowedWhileRestricted("Ending sessions is signing out.")
             .Produces<EndedSessions>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("EndOtherAccountSessions")

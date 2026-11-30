@@ -85,6 +85,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("GetTopicManagement")
             .WithSummary("The rules and moderators of a topic, the reader's role in it and an offer to hand it over");
         topic.MapPut("/settings", UpdateAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesValidationProblem()
@@ -94,6 +95,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("UpdateTopicSettings")
             .WithSummary("Replaces the description and the rules of a topic the signed-in account owns");
         topic.MapPut("/cover", SetCoverAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesValidationProblem()
@@ -103,6 +105,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("SetTopicCover")
             .WithSummary("Sets the cover of a topic the signed-in account owns, or moves it to a new position");
         topic.MapDelete("/cover", RemoveCoverAsync)
+            .AllowedWhileRestricted("Removing the topic's cover cleans up and shows nothing new.")
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -111,6 +114,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("RemoveTopicCover")
             .WithSummary("Removes the cover of a topic the signed-in account owns");
         topic.MapPost("/moderators", AppointAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesValidationProblem()
@@ -120,6 +124,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("AppointTopicModerator")
             .WithSummary("Appoints a moderator of a topic the signed-in account owns, by the nickname of their blog");
         topic.MapDelete("/moderators/{accountId:guid}", RemoveModeratorAsync)
+            .AllowedWhileRestricted("Removing a moderator takes rights away and shows nothing new.")
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -128,6 +133,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("RemoveTopicModerator")
             .WithSummary("Removes a moderator of a topic the signed-in account owns");
         topic.MapPut("/transfer", OfferAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesValidationProblem()
@@ -137,6 +143,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("OfferTopicTransfer")
             .WithSummary("Offers a topic the signed-in account owns to another person; it changes hands when they accept");
         topic.MapDelete("/transfer", WithdrawAsync)
+            .AllowedWhileRestricted("Withdrawing a transfer offer cancels one's own act.")
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -145,6 +152,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("WithdrawTopicTransfer")
             .WithSummary("Cancels the offer to hand a topic over (its owner) or declines it (the person it is offered to)");
         topic.MapPost("/transfer/accept", AcceptAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

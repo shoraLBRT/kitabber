@@ -30,6 +30,7 @@ public sealed class UrlImportEndpoints : IApiEndpoints
     public void MapV1(IEndpointRouteBuilder v1)
     {
         v1.MapPost("/media/from-url", ImportAsync)
+            .RequiresUnrestrictedAccount()
             .WithTags("Media")
             .RequireAuthorization()
             .WithRateLimit(UrlImportSettings.Policy)

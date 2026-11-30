@@ -156,6 +156,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .ProducesValidationProblem()
             .WithSummary("The comments under a published post, popular or newest threads first, all or some levels down");
         underPost.MapPost("/", CreateAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<CommentView>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
@@ -185,6 +186,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .WithName("GetCommentPlace")
             .WithSummary("Where a comment of a published post stands in its tree: its level and the comments above it");
         comments.MapPatch("/{id:guid}", EditAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<CommentView>()
             .ProducesValidationProblem()
@@ -194,6 +196,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .WithName("EditComment")
             .WithSummary("Changes the text of the author's own comment while the time to change it lasts");
         comments.MapDelete("/{id:guid}", DeleteAsync)
+            .AllowedWhileRestricted("Deleting one's own comment cleans up.")
             .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

@@ -77,6 +77,7 @@ public static class Permissions
 
     public const string ReportsHandle = "reports.handle";
     public const string AccountsBan = "accounts.ban";
+    public const string MessagesBan = "messages.ban";
     public const string PostsUnpublish = "posts.unpublish";
     public const string PostsDelete = "posts.delete";
     public const string FeedsExclude = "feeds.exclude";
@@ -108,7 +109,8 @@ public static class Permissions
         new(TopicPostsPin, Roles.TopicModerator, "Закреплять пост в теме", TopicScoped: true),
         new(TopicCommentsDelete, Roles.TopicModerator, "Удалять комментарии и ветки в постах темы", TopicScoped: true),
         new(ReportsHandle, Roles.Moderator, "Разбирать жалобы"),
-        new(AccountsBan, Roles.Moderator, "Банить"),
+        new(AccountsBan, Roles.Moderator, "Банить на срок и навсегда: аккаунт только читает"),
+        new(MessagesBan, Roles.Moderator, "Запрещать писать в мессенджер"),
         new(PostsUnpublish, Roles.Moderator, "Снимать посты с публикации"),
         new(PostsDelete, Roles.Moderator, "Удалять посты с возможностью вернуть"),
         new(FeedsExclude, Roles.Moderator, "Убирать посты из лент"),

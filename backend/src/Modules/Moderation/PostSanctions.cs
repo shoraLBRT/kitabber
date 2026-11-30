@@ -185,10 +185,12 @@ public sealed class PostSanctions(
         return SanctionOutcome.Done;
     }
 
-    /// <summary>The newest lines of the journal, of one post or of all.</summary>
-    public async Task<IReadOnlyList<JournalEntry>> JournalAsync(Guid? postId, int limit, CancellationToken ct) =>
+    /// <summary>The newest lines of the journal, of one post, of one account (as an author or banned) or of all.</summary>
+    public async Task<IReadOnlyList<JournalEntry>> JournalAsync(
+        Guid? postId, Guid? accountId, int limit, CancellationToken ct) =>
         await db.Journal.AsNoTracking()
             .Where(e => postId == null || e.PostId == postId)
+            .Where(e => accountId == null || e.AuthorAccountId == accountId)
             .OrderByDescending(e => e.Id)
             .Take(Math.Clamp(limit, 1, ModerationEndpoints.MaxJournalLines))
             .ToListAsync(ct);

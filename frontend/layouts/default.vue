@@ -35,6 +35,8 @@ useNotificationChanges(async () => {
   arrived.value = unread.value > before ? t('notifications.arrived', { count: unread.value }) : ''
 })
 const counts = computed(() => ({ notifications: unread.value }))
+// The bans of the account (E15-05, ADR-0171): the bar «Аккаунт ограничен до …» and the closed «Написать».
+const { restrictions } = useAccountRestrictions()
 const notifications = notificationsApi()
 // The header's search (E14-02, ADR-0097): suggestions through /bff/search-suggestions, the history of this account.
 const search = searchApi()
@@ -64,6 +66,7 @@ function onAccount(id: string) {
     :write-button="route.meta.writeButton !== false"
     quick-post
     :offline="!online"
+    :restrictions="restrictions"
     :counts="counts"
     @account="onAccount"
     @write="sheetOpen = true"

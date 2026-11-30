@@ -25,6 +25,7 @@ public sealed class CommentPinEndpoints : IApiEndpoints
     {
         var comments = v1.MapGroup("/comments").WithTags("Comments");
         comments.MapPut("/{id:guid}/pin", PinAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -34,6 +35,7 @@ public sealed class CommentPinEndpoints : IApiEndpoints
             .WithName("PinComment")
             .WithSummary("Pins a comment under the post at the top of its comments, unpinning the previous one");
         comments.MapDelete("/{id:guid}/pin", UnpinAsync)
+            .AllowedWhileRestricted("Unpinning removes one's own pin.")
             .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

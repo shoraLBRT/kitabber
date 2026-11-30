@@ -201,6 +201,7 @@ public sealed class PostEndpoints : IApiEndpoints
     {
         var posts = v1.MapGroup("/posts").WithTags("Posts");
         posts.MapPost("/", CreateAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<PostView>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
@@ -216,6 +217,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .WithName("GetPost")
             .WithSummary("A published post, or the signed-in author's own draft");
         posts.MapPut("/{id:guid}", UpdateAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<PostView>()
             .ProducesValidationProblem()
@@ -226,6 +228,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .WithName("UpdatePost")
             .WithSummary("Replaces the blog, the title and the body of the author's post");
         posts.MapDelete("/{id:guid}", DeleteAsync)
+            .AllowedWhileRestricted("Deleting one's own post cleans up.")
             .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -234,6 +237,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .WithName("DeletePost")
             .WithSummary("Deletes the author's post softly");
         posts.MapPost("/{id:guid}/publish", PublishAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<PostView>()
             .ProducesValidationProblem()
@@ -244,6 +248,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .WithName("PublishPost")
             .WithSummary("Publishes the author's draft once it passes the checks; a published post stays as it is");
         posts.MapPost("/{id:guid}/unpublish", UnpublishAsync)
+            .AllowedWhileRestricted("Unpublishing one's own post cleans up.")
             .RequireAuthorization()
             .Produces<PostView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

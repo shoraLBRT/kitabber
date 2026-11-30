@@ -155,6 +155,28 @@ public sealed class NotificationRulesTests
         Assert.NotEqual(draft.SourceKey, lifted.SourceKey);
     }
 
+    // E15-05, ADR-0171.
+    [Fact]
+    public void BanNotifiesTheAccountWithTheTermAndTheReasonFromNoOne()
+    {
+        var ban = Guid.CreateVersion7(_at);
+        var until = _at.AddDays(7);
+        var restricted = new Moderation.Contracts.AccountRestricted(
+            ban, _postAuthor, "general", until, "Спам и обман", "Рассылка", _at);
+
+        var draft = Assert.Single(NotificationRules.ForRestriction(restricted));
+
+        Assert.Equal((_postAuthor, NotificationType.AccountRestricted, Guid.Empty, (Guid?)null), (draft.RecipientAccountId,
+            draft.Type, draft.ActorAccountId, draft.PostId));
+        Assert.Equal(("general", "Спам и обман", "Рассылка", (DateTimeOffset?)until), (draft.Sanction, draft.Reason,
+            draft.ReasonNote, draft.Until));
+        var lifted = Assert.Single(NotificationRules.ForRestrictionLifted(
+            new Moderation.Contracts.AccountRestrictionLifted(ban, _postAuthor, "general", _at.AddHours(1))));
+        Assert.Equal((NotificationType.AccountRestrictionLifted, "general"), (lifted.Type, lifted.Sanction));
+        Assert.Null(lifted.Until);
+        Assert.NotEqual(draft.SourceKey, lifted.SourceKey);
+    }
+
     // E10-08, ADR-0117.
     [Fact]
     public void RepostNotifiesTheOriginalsAuthorOncePerReposter()

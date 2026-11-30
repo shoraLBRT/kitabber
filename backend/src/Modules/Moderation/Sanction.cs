@@ -94,12 +94,19 @@ public sealed class JournalEntry
 
     public JournalAction Action { get; private set; }
 
-    /// <summary>One of <see cref="Contracts.SanctionKinds"/>.</summary>
+    /// <summary>
+    /// One of <see cref="Contracts.SanctionKinds"/>, or a ban of an account (<see cref="Contracts.RestrictionKinds.JournalKind"/>).
+    /// </summary>
     public string Kind { get; private set; } = string.Empty;
 
-    public Guid PostId { get; private set; }
+    /// <summary>The post; <c>null</c> for a ban of an account.</summary>
+    public Guid? PostId { get; private set; }
 
+    /// <summary>The post's author, or the banned account.</summary>
     public Guid AuthorAccountId { get; private set; }
+
+    /// <summary>The term of a ban put; <c>null</c> for a ban for good and for everything else.</summary>
+    public DateTimeOffset? Until { get; private set; }
 
     /// <summary>The code of the reason; <c>null</c> for a lift.</summary>
     public string? Reason { get; private set; }
@@ -123,6 +130,25 @@ public sealed class JournalEntry
             Reason = action == JournalAction.Applied ? sanction.Reason : null,
             Note = action == JournalAction.Applied ? sanction.Note : null,
             SanctionId = sanction.Id,
+        };
+    }
+
+    /// <summary>The line of a ban put or lifted (E15-05, ADR-0171); the sanction id is the ban's.</summary>
+    public static JournalEntry Of(Ban ban, JournalAction action, Guid actor, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(ban);
+        var applied = action == JournalAction.Applied;
+        return new()
+        {
+            At = at,
+            ActorAccountId = actor,
+            Action = action,
+            Kind = Contracts.RestrictionKinds.JournalKind(ban.Kind),
+            AuthorAccountId = ban.AccountId,
+            Reason = applied ? ban.Reason : null,
+            Note = applied ? ban.Note : null,
+            Until = applied ? ban.Until : null,
+            SanctionId = ban.Id,
         };
     }
 

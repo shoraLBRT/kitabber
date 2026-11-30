@@ -26,7 +26,8 @@ public sealed class PermissionMatrixTests
 
     private static readonly string[] _moderator =
     [
-        .. _topicModerator, Permissions.ReportsHandle, Permissions.AccountsBan, Permissions.PostsUnpublish,
+        .. _topicModerator, Permissions.ReportsHandle, Permissions.AccountsBan, Permissions.MessagesBan,
+        Permissions.PostsUnpublish,
         Permissions.PostsDelete,
         Permissions.FeedsExclude, Permissions.PostsWarn, Permissions.ReviewQueue,
     ];

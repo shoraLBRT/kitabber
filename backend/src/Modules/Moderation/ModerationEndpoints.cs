@@ -38,23 +38,53 @@ public sealed record SanctionView(
 /// <param name="At">When the action happened.</param>
 /// <param name="ActorAccountId">The moderator or admin who acted.</param>
 /// <param name="Action"><c>applied</c> or <c>lifted</c>.</param>
-/// <param name="Kind">The sanction: one of the kinds of a sanction, or <c>purge</c>.</param>
-/// <param name="PostId">The post.</param>
-/// <param name="AuthorAccountId">The post's author.</param>
+/// <param name="Kind">
+/// The sanction: one of the kinds of a sanction, <c>purge</c>, or a ban of an account — <c>ban_general</c> or
+/// <c>ban_messages</c>.
+/// </param>
+/// <param name="PostId">The post; <c>null</c> for a ban.</param>
+/// <param name="AuthorAccountId">The post's author, or the banned account.</param>
 /// <param name="Reason">The reason's code; <c>null</c> for a lift.</param>
 /// <param name="Note">The moderator's words; <c>null</c> without any.</param>
-/// <param name="SanctionId">The sanction; <c>null</c> for a purge.</param>
+/// <param name="SanctionId">The sanction or the ban; <c>null</c> for a purge.</param>
+/// <param name="Until">The term of a ban put; <c>null</c> for a ban for good and for everything else.</param>
 public sealed record JournalEntryView(
     long Id,
     DateTimeOffset At,
     Guid ActorAccountId,
     string Action,
     string Kind,
-    Guid PostId,
+    Guid? PostId,
     Guid AuthorAccountId,
     string? Reason,
     string? Note,
-    Guid? SanctionId);
+    Guid? SanctionId,
+    DateTimeOffset? Until = null);
+
+/// <summary>What a moderator gives with a ban: the reason, words to the account and the term.</summary>
+/// <param name="Reason">A code of <c>GET /api/v1/moderation/reasons</c>.</param>
+/// <param name="Note">Up to 1000 characters; required with the reason <c>other</c>.</param>
+/// <param name="Until">When the ban ends by itself, in the future; <c>null</c> for a ban for good.</param>
+public sealed record BanRequest(string? Reason, string? Note, DateTimeOffset? Until);
+
+/// <summary>A ban that holds on an account.</summary>
+/// <param name="Id">The ban.</param>
+/// <param name="AccountId">The banned account.</param>
+/// <param name="Kind"><c>general</c> (the account only reads) or <c>messages</c> (it writes no messages).</param>
+/// <param name="Until">When it ends by itself; <c>null</c> for good.</param>
+/// <param name="Reason">The reason's code.</param>
+/// <param name="Note">The moderator's words; <c>null</c> without any.</param>
+/// <param name="AppliedBy">The moderator who put it.</param>
+/// <param name="AppliedAt">When it was put.</param>
+public sealed record BanView(
+    Guid Id,
+    Guid AccountId,
+    string Kind,
+    DateTimeOffset? Until,
+    string Reason,
+    string? Note,
+    Guid AppliedBy,
+    DateTimeOffset AppliedAt);
 
 /// <summary>
 /// The moderation API of posts (E15-04, ADR-0169). <c>POST /api/v1/moderation/posts/{postId}/sanctions/{kind}</c> puts a
@@ -71,6 +101,16 @@ public sealed class ModerationEndpoints : IApiEndpoints
     public const string NotInTopicCode = "moderation.not_in_topic";
     public const string AlreadyAppliedCode = "moderation.already_applied";
     public const string NotAppliedCode = "moderation.not_applied";
+    public const string AccountNotFoundCode = "moderation.account_not_found";
+    public const string OutrankedCode = "moderation.outranked";
+    public const string BanNotAppliedCode = "moderation.ban_not_applied";
+
+    /// <summary>The right each kind of a ban needs, to put it and to lift it (E15-05, ADR-0171).</summary>
+    public static IReadOnlyDictionary<string, string> BanPermissions { get; } = new Dictionary<string, string>
+    {
+        [RestrictionKinds.General] = Permissions.AccountsBan,
+        [RestrictionKinds.Messages] = Permissions.MessagesBan,
+    };
 
     /// <summary>The most lines of the journal one request reads.</summary>
     public const int MaxJournalLines = 200;
@@ -86,7 +126,8 @@ public sealed class ModerationEndpoints : IApiEndpoints
 
     public void MapV1(IEndpointRouteBuilder v1)
     {
-        var moderation = v1.MapGroup("/moderation").WithTags("Moderation");
+        var moderation = v1.MapGroup("/moderation").WithTags("Moderation")
+            .AllowedWhileRestricted("Moderation is a moderator's act: a ban does not take moderation rights away.");
         moderation.MapGet("/reasons", () => TypedResults.Ok(SanctionReasons.All))
             .RequireAuthorization(Permissions.Policy(Permissions.ReportsHandle))
             .Produces<SanctionReason[]>()
@@ -143,8 +184,107 @@ public sealed class ModerationEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithName("ListModerationJournal")
-            .WithSummary("Lists the newest lines of the journal of the moderators' actions, of one post or of all");
+            .WithSummary("Lists the newest lines of the journal of the moderators' actions, of a post, an account or all");
+        MapBans(moderation);
     }
+
+    /// <summary>
+    /// The problems of a ban: those of <see cref="Problems(SanctionRequest?)"/> and a term in the future. Empty when it
+    /// is fine.
+    /// </summary>
+    public static Dictionary<string, string[]> Problems(BanRequest? request, DateTimeOffset now)
+    {
+        var problems = Problems(new SanctionRequest(request?.Reason, request?.Note));
+        if (request?.Until is { } until && until <= now)
+        {
+            problems["until"] = ["Срок бана должен быть в будущем."];
+        }
+
+        return problems;
+    }
+
+    // The bans of accounts (E15-05, ADR-0171) and the account's own restrictions for the site's banner.
+    private static void MapBans(RouteGroupBuilder moderation)
+    {
+        moderation.MapGet("/me/restrictions", OwnRestrictionsAsync)
+            .RequireAuthorization()
+            .Produces<AccountRestriction[]>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("ListOwnRestrictions")
+            .WithSummary("Lists the bans that hold on the signed-in account, with their terms and reasons");
+        moderation.MapGet("/accounts/{accountId:guid}/bans", BansAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.AccountsBan))
+            .Produces<BanView[]>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithName("ListAccountBans")
+            .WithSummary("Lists the bans that hold on an account");
+        foreach (var (kind, permission) in BanPermissions)
+        {
+            var name = char.ToUpperInvariant(kind[0]) + kind[1..];
+            moderation.MapPut($"/accounts/{{accountId:guid}}/bans/{kind}", (
+                    Guid accountId, BanRequest request, ClaimsPrincipal user, AccountBans bans, TimeProvider time,
+                    CancellationToken ct) => BanAsync(accountId, kind, request, user, bans, time, ct))
+                .RequireAuthorization(Permissions.Policy(permission))
+                .Produces<BanView>()
+                .ProducesValidationProblem()
+                .ProducesProblem(StatusCodes.Status401Unauthorized)
+                .ProducesProblem(StatusCodes.Status403Forbidden)
+                .ProducesProblem(StatusCodes.Status404NotFound)
+                .ProducesProblem(StatusCodes.Status409Conflict)
+                .WithName($"Put{name}Ban")
+                .WithSummary($"Bans an account ({kind}) for a term or for good, with a reason, and tells it");
+            moderation.MapDelete($"/accounts/{{accountId:guid}}/bans/{kind}", (
+                    Guid accountId, ClaimsPrincipal user, AccountBans bans, CancellationToken ct) =>
+                    UnbanAsync(accountId, kind, user, bans, ct))
+                .RequireAuthorization(Permissions.Policy(permission))
+                .Produces(StatusCodes.Status204NoContent)
+                .ProducesProblem(StatusCodes.Status401Unauthorized)
+                .ProducesProblem(StatusCodes.Status403Forbidden)
+                .ProducesProblem(StatusCodes.Status404NotFound)
+                .WithName($"Lift{name}Ban")
+                .WithSummary($"Lifts the ban {kind} of an account before its term and tells it");
+        }
+    }
+
+    private static async Task<IResult> OwnRestrictionsAsync(
+        ClaimsPrincipal user, IAccountRestrictions restrictions, CancellationToken ct) =>
+        TypedResults.Ok(await restrictions.HoldingAsync(AccountOf(user), ct));
+
+    private static async Task<IResult> BansAsync(Guid accountId, AccountBans bans, CancellationToken ct) =>
+        TypedResults.Ok((await bans.HoldingAsync(accountId, ct)).Select(View).ToList());
+
+    private static async Task<IResult> BanAsync(
+        Guid accountId, string kind, BanRequest request, ClaimsPrincipal user, AccountBans bans, TimeProvider time,
+        CancellationToken ct)
+    {
+        if (Problems(request, time.GetUtcNow()) is { Count: > 0 } problems)
+        {
+            return ApiProblems.Validation(problems);
+        }
+
+        var (outcome, ban) = await bans.PutAsync(
+            accountId, kind, request.Until, request.Reason!, NoteOf(new SanctionRequest(null, request.Note)),
+            AccountOf(user), ct);
+        return outcome == BanOutcome.Done ? TypedResults.Ok(View(ban!)) : Answer(outcome);
+    }
+
+    private static async Task<IResult> UnbanAsync(
+        Guid accountId, string kind, ClaimsPrincipal user, AccountBans bans, CancellationToken ct) =>
+        Answer(await bans.LiftAsync(accountId, kind, AccountOf(user), ct));
+
+    private static BanView View(Ban b) =>
+        new(b.Id, b.AccountId, b.Kind, b.Until, b.Reason, b.Note, b.AppliedBy, b.AppliedAt);
+
+    private static IResult Answer(BanOutcome outcome) => outcome switch
+    {
+        BanOutcome.Done => TypedResults.NoContent(),
+        BanOutcome.AccountNotFound => ApiProblems.NotFound(AccountNotFoundCode, "There is no such account."),
+        BanOutcome.Outranked => ApiProblems.Forbidden(
+            OutrankedCode, "Only an account of a lower role than yours is banned or unbanned by you."),
+        BanOutcome.NotApplied => ApiProblems.NotFound(BanNotAppliedCode, "No such ban holds on the account."),
+        _ => ApiProblems.Conflict(AlreadyAppliedCode, "The ban was changed by someone else at the same time."),
+    };
 
     /// <summary>
     /// The problems of <paramref name="request"/>: a known reason, a note of at most 1000 characters, and a note with
@@ -210,8 +350,8 @@ public sealed class ModerationEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> JournalAsync(
-        Guid? postId, int? limit, PostSanctions sanctions, CancellationToken ct) =>
-        TypedResults.Ok((await sanctions.JournalAsync(postId, limit ?? 50, ct)).Select(e => new JournalEntryView(
+        Guid? postId, Guid? accountId, int? limit, PostSanctions sanctions, CancellationToken ct) =>
+        TypedResults.Ok((await sanctions.JournalAsync(postId, accountId, limit ?? 50, ct)).Select(e => new JournalEntryView(
             e.Id,
             e.At,
             e.ActorAccountId,
@@ -221,7 +361,8 @@ public sealed class ModerationEndpoints : IApiEndpoints
             e.AuthorAccountId,
             e.Reason,
             e.Note,
-            e.SanctionId)).ToList());
+            e.SanctionId,
+            e.Until)).ToList());
 
     private static SanctionView View(Sanction s) =>
         new(s.Id, s.PostId, s.Kind, s.Reason, s.Note, s.AppliedBy, s.AppliedAt, s.FromBlogId);

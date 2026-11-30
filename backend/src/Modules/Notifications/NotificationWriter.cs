@@ -49,6 +49,7 @@ public sealed class NotificationWriter(
                 Sanction = draft.Sanction,
                 Reason = draft.Reason,
                 ReasonNote = draft.ReasonNote,
+                Until = draft.Until,
                 SourceKey = draft.SourceKey,
                 CreatedAt = draft.OccurredAt,
             });

@@ -58,6 +58,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
             .WithName("GetPostReactions")
             .WithSummary("The reactions of a published post and of its comments, and which of them are the account's");
         posts.MapPut("/reaction", PutPostReactionAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<ReactionsView>()
             .ProducesValidationProblem()
@@ -67,6 +68,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
             .WithName("PutPostReaction")
             .WithSummary("Puts a reaction of the set on a published post of another author, or changes the account's one to it");
         posts.MapDelete("/reaction", TakePostReactionAsync)
+            .AllowedWhileRestricted("Taking back one's own reaction removes it.")
             .RequireAuthorization()
             .Produces<ReactionsView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -76,6 +78,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
 
         var comments = v1.MapGroup("/comments/{id:guid}").WithTags("Reactions");
         comments.MapPut("/reaction", PutCommentReactionAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<ReactionsView>()
             .ProducesValidationProblem()
@@ -85,6 +88,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
             .WithName("PutCommentReaction")
             .WithSummary("Puts a reaction of the set on a comment of another account, or changes the account's one to it");
         comments.MapDelete("/reaction", TakeCommentReactionAsync)
+            .AllowedWhileRestricted("Taking back one's own reaction removes it.")
             .RequireAuthorization()
             .Produces<ReactionsView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

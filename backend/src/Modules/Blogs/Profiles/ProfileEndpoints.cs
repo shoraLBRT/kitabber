@@ -189,6 +189,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .WithName("GetOwnProfile")
             .WithSummary("The signed-in account's personal blog");
         profiles.MapPut("/me", UpdateOwnAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesValidationProblem()
@@ -196,6 +197,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .WithName("UpdateOwnProfile")
             .WithSummary("Replaces the name, the description and the avatar of the signed-in account's personal blog");
         profiles.MapPut("/me/nickname", ChangeOwnNicknameAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesValidationProblem()
@@ -204,6 +206,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .WithName("ChangeOwnNickname")
             .WithSummary("Changes the nickname of the signed-in account's personal blog: free, not reserved, once in 30 days");
         profiles.MapPut("/me/cover", SetOwnCoverAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesValidationProblem()
@@ -211,6 +214,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .WithName("SetOwnCover")
             .WithSummary("Sets the cover of the signed-in account's personal blog, or moves it to a new position");
         profiles.MapDelete("/me/cover", RemoveOwnCoverAsync)
+            .AllowedWhileRestricted("Removing one's own cover cleans up and shows nothing new.")
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -223,6 +227,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .WithName("GetOwnProfilePrivacy")
             .WithSummary("Whether the signed-in account's personal blog is hidden and shows its posts to everyone");
         profiles.MapPut("/me/privacy", UpdateOwnPrivacyAsync)
+            .AllowedWhileRestricted("Privacy is the account's own setting.")
             .RequireAuthorization()
             .Produces<ProfilePrivacy>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -235,6 +240,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .WithName("GetOwnBlogCommentSettings")
             .WithSummary("Who may comment on the new posts of the signed-in account's personal blog by default");
         profiles.MapPut("/me/comments", UpdateOwnCommentSettingsAsync)
+            .AllowedWhileRestricted("Who may comment in one's blog is the account's own setting.")
             .RequireAuthorization()
             .Produces<BlogCommentSettings>()
             .ProducesValidationProblem()

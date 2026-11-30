@@ -45,6 +45,15 @@ public enum NotificationType
 
     /// <summary>A moderator lifted a sanction of the recipient's post (E15-04, ADR-0169).</summary>
     ModerationSanctionLifted = 12,
+
+    /// <summary>
+    /// A moderator banned the recipient (E15-05, ADR-0171): the kind in <see cref="Notification.Sanction"/>, the term in
+    /// <see cref="Notification.Until"/> and the reason; no actor is named.
+    /// </summary>
+    AccountRestricted = 13,
+
+    /// <summary>A moderator lifted a ban of the recipient before its term (E15-05, ADR-0171).</summary>
+    AccountRestrictionLifted = 14,
 }
 
 /// <summary>
@@ -88,6 +97,9 @@ public sealed class Notification
 
     /// <summary>The moderator's words to the author; <c>null</c> without any.</summary>
     public string? ReasonNote { get; init; }
+
+    /// <summary>The term of a ban (E15-05, ADR-0171); <c>null</c> for a ban for good and the other types.</summary>
+    public DateTimeOffset? Until { get; init; }
 
     /// <summary>The action, the same for every repeat of its event (<see cref="NotificationRules"/>).</summary>
     public string SourceKey { get; init; } = string.Empty;

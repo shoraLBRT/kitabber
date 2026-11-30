@@ -58,6 +58,15 @@ export default {
     saved: 'Выбор сохранён',
     undecided: 'Вы ещё не сделали выбор: пока сайт ставит только необходимые cookie.',
   },
+  restrictions: {
+    general: 'Аккаунт ограничен {term}: {reason}',
+    messages: 'Сообщения закрыты {term}: {reason}',
+    until: 'до {date}',
+    forGood: 'навсегда',
+    readOnly:
+      'Можно читать, но не писать посты и комментарии, ставить реакции, делать репосты и подписываться.',
+    writeLocked: 'Аккаунт ограничен модерацией: писать посты сейчас нельзя.',
+  },
   shell: {
     aside: 'Боковая колонка',
     popularComments: 'Популярные комментарии',
@@ -1122,6 +1131,14 @@ export default {
       deletion: 'восстановила ваш пост',
     },
     sanctionChanged: 'изменила статус вашего поста',
+    restricted: {
+      general: 'ограничила ваш аккаунт {term}: можно только читать',
+      messages: 'запретила вам писать сообщения {term}',
+    },
+    restrictionLifted: {
+      general: 'сняла ограничение с вашего аккаунта',
+      messages: 'снова разрешила вам писать сообщения',
+    },
     reason: 'Причина: {reason}.',
     others: 'и ещё {count}',
     grouped: {

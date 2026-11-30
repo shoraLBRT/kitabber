@@ -296,6 +296,37 @@ describe('notification helpers', () => {
     expect(reasonText(first)).toBeNull()
   })
 
+  // E15-05 (#164, ADR-0171): a ban of the reader's account names its term and reason, from «Модерация», and leads
+  // nowhere.
+  it('tells a ban from «Модерация» with its term and reason and its lift', () => {
+    const ban = notification('n11', {
+      type: 'account_restricted',
+      postId: null,
+      commentId: null,
+      actor: {
+        ...boris,
+        accountId: '00000000-0000-0000-0000-000000000000',
+        blogId: null,
+        name: null,
+        nickname: null,
+      },
+      moderation: { sanction: 'general', reason: 'Спам и обман', note: null, until: null },
+    })
+    expect(actorName(ban)).toBe('Модерация')
+    expect(actionText(ban)).toBe('ограничила ваш аккаунт навсегда: можно только читать')
+    expect(reasonText(ban)).toBe('Причина: Спам и обман.')
+    expect(notificationLink(ban)).toBeNull()
+    expect(
+      actionText({
+        ...ban,
+        moderation: { sanction: 'messages', reason: 'x', note: null, until: '2026-12-07T12:00:00Z' },
+      }),
+    ).toMatch(/^запретила вам писать сообщения до 7 декабря 2026/)
+    expect(actionText({ ...ban, type: 'account_restriction_lifted' })).toBe(
+      'сняла ограничение с вашего аккаунта',
+    )
+  })
+
   it('reads the unread number and writes the counter', () => {
     expect(unreadOf({ status: 200, body: { unread: 4 } })).toBe(4)
     expect(unreadOf({ status: 401 })).toBeNull()

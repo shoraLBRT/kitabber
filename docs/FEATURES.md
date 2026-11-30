@@ -1753,6 +1753,18 @@
   discovery и токены — на адресе панели: Caddy под `ADMIN_ADDRESS` передаёт их `api`, CSP остаётся `connect-src 'self'`.
   Тесты — `SignIn/AdminClientTests` (Testcontainers), `ProviderConfigurationTests`, `admin/tests/access.spec.ts`,
   `session.spec.ts`, `proxy.spec.ts`, сквозной `admin/e2e/sign-in.spec.ts` против фейка `admin/e2e/fake-platform.mjs`.
+- Баны аккаунтов (E15-05, #164, [ADR-0171](adr/0171-account-bans.md), FR-MOD, предложено): таблица
+  `moderation.bans` (миграция `AddBans`), виды `general` (только чтение) и `messages` (без сообщений), срок или
+  навсегда, причина из `SanctionReasons`. `PUT`/`DELETE /api/v1/moderation/accounts/{id}/bans/{general|messages}`
+  (права `accounts.ban` и новое `messages.ban`), `GET …/bans`; новый бан заменяет старый того же вида; банит только
+  старший по рангу (`IAccountRanks`, `403 moderation.outranked`). Срок сравнивается с `TimeProvider` при каждой
+  проверке — истекает сам. Записывающие адреса помечены `.RequiresUnrestrictedAccount()` (Platform.Http), middleware
+  Moderation отвечает `403 account.restricted` со сроком и причиной; баны аккаунта в Redis на минуту, бан и снятие
+  сбрасывают кэш. Журнал — `ban_general`/`ban_messages` с `until` (`?accountId=`). Уведомления
+  `account_restricted`/`account_restriction_lifted` (миграция Notifications `AddBanTerm`, поле `moderation.until`).
+  Сайт: `GET /bff/restrictions` → плашка «Аккаунт ограничен до …: причина», «Написать» закрыта при общем бане.
+  Мессенджера нет: `MessagesBlockedAsync` и `AccountWrite.Messages` ждут E13. Тесты: `BanApiTests`,
+  `ModerationRulesTests`, `NotificationRulesTests`, `tests/shell/ShellLayout.spec.ts`, `e2e/restrictions.spec.ts`.
 - Роли и права (E15-01, #157, [ADR-0168](adr/0168-roles-and-permissions.md), спецификация §3, предложено,
   [PERMISSIONS.md](PERMISSIONS.md)): матрица прав кодом — `Roles` и `Permissions` в `Identity.Contracts`, таблица
   PERMISSIONS.md собирается из кода и сверяется тестом. Роли платформы `moderator`, `editor`, `admin` — таблица

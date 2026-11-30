@@ -193,6 +193,30 @@ public sealed class PostSanctionLiftedNotificationsConsumer(NotificationWriter w
 public sealed class PostSanctionLiftedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<PostSanctionLiftedNotificationsConsumer, NotificationsDbContext>;
 
+/// <summary>A ban notifies the banned account with the term and the reason (E15-05, ADR-0171); no black list.</summary>
+public sealed class AccountRestrictedNotificationsConsumer(NotificationWriter writer)
+    : IConsumer<Moderation.Contracts.AccountRestricted>
+{
+    public async Task Consume(ConsumeContext<Moderation.Contracts.AccountRestricted> context) =>
+        await writer.AddAndAnnounceAsync(context, NotificationRules.ForRestriction(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="AccountRestrictedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class AccountRestrictedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<AccountRestrictedNotificationsConsumer, NotificationsDbContext>;
+
+/// <summary>A ban lifted before its term notifies the account (E15-05, ADR-0171).</summary>
+public sealed class AccountRestrictionLiftedNotificationsConsumer(NotificationWriter writer)
+    : IConsumer<Moderation.Contracts.AccountRestrictionLifted>
+{
+    public async Task Consume(ConsumeContext<Moderation.Contracts.AccountRestrictionLifted> context) =>
+        await writer.AddAndAnnounceAsync(context, NotificationRules.ForRestrictionLifted(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="AccountRestrictionLiftedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class AccountRestrictionLiftedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<AccountRestrictionLiftedNotificationsConsumer, NotificationsDbContext>;
+
 /// <summary>
 /// Erases the notifications of a deleted account (FR-ID-5, ADR-0087): those it received and those its actions caused.
 /// A repeat finds nothing and does nothing.

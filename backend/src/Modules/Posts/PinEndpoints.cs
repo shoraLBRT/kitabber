@@ -24,6 +24,7 @@ public sealed class PinEndpoints : IApiEndpoints
     {
         var posts = v1.MapGroup("/posts").WithTags("Posts");
         posts.MapPut("/{id:guid}/pin", PinAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<PostView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -33,6 +34,7 @@ public sealed class PinEndpoints : IApiEndpoints
             .WithName("PinPost")
             .WithSummary("Pins the author's published post at the top of their blog, unpinning the previous one");
         posts.MapDelete("/{id:guid}/pin", UnpinAsync)
+            .AllowedWhileRestricted("Unpinning removes one's own pin.")
             .RequireAuthorization()
             .Produces<PostView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

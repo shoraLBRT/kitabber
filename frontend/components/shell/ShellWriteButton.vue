@@ -7,7 +7,8 @@ import { PenLine } from 'lucide-vue-next'
 import { writePath } from '../../utils/navigation'
 import { t } from '../../i18n'
 
-defineProps<{ quick?: boolean }>()
+// `locked` (E15-05, ADR-0171): a general ban holds; the button is closed, with the explanation as its title.
+defineProps<{ quick?: boolean; locked?: string | null }>()
 const emit = defineEmits<{ write: [] }>()
 
 function onQuick(event: MouseEvent) {
@@ -18,8 +19,19 @@ function onQuick(event: MouseEvent) {
 </script>
 
 <template>
+  <button
+    v-if="locked"
+    type="button"
+    class="write-button write-button--locked"
+    :aria-label="t('common.write')"
+    :title="locked"
+    disabled
+    data-testid="write-button"
+  >
+    <PenLine class="write-button__icon" aria-hidden="true" />
+  </button>
   <a
-    v-if="quick"
+    v-else-if="quick"
     :href="writePath"
     class="write-button"
     :aria-label="t('common.write')"
@@ -58,6 +70,12 @@ function onQuick(event: MouseEvent) {
   background: var(--color-accent);
   color: var(--color-on-accent);
   box-shadow: 0 var(--space-1) var(--space-3) var(--color-shadow);
+}
+
+.write-button--locked {
+  border: 0;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .write-button:hover {
