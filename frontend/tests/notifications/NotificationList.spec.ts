@@ -258,6 +258,26 @@ describe('notification helpers', () => {
     expect(notificationLink({ ...offer, blogId: null })).toBe('/u/boris')
   })
 
+  // E15-12, ADR-0176: an administrator's action on the reader's topic is from «Администрация» and leads to the topic.
+  it('tells of a merged topic and a topic given or taken by the administration', () => {
+    const blogId = '0195f3a0-0000-7000-8000-0000000000b5'
+    const merged = notification('n10', { type: 'topic_merged', postId: null, commentId: null, blogId })
+    const given = notification('n11', { type: 'topic_owner_assigned', postId: null, commentId: null, blogId })
+    const taken = notification('n12', { type: 'topic_owner_removed', postId: null, commentId: null, blogId })
+    expect([merged, given, taken].map((n) => actorName(n))).toEqual([
+      'Администрация',
+      'Администрация',
+      'Администрация',
+    ])
+    expect(actionText(merged)).toBe('объединила вашу тему с другой: посты и подписчики теперь там')
+    expect(actionText(given)).toBe('передала вам тему')
+    expect(actionText(taken)).toBe('передала вашу тему другому владельцу')
+    expect(notificationLink(merged)).toBe(`/u/${blogId}`)
+    expect(notificationLink(given)).toBe(`/topics/${blogId}/manage`)
+    expect(notificationLink(taken)).toBe(`/u/${blogId}`)
+    expect(notificationLink({ ...merged, blogId: null })).toBeNull()
+  })
+
   // E15-04, ADR-0169: a moderator's decision is from «Модерация», tells the sanction and the reason, and a deleted
   // post is not linked.
   it('tells a sanction from «Модерация» with its reason and its lift', () => {

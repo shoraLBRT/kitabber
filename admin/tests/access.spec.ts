@@ -17,7 +17,15 @@ const moderator = [
   'accounts.view',
 ]
 const editor = [...moderator, 'editorial.publish', 'home.pin']
-const admin = [...editor, 'roles.manage', 'audit.read', 'settings.manage', 'antispam.manage']
+const admin = [
+  ...editor,
+  'roles.manage',
+  'audit.read',
+  'topics.manage',
+  'dictionaries.manage',
+  'settings.manage',
+  'antispam.manage',
+]
 const ids = (list: { id: string }[]) => list.map((s) => s.id)
 
 describe('access to the panel', () => {
@@ -34,7 +42,15 @@ describe('access to the panel', () => {
     expect(ids(visibleSections(user))).toEqual([])
     expect(ids(visibleSections(moderator))).toEqual(['moderation', 'review', 'users'])
     expect(ids(visibleSections(editor))).toEqual(['moderation', 'review', 'users'])
-    expect(ids(visibleSections(admin))).toEqual(['moderation', 'review', 'antispam', 'users', 'journal'])
+    expect(ids(visibleSections(admin))).toEqual([
+      'moderation',
+      'review',
+      'antispam',
+      'users',
+      'topics',
+      'dictionaries',
+      'journal',
+    ])
     expect(ids(visibleSections(['review.queue']))).toEqual(['review'])
     expect(ids(visibleSections(['audit.read']))).toEqual(['journal'])
   })
@@ -92,6 +108,8 @@ describe('AppShell', () => {
       'Проверка',
       'Антиспам',
       'Пользователи',
+      'Темы',
+      'Справочники',
       'Журнал',
     ])
     expect(wrapper.find('nav a[aria-current="page"]').text()).toBe('Журнал')

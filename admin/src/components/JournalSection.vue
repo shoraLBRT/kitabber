@@ -51,7 +51,13 @@ onMounted(async () => {
       <li v-for="line in moderation" :key="line.id" class="journal__line">
         <time :datetime="line.at">{{ at(line.at) }}</time>
         <span>
-          {{ line.action }} · {{ line.kind }}, пост <code>{{ short(line.postId) }}</code>
+          <template v-if="line.topicId">
+            {{ line.kind }}, тема <code>{{ short(line.topicId) }}</code>
+            <template v-if="line.note"> · {{ line.note }}</template>
+          </template>
+          <template v-else>
+            {{ line.action }} · {{ line.kind }}, пост <code>{{ short(line.postId) }}</code>
+          </template>
           <template v-if="line.reason"> · {{ line.reason }}</template>
         </span>
       </li>
