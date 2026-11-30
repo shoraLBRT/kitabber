@@ -11,6 +11,7 @@ using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Editor.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Polls.Contracts;
 
 namespace Platform.Modules.Posts;
@@ -101,6 +102,7 @@ public sealed class PostVersionEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("RestorePostVersion")
             .WithSummary("Brings a version of the author's published post back as a new version, with every check of an edit");
     }
@@ -181,6 +183,7 @@ public sealed class PostVersionEndpoints : IApiEndpoints
         IPostPolls polls,
         IMediaLibrary media,
         FeedPageCache feed,
+        ISpamCheck spam,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -220,7 +223,7 @@ public sealed class PostVersionEndpoints : IApiEndpoints
             post,
             edit,
             account,
-            new PostEndpoints.EditServices(db, outbox, blogs, validator, cards, polls, media, feed, time),
+            new PostEndpoints.EditServices(db, outbox, blogs, validator, cards, polls, media, feed, spam, time),
             version.Number,
             ct);
     }

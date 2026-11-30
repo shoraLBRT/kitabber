@@ -93,6 +93,11 @@ public class PlatformApiFactory : WebApplicationFactory<Program>
         builder.UseSetting(Platform.Modules.Media.Gifs.GifSettings.ProviderKey, "Fake");
         // Hotness passes (ADR-0086) would run whenever a test moves the clock; a test of hotness runs them itself.
         builder.UseSetting(Platform.Modules.Posts.PostsSettings.HotnessIntervalSecondsKey, "0");
+        // Tests write the same texts over and over under a clock that stands still: the antispam check of repeated
+        // texts (ADR-0172) is off unless a test of it sets the shortest checked text back.
+        builder.UseSetting(
+            Platform.Modules.Moderation.AntispamSettings.DuplicateMinLengthKey,
+            Platform.Modules.Moderation.AntispamSettings.MinLengthLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
         foreach (var (key, value) in _settings)
         {
             builder.UseSetting(key, value);

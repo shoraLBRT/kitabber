@@ -52,6 +52,9 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
                 + "(kind = 'Guest' AND author_account_id IS NULL AND guest_name IS NOT NULL AND source_channel IS NOT NULL)"));
             comment.HasKey(c => c.Id);
             comment.Property(c => c.Id).ValueGeneratedNever();
+            // A comment the antispam held is hidden from every read until a moderator decides (E15-08, ADR-0172); only
+            // CommentModeration reads past the filter.
+            comment.HasQueryFilter(c => c.HeldAt == null);
             // The byte collation: the order of the paths is the order of the tree, whatever the database's locale.
             comment.Property(c => c.Path).UseCollation("C");
             comment.Property(c => c.Kind).HasConversion<string>().HasMaxLength(16);

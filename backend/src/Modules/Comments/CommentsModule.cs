@@ -28,6 +28,7 @@ public static class CommentsModule
             builder.Configuration.GetConnectionString(ConnectionStringName)!);
         builder.Services.TryAddSingleton(CommentsSettings.ReadLimits(builder.Configuration));
         builder.Services.AddScoped<ICommentDirectory, CommentDirectory>();
+        builder.Services.AddScoped<ICommentModeration, CommentModeration>();
         builder.Services.AddApiEndpoints<CommentEndpoints>();
         builder.Services.AddApiEndpoints<CommentPinEndpoints>();
         builder.Services.AddScoped<PopularCommentsCache>();

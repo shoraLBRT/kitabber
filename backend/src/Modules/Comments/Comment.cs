@@ -83,6 +83,22 @@ public sealed class Comment
     /// </summary>
     public DateTimeOffset? PinnedAt { get; private set; }
 
+    /// <summary>
+    /// When the antispam held it for a moderator (E15-08, ADR-0172); <c>null</c> for a comment shown. A held comment is
+    /// hidden from every read by the filter of <see cref="CommentsDbContext"/>. It is held when written
+    /// (<see cref="HeldAt"/> equals <see cref="CreatedAt"/>) or after an edit.
+    /// </summary>
+    public DateTimeOffset? HeldAt { get; private set; }
+
+    /// <summary>Whether it was held when written, so it was never announced.</summary>
+    public bool HeldWhenWritten => HeldAt is { } held && held == CreatedAt;
+
+    /// <summary>Holds the comment for a moderator (ADR-0172).</summary>
+    public void Hold(DateTimeOffset now) => HeldAt ??= now;
+
+    /// <summary>Shows the held comment again.</summary>
+    public void Release() => HeldAt = null;
+
     /// <summary>The guest author; <c>null</c> for a native comment.</summary>
     public GuestAuthor? Guest => Kind == CommentKind.Guest && GuestName is not null
         ? new GuestAuthor(GuestName, GuestUrl is null ? null : new Uri(GuestUrl))

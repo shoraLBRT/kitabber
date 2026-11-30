@@ -1765,6 +1765,25 @@
   Сайт: `GET /bff/restrictions` → плашка «Аккаунт ограничен до …: причина», «Написать» закрыта при общем бане.
   Мессенджера нет: `MessagesBlockedAsync` и `AccountWrite.Messages` ждут E13. Тесты: `BanApiTests`,
   `ModerationRulesTests`, `NotificationRulesTests`, `tests/shell/ShellLayout.spec.ts`, `e2e/restrictions.spec.ts`.
+- Антиспам, серверная часть (E15-08, #165, [ADR-0172](adr/0172-antispam.md), FR-MOD, предложено): таблицы
+  `moderation.spam_list_entries`, `spam_list_settings`, `spam_fingerprints`, `review_items` (миграция `AddAntispam`) и
+  `comments.comments.held_at` с фильтром запроса (миграция `AddCommentHolds`). `ISpamCheck` (Moderation.Contracts)
+  вызывают Posts (публикация, правка опубликованного, откат версии; текст — заголовок и `PostText`, ссылки — `href`,
+  блоки-ссылки и эмбеды) и Comments (создание и правка). Нормализация одной функцией `SpamText.Normalize`; стоп-фразы
+  по словам подряд, `*` в конце — начало слова; домены с поддоменами и в тексте без схемы, IDN в punycode; встроенные
+  сокращатели плюс список `shortener`. Действие списка (`reject`/`review`; по умолчанию спам-домены — `reject`,
+  остальное — `review`) — `PUT /api/v1/moderation/antispam/settings/{list}`; записи — `GET /api/v1/moderation/antispam`,
+  `POST`/`DELETE …/antispam/{list}/entries` (право `antispam.manage`, админ); списки кэшируются одним ключом
+  `moderation:antispam:lists` и сбрасываются при правке. Повторы: тот же текст автора в другом контенте за
+  `DuplicateWindowMinutes` — `422 moderation.duplicate`, от `CrossAuthorThreshold` авторов — на проверку; отказ —
+  `422 moderation.spam_rejected` с нейтральным текстом. «На проверку»: пост публикуется, но вне лент
+  (`ModerationFeedExclusions`) и без `PostPublished`, упоминаний и ответа; комментарий скрыт (`held_at`), без
+  `CommentPosted` и события реального времени; правка комментария с ответами при вердикте «на проверку» отклоняется.
+  Очередь — `GET /api/v1/moderation/review`, `POST …/review/{id}/approve|reject` (`review.queue`): решение — строка
+  журнала (`approved`/`rejected`, `review_post`/`review_comment`); отклонённый пост — санкция `deletion` за `spam`,
+  комментарий удаляется мягко (`ICommentModeration`), одобренный задержанный при создании — оповещает как новый.
+  Модераторы проверку не обходят. В тестах API проверка повторов выключена (`DuplicateMinLength` на пределе), кроме
+  `AntispamApiTests`. Не сделано: разделы админки — #537; пробелы ADR-0172 — #538.
 - Роли и права (E15-01, #157, [ADR-0168](adr/0168-roles-and-permissions.md), спецификация §3, предложено,
   [PERMISSIONS.md](PERMISSIONS.md)): матрица прав кодом — `Roles` и `Permissions` в `Identity.Contracts`, таблица
   PERMISSIONS.md собирается из кода и сверяется тестом. Роли платформы `moderator`, `editor`, `admin` — таблица

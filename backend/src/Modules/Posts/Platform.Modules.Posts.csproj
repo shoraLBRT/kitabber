@@ -24,6 +24,7 @@
         <ProjectReference Include="../Comments.Contracts/Platform.Modules.Comments.Contracts.csproj" />
         <ProjectReference Include="../Editor.Contracts/Platform.Modules.Editor.Contracts.csproj" />
         <ProjectReference Include="../Identity.Contracts/Platform.Modules.Identity.Contracts.csproj" />
+        <ProjectReference Include="../Moderation.Contracts/Platform.Modules.Moderation.Contracts.csproj" />
         <ProjectReference Include="../Polls.Contracts/Platform.Modules.Polls.Contracts.csproj" />
         <ProjectReference Include="../Posts.Contracts/Platform.Modules.Posts.Contracts.csproj" />
         <ProjectReference Include="../Reactions.Contracts/Platform.Modules.Reactions.Contracts.csproj" />
