@@ -1,0 +1,142 @@
+import { expect, test } from '@playwright/test'
+import { noSideScroll, platform, signInAs } from './session'
+
+// «Проверка» and «Антиспам» (#537, ADR-0175) in both profiles, against the fake platform: a moderator decides the
+// review queue but never sees the lists; an admin keeps the lists. Each sign-in has its own queue and lists in the fake.
+const nav = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: 'Разделы' })
+
+test('модератор одобряет и отклоняет элементы очереди, а антиспама не видит', async ({ page }) => {
+  const errors = await signInAs(page, 'moderator')
+
+  await expect(nav(page).getByRole('link', { name: 'Антиспам' })).toHaveCount(0)
+  await nav(page).getByRole('link', { name: 'Проверка' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Проверка' })).toBeVisible()
+  const list = page.getByTestId('review-list')
+  await expect(list.getByRole('button')).toHaveCount(20)
+  await page.getByRole('button', { name: 'Показать ещё' }).click()
+  await expect(list.getByRole('button')).toHaveCount(22)
+  await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0)
+
+  // The held post: its markup stays text, the reason names the list, the author links to the user card.
+  await list.getByRole('button', { name: /Лучшее казино/ }).click()
+  const item = page.getByTestId('review-item')
+  await expect(item.getByTestId('review-text')).toHaveText(
+    'Лучшее казино <img src=x onerror="window.__xss=1"> заходите',
+  )
+  await expect(item.locator('img')).toHaveCount(0)
+  await expect(item).toContainText('Стоп-фраза: казино')
+  await expect(item.getByRole('link', { name: 'Карточка автора' })).toHaveAttribute(
+    'href',
+    '#users/0195f3a0-0000-7000-8000-0000000000a1',
+  )
+  await noSideScroll(page)
+
+  await item.getByRole('button', { name: 'Отклонить' }).click()
+  await expect(item).toContainText('пост будет удалён как спам')
+  await item.getByRole('button', { name: 'Отмена' }).click()
+  await item.getByRole('button', { name: 'Отклонить' }).click()
+  await item.getByRole('button', { name: 'Да, отклонить' }).click()
+  await expect(page.getByRole('status')).toHaveText('Пост отклонён.')
+  await expect(list.getByRole('button')).toHaveCount(21)
+  await expect(list.getByRole('button', { name: /Лучшее казино/ })).toHaveCount(0)
+
+  // A guest comment has no author card.
+  await list.getByRole('button', { name: /Гостевой отзыв/ }).click()
+  await expect(item).toContainText('Гость')
+  await expect(item).toContainText('Повтор текста у 3 авторов')
+  await item.getByRole('button', { name: 'Одобрить' }).click()
+  await item.getByRole('button', { name: 'Да, одобрить' }).click()
+  await expect(page.getByRole('status')).toHaveText('Комментарий одобрен и опубликован.')
+  await expect(list.getByRole('button')).toHaveCount(20)
+
+  // Forced by the address, «Антиспам» opens nothing: the panel falls back to the first section it may show.
+  const asked: string[] = []
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname))
+  await page.evaluate(() => (window.location.hash = '#antispam'))
+  await expect(page.getByRole('heading', { level: 1, name: 'Модерация' })).toBeVisible()
+  expect(asked.filter((p) => p.startsWith('/api/v1/moderation/antispam'))).toEqual([])
+  const log = await (await page.request.get(`${platform}/__log`)).json()
+  expect(log.decisions).toEqual(
+    expect.arrayContaining([
+      {
+        by: '0195f3a0-0000-7000-8000-0000000000a2',
+        item: '0195f3a0-0000-7000-8000-0000000d0000',
+        decision: 'reject',
+      },
+      {
+        by: '0195f3a0-0000-7000-8000-0000000000a2',
+        item: '0195f3a0-0000-7000-8000-0000000d0001',
+        decision: 'approve',
+      },
+    ]),
+  )
+  expect(errors).toEqual([])
+  expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined()
+})
+
+test('модератор переходит из очереди в карточку автора', async ({ page }) => {
+  const errors = await signInAs(page, 'moderator')
+
+  await nav(page).getByRole('link', { name: 'Проверка' }).click()
+  await page
+    .getByTestId('review-list')
+    .getByRole('button', { name: /Лучшее казино/ })
+    .click()
+  await page.getByTestId('review-item').getByRole('link', { name: 'Карточка автора' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Пользователи' })).toBeVisible()
+  await expect(page.getByTestId('user-card').getByRole('heading', { name: 'Алиса Ромашкина' })).toBeVisible()
+  await noSideScroll(page)
+  expect(errors).toEqual([])
+})
+
+test('администратор ведёт списки антиспама', async ({ page }) => {
+  const errors = await signInAs(page, 'admin')
+
+  await nav(page).getByRole('link', { name: 'Антиспам' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Антиспам' })).toBeVisible()
+  await expect(page.getByRole('note')).toContainText('служебные данные модерации')
+
+  // Stop phrases: the action, an entry added after a refused one, an entry removed after the confirmation.
+  const stop = page.getByTestId('list-stop_word')
+  await expect(stop.getByLabel('На проверку')).toBeChecked()
+  await stop.getByLabel('Отклонять').check()
+  await expect(page.getByRole('status')).toHaveText('Совпадения теперь отклоняются.')
+  const input = stop.getByLabel('Новая запись')
+  await input.fill('казино')
+  await stop.getByRole('button', { name: 'Добавить' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Это значение уже в списке.')
+  await input.fill('ставки на спорт')
+  await stop.getByRole('button', { name: 'Добавить' }).click()
+  await expect(page.getByRole('status')).toHaveText('«ставки на спорт» добавлено.')
+  await expect(stop.getByTestId('entries')).toContainText('ставки на спорт')
+  await stop.getByRole('button', { name: 'Удалить «Казино»' }).click()
+  await stop.getByRole('button', { name: 'Да, удалить «Казино»' }).click()
+  await expect(page.getByRole('status')).toHaveText('«Казино» удалено.')
+  await expect(stop.getByTestId('entries')).not.toContainText('Казино')
+
+  // A domain is checked before it is sent; the built-in shorteners are read-only.
+  await page.getByRole('tab', { name: 'Спам-домены' }).click()
+  const domains = page.getByTestId('list-spam_domain')
+  await domains.getByLabel('Новая запись').fill('не домен')
+  await domains.getByRole('button', { name: 'Добавить' }).click()
+  await expect(domains.getByText('Домен, например spam.example.')).toBeVisible()
+  await page.getByRole('tab', { name: 'Сокращатели' }).click()
+  await page.getByText(/Встроенные значения \(2\)/).click()
+  await expect(page.getByTestId('built-in')).toContainText('bit.ly')
+
+  // The exceptions have no action.
+  await page.getByRole('tab', { name: 'Исключения' }).click()
+  await expect(page.getByTestId('list-profanity_allow').getByRole('radio')).toHaveCount(0)
+  await noSideScroll(page)
+
+  const log = await (await page.request.get(`${platform}/__log`)).json()
+  const admin = '0195f3a0-0000-7000-8000-0000000000a3'
+  expect(log.listChanges).toEqual(
+    expect.arrayContaining([
+      { by: admin, list: 'stop_word', action: 'reject' },
+      { by: admin, list: 'stop_word', added: 'ставки на спорт' },
+      { by: admin, list: 'stop_word', removed: 'Казино' },
+    ]),
+  )
+  expect(errors).toEqual([])
+})

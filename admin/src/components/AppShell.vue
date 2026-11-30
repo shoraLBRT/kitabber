@@ -2,12 +2,14 @@
 // The shell of the panel (#160): the header with the account and the sign-out, the navigation of the sections the
 // account's rights open, and the open section. On a phone the navigation is a row of tabs above the section.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { LogOut, ScrollText, ShieldAlert, Users } from 'lucide-vue-next'
+import { ClipboardCheck, LogOut, ScrollText, ShieldAlert, ShieldBan, Users } from 'lucide-vue-next'
 import BrandLogo from './BrandLogo.vue'
+import AntispamSection from './AntispamSection.vue'
 import JournalSection from './JournalSection.vue'
+import ReviewSection from './ReviewSection.vue'
 import UsersSection from './UsersSection.vue'
 import type { ApiClient } from '../api/client'
-import { roleTitle, sectionFor, visibleSections, type SectionId } from '../access'
+import { accountFor, roleTitle, sectionFor, visibleSections, type SectionId } from '../access'
 
 const props = defineProps<{
   api: ApiClient
@@ -17,13 +19,17 @@ const props = defineProps<{
 }>()
 defineEmits<{ 'sign-out': [] }>()
 
-const icons = { moderation: ShieldAlert, users: Users, journal: ScrollText } satisfies Record<
-  SectionId,
-  unknown
->
+const icons = {
+  moderation: ShieldAlert,
+  review: ClipboardCheck,
+  antispam: ShieldBan,
+  users: Users,
+  journal: ScrollText,
+} satisfies Record<SectionId, unknown>
 const nav = computed(() => visibleSections(props.permissions))
 const hash = ref(window.location.hash)
 const current = computed(() => sectionFor(hash.value, props.permissions))
+const account = computed(() => accountFor(hash.value))
 const onHash = () => (hash.value = window.location.hash)
 onMounted(() => window.addEventListener('hashchange', onHash))
 onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
@@ -56,7 +62,14 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
     <main v-if="current" class="shell__main">
       <h1 class="shell__title">{{ current.title }}</h1>
       <JournalSection v-if="current.id === 'journal'" :api="api" />
-      <UsersSection v-else-if="current.id === 'users'" :api="api" :permissions="permissions" />
+      <UsersSection
+        v-else-if="current.id === 'users'"
+        :api="api"
+        :permissions="permissions"
+        :account-id="account"
+      />
+      <ReviewSection v-else-if="current.id === 'review'" :api="api" :permissions="permissions" />
+      <AntispamSection v-else-if="current.id === 'antispam'" :api="api" />
       <p v-else class="shell__placeholder" :data-issue="current.issue">
         Раздел появится в следующих версиях панели.
       </p>
