@@ -327,9 +327,17 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("character varying(1280)")
                         .HasColumnName("description");
 
+                    b.Property<bool>("HiddenByAdmin")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hidden_by_admin");
+
                     b.Property<bool>("HiddenProfile")
                         .HasColumnType("boolean")
                         .HasColumnName("hidden_profile");
+
+                    b.Property<Guid?>("MergedIntoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("merged_into_id");
 
                     b.Property<string>("Name")
                         .HasMaxLength(200)

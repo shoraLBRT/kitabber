@@ -14,7 +14,8 @@ namespace Platform.Modules.Moderation;
 /// <summary>
 /// The Moderation module in the API host (E15-04, ADR-0169): the sanctions of posts and their API, the journal of the
 /// moderators' actions, the posts removed from the feeds for the Posts module (<see cref="IFeedExclusionSource"/>) and
-/// the outbox of <see cref="PostSanctioned"/> and <see cref="PostSanctionLifted"/>. It has no consumers.
+/// the outbox of <see cref="PostSanctioned"/> and <see cref="PostSanctionLifted"/>. In the workers host its consumer
+/// journals the administrators' actions on topics (<see cref="TopicJournalConsumer"/>).
 /// </summary>
 public static class ModerationModule
 {
@@ -48,6 +49,31 @@ public static class ModerationModule
         ArgumentNullException.ThrowIfNull(app);
         app.UseMiddleware<AccountRestrictionMiddleware>();
         return app;
+    }
+
+    /// <summary>The module's database in the workers host; the consumers come from <see cref="AddModerationConsumers"/>.</summary>
+    public static IServiceCollection AddModerationWorkers(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddModuleDbContext<ModerationDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
+        return services;
+    }
+
+    /// <summary>
+    /// The module's consumers with the inbox in its schema (ADR-0005), in the workers host: the administrators' actions
+    /// on topics go into the journal (E15-12, ADR-0176).
+    /// </summary>
+    public static IBusRegistrationConfigurator AddModerationConsumers(this IBusRegistrationConfigurator bus)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        bus.AddConsumer<TopicJournalConsumer, TopicJournalConsumerDefinition>();
+        bus.AddEntityFrameworkOutbox<ModerationDbContext>(outbox =>
+        {
+            outbox.UseModulePostgres();
+            outbox.DuplicateDetectionWindow = TimeSpan.FromDays(1);
+        });
+        return bus;
     }
 
     /// <summary>The module's outbox in the API host (ADR-0005): the sanction events leave with the sanction.</summary>

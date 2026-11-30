@@ -145,6 +145,9 @@ public sealed class NotificationEndpoints : IApiEndpoints
         NotificationType.ModerationSanctionLifted => "moderation_sanction_lifted",
         NotificationType.AccountRestricted => "account_restricted",
         NotificationType.AccountRestrictionLifted => "account_restriction_lifted",
+        NotificationType.TopicMerged => "topic_merged",
+        NotificationType.TopicOwnerAssigned => "topic_owner_assigned",
+        NotificationType.TopicOwnerRemoved => "topic_owner_removed",
         _ => type.ToString().ToLowerInvariant(),
     };
 

@@ -67,6 +67,9 @@ internal sealed class BlogDirectory(
     public Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken) =>
         guestPrivacy.GetAsync(cancellationToken);
 
+    public async Task<IReadOnlyCollection<Guid>> HiddenTopicsAsync(CancellationToken cancellationToken) =>
+        (await guestPrivacy.GetAsync(cancellationToken)).HiddenTopics;
+
     private async Task<IReadOnlyList<BlogCard>> CardsOfAsync(List<Subsite> blogs, CancellationToken cancellationToken)
     {
         var avatarIds = blogs.Where(b => b.AvatarMediaId is not null).Select(b => b.AvatarMediaId!.Value).Distinct()
@@ -92,5 +95,6 @@ internal sealed class BlogDirectory(
         blog.OwnerAccountId,
         blog.HiddenProfile,
         blog.PostsHiddenFromGuests,
-        blog.CommentDefault);
+        blog.CommentDefault,
+        blog.HiddenByAdmin);
 }

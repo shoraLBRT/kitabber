@@ -65,6 +65,7 @@ public static class NotificationsModule
         bus.AddConsumer<AccountRestrictedNotificationsConsumer, AccountRestrictedNotificationsConsumerDefinition>();
         bus.AddConsumer<AccountRestrictionLiftedNotificationsConsumer, AccountRestrictionLiftedNotificationsConsumerDefinition>();
         bus.AddConsumer<TopicTransferOfferedNotificationsConsumer, TopicTransferOfferedNotificationsConsumerDefinition>();
+        bus.AddConsumer<TopicAdministeredNotificationsConsumer, TopicAdministeredNotificationsConsumerDefinition>();
         bus.AddConsumer<AccountDeletedNotificationsConsumer, AccountDeletedNotificationsConsumerDefinition>();
         bus.AddConsumer<NotificationsArrivedRealtimeConsumer>();
         bus.AddEntityFrameworkOutbox<NotificationsDbContext>(outbox =>

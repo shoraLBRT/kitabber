@@ -356,6 +356,37 @@ public sealed class Post
     public void Restore() => DeletedAt = null;
 
     /// <summary>
+    /// The administration merged the topic <paramref name="fromTopicId"/> into <paramref name="intoTopicId"/> (E15-12,
+    /// ADR-0176): a post of the topic moves there, unpinned, and a bar from the topic becomes a bar from the other one.
+    /// Returns whether anything changed; a change is a new revision.
+    /// </summary>
+    public bool MoveOnTopicMerge(Guid fromTopicId, Guid intoTopicId, DateTimeOffset now)
+    {
+        EnsureBlog(intoTopicId);
+        var moved = false;
+        if (BlogId == fromTopicId)
+        {
+            PinnedAt = null;
+            BlogId = intoTopicId;
+            moved = true;
+        }
+
+        if (BarredBlogId == fromTopicId)
+        {
+            BarredBlogId = intoTopicId;
+            moved = true;
+        }
+
+        if (moved)
+        {
+            UpdatedAt = now;
+            Revision++;
+        }
+
+        return moved;
+    }
+
+    /// <summary>
     /// A moderator moves the post into <paramref name="blogId"/> (E15-04, ADR-0169) and bars the author from moving it
     /// into <paramref name="barredBlogId"/>; a new revision, so an editor open on the old one saves nothing over it.
     /// </summary>

@@ -88,7 +88,8 @@ public sealed class SubscriptionEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) is not { } blog)
+        // A topic the administration hid takes no subscribers (ADR-0176); leaving it still works.
+        if (await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id && !s.HiddenByAdmin, ct) is not { } blog)
         {
             return ApiProblems.NotFound(BlogNotFoundCode);
         }

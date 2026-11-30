@@ -544,9 +544,21 @@ public sealed class ProfileEndpoints : IApiEndpoints
     private static async Task<IResult> GetByIdAsync(
         Guid id, ClaimsPrincipal user, BlogsDbContext db, IMediaLibrary media, IBlockList blocks,
         CancellationToken ct) =>
-        await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) is { } blog
+        await ShownAsync(db, await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct), ct) is { } blog
             ? TypedResults.Ok(await ReadAsync(blog, AccountOf(user), db, media, blocks, ct))
             : ApiProblems.NotFound(ProfileNotFoundCode);
+
+    // What a reader gets of a blog (ADR-0176): a merged topic answers with the topic it was merged into, and a topic the
+    // administration hid is not found.
+    private static async Task<Subsite?> ShownAsync(BlogsDbContext db, Subsite? blog, CancellationToken ct)
+    {
+        if (blog?.MergedIntoId is { } into)
+        {
+            blog = await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == into, ct);
+        }
+
+        return blog is { HiddenByAdmin: true } ? null : blog;
+    }
 
     // Only finds the blog: a reader's request never creates a personal blog for someone else's account.
     private static async Task<IResult> GetByAccountAsync(
@@ -574,6 +586,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             blog = await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == formerOwner, ct);
         }
 
+        blog = await ShownAsync(db, blog, ct);
         return blog is not null
             ? TypedResults.Ok(await ReadAsync(blog, AccountOf(user), db, media, blocks, ct))
             : ApiProblems.NotFound(ProfileNotFoundCode);

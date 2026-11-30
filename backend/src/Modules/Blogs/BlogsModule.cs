@@ -49,6 +49,7 @@ public static class BlogsModule
         builder.Services.AddApiEndpoints<SubscriptionEndpoints>();
         builder.Services.AddApiEndpoints<SubscriptionListEndpoints>();
         builder.Services.AddApiEndpoints<OwnSubscriptionEndpoints>();
+        builder.Services.AddApiEndpoints<Topics.AdminTopicEndpoints>();
         return builder;
     }
 

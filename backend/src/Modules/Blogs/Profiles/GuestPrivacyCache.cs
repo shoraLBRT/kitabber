@@ -32,7 +32,10 @@ public sealed partial class GuestPrivacyCache(
                 && JsonSerializer.Deserialize<Stored>(bytes, _json) is { } stored
                 && stored.ExpiresAt > time.GetUtcNow())
             {
-                return new GuestPrivacy(stored.HiddenBlogs, stored.AuthorsHiddenFromGuests);
+                return new GuestPrivacy(stored.HiddenBlogs, stored.AuthorsHiddenFromGuests)
+                {
+                    HiddenTopics = stored.HiddenTopics ?? [],
+                };
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -45,15 +48,23 @@ public sealed partial class GuestPrivacyCache(
             .Where(s => s.Type == SubsiteType.Personal && s.HiddenProfile)
             .Select(s => new { s.Id, s.OwnerAccountId, s.ShowPostsToEveryone })
             .ToListAsync(ct);
+        // The topics the administration hid (ADR-0176) ride in the same entry: every feed asks for them too.
+        var hiddenTopics = await db.Subsites.AsNoTracking()
+            .Where(s => s.Type == SubsiteType.Topic && s.HiddenByAdmin)
+            .Select(s => s.Id)
+            .ToListAsync(ct);
         var result = new GuestPrivacy(
             [.. hidden.Select(s => s.Id)],
-            [.. hidden.Where(s => !s.ShowPostsToEveryone && s.OwnerAccountId != null).Select(s => s.OwnerAccountId!.Value)]);
+            [.. hidden.Where(s => !s.ShowPostsToEveryone && s.OwnerAccountId != null).Select(s => s.OwnerAccountId!.Value)])
+        {
+            HiddenTopics = hiddenTopics,
+        };
         if (cached)
         {
             try
             {
                 var entry = JsonSerializer.SerializeToUtf8Bytes(
-                    new Stored(time.GetUtcNow() + Lifetime, result.HiddenBlogs, result.AuthorsHiddenFromGuests), _json);
+                    new Stored(time.GetUtcNow() + Lifetime, result.HiddenBlogs, result.AuthorsHiddenFromGuests, result.HiddenTopics), _json);
                 await cache.SetAsync(
                     Key, entry, new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = Lifetime }, ct);
             }
@@ -66,7 +77,7 @@ public sealed partial class GuestPrivacyCache(
         return result;
     }
 
-    /// <summary>Drops the cached answer: an owner changed the privacy.</summary>
+    /// <summary>Drops the cached answer: an owner changed the privacy, or the administration hid or showed a topic.</summary>
     public async Task DropAsync(CancellationToken ct)
     {
         try
@@ -80,7 +91,10 @@ public sealed partial class GuestPrivacyCache(
     }
 
     private sealed record Stored(
-        DateTimeOffset ExpiresAt, IReadOnlyCollection<Guid> HiddenBlogs, IReadOnlyCollection<Guid> AuthorsHiddenFromGuests);
+        DateTimeOffset ExpiresAt,
+        IReadOnlyCollection<Guid> HiddenBlogs,
+        IReadOnlyCollection<Guid> AuthorsHiddenFromGuests,
+        IReadOnlyCollection<Guid>? HiddenTopics);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The cache of the guest privacy failed; reading the database.")]
     private static partial void LogCacheFailed(ILogger logger, Exception exception);

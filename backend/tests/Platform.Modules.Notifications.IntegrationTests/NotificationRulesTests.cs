@@ -195,6 +195,32 @@ public sealed class NotificationRulesTests
         Assert.Empty(NotificationRules.ForRepost(reposted with { ReposterAccountId = _postAuthor }));
     }
 
+    // E15-12, ADR-0176: a merge tells the merged topic's owner where it went; a change of owner tells both owners; the
+    // other actions and the administrator's own topic notify no one.
+    [Fact]
+    public void TheAdministrationsActionsOnATopicNotifyItsOwners()
+    {
+        var topic = Guid.CreateVersion7(_at.AddDays(-5));
+        var into = Guid.CreateVersion7(_at.AddDays(-4));
+        var merge = new TopicAdministered(topic, TopicAdminActions.Merge, _actor, _postAuthor, null, into, null, _at);
+        var change = new TopicAdministered(topic, TopicAdminActions.ChangeOwner, _actor, _mentioned, _postAuthor, null, null, _at);
+
+        var merged = Assert.Single(NotificationRules.ForTopicAdministered(merge));
+        var changed = NotificationRules.ForTopicAdministered(change);
+
+        Assert.Equal((_postAuthor, NotificationType.TopicMerged, Guid.Empty, into),
+            (merged.RecipientAccountId, merged.Type, merged.ActorAccountId, merged.BlogId));
+        Assert.Equal(
+            [(_mentioned, NotificationType.TopicOwnerAssigned), (_postAuthor, NotificationType.TopicOwnerRemoved)],
+            changed.Select(d => (d.RecipientAccountId, d.Type)));
+        Assert.All(changed, d => Assert.Equal(topic, d.BlogId));
+        Assert.Equal(merged.SourceKey, Assert.Single(NotificationRules.ForTopicAdministered(merge)).SourceKey);
+        Assert.Empty(NotificationRules.ForTopicAdministered(merge with { Action = TopicAdminActions.Hide }));
+        Assert.Empty(NotificationRules.ForTopicAdministered(merge with { Action = TopicAdminActions.Rename }));
+        Assert.Empty(NotificationRules.ForTopicAdministered(merge with { OwnerAccountId = _actor }));
+        Assert.Empty(NotificationRules.ForTopicAdministered(merge with { OwnerAccountId = null }));
+    }
+
     // E11-12, ADR-0121: an offer of a topic notifies the person it is offered to, about the topic; once per offer.
     [Fact]
     public void AnOfferOfATopicNotifiesItsRecipientOncePerOffer()

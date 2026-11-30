@@ -351,6 +351,10 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("sanction_id");
 
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("topic_id");
+
                     b.Property<DateTimeOffset?>("Until")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("until");
@@ -363,6 +367,9 @@ namespace Platform.Modules.Moderation.Migrations
 
                     b.HasIndex("PostId", "Id")
                         .HasDatabaseName("ix_journal_post_id_id");
+
+                    b.HasIndex("TopicId", "Id")
+                        .HasDatabaseName("ix_journal_topic_id_id");
 
                     b.ToTable("journal", "moderation");
                 });

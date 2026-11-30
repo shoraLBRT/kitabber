@@ -115,14 +115,17 @@ public sealed class JournalEntry
     /// <summary>The term of a ban put; <c>null</c> for a ban for good and for everything else.</summary>
     public DateTimeOffset? Until { get; private set; }
 
+    /// <summary>The topic of an administrator's action on a topic (E15-12, ADR-0176); <c>null</c> for everything else.</summary>
+    public Guid? TopicId { get; private set; }
+
     /// <summary>The code of the reason; <c>null</c> for a lift.</summary>
     public string? Reason { get; private set; }
 
     public string? Note { get; private set; }
 
     /// <summary>
-    /// The sanction put or lifted, the ban, or the item of the review queue; <c>null</c> for a purge, which leaves no
-    /// sanction.
+    /// The sanction put or lifted, the ban, or the item of the review queue; for a merge of topics, the topic that took
+    /// the merged one (ADR-0176); <c>null</c> for a purge, which leaves no sanction, and the other actions on topics.
     /// </summary>
     public Guid? SanctionId { get; private set; }
 
@@ -179,6 +182,29 @@ public sealed class JournalEntry
             AuthorAccountId = item.AuthorAccountId,
             Reason = action == JournalAction.Rejected ? "spam" : null,
             SanctionId = item.Id,
+        };
+    }
+
+    /// <summary>
+    /// The line of an administrator's action on a topic (E15-12, ADR-0176): the kind is the action, the author is the
+    /// topic's owner (an empty id for a topic without one), the note says what changed; for a merge the sanction id is
+    /// the topic that took the merged one.
+    /// </summary>
+    public static JournalEntry OfTopic(Blogs.Contracts.TopicAdministered action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return new()
+        {
+            At = action.OccurredAt,
+            ActorAccountId = action.ActorAccountId,
+            Action = JournalAction.Applied,
+            Kind = action.Action,
+            AuthorAccountId = action.OwnerAccountId ?? Guid.Empty,
+            Note = action.Note is { Length: > ModerationDbContext.NoteMaxLength } note
+                ? note[..ModerationDbContext.NoteMaxLength]
+                : action.Note,
+            TopicId = action.TopicId,
+            SanctionId = action.IntoTopicId,
         };
     }
 

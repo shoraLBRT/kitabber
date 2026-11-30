@@ -54,6 +54,18 @@ public enum NotificationType
 
     /// <summary>A moderator lifted a ban of the recipient before its term (E15-05, ADR-0171).</summary>
     AccountRestrictionLifted = 14,
+
+    /// <summary>
+    /// The administration merged the recipient's topic into another (E15-12, ADR-0176); the blog is the topic that took
+    /// it. No actor is named.
+    /// </summary>
+    TopicMerged = 15,
+
+    /// <summary>The administration made the recipient the owner of the topic (E15-12, ADR-0176); no actor is named.</summary>
+    TopicOwnerAssigned = 16,
+
+    /// <summary>The administration gave the recipient's topic to another owner (E15-12, ADR-0176); no actor is named.</summary>
+    TopicOwnerRemoved = 17,
 }
 
 /// <summary>
