@@ -37,9 +37,13 @@ internal static class AccountEventPublisher
                     break;
                 case EntityState.Modified:
                     AddModified(messages, entry);
+                    AddVisibility(messages, entry, time);
                     break;
                 case EntityState.Deleted when Original(entry, a => a.EmailConfirmedAt) is not null:
-                    messages.Add(new AccountDeleted(entry.Entity.Id, time.GetUtcNow()));
+                    messages.Add(new AccountDeleted(entry.Entity.Id, time.GetUtcNow())
+                    {
+                        Content = Original(entry, a => a.DeletionContent) ?? AccountContentFates.Anonymize,
+                    });
                     break;
             }
         }
@@ -67,6 +71,26 @@ internal static class AccountEventPublisher
             }
 
             messages.Add(new AccountEmailVerified(entry.Entity.Id, confirmedAt));
+        }
+    }
+
+    // Freezing and a deletion request hide the profile; unfreezing and the restore show it again (ADR-0180).
+    private static void AddVisibility(List<object> messages, EntityEntry<Account> entry, TimeProvider time)
+    {
+        if (entry.Entity.EmailConfirmedAt is null)
+        {
+            return;
+        }
+
+        var wasHidden = Original(entry, a => a.FrozenAt) is not null
+            || Original(entry, a => a.DeletionRequestedAt) is not null;
+        if (entry.Entity.IsHidden && !wasHidden)
+        {
+            messages.Add(new AccountFrozen(entry.Entity.Id, time.GetUtcNow()));
+        }
+        else if (!entry.Entity.IsHidden && wasHidden)
+        {
+            messages.Add(new AccountUnfrozen(entry.Entity.Id, time.GetUtcNow()));
         }
     }
 

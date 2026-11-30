@@ -115,6 +115,61 @@ public sealed class Account
         NormalizedEmail = normalizedEmail;
         EmailConfirmedAt = confirmedAt;
     }
+
+    /// <summary>When the owner froze the account (E03-11, ADR-0180); <c>null</c> while it is not frozen.</summary>
+    public DateTimeOffset? FrozenAt { get; private set; }
+
+    /// <summary>
+    /// When the owner asked to delete the account (E03-11, ADR-0180); <c>null</c> when they did not or took it back.
+    /// The account is erased <see cref="AccountLifecycleRules.ErasureDelay"/> later.
+    /// </summary>
+    public DateTimeOffset? DeletionRequestedAt { get; private set; }
+
+    /// <summary>
+    /// What happens to the posts and comments on erasure (<see cref="Contracts.AccountContentFates"/>); <c>null</c>
+    /// while no deletion is asked for.
+    /// </summary>
+    public string? DeletionContent { get; private set; }
+
+    /// <summary>Whether others no longer see the profile: the account is frozen or waits for its erasure.</summary>
+    public bool IsHidden => FrozenAt is not null || DeletionRequestedAt is not null;
+
+    /// <summary>When the account is erased; <c>null</c> while no deletion is asked for.</summary>
+    public DateTimeOffset? ErasureAt => DeletionRequestedAt + AccountLifecycleRules.ErasureDelay;
+
+    /// <summary>Freezes the account; freezing it again keeps the first time.</summary>
+    public void Freeze(DateTimeOffset now) => FrozenAt ??= now;
+
+    /// <summary>Unfreezes the account.</summary>
+    public void Unfreeze() => FrozenAt = null;
+
+    /// <summary>
+    /// Asks to delete the account with the fate of its posts and comments; asking again changes only the fate, the
+    /// waiting period keeps its start.
+    /// </summary>
+    public void RequestDeletion(string content, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(content);
+        DeletionRequestedAt ??= now;
+        DeletionContent = content;
+    }
+
+    /// <summary>Takes the deletion back within the waiting period: the account is restored as it was.</summary>
+    public void CancelDeletion()
+    {
+        DeletionRequestedAt = null;
+        DeletionContent = null;
+    }
+}
+
+/// <summary>The rules of freezing and deleting an account (E03-11, ADR-0180).</summary>
+public static class AccountLifecycleRules
+{
+    /// <summary>
+    /// How long a deleted account waits for its erasure and can be restored (ADR-0180, «предложено»: 30 days, the spec
+    /// names no length).
+    /// </summary>
+    public static readonly TimeSpan ErasureDelay = TimeSpan.FromDays(30);
 }
 
 /// <summary>The rules of account_id (FR-ID-1): a UUID v7, ordered by the time the account was created.</summary>

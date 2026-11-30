@@ -71,6 +71,11 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             account.Ignore(a => a.IsPendingRegistration);
             account.Property(a => a.PasswordHash).HasMaxLength(256);
             account.Property(a => a.SessionStamp).HasMaxLength(64);
+            account.Ignore(a => a.IsHidden);
+            account.Ignore(a => a.ErasureAt);
+            account.Property(a => a.DeletionContent).HasMaxLength(16);
+            // The erasure finds the accounts whose waiting period is over (ADR-0180).
+            account.HasIndex(a => a.DeletionRequestedAt).HasFilter("deletion_requested_at IS NOT NULL");
         });
         modelBuilder.Entity<EmailConfirmation>(confirmation =>
         {
