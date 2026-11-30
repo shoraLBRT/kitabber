@@ -130,7 +130,12 @@ public sealed class AntispamRulesTests
     {
         Assert.Equal(Roles.Admin, Permissions.All.Single(p => p.Name == Permissions.AntispamManage).MinimumRole);
         Assert.Equal(Roles.Moderator, Permissions.All.Single(p => p.Name == Permissions.ReviewQueue).MinimumRole);
-        Assert.Equal([SpamLists.StopWord, SpamLists.SpamDomain, SpamLists.Shortener], SpamLists.All);
+        Assert.Equal(
+            [
+                SpamLists.StopWord, SpamLists.SpamDomain, SpamLists.Shortener, SpamLists.Profanity, SpamLists.Insult,
+                SpamLists.ProfanityAllow,
+            ],
+            SpamLists.All);
     }
 
     private static IConfiguration Configuration(params (string Key, string Value)[] values) =>

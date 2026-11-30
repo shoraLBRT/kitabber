@@ -12,9 +12,9 @@ namespace Platform.Modules.Moderation;
 /// <param name="ContentKind"><c>post</c> or <c>comment</c>.</param>
 /// <param name="ContentId">The post or the comment.</param>
 /// <param name="PostId">The post itself, or the one the comment is under.</param>
-/// <param name="AuthorAccountId">The author.</param>
+/// <param name="AuthorAccountId">The author; an empty id for a guest comment, which has no account (ADR-0173).</param>
 /// <param name="Excerpt">The beginning of the text, up to 1000 characters.</param>
-/// <param name="Reasons">What the antispam matched, such as <c>stop_word: казино</c>.</param>
+/// <param name="Reasons">What the antispam matched, such as <c>stop_word: казино</c> or <c>insult: дебил*</c>.</param>
 /// <param name="Status"><c>pending</c>, <c>approved</c> or <c>rejected</c>.</param>
 /// <param name="CreatedAt">When it was queued.</param>
 /// <param name="DecidedBy">The moderator who decided; <c>null</c> while pending.</param>
@@ -34,7 +34,9 @@ public sealed record ReviewItemView(
 
 /// <summary>An entry of a list of the antispam.</summary>
 /// <param name="Id">The entry.</param>
-/// <param name="List"><c>stop_word</c>, <c>spam_domain</c> or <c>shortener</c>.</param>
+/// <param name="List">
+/// <c>stop_word</c>, <c>spam_domain</c>, <c>shortener</c>, <c>profanity</c>, <c>insult</c> or <c>profanity_allow</c>.
+/// </param>
 /// <param name="Value">The value as it was typed.</param>
 /// <param name="Normalized">The value the content is matched against.</param>
 /// <param name="AddedBy">The admin who added it.</param>
@@ -43,16 +45,23 @@ public sealed record SpamListEntryView(
     Guid Id, string List, string Value, string Normalized, Guid AddedBy, DateTimeOffset AddedAt);
 
 /// <summary>A list of the antispam with its action and entries.</summary>
-/// <param name="List"><c>stop_word</c>, <c>spam_domain</c> or <c>shortener</c>.</param>
-/// <param name="Action"><c>reject</c> or <c>review</c>.</param>
+/// <param name="List">
+/// <c>stop_word</c>, <c>spam_domain</c>, <c>shortener</c>, <c>profanity</c> (obscene words), <c>insult</c> (insults and
+/// rude words) or <c>profanity_allow</c> (the exceptions of the vocabulary filter, ADR-0173).
+/// </param>
+/// <param name="Action"><c>reject</c> or <c>review</c>; <c>null</c> for <c>profanity_allow</c>, which has none.</param>
 /// <param name="Entries">The entries, newest first.</param>
-/// <param name="BuiltIn">The values known without an entry: the built-in shorteners; empty for the other lists.</param>
+/// <param name="BuiltIn">
+/// The values known without an entry: the built-in shorteners, and the built-in patterns of the vocabulary filter;
+/// empty for the other lists.
+/// </param>
 public sealed record SpamListView(
-    string List, string Action, IReadOnlyList<SpamListEntryView> Entries, IReadOnlyList<string> BuiltIn);
+    string List, string? Action, IReadOnlyList<SpamListEntryView> Entries, IReadOnlyList<string> BuiltIn);
 
 /// <summary>A value to add to a list.</summary>
 /// <param name="Value">
-/// A word or a phrase (a final <c>*</c> matches the start of the last word), or a domain, up to 200 characters.
+/// A word or a phrase (a final <c>*</c> matches the start of the last word), a domain, or for the vocabulary filter a
+/// pattern of one word (<c>слово</c>, <c>корень*</c>, <c>*корень</c>, <c>*корень*</c>), up to 200 characters.
 /// </param>
 public sealed record SpamListEntryRequest(string? Value);
 
@@ -175,7 +184,7 @@ public static class AntispamEndpoints
             list,
             actions[list],
             [.. entries.Where(e => e.List == list).Select(View)],
-            list == SpamLists.Shortener ? SpamText.BuiltInShorteners : [])).ToList());
+            BuiltIn(list))).ToList());
     }
 
     private static async Task<IResult> AddAsync(
@@ -193,9 +202,13 @@ public static class AntispamEndpoints
             SpamEntryOutcome.AlreadyListed => ApiProblems.Conflict(EntryExistsCode, "The value is in the list already."),
             _ => ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
             {
-                ["value"] = [list == SpamLists.StopWord
-                    ? $"Слово или фраза до {SpamText.EntryMaxLength} символов."
-                    : "Домен, например spam.example."],
+                ["value"] = [list switch
+                {
+                    SpamLists.StopWord => $"Слово или фраза до {SpamText.EntryMaxLength} символов.",
+                    _ when SpamLists.IsLexicon(list) =>
+                        "Одно слово из букв, не короче двух: слово, корень*, *корень или *корень*.",
+                    _ => "Домен, например spam.example.",
+                }],
             }),
         };
     }
@@ -220,6 +233,14 @@ public static class AntispamEndpoints
             return UnknownList();
         }
 
+        if (!SpamLists.HasAction(list))
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["action"] = ["У списка исключений нет действия."],
+            });
+        }
+
         if (request.Action is not { } action || !SpamActions.All.Contains(action))
         {
             return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -233,7 +254,16 @@ public static class AntispamEndpoints
     }
 
     private static IResult UnknownList() =>
-        ApiProblems.NotFound(UnknownListCode, "There is no such list: stop_word, spam_domain or shortener.");
+        ApiProblems.NotFound(UnknownListCode, $"There is no such list: {string.Join(", ", SpamLists.All)}.");
+
+    private static IReadOnlyList<string> BuiltIn(string list) => list switch
+    {
+        SpamLists.Shortener => SpamText.BuiltInShorteners,
+        SpamLists.Profanity => [.. LexiconSet.BuiltIn.Obscene.Select(p => p.ToString())],
+        SpamLists.Insult => [.. LexiconSet.BuiltIn.Insults.Select(p => p.ToString())],
+        SpamLists.ProfanityAllow => [.. LexiconSet.BuiltIn.Allowed.Select(p => p.ToString())],
+        _ => [],
+    };
 
     private static SpamListEntryView View(SpamListEntry e) =>
         new(e.Id, e.List, e.Value, e.Normalized, e.AddedBy, e.AddedAt);

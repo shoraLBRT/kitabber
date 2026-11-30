@@ -1784,6 +1784,18 @@
   комментарий удаляется мягко (`ICommentModeration`), одобренный задержанный при создании — оповещает как новый.
   Модераторы проверку не обходят. В тестах API проверка повторов выключена (`DuplicateMinLength` на пределе), кроме
   `AntispamApiTests`. Не сделано: разделы админки — #537; пробелы ADR-0172 — #538.
+- Фильтр ненормативной лексики и оскорблений (E15-18, #166, [ADR-0173](adr/0173-vocabulary-filter.md), FR-MOD,
+  предложено): часть `ISpamCheck`, те же вызовы, вердикты, очередь и `422 moderation.spam_rejected`. Новые виды
+  списков без миграции: `profanity` (мат, по умолчанию `reject`), `insult` (оскорбления и грубая лексика, `review`),
+  `profanity_allow` (исключения, без действия: `action: null`, `PUT …/settings/profanity_allow` — `400`). Встроенный
+  словарь — файлы данных `backend/src/Modules/Moderation/Lexicon/` (`obscene.txt`, `insult.txt`, `allowed.txt`,
+  формат в `README.txt`), ресурсы сборки, видны в `builtIn`; записи админа — шаблоны одного слова `слово`, `корень*`,
+  `*корень`, `*корень*`. Нормализация `Lexicon.Normalize` (своя, строже `SpamText.Normalize`): замены латиницей,
+  цифрами и `@ $`, повторы; `*` внутри слова — скрытая буква (не больше половины корня), буквы по одной (от трёх) —
+  одно слово. Корпус `backend/tests/Platform.Modules.Moderation.IntegrationTests/Corpus/` (`positive.txt`,
+  `negative.txt`, данные модерации): `ProfanityCorpusTests` требует ≥ 95 % и 0 ложных. Гостевой комментарий:
+  `SpamCheckRequest.GuestAuthor` — без проверки повторов, в очереди пустой автор; пути записи ещё нет, вызывать —
+  мосту E19. Не сделано: действие «пометить» — #540; транслит латиницей не ловится (сознательно).
 - Роли и права (E15-01, #157, [ADR-0168](adr/0168-roles-and-permissions.md), спецификация §3, предложено,
   [PERMISSIONS.md](PERMISSIONS.md)): матрица прав кодом — `Roles` и `Permissions` в `Identity.Contracts`, таблица
   PERMISSIONS.md собирается из кода и сверяется тестом. Роли платформы `moderator`, `editor`, `admin` — таблица

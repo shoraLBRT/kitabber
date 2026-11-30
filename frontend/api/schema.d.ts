@@ -3663,7 +3663,7 @@ export interface components {
         };
         SpamListView: {
             list: string;
-            action: string;
+            action: null | string;
             entries: components["schemas"]["SpamListEntryView"][];
             builtIn: string[];
         };

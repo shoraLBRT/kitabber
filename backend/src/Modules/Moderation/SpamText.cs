@@ -10,7 +10,7 @@ namespace Platform.Modules.Moderation;
 /// normalized by one function (<see cref="Normalize"/>): lower case, <c>ё</c>→<c>е</c>, Latin letters and digits that
 /// look like Cyrillic ones read as Cyrillic, and a run of one character as one. A stop entry matches words in a row; an
 /// entry ending with <c>*</c> matches the start of its last word. Morphology and words broken by separators are the
-/// vocabulary filter's (#166). A domain matches itself and every subdomain, in links and in the text without a scheme.
+/// vocabulary filter's (<see cref="Lexicon"/>, ADR-0173). A domain matches itself and every subdomain, in links and in the text without a scheme.
 /// </summary>
 public static partial class SpamText
 {
@@ -54,6 +54,11 @@ public static partial class SpamText
     public static string? NormalizeEntry(string list, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (SpamLists.IsLexicon(list))
+        {
+            return Lexicon.Pattern(value)?.ToString();
+        }
+
         if (list != SpamLists.StopWord)
         {
             return NormalizeDomain(value);
@@ -166,6 +171,30 @@ public static partial class SpamText
         return false;
     }
 
+    /// <summary>
+    /// What the vocabulary filter (ADR-0173) finds in the text: the patterns of the obscene words and of the insults, the
+    /// built-in ones and the admin's, each with its list; a word an exception fits is skipped.
+    /// </summary>
+    public static IReadOnlyList<(string List, string Value)> LexiconMatches(SpamListSnapshot snapshot, string text)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var words = Lexicon.Words(text);
+        if (words.Count == 0)
+        {
+            return [];
+        }
+
+        var builtIn = LexiconSet.BuiltIn;
+        var allowed = builtIn.Allowed.Concat(Patterns(snapshot, SpamLists.ProfanityAllow)).ToList();
+        return
+        [
+            .. Lexicon.Matches(words, builtIn.Obscene.Concat(Patterns(snapshot, SpamLists.Profanity)), allowed)
+                .Select(p => (SpamLists.Profanity, p.ToString())),
+            .. Lexicon.Matches(words, builtIn.Insults.Concat(Patterns(snapshot, SpamLists.Insult)), allowed)
+                .Select(p => (SpamLists.Insult, p.ToString())),
+        ];
+    }
+
     /// <summary>What of the lists the words and the hosts of a content match, each with its list.</summary>
     public static IReadOnlyList<(string List, string Value)> Matches(
         SpamListSnapshot snapshot, IReadOnlyList<string> words, IReadOnlySet<string> hosts)
@@ -202,6 +231,9 @@ public static partial class SpamText
         var joined = string.Join(' ', words);
         return (Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(joined))), joined.Length);
     }
+
+    private static IEnumerable<LexiconPattern> Patterns(SpamListSnapshot snapshot, string list) =>
+        snapshot.Of(list).Select(Lexicon.Pattern).OfType<LexiconPattern>();
 
     // The Latin letters and digits that are written for the Cyrillic ones they look like, and ё.
     private static char Lookalike(char c) => c switch

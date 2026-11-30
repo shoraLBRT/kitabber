@@ -18,6 +18,10 @@
     <ItemGroup>
         <Using Include="Xunit" />
     </ItemGroup>
+    <ItemGroup>
+        <!-- The corpus of the vocabulary filter (E15-18, ADR-0173): moderation data, with obscene words by necessity. -->
+        <None Include="Corpus/*.txt" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="../../src/Modules/Blogs/Platform.Modules.Blogs.csproj" />

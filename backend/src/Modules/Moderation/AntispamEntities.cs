@@ -12,11 +12,34 @@ public static class SpamLists
     /// <summary>Link shorteners beyond the built-in ones (<see cref="SpamText.BuiltInShorteners"/>).</summary>
     public const string Shortener = "shortener";
 
+    /// <summary>
+    /// Obscene words beyond the built-in ones (<see cref="LexiconSet.BuiltIn"/>, E15-18, ADR-0173): a pattern of one
+    /// word, <c>слово</c>, <c>корень*</c>, <c>*корень</c> or <c>*корень*</c>.
+    /// </summary>
+    public const string Profanity = "profanity";
+
+    /// <summary>Insults and rude words beyond the built-in ones, patterns like <see cref="Profanity"/>.</summary>
+    public const string Insult = "insult";
+
+    /// <summary>
+    /// Exceptions of the vocabulary filter beyond the built-in ones: a word one of them fits is not checked. The list has
+    /// no action.
+    /// </summary>
+    public const string ProfanityAllow = "profanity_allow";
+
     /// <summary>Every list, in the order of the admin panel.</summary>
-    public static IReadOnlyList<string> All { get; } = [StopWord, SpamDomain, Shortener];
+    public static IReadOnlyList<string> All { get; } =
+        [StopWord, SpamDomain, Shortener, Profanity, Insult, ProfanityAllow];
+
+    /// <summary>The lists of the vocabulary filter: their entries are patterns of one word.</summary>
+    public static bool IsLexicon(string list) => list is Profanity or Insult or ProfanityAllow;
+
+    /// <summary>Whether a match of the list does something: every list but the exceptions.</summary>
+    public static bool HasAction(string list) => list != ProfanityAllow;
 
     /// <summary>What a list does by default, before an admin changes it.</summary>
-    public static string DefaultAction(string list) => list == SpamDomain ? SpamActions.Reject : SpamActions.Review;
+    public static string DefaultAction(string list) =>
+        list is SpamDomain or Profanity ? SpamActions.Reject : SpamActions.Review;
 }
 
 /// <summary>What a match of a list does (ADR-0172).</summary>
