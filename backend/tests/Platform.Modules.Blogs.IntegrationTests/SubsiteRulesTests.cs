@@ -1,3 +1,5 @@
+using Platform.Modules.Blogs.Contracts;
+
 namespace Platform.Modules.Blogs.IntegrationTests;
 
 /// <summary>The rules of a blog (FR-PROFILE): the type of a personal blog and the limits of its profile.</summary>
@@ -19,6 +21,21 @@ public sealed class SubsiteRulesTests
         Assert.Null(blog.Name);
         Assert.Null(blog.Description);
         Assert.Null(blog.Nickname);
+    }
+
+    [Fact]
+    public void OnlyAPersonalBlogHasACommentDefaultAndItStartsOpen()
+    {
+        var blog = Subsite.CreatePersonal(Guid.CreateVersion7(_now), _now);
+        var topic = Subsite.CreateTopic("Тема", "topicdefault", Guid.CreateVersion7(_now), _now);
+
+        Assert.Equal(BlogCommentPolicy.Everyone, blog.CommentDefault);
+        blog.SetCommentDefault(BlogCommentPolicy.Nobody);
+        Assert.Equal(BlogCommentPolicy.Nobody, blog.CommentDefault);
+        Assert.Throws<InvalidOperationException>(
+            () => topic.SetCommentDefault(BlogCommentPolicy.Nobody));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => blog.SetCommentDefault((BlogCommentPolicy)42));
     }
 
     [Fact]

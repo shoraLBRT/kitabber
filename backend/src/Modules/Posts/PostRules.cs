@@ -36,6 +36,14 @@ public static class PostRules
         return null;
     }
 
+    /// <summary>The policy a new post takes from the blog's default <paramref name="policy"/> (ADR-0166).</summary>
+    public static PostCommentPolicy CommentPolicyOf(BlogCommentPolicy policy) => policy switch
+    {
+        BlogCommentPolicy.Subscribers => PostCommentPolicy.Subscribers,
+        BlogCommentPolicy.Nobody => PostCommentPolicy.Nobody,
+        _ => PostCommentPolicy.Everyone,
+    };
+
     /// <summary>The longest text over a repost, in characters (E10-08, ADR-0117).</summary>
     public const int RepostTextMaxLength = 1000;
 

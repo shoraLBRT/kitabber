@@ -94,6 +94,23 @@ public sealed class CommentPermissionApiTests(CommentsApi api) : IClassFixture<C
         Assert.Equal(JsonValueKind.Null, (await MineAsync(post.Id, _author)).GetProperty("closed").ValueKind);
     }
 
+    [Fact]
+    public async Task AReaderTheAuthorBlockedIsToldSoBeforeWriting()
+    {
+        var post = await SavePostAsync(PostCommentPolicy.Everyone);
+        using var blocked = await SendAsync(HttpMethod.Put, $"/api/v1/preferences/me/blocks/{_reader}", null, _author);
+        Assert.True(blocked.IsSuccessStatusCode, blocked.StatusCode.ToString());
+
+        using var refused = await CommentAsync(post.Id, "Комментарий", null, _reader);
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(CommentEndpoints.BlockedCode, await CodeOf(refused));
+        Assert.Equal("blocked", (await MineAsync(post.Id, _reader)).GetProperty("closed").GetString());
+        // The tree everyone reads does not tell who is blocked.
+        Assert.Equal(JsonValueKind.Null, (await TreeAsync(post.Id, _reader)).GetProperty("closed").ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await MineAsync(post.Id, _subscriber)).GetProperty("closed").ValueKind);
+    }
+
     private async Task<JsonElement> MineAsync(Guid postId, Guid account)
     {
         using var response = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{postId}/comments/mine", null, account);

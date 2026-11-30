@@ -67,6 +67,8 @@ const props = defineProps<{
   initial?: QuickPostHandoff | null
   /** The topic chosen at the start, such as «Написать в тему» on a topic page (E11-01); the quick post's wins. */
   topicId?: string | null
+  /** «Кто может комментировать по умолчанию» of the author's blog (ADR-0166): what a new post starts with. */
+  defaultComments?: CommentPolicy | null
   /** Autosaves the post as a draft (E05-22, ADR-0131); without it nothing is kept between visits. */
   saveDraft?: (input: DraftSaveInput) => Promise<DraftSaveOutcome>
   /** The saved draft the address names (/write?draft=<id>); `null` when the server does not have it. */
@@ -133,7 +135,8 @@ const title = ref(opened?.title ?? '')
 const topicId = ref<string | null>(opened ? opened.blogId : (props.initial?.topicId ?? props.topicId ?? null))
 // The settings of publishing (ADR-0150): a saved draft keeps its own; the browser's copy wins once mounted.
 const cover = ref<string | null>(opened?.cover?.media ?? null)
-const comments = ref<CommentPolicy>(opened?.comments ?? 'everyone')
+// A new post starts with the default of the author's blog (ADR-0166).
+const comments = ref<CommentPolicy>(opened?.comments ?? props.defaultComments ?? 'everyone')
 // The post this one replies to (ADR-0163): kept by the draft or the post, or named by the address of a new reply.
 const replyTo = ref<ReplyTarget | null>(
   opened ? (opened.replyTo ?? null) : props.replyToId ? { id: props.replyToId, card: undefined } : null,

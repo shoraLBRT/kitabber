@@ -2,6 +2,7 @@ import type { OutputData } from '@editorjs/editorjs'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CommentPolicy } from '../../api/posts'
 import PostEditor from '../../components/editor/PostEditor.vue'
 import type { PublishInput, PublishOutcome } from '../../api/publish'
 import type { Draft, DraftSaveInput, DraftSaveOutcome } from '../../api/drafts'
@@ -61,10 +62,11 @@ const createEngine: CreateEngine = async (options) => {
 async function mountEditor(
   publish: (input: PublishInput) => Promise<PublishOutcome>,
   initial: QuickPostHandoff | null = null,
+  defaultComments: CommentPolicy | null = null,
 ) {
   document.body.innerHTML = '<div id="teleports"></div><div id="app"></div>'
   wrapper = mount(PostEditor, {
-    props: { topics, publish, createEngine, initial },
+    props: { topics, publish, createEngine, initial, defaultComments },
     attachTo: '#app',
   })
   await flushPromises()
@@ -163,6 +165,19 @@ describe('PostEditor', () => {
       comments: 'everyone',
     })
     expect(wrapper.emitted('published')).toEqual([['/u/anna/0195f3a0-0000-7000-8000-0000000000c9']])
+  })
+
+  it('starts a new post with the blog’s default of who may comment (E09-14)', async () => {
+    const publish = vi.fn(async () => published())
+    await mountEditor(publish, null, 'subscribers')
+
+    expect(page().get('[data-testid="editor-comments"] button').attributes('aria-label')).toBe(
+      'Кто может комментировать: подписчики',
+    )
+    await type('Пост для подписчиков')
+    await clickPublish()
+
+    expect(publish).toHaveBeenCalledWith(expect.objectContaining({ comments: 'subscribers' }))
   })
 
   it('sends the trimmed title and the chosen topic', async () => {

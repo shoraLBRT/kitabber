@@ -18,6 +18,12 @@ public static class CommentPermissions
     public const string Subscribers = "subscribers";
 
     /// <summary>
+    /// The name of a closed form in the API for one reader only: the post's author blocked them (E11-06, ADR-0091,
+    /// ADR-0166). Only the reader's own answer (<c>/comments/mine</c>) says it, never the tree that everyone reads.
+    /// </summary>
+    public const string Blocked = "blocked";
+
+    /// <summary>
     /// Why <paramref name="accountId"/> (<c>null</c> for a guest) may not write under <paramref name="post"/>:
     /// <see cref="Nobody"/> or <see cref="Subscribers"/>; <c>null</c> when they may. <paramref name="subscribed"/> tells
     /// whether they are subscribed to the author's personal blog.

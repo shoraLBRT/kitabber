@@ -302,6 +302,14 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("avatar_media_id");
 
+                    b.Property<string>("CommentDefault")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Everyone")
+                        .HasColumnName("comment_default");
+
                     b.Property<Guid?>("CoverMediaId")
                         .HasColumnType("uuid")
                         .HasColumnName("cover_media_id");

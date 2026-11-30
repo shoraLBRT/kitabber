@@ -98,6 +98,12 @@ public sealed record Profile(
 /// </param>
 public sealed record ProfilePrivacy(bool HiddenProfile, bool ShowPostsToEveryone = true);
 
+/// <summary>«Кто может комментировать по умолчанию» of the own personal blog (E09-14, FR-PROFILE, ADR-0166).</summary>
+/// <param name="Comments">
+/// <c>everyone</c>, <c>subscribers</c> or <c>nobody</c>: what a new post starts with; each post may still choose its own.
+/// </param>
+public sealed record BlogCommentSettings(string Comments);
+
 /// <summary>A new nickname of the own personal blog (E04-05, ADR-0090).</summary>
 /// <param name="Nickname">
 /// 3 to 32 Latin letters, digits and <c>_</c>, starting with a letter; with or without <c>@</c>, any case.
@@ -222,6 +228,19 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("UpdateOwnProfilePrivacy")
             .WithSummary("Hides or shows the signed-in account's personal blog and its posts to guests (ADR-0128)");
+        profiles.MapGet("/me/comments", GetOwnCommentSettingsAsync)
+            .RequireAuthorization()
+            .Produces<BlogCommentSettings>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("GetOwnBlogCommentSettings")
+            .WithSummary("Who may comment on the new posts of the signed-in account's personal blog by default");
+        profiles.MapPut("/me/comments", UpdateOwnCommentSettingsAsync)
+            .RequireAuthorization()
+            .Produces<BlogCommentSettings>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("UpdateOwnBlogCommentSettings")
+            .WithSummary("Sets who may comment on the new posts of the signed-in account's personal blog (ADR-0166)");
         profiles.MapGet("/{id:guid}", GetByIdAsync)
             .Produces<Profile>()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -284,6 +303,53 @@ public sealed class ProfileEndpoints : IApiEndpoints
         await db.SaveChangesAsync(ct);
         await guestPrivacy.DropAsync(ct);
         return TypedResults.Ok(new ProfilePrivacy(blog.HiddenProfile, blog.ShowPostsToEveryone));
+    }
+
+    /// <summary>The names of <see cref="BlogCommentPolicy"/> in the API, as a post names its own (ADR-0150, ADR-0166).</summary>
+    internal static readonly IReadOnlyDictionary<BlogCommentPolicy, string> CommentPolicyNames =
+        new Dictionary<BlogCommentPolicy, string>
+        {
+            [BlogCommentPolicy.Everyone] = "everyone",
+            [BlogCommentPolicy.Subscribers] = "subscribers",
+            [BlogCommentPolicy.Nobody] = "nobody",
+        };
+
+    private static async Task<IResult> GetOwnCommentSettingsAsync(
+        ClaimsPrincipal user, PersonalBlogs blogs, CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } accountId)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var blog = await blogs.EnsureAsync(accountId, ct);
+        return TypedResults.Ok(new BlogCommentSettings(CommentPolicyNames[blog.CommentDefault]));
+    }
+
+    private static async Task<IResult> UpdateOwnCommentSettingsAsync(
+        BlogCommentSettings input, ClaimsPrincipal user, PersonalBlogs blogs, BlogsDbContext db, CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } accountId)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var chosen = CommentPolicyNames
+            .Where(p => string.Equals(p.Value, input.Comments?.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Select(p => (BlogCommentPolicy?)p.Key)
+            .FirstOrDefault();
+        if (chosen is not { } policy)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["comments"] = ["Кто может комментировать — everyone, subscribers или nobody."],
+            });
+        }
+
+        var blog = await blogs.EnsureAsync(accountId, ct);
+        blog.SetCommentDefault(policy);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(new BlogCommentSettings(CommentPolicyNames[blog.CommentDefault]));
     }
 
     private static async Task<IResult> UpdateOwnAsync(

@@ -1,3 +1,4 @@
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Posts.IntegrationTests;
@@ -8,6 +9,14 @@ public sealed class PostSettingsRulesTests
     private static readonly DateTimeOffset _now = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid _author = Guid.CreateVersion7(_now);
     private static readonly Guid _blog = Guid.CreateVersion7(_now.AddSeconds(1));
+
+    [Fact]
+    public void ANewPostTakesTheBlogsDefaultAsItsOwnPolicy()
+    {
+        Assert.Equal(PostCommentPolicy.Everyone, PostRules.CommentPolicyOf(BlogCommentPolicy.Everyone));
+        Assert.Equal(PostCommentPolicy.Subscribers, PostRules.CommentPolicyOf(BlogCommentPolicy.Subscribers));
+        Assert.Equal(PostCommentPolicy.Nobody, PostRules.CommentPolicyOf(BlogCommentPolicy.Nobody));
+    }
 
     [Fact]
     public void NewPostHasNoCoverAndTakesEveryonesComments()

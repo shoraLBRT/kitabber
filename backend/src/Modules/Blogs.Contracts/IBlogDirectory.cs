@@ -25,8 +25,33 @@ public enum BlogKind
 /// <param name="PostsHiddenFromGuests">
 /// The profile is hidden and «показывать посты всем» is off (ADR-0128): a guest sees none of the owner's posts.
 /// </param>
+/// <param name="CommentDefault">
+/// «Кто может комментировать по умолчанию» of a personal blog (E09-14, ADR-0166): what a new post of its owner starts
+/// with. A topic has none and says <see cref="BlogCommentPolicy.Everyone"/>.
+/// </param>
 public sealed record BlogSummary(
-    Guid Id, BlogKind Kind, Guid? OwnerAccountId, bool Hidden = false, bool PostsHiddenFromGuests = false);
+    Guid Id,
+    BlogKind Kind,
+    Guid? OwnerAccountId,
+    bool Hidden = false,
+    bool PostsHiddenFromGuests = false,
+    BlogCommentPolicy CommentDefault = BlogCommentPolicy.Everyone);
+
+/// <summary>
+/// Who may comment on the new posts of a personal blog by default (E09-14, FR-PROFILE, ADR-0166). Only a default: every
+/// post keeps its own choice (ADR-0150), which its author may change.
+/// </summary>
+public enum BlogCommentPolicy
+{
+    /// <summary>Everyone who may comment at all.</summary>
+    Everyone = 1,
+
+    /// <summary>Only the subscribers of the personal blog.</summary>
+    Subscribers = 2,
+
+    /// <summary>No one but the author.</summary>
+    Nobody = 3,
+}
 
 /// <summary>A blog as a card shows it, such as the author or the topic of a post in a feed (ADR-0052).</summary>
 /// <param name="Id">The blog's identifier.</param>
