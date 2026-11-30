@@ -506,6 +506,75 @@ namespace Platform.Modules.Identity.Migrations
                     b.ToTable("oidc_tokens", "identity");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Identity.Access.AccountRole", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("role");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("granted_at");
+
+                    b.HasKey("AccountId", "Role")
+                        .HasName("pk_account_roles");
+
+                    b.ToTable("account_roles", "identity");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Identity.Access.RoleAuditEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_account_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("role");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id")
+                        .HasName("pk_role_audit");
+
+                    b.HasIndex("AccountId", "Id")
+                        .HasDatabaseName("ix_role_audit_account_id_id");
+
+                    b.ToTable("role_audit", "identity");
+                });
+
             modelBuilder.Entity("Platform.Modules.Identity.Account", b =>
                 {
                     b.Property<Guid>("Id")
@@ -829,6 +898,16 @@ namespace Platform.Modules.Identity.Migrations
                     b.Navigation("Application");
 
                     b.Navigation("Authorization");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Identity.Access.AccountRole", b =>
+                {
+                    b.HasOne("Platform.Modules.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_roles_accounts_account_id");
                 });
 
             modelBuilder.Entity("Platform.Modules.Identity.Email.EmailConfirmation", b =>

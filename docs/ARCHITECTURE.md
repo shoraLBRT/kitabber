@@ -201,7 +201,9 @@ posts.MapPost("/", Create).WithRateLimit("posts.create");
 Вход ([ADR-0018](adr/0018-openid-connect-provider.md)): модуль `Identity` — провайдер OpenID Connect (OpenIddict) в
 процессе API, код авторизации с PKCE S256. Каждый запрос к API с `Authorization: Bearer` проверяется провайдером из
 `Auth:Authority` (по умолчанию своим), `HttpContext.User` несёт `sub` = `account_id`; эндпоинт модуля требует входа
-через `.RequireAuthorization()`. Сайт входит через свой сервер: `frontend/server/routes/auth/` (`sign-in`,
+через `.RequireAuthorization()`. Права ролей ([ADR-0168](adr/0168-roles-and-permissions.md), [PERMISSIONS.md](PERMISSIONS.md)) —
+политики `Permissions.Policy(<право>)` из `Identity.Contracts`: роли платформы хранит Identity и читает при каждом
+запросе (в токене их нет), модераторов темы — Blogs. Сайт входит через свой сервер: `frontend/server/routes/auth/` (`sign-in`,
 `callback`), токены — в памяти сервера Nuxt, браузеру — cookie `auth.session`; страница знает только
 `useAccount().value.signedIn`, а клиент API на сервере сам добавляет токен (`plugins/api.ts`).
 

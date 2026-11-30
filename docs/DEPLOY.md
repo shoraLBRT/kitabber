@@ -153,6 +153,24 @@ docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrat
 Первая команда печатает все флаги со значениями, вторая включает (`on`) или выключает (`off`) один. Список флагов —
 `FeatureFlagCatalog` модуля FeatureFlags.
 
+## Роли
+
+Роли платформы — `moderator`, `editor`, `admin` ([ADR-0168](adr/0168-roles-and-permissions.md), матрица прав —
+[PERMISSIONS.md](PERMISSIONS.md)). Первого администратора выдаёт оператор мигратором: человек сначала регистрируется
+на стенде, потом ему выдаётся роль по почте или по `account_id`:
+
+```powershell
+docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrator roles grant admin@example.com admin
+docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrator roles
+docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrator roles revoke <почта|account-id> editor
+docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrator roles audit
+```
+
+`roles` печатает держателей ролей, `roles audit` — последние 200 строк журнала. Роль действует со следующего запроса,
+перевходить не нужно. Каждая выдача и снятие пишется в журнал `identity.role_audit` с источником `command`; последнего
+администратора снять нельзя — сначала выдайте роль другому. Дальше роли меняет администратор через API
+`/api/v1/admin/roles` (будущая админ-панель).
+
 ## Проверка
 
 - `scripts/deploy-test.ps1` (шаг `deploy config` в `scripts/verify.ps1`): базовые образы закреплены по
