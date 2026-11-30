@@ -427,6 +427,11 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
 
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
                     b.HasKey("Id")
                         .HasName("pk_review_items");
 
