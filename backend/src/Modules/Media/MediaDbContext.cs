@@ -55,6 +55,8 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
             file.Property(f => f.StorageKey).HasMaxLength(255);
             file.Property(f => f.FileName).HasMaxLength(MediaFile.FileNameMaxLength);
             file.Property(f => f.PreviewColor).HasMaxLength(7);
+            file.Property(f => f.Scan).HasConversion<string>().HasMaxLength(16);
+            file.Property(f => f.Threat).HasMaxLength(MediaFile.ThreatMaxLength);
             file.HasIndex(f => f.StorageKey).IsUnique().HasDatabaseName(StorageKeyIndex);
             file.HasIndex(f => f.OwnerAccountId);
         });

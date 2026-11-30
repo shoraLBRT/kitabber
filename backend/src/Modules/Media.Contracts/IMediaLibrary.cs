@@ -27,7 +27,9 @@ public sealed record MediaFileSummary(
 /// </summary>
 public interface IMediaLibrary
 {
-    /// <summary>The file <paramref name="mediaId"/>, or <c>null</c> when there is none.</summary>
+    /// <summary>
+    /// The file <paramref name="mediaId"/>, or <c>null</c> when there is none or the antivirus found it infected (ADR-0182).
+    /// </summary>
     Task<MediaFileSummary?> FindAsync(Guid mediaId, CancellationToken cancellationToken);
 
     /// <summary>

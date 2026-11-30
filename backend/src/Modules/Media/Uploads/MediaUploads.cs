@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Platform.Messaging;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.Loops;
+using Platform.Modules.Media.Scanning;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Videos;
 
@@ -39,12 +40,23 @@ public sealed partial class MediaUploads(
             return new UploadResult(null, check);
         }
 
-        var preview = check.Format!.Kind == MediaKind.Image ? Preview(content) : null;
+        // A photo loses where it was taken before anything is stored (ADR-0182); the size is then the cleaned one.
+        await using var scrubbed = check.Format!.Kind == MediaKind.Image ? await ScrubAsync(content, cancellationToken) : null;
+        if (scrubbed is not null)
+        {
+            content = scrubbed;
+            size = scrubbed.Length;
+        }
+
+        var preview = check.Format.Kind == MediaKind.Image ? Preview(content) : null;
         content.Position = 0;
         var key = StorageKeys.NewOriginal();
         await storage.PutAsync(key, content, check.Format.ContentType, cancellationToken);
         var file = MediaFile.Create(ownerAccountId, check.Format, size, key, fileName, time.GetUtcNow(), preview);
         db.Files.Add(file);
+
+        // The antivirus checks every upload in the workers (ADR-0182): the request does not wait for it.
+        await outbox.Publish(new ScanMediaFile(file.Id), cancellationToken);
         MediaVideo? video = null;
         if (file.Kind == MediaKind.Video)
         {
@@ -71,6 +83,17 @@ public sealed partial class MediaUploads(
         }
 
         return new UploadResult(file, check, video);
+    }
+
+    // The image without its location in a new stream, or null when it had none; an image is at most Media:MaxBytes:Image.
+    private static async Task<MemoryStream?> ScrubAsync(Stream content, CancellationToken cancellationToken)
+    {
+        content.Position = 0;
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, cancellationToken);
+        return LocationScrubber.Scrub(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)) is { } cleaned
+            ? new MemoryStream(cleaned, writable: false)
+            : null;
     }
 
     // Two frames tell an animation; the worker reads the whole GIF for its limits (ADR-0164).

@@ -94,6 +94,8 @@ services:
       Media__Storage__SecretKey: ${MEDIA_STORAGE_SECRET_KEY:?set in the env file}
       # The search indexes (ADR-0094); `docker compose run --rm workers search-reindex` rebuilds them.
       Search__OpenSearch__Url: http://opensearch:9200
+      # The antivirus of uploads (ADR-0182): clamd in the network; a check it cannot take leaves the file unchecked.
+      Media__Antivirus__Host: clamav
     depends_on:
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
@@ -228,6 +230,15 @@ services:
       timeout: 10s
       retries: 30
       start_period: 30s
+
+  # The antivirus of uploads (E06-12, ADR-0182): clamd on 3310 inside the network only; freshclam in the same
+  # container updates the signatures. It keeps them in memory: about 1.5 GB of RAM, up to 3 GB while reloading.
+  clamav:
+    image: clamav/clamav:1.5.5@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - clamav:/var/lib/clamav
 
   # ---- Telemetry of the stand (E01-xx #318, ADR-0069): the collector takes OTLP from the API and the workers and
   # hands traces to Tempo, logs to Loki and metrics to Prometheus; Grafana shows them at GRAFANA_ADDRESS behind
@@ -639,6 +650,7 @@ volumes:
   redis:
   rabbitmq:
   opensearch:
+  clamav:
   caddy:
   prometheus:
   loki:

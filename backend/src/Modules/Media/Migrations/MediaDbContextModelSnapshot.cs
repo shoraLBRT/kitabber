@@ -445,6 +445,20 @@ namespace Platform.Modules.Media.Migrations
                         .HasColumnType("bytea")
                         .HasColumnName("preview_image");
 
+                    b.Property<string>("Scan")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("scan");
+
+                    b.Property<int>("ScanAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("scan_attempts");
+
+                    b.Property<DateTimeOffset?>("ScannedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scanned_at");
+
                     b.Property<long>("Size")
                         .HasColumnType("bigint")
                         .HasColumnName("size");
@@ -454,6 +468,11 @@ namespace Platform.Modules.Media.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("storage_key");
+
+                    b.Property<string>("Threat")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("threat");
 
                     b.HasKey("Id")
                         .HasName("pk_media_files");
