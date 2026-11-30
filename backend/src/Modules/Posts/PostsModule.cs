@@ -68,8 +68,9 @@ public static class PostsModule
     }
 
     /// <summary>
-    /// What the workers host needs of the module: its database and <see cref="IPostSearchSource"/>, which the Search
-    /// module reads (ADR-0094). The module has no consumers.
+    /// What the workers host needs of the module: its database, <see cref="IPostSearchSource"/>, which the Search
+    /// module reads (ADR-0094), and the feed cache its consumer drops; the consumers come from
+    /// <see cref="AddPostsConsumers"/>.
     /// </summary>
     public static IServiceCollection AddPostsWorkers(this IServiceCollection services, IConfiguration configuration)
     {
@@ -77,6 +78,23 @@ public static class PostsModule
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddModuleDbContext<PostsDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
         services.AddScoped<IPostSearchSource, PostSearchSource>();
+        services.AddScoped<FeedPageCache>();
         return services;
+    }
+
+    /// <summary>
+    /// The module's consumers with the inbox in its schema (ADR-0005), in the workers host: the posts of a merged topic
+    /// move with it (E15-12, ADR-0176).
+    /// </summary>
+    public static IBusRegistrationConfigurator AddPostsConsumers(this IBusRegistrationConfigurator bus)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        bus.AddConsumer<TopicMergedPostsConsumer, TopicMergedPostsConsumerDefinition>();
+        bus.AddEntityFrameworkOutbox<PostsDbContext>(outbox =>
+        {
+            outbox.UseModulePostgres();
+            outbox.DuplicateDetectionWindow = TimeSpan.FromDays(1);
+        });
+        return bus;
     }
 }

@@ -47,6 +47,8 @@ const accounts = {
       'audit.read',
       'accounts.private.view',
       'antispam.manage',
+      'topics.manage',
+      'dictionaries.manage',
     ],
   },
 }
@@ -110,6 +112,35 @@ function freshQueue() {
 }
 
 // The lists of a fresh sign-in (#537, ADR-0172): an entry in the stop phrases, built-in shorteners, actions by default.
+// The topics and the set of reactions of a fresh sign-in (#168): each sign-in edits its own.
+function freshTopics() {
+  const topic = (n, name, nickname, subscriberCount) => ({
+    id: `0195f3a0-0000-7000-8000-00000000d00${n}`,
+    name,
+    nickname,
+    description: null,
+    owner: {
+      accountId: accounts.user.id,
+      blogId: accounts.user.id,
+      name: 'Алиса Ромашкина',
+      nickname: 'alice',
+    },
+    hidden: false,
+    mergedIntoId: null,
+    subscriberCount,
+    createdAt: `2026-11-0${n}T10:00:00Z`,
+  })
+  return [topic(3, 'Котики', 'cats', 4), topic(2, 'Животные', 'animals', 10), topic(1, 'Кино', 'kino', 7)]
+}
+
+function freshReactions() {
+  return [
+    ['like', 'Нравится'],
+    ['heart', 'Тепло'],
+    ['smile', 'Улыбка'],
+  ].map(([code, title], i) => ({ code, title, position: i + 1, enabled: true, hasPicture: true }))
+}
+
 function freshLists() {
   const list = (name, action, entries = [], builtIn = []) => ({ list: name, action, entries, builtIn })
   return [
@@ -143,6 +174,7 @@ const log = {
   privateViews: [],
   decisions: [],
   listChanges: [],
+  topicChanges: [],
 }
 
 function json(response, status, body) {
@@ -185,7 +217,7 @@ function authorize(request, url, response) {
   codes.set(code, {
     challenge: q.get('code_challenge'),
     role,
-    state: { queue: freshQueue(), lists: freshLists() },
+    state: { queue: freshQueue(), lists: freshLists(), topics: freshTopics(), reactions: freshReactions() },
   })
   back.searchParams.set('code', code)
   redirect(response, back.href)
@@ -329,6 +361,111 @@ function antispam(request, url, response, who) {
   return false
 }
 
+// «Темы» and «Справочники» (#168, ADR-0176) with the real API's rights: topics.manage for the topics,
+// dictionaries.manage for the set of reactions. Answers whether it handled the request.
+function topicsAndDictionaries(request, url, response, who) {
+  const path = url.pathname
+  const isTopics = path.startsWith('/api/v1/admin/topics')
+  const isDictionaries = path.startsWith('/api/v1/admin/dictionaries/reactions')
+  if (!isTopics && !isDictionaries) return false
+  const may = (permission) => who.permissions.includes(permission)
+  if (!may(isTopics ? 'topics.manage' : 'dictionaries.manage')) {
+    json(response, 403, { title: 'Forbidden', status: 403 })
+    return true
+  }
+  const { topics, reactions } = who.state
+  if (isDictionaries) {
+    if (request.method === 'GET') {
+      json(
+        response,
+        200,
+        [...reactions].sort((a, b) => a.position - b.position),
+      )
+      return true
+    }
+    const entry = reactions.find((r) => r.code === path.split('/').at(-1))
+    if (!entry) {
+      json(response, 404, { status: 404, code: 'reactions.set_entry_not_found' })
+      return true
+    }
+    body(request, ({ title, position, enabled }) => {
+      if (!enabled && !reactions.some((r) => r !== entry && r.enabled)) {
+        return json(response, 409, { status: 409, code: 'reactions.set_last_enabled' })
+      }
+      Object.assign(entry, {
+        title: String(title).trim(),
+        position: Number(position),
+        enabled: Boolean(enabled),
+      })
+      log.topicChanges.push({ by: who.id, reaction: entry.code })
+      json(response, 200, entry)
+    })
+    return true
+  }
+  if (path === '/api/v1/admin/topics' && request.method === 'GET') {
+    const q = (url.searchParams.get('q') ?? '').toLowerCase()
+    const items = topics.filter(
+      (t) => !t.mergedIntoId && (!q || t.name.toLowerCase().includes(q) || t.nickname.includes(q)),
+    )
+    json(response, 200, { items, nextCursor: null })
+    return true
+  }
+  const match = path.match(/^\/api\/v1\/admin\/topics\/([\w-]+)(?:\/(\w+))?$/)
+  const topic = topics.find((t) => t.id === match?.[1])
+  if (!topic) {
+    json(response, 404, { status: 404, code: 'blogs.topic_not_found' })
+    return true
+  }
+  const action = match[2]
+  if (!action && request.method === 'GET') {
+    json(response, 200, topic)
+    return true
+  }
+  if (topic.mergedIntoId) {
+    json(response, 409, { status: 409, code: 'blogs.topic_merged' })
+    return true
+  }
+  body(request, (input) => {
+    if (action === 'visibility') topic.hidden = Boolean(input.hidden)
+    if (action === 'name') {
+      const nickname = String(input.nickname ?? '').toLowerCase()
+      if (topics.some((t) => t !== topic && t.nickname === nickname)) {
+        return json(response, 400, {
+          status: 400,
+          errors: { nickname: ['Этот адрес уже занят блогом или темой.'] },
+        })
+      }
+      Object.assign(topic, { name: String(input.name).trim(), nickname })
+    }
+    if (action === 'owner') {
+      const nickname = String(input.nickname ?? '')
+        .replace(/^@/, '')
+        .toLowerCase()
+      if (nickname !== 'boris') {
+        return json(response, 400, { status: 400, errors: { nickname: ['Нет блога с таким никнеймом.'] } })
+      }
+      topic.owner = {
+        accountId: accounts.moderator.id,
+        blogId: accounts.moderator.id,
+        name: 'Борис',
+        nickname,
+      }
+    }
+    if (action === 'merge') {
+      const into = topics.find((t) => t.id === input.intoTopicId && t !== topic && !t.mergedIntoId)
+      if (!into)
+        return json(response, 400, { status: 400, errors: { intoTopicId: ['Укажите другую тему.'] } })
+      Object.assign(topic, { mergedIntoId: into.id, hidden: true, nickname: null })
+      into.subscriberCount += topic.subscriberCount
+      log.topicChanges.push({ by: who.id, topic: topic.id, action })
+      return json(response, 200, into)
+    }
+    log.topicChanges.push({ by: who.id, topic: topic.id, action })
+    json(response, 200, topic)
+  })
+  return true
+}
+
 // The users section (#167, ADR-0174) with the real API's rights: accounts.view for the list and the card, roles.manage
 // for roles, accounts.private.view (and a reason) for personal data. Answers whether it handled the request.
 function users(request, url, response, who) {
@@ -389,6 +526,7 @@ function api(request, url, response) {
   }
   if (users(request, url, response, who)) return
   if (antispam(request, url, response, who)) return
+  if (topicsAndDictionaries(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'
   if (url.pathname === '/api/v1/admin/roles/audit') {

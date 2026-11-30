@@ -183,6 +183,9 @@ public sealed class PostEndpoints : IApiEndpoints
     public const string PostNotFoundCode = "posts.post_not_found";
     public const string NotAuthorCode = "posts.not_author";
     public const string BlogForbiddenCode = "posts.blog_forbidden";
+
+    /// <summary>The problem code of a post put in a topic the administration hid or merged (E15-12, ADR-0176).</summary>
+    public const string TopicHiddenCode = "posts.topic_hidden";
     public const string RepostNotEditableCode = "posts.repost_not_editable";
     public const string RevisionConflictCode = "posts.revision_conflict";
 
@@ -715,6 +718,8 @@ public sealed class PostEndpoints : IApiEndpoints
     private static IResult? BlogProblem(BlogSummary? blog, Guid account) =>
         blog is null
             ? ApiProblems.Validation(new Dictionary<string, string[]> { ["blogId"] = ["Такого блога нет."] })
+            : blog.TopicHidden
+                ? ApiProblems.Forbidden(TopicHiddenCode, "Тема скрыта администрацией: в неё больше не пишут.")
             : !PostRules.MayPostIn(blog, account)
                 ? ApiProblems.Forbidden(BlogForbiddenCode, "Only the owner posts in a personal blog.")
                 : null;

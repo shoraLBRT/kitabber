@@ -2,9 +2,20 @@
 // The shell of the panel (#160): the header with the account and the sign-out, the navigation of the sections the
 // account's rights open, and the open section. On a phone the navigation is a row of tabs above the section.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ClipboardCheck, LogOut, ScrollText, ShieldAlert, ShieldBan, Users } from 'lucide-vue-next'
+import {
+  BookOpen,
+  ClipboardCheck,
+  Hash,
+  LogOut,
+  ScrollText,
+  ShieldAlert,
+  ShieldBan,
+  Users,
+} from 'lucide-vue-next'
 import BrandLogo from './BrandLogo.vue'
 import AntispamSection from './AntispamSection.vue'
+import DictionariesSection from './DictionariesSection.vue'
+import TopicsSection from './TopicsSection.vue'
 import JournalSection from './JournalSection.vue'
 import ReviewSection from './ReviewSection.vue'
 import UsersSection from './UsersSection.vue'
@@ -24,6 +35,8 @@ const icons = {
   review: ClipboardCheck,
   antispam: ShieldBan,
   users: Users,
+  topics: Hash,
+  dictionaries: BookOpen,
   journal: ScrollText,
 } satisfies Record<SectionId, unknown>
 const nav = computed(() => visibleSections(props.permissions))
@@ -70,6 +83,8 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
       />
       <ReviewSection v-else-if="current.id === 'review'" :api="api" :permissions="permissions" />
       <AntispamSection v-else-if="current.id === 'antispam'" :api="api" />
+      <TopicsSection v-else-if="current.id === 'topics'" :api="api" />
+      <DictionariesSection v-else-if="current.id === 'dictionaries'" :api="api" />
       <p v-else class="shell__placeholder" :data-issue="current.issue">
         Раздел появится в следующих версиях панели.
       </p>

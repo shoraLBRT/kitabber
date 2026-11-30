@@ -75,7 +75,7 @@ public sealed class TopicCatalogEndpoints : IApiEndpoints
 
     private static IQueryable<Row> Rows(BlogsDbContext db) =>
         db.Subsites.AsNoTracking()
-            .Where(s => s.Type == SubsiteType.Topic && s.Name != null && s.Nickname != null)
+            .Where(s => s.Type == SubsiteType.Topic && s.Name != null && s.Nickname != null && !s.HiddenByAdmin)
             .Select(s => new Row
             {
                 Id = s.Id,
@@ -133,7 +133,7 @@ public sealed class TopicCatalogEndpoints : IApiEndpoints
             var subscribed = await db.Subscriptions.AsNoTracking()
                 .Where(x => x.AccountId == accountId)
                 .Join(
-                    db.Subsites.Where(s => s.Type == SubsiteType.Topic && s.Name != null && s.Nickname != null),
+                    db.Subsites.Where(s => s.Type == SubsiteType.Topic && s.Name != null && s.Nickname != null && !s.HiddenByAdmin),
                     x => x.SubsiteId,
                     s => s.Id,
                     (_, s) => s)

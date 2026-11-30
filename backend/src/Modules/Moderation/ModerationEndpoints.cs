@@ -42,14 +42,20 @@ public sealed record SanctionView(
 /// </param>
 /// <param name="Kind">
 /// The sanction: one of the kinds of a sanction, <c>purge</c>, or a ban of an account — <c>ban_general</c> or
-/// <c>ban_messages</c>; or a decision of the review queue — <c>review_post</c> or <c>review_comment</c>.
+/// <c>ban_messages</c>; or a decision of the review queue — <c>review_post</c> or <c>review_comment</c>; or an
+/// administrator's action on a topic — <c>topic_hide</c>, <c>topic_show</c>, <c>topic_rename</c>, <c>topic_merge</c>,
+/// <c>topic_owner</c> (ADR-0176).
 /// </param>
 /// <param name="PostId">The post; <c>null</c> for a ban.</param>
 /// <param name="AuthorAccountId">The post's author, or the banned account.</param>
 /// <param name="Reason">The reason's code; <c>null</c> for a lift.</param>
 /// <param name="Note">The moderator's words; <c>null</c> without any.</param>
-/// <param name="SanctionId">The sanction, the ban or the item of the review queue; <c>null</c> for a purge.</param>
+/// <param name="SanctionId">
+/// The sanction, the ban or the item of the review queue; for a merge of topics, the topic that took the merged one;
+/// <c>null</c> for a purge and the other actions on topics.
+/// </param>
 /// <param name="Until">The term of a ban put; <c>null</c> for a ban for good and for everything else.</param>
+/// <param name="TopicId">The topic of an administrator's action on a topic (ADR-0176); <c>null</c> for everything else.</param>
 public sealed record JournalEntryView(
     long Id,
     DateTimeOffset At,
@@ -61,7 +67,8 @@ public sealed record JournalEntryView(
     string? Reason,
     string? Note,
     Guid? SanctionId,
-    DateTimeOffset? Until = null);
+    DateTimeOffset? Until = null,
+    Guid? TopicId = null);
 
 /// <summary>What a moderator gives with a ban: the reason, words to the account and the term.</summary>
 /// <param name="Reason">A code of <c>GET /api/v1/moderation/reasons</c>.</param>
@@ -186,7 +193,7 @@ public sealed class ModerationEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithName("ListModerationJournal")
-            .WithSummary("Lists the newest lines of the journal of the moderators' actions, of a post, an account or all");
+            .WithSummary("Lists the newest lines of the journal of the moderators' actions, of a post, an account, a topic or all");
         MapBans(moderation);
         AntispamEndpoints.Map(moderation);
     }
@@ -353,8 +360,9 @@ public sealed class ModerationEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> JournalAsync(
-        Guid? postId, Guid? accountId, int? limit, PostSanctions sanctions, CancellationToken ct) =>
-        TypedResults.Ok((await sanctions.JournalAsync(postId, accountId, limit ?? 50, ct)).Select(View).ToList());
+        Guid? postId, Guid? accountId, Guid? topicId, int? limit, PostSanctions sanctions, CancellationToken ct) =>
+        TypedResults.Ok(
+            (await sanctions.JournalAsync(postId, accountId, limit ?? 50, ct, topicId)).Select(View).ToList());
 
     internal static JournalEntryView View(JournalEntry e) => new(
         e.Id,
@@ -367,7 +375,8 @@ public sealed class ModerationEndpoints : IApiEndpoints
         e.Reason,
         e.Note,
         e.SanctionId,
-        e.Until);
+        e.Until,
+        e.TopicId);
 
     private static SanctionView View(Sanction s) =>
         new(s.Id, s.PostId, s.Kind, s.Reason, s.Note, s.AppliedBy, s.AppliedAt, s.FromBlogId);

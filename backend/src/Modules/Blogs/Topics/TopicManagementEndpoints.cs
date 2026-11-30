@@ -408,7 +408,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
         }
 
         // The limit of topics per account (ADR-0084) holds for a topic received as for a topic created.
-        var owned = await db.Subsites.CountAsync(s => s.Type == SubsiteType.Topic && s.OwnerAccountId == account, ct);
+        var owned = await db.Subsites.CountAsync(s => s.Type == SubsiteType.Topic && s.OwnerAccountId == account && s.MergedIntoId == null, ct);
         if (owned >= limits.MaxPerAccount)
         {
             return ApiProblems.Conflict(
@@ -425,7 +425,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
     }
 
     private static Task<Subsite?> FindTopicAsync(BlogsDbContext db, Guid id, CancellationToken ct) =>
-        db.Subsites.SingleOrDefaultAsync(s => s.Id == id && s.Type == SubsiteType.Topic, ct);
+        db.Subsites.SingleOrDefaultAsync(s => s.Id == id && s.Type == SubsiteType.Topic && s.MergedIntoId == null, ct);
 
     // The signed-in owner's topic, or the answer that refuses the request.
     private static async Task<(Subsite? Topic, Guid? Account, IResult? Problem)> OwnTopicAsync(
@@ -447,7 +447,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
     }
 
     // A person is named by their personal blog's nickname; a topic's nickname names no one.
-    private static async Task<Guid?> MemberByNicknameAsync(BlogsDbContext db, string? nickname, CancellationToken ct) =>
+    internal static async Task<Guid?> MemberByNicknameAsync(BlogsDbContext db, string? nickname, CancellationToken ct) =>
         SubsiteRules.NormalizeNickname(nickname) is { } normalized
             ? await db.Subsites.AsNoTracking()
                 .Where(s => s.Type == SubsiteType.Personal && s.Nickname == normalized)

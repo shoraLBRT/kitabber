@@ -324,6 +324,38 @@ public static class NotificationRules
     }
 
     /// <summary>
+    /// The notifications of an administrator's action on a topic (E15-12, ADR-0176), from the administration with no
+    /// actor named: the owner of a merged topic learns where it went; when a topic changes hands, the new owner and the
+    /// former one learn it. Hiding, showing and renaming notify no one. The key is the action, so a repeated event
+    /// notifies once.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForTopicAdministered(TopicAdministered action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var key = $"topic-admin:{action.TopicId:N}:{action.Action}:{action.OccurredAt.UtcTicks}";
+        return action switch
+        {
+            { Action: TopicAdminActions.Merge, OwnerAccountId: { } owner, IntoTopicId: { } into }
+                when owner != action.ActorAccountId =>
+            [
+                new NotificationDraft(owner, NotificationType.TopicMerged, Guid.Empty, key, action.OccurredAt, BlogId: into),
+            ],
+            { Action: TopicAdminActions.ChangeOwner, OwnerAccountId: { } owner } =>
+            [
+                .. owner != action.ActorAccountId
+                    ? [new NotificationDraft(
+                        owner, NotificationType.TopicOwnerAssigned, Guid.Empty, key, action.OccurredAt, BlogId: action.TopicId)]
+                    : Array.Empty<NotificationDraft>(),
+                .. action.FormerOwnerAccountId is { } former && former != owner && former != action.ActorAccountId
+                    ? [new NotificationDraft(
+                        former, NotificationType.TopicOwnerRemoved, Guid.Empty, key, action.OccurredAt, BlogId: action.TopicId)]
+                    : Array.Empty<NotificationDraft>(),
+            ],
+            _ => [],
+        };
+    }
+
+    /// <summary>
     /// The notification of a subscription: the owner of a personal blog learns about a new subscriber, once per
     /// subscriber. A subscription to a topic notifies no one (ADR-0092, a proposal).
     /// </summary>

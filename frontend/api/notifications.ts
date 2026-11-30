@@ -81,6 +81,11 @@ const moderationTypes = new Set([
   'account_restriction_lifted',
 ])
 
+/**
+ * The types of an administrator's action on the reader's topic (E15-12, ADR-0176): from «Администрация», not a person.
+ */
+const administrationTypes = new Set(['topic_merged', 'topic_owner_assigned', 'topic_owner_removed'])
+
 const restrictionKinds = ['general', 'messages'] as const
 
 const sanctions = ['feed_exclusion', 'topic_removal', 'unpublishing', 'deletion', 'purge'] as const
@@ -98,6 +103,7 @@ export function actorName(
   notification: Pick<Notification, 'actor'> & Partial<Pick<Notification, 'type'>>,
 ): string {
   if (isModeration(notification)) return t('notifications.moderation')
+  if (administrationTypes.has(notification.type ?? '')) return t('notifications.administration')
   const { name, nickname } = notification.actor
   return name ?? (nickname ? `@${nickname}` : t('notifications.someone'))
 }
@@ -158,6 +164,12 @@ export function actionText(
       return t('notifications.subscriptionPost')
     case 'topic_transfer_offer':
       return t('notifications.topicTransferOffer')
+    case 'topic_merged':
+      return t('notifications.topicMerged')
+    case 'topic_owner_assigned':
+      return t('notifications.topicOwnerAssigned')
+    case 'topic_owner_removed':
+      return t('notifications.topicOwnerRemoved')
     case 'post_mention':
       return t('notifications.postMention')
     case 'post_reply':
@@ -190,8 +202,14 @@ export function notificationLink(notification: Notification): string | null {
     ['deletion', 'purge'].includes(notification.moderation?.sanction ?? '')
   )
     return null
-  if (notification.type === 'topic_transfer_offer' && notification.blogId)
+  if (
+    (notification.type === 'topic_transfer_offer' || notification.type === 'topic_owner_assigned') &&
+    notification.blogId
+  )
     return `/topics/${notification.blogId}/manage`
+  // The topic that took the reader's merged one, or the topic that is no longer theirs (E15-12): by its id.
+  if (administrationTypes.has(notification.type))
+    return notification.blogId ? blogPath({ id: notification.blogId, nickname: null }) : null
   if (notification.postId) {
     const path = `/u/-/${notification.postId}`
     return notification.commentId ? `${path}${commentHash(notification.commentId)}` : path

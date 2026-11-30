@@ -82,6 +82,20 @@ public sealed class TopicTransferOfferedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<TopicTransferOfferedNotificationsConsumer, NotificationsDbContext>;
 
 /// <summary>
+/// An administrator's action on a topic notifies the owner of a merged topic and both owners of a topic that changed
+/// hands (E15-12, ADR-0176).
+/// </summary>
+public sealed class TopicAdministeredNotificationsConsumer(NotificationWriter writer) : IConsumer<TopicAdministered>
+{
+    public Task Consume(ConsumeContext<TopicAdministered> context) =>
+        writer.AddAndAnnounceAsync(context, NotificationRules.ForTopicAdministered(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="TopicAdministeredNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class TopicAdministeredNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<TopicAdministeredNotificationsConsumer, NotificationsDbContext>;
+
+/// <summary>
 /// A new post notifies the subscribers of its blog or topic and of its author's personal blog who turned notifications on
 /// (E11-04, ADR-0118); the Blogs module names them over its own tables.
 /// </summary>

@@ -1115,8 +1115,12 @@ export default {
     postReply: 'ответил постом на ваш пост',
     subscriptionPost: 'опубликовал новый пост',
     topicTransferOffer: 'предлагает вам тему',
+    topicMerged: 'объединила вашу тему с другой: посты и подписчики теперь там',
+    topicOwnerAssigned: 'передала вам тему',
+    topicOwnerRemoved: 'передала вашу тему другому владельцу',
     unknownType: 'что-то сделал',
     moderation: 'Модерация',
+    administration: 'Администрация',
     sanction: {
       feed_exclusion: 'убрала ваш пост из лент',
       topic_removal: 'убрала ваш пост из темы в ваш блог',

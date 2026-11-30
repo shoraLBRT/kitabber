@@ -69,7 +69,7 @@ public sealed class TopicEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var owned = await db.Subsites.CountAsync(s => s.Type == SubsiteType.Topic && s.OwnerAccountId == accountId, ct);
+        var owned = await db.Subsites.CountAsync(s => s.Type == SubsiteType.Topic && s.OwnerAccountId == accountId && s.MergedIntoId == null, ct);
         if (owned >= limits.MaxPerAccount)
         {
             return ApiProblems.Conflict(
@@ -131,9 +131,11 @@ public sealed class TopicEndpoints : IApiEndpoints
             $"/api/v1/profiles/{topic.Id}", new TopicSummary(topic.Id, topic.Name!, topic.Nickname!));
     }
 
-    private const string _addressTaken = "Этот адрес уже занят блогом или темой.";
+    internal const string AddressTaken = "Этот адрес уже занят блогом или темой.";
 
-    private static string? NameProblem(string? name, TopicLimits limits)
+    private const string _addressTaken = AddressTaken;
+
+    internal static string? NameProblem(string? name, TopicLimits limits)
     {
         if (!TopicCreationRules.IsLongEnoughName(name))
         {
@@ -150,7 +152,7 @@ public sealed class TopicEndpoints : IApiEndpoints
             : null;
     }
 
-    private static string? NicknameProblem(string? input, string? nickname, TopicLimits limits)
+    internal static string? NicknameProblem(string? input, string? nickname, TopicLimits limits)
     {
         if (nickname is null)
         {
@@ -164,11 +166,14 @@ public sealed class TopicEndpoints : IApiEndpoints
 
     // The same name in another case is a duplicate. Without a unique index two topics with one name could still be made
     // at the same moment (ADR-0084): a rare case the moderation renames.
-    private static Task<bool> NameTakenAsync(BlogsDbContext db, string name, CancellationToken ct)
+    // A merged topic keeps its name in the journal only: its name is free again (ADR-0176).
+    internal static Task<bool> NameTakenAsync(BlogsDbContext db, string name, CancellationToken ct, Guid? except = null)
     {
         var pattern = TopicCatalogRules.EscapeLike(name);
         return db.Subsites.AnyAsync(
-            s => s.Type == SubsiteType.Topic && s.Name != null && EF.Functions.ILike(s.Name, pattern, @"\"), ct);
+            s => s.Type == SubsiteType.Topic && s.Name != null && s.MergedIntoId == null && s.Id != except
+                && EF.Functions.ILike(s.Name, pattern, @"\"),
+            ct);
     }
 
     private static Guid? AccountOf(ClaimsPrincipal user) =>
@@ -180,7 +185,7 @@ public sealed class TopicEndpoints : IApiEndpoints
     private static async Task<IResult> ListAsync(BlogsDbContext db, CancellationToken ct)
     {
         var topics = await db.Subsites.AsNoTracking()
-            .Where(s => s.Type == SubsiteType.Topic && s.Name != null && s.Nickname != null)
+            .Where(s => s.Type == SubsiteType.Topic && s.Name != null && s.Nickname != null && !s.HiddenByAdmin)
             .OrderBy(s => s.Name).ThenBy(s => s.Id)
             .Take(MaxTopics)
             .Select(s => new TopicSummary(s.Id, s.Name!, s.Nickname!))

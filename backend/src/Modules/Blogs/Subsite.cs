@@ -169,6 +169,83 @@ public sealed class Subsite
     }
 
     /// <summary>
+    /// The administration hid the topic (E15-12, ADR-0176): it is out of the catalogue, the search and the feeds, its page
+    /// is not found, and nobody posts or subscribes in it. The posts stay as they are. A merged topic is hidden for good.
+    /// </summary>
+    public bool HiddenByAdmin { get; private set; }
+
+    /// <summary>
+    /// The topic this one was merged into (E15-12, ADR-0176); <c>null</c> while it is not. A merged topic has no posts,
+    /// subscribers or address of its own: its addresses and its id lead to that topic.
+    /// </summary>
+    public Guid? MergedIntoId { get; private set; }
+
+    /// <summary>Hides or shows the topic (ADR-0176). Throws for a personal blog and for a merged topic.</summary>
+    public void SetHiddenByAdmin(bool hidden)
+    {
+        if (Type != SubsiteType.Topic)
+        {
+            throw new InvalidOperationException("Only a topic is hidden by the administration.");
+        }
+
+        if (MergedIntoId is not null)
+        {
+            throw new InvalidOperationException("A merged topic stays hidden.");
+        }
+
+        HiddenByAdmin = hidden;
+    }
+
+    /// <summary>
+    /// The administration's rename of a topic (ADR-0176): the name and the nickname at once, with no wait between
+    /// changes of the nickname. Whether the nickname is taken or reserved is checked by the caller. Returns the nickname
+    /// the topic had before, or <c>null</c> when it did not change.
+    /// </summary>
+    public string? RenameByAdmin(string name, string nickname)
+    {
+        if (Type != SubsiteType.Topic || MergedIntoId is not null)
+        {
+            throw new InvalidOperationException("Only a topic that is not merged is renamed by the administration.");
+        }
+
+        var value = SubsiteRules.NormalizeNickname(nickname)
+            ?? throw new ArgumentException("Not a nickname the platform accepts.", nameof(nickname));
+        Rename(name);
+        if (value == Nickname)
+        {
+            return null;
+        }
+
+        var former = Nickname;
+        Nickname = value;
+        return former;
+    }
+
+    /// <summary>
+    /// Merges the topic into <paramref name="intoId"/> (ADR-0176): it loses its address and stays hidden for good.
+    /// Returns the nickname it had, which the caller hands to the other topic. Throws for a personal blog, for a merged
+    /// topic and for a merge into itself.
+    /// </summary>
+    public string? MergeInto(Guid intoId)
+    {
+        if (Type != SubsiteType.Topic || MergedIntoId is not null)
+        {
+            throw new InvalidOperationException("Only a topic that is not merged is merged.");
+        }
+
+        if (intoId == Guid.Empty || intoId == Id)
+        {
+            throw new ArgumentException("A topic is merged into another topic.", nameof(intoId));
+        }
+
+        var former = Nickname;
+        Nickname = null;
+        HiddenByAdmin = true;
+        MergedIntoId = intoId;
+        return former;
+    }
+
+    /// <summary>
     /// Sets the avatar to the uploaded image <paramref name="mediaId"/>, or removes it with <c>null</c>. Whether the file
     /// is an image of the owner is checked by the caller through <c>IMediaLibrary</c> (ADR-0034).
     /// </summary>

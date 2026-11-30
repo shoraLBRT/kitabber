@@ -59,6 +59,12 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
             return ApiProblems.Forbidden(BlogHiddenCode, "Профиль скрыт: его посты здесь видят только вошедшие.");
         }
 
+        // A topic the administration hid has no page of its own (ADR-0176).
+        if ((await blogs.HiddenTopicsAsync(ct)).Contains(blogId))
+        {
+            return ApiProblems.NotFound(BlogNotFoundCode);
+        }
+
         // The reader's exclusions after the shared cache (ADR-0091). A topic the reader hid stays readable on its own
         // page (ADR-0119): only the other hidden blogs, the hidden posts and the blocked authors are left out there.
         if (await cache.GetOrReadAsync(

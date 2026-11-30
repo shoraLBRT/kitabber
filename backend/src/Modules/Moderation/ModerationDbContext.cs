@@ -75,6 +75,7 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
             entry.Property(e => e.Note).HasMaxLength(NoteMaxLength);
             entry.HasIndex(e => new { e.PostId, e.Id });
             entry.HasIndex(e => new { e.AuthorAccountId, e.Id });
+            entry.HasIndex(e => new { e.TopicId, e.Id });
         });
         modelBuilder.Entity<Ban>(ban =>
         {

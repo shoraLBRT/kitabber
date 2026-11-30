@@ -2,7 +2,7 @@
 // (ADR-0168): the panel shows a section only to an account with one of its rights, and an account with none of them
 // sees «Нет доступа». The API checks every right again on each request; this only decides what is shown.
 
-export type SectionId = 'moderation' | 'review' | 'antispam' | 'users' | 'journal'
+export type SectionId = 'moderation' | 'review' | 'antispam' | 'users' | 'topics' | 'dictionaries' | 'journal'
 
 export interface Section {
   id: SectionId
@@ -33,6 +33,9 @@ export const sections: readonly Section[] = [
   { id: 'antispam', title: 'Антиспам', permissions: ['antispam.manage'] },
   // The users with their card, roles and bans (#167, ADR-0174); roles are granted on the card.
   { id: 'users', title: 'Пользователи', permissions: ['accounts.view', 'roles.manage'] },
+  // The topics and the directories (#168, ADR-0176): an admin's.
+  { id: 'topics', title: 'Темы', permissions: ['topics.manage'] },
+  { id: 'dictionaries', title: 'Справочники', permissions: ['dictionaries.manage'] },
   { id: 'journal', title: 'Журнал', permissions: ['audit.read'] },
 ]
 

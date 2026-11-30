@@ -31,6 +31,7 @@ public static class ReactionsModule
         builder.Services.AddScoped<IBookmarkList, BookmarkList>();
         builder.Services.AddApiEndpoints<ReactionEndpoints>();
         builder.Services.AddApiEndpoints<ReactionSetEndpoints>();
+        builder.Services.AddApiEndpoints<AdminReactionSetEndpoints>();
         builder.Services.AddApiEndpoints<ReactorListEndpoints>();
         builder.Services.AddApiEndpoints<BookmarkEndpoints>();
         return builder;

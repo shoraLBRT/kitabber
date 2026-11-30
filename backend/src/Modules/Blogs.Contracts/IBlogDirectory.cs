@@ -29,13 +29,17 @@ public enum BlogKind
 /// «Кто может комментировать по умолчанию» of a personal blog (E09-14, ADR-0166): what a new post of its owner starts
 /// with. A topic has none and says <see cref="BlogCommentPolicy.Everyone"/>.
 /// </param>
+/// <param name="TopicHidden">
+/// The administration hid the topic or merged it into another (E15-12, ADR-0176): nobody posts in it any more.
+/// </param>
 public sealed record BlogSummary(
     Guid Id,
     BlogKind Kind,
     Guid? OwnerAccountId,
     bool Hidden = false,
     bool PostsHiddenFromGuests = false,
-    BlogCommentPolicy CommentDefault = BlogCommentPolicy.Everyone);
+    BlogCommentPolicy CommentDefault = BlogCommentPolicy.Everyone,
+    bool TopicHidden = false);
 
 /// <summary>
 /// Who may comment on the new posts of a personal blog by default (E09-14, FR-PROFILE, ADR-0166). Only a default: every
@@ -104,6 +108,13 @@ public interface IBlogDirectory
     /// What guests do not see (E04-10, ADR-0128), from the shared cache: a cached feed page reads no database.
     /// </summary>
     Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The topics the administration hid (E15-12, ADR-0176), from the shared cache: their posts are out of every feed,
+    /// for guests and signed-in readers alike.
+    /// </summary>
+    Task<IReadOnlyCollection<Guid>> HiddenTopicsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyCollection<Guid>>([]);
 }
 
 /// <summary>What guests do not see (E04-10, ADR-0128).</summary>
@@ -113,6 +124,9 @@ public interface IBlogDirectory
 /// </param>
 public sealed record GuestPrivacy(IReadOnlyCollection<Guid> HiddenBlogs, IReadOnlyCollection<Guid> AuthorsHiddenFromGuests)
 {
+    /// <summary>The topics the administration hid (ADR-0176): hidden from everyone, kept here to share the cache.</summary>
+    public IReadOnlyCollection<Guid> HiddenTopics { get; init; } = [];
+
     /// <summary>Nothing is hidden.</summary>
     public static GuestPrivacy None { get; } = new([], []);
 }
