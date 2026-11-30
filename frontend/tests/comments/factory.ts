@@ -26,5 +26,6 @@ export function comment(
     attachments: [],
     mentions: {},
     pinned: false,
+    underReview: false,
   }
 }

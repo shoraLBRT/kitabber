@@ -467,6 +467,13 @@ const staticPages = {
 // test bans its own client address only: POST /__restrictions?client=<address> with the list the API would answer.
 const restrictions = new Map() // client address -> bans set by a test
 
+// The antispam's holds (E15-23a, ADR-0183): none by default. A test holds for its own client address only — POST
+// /__held?client=<address> with `{ posts: [ids], comments: [comment views] }` — and the API marks them «на проверке»
+// for their author alone: GET /api/v1/posts/{id} with `underReview`, GET …/comments/mine with the comments in `held`.
+// Which posts and comments are held, and for whom, is tested by the backend (AntispamApiTests). A comment written with
+// «bit.ly» in its text is answered held, as the default list of shorteners would.
+const holds = new Map() // client address -> { posts, comments } set by a test
+
 // The set of reactions (E02-12, ADR-0095): GET /api/v1/reactions/set, the default directory of the Reactions module.
 const reactionSet = [
   { code: 'like', title: 'Нравится' },
@@ -988,6 +995,9 @@ function post(request, response, url) {
     ? send(response, 200, {
         ...pinnedView(request, found),
         embeddedPosts: embeddedOf(found.body, found.replyToPostId),
+        underReview:
+          found.authorAccountId === subject(request) &&
+          (holds.get(clientOf(request))?.posts ?? []).includes(found.id),
       })
     : send(response, 404, { status: 404, code: 'posts.post_not_found' })
 }
@@ -1349,6 +1359,7 @@ async function writeComment(request, response, postId) {
     attachments,
     mentions: commentMentionsOf(text),
     replies: 0,
+    underReview: text.includes('bit.ly'),
   })
 }
 
@@ -1390,7 +1401,8 @@ function ownComments(request, response, postId) {
     return send(response, 404, { status: 404, code: 'comments.post_not_found' })
   const ids = comments.filter((c) => c.postId === postId && c.authorAccountId === account).map((c) => c.id)
   const closed = commentsClosed(written.get(postId), account)
-  return send(response, 200, { postId, ids, closed, postAuthor: post.authorAccountId === account })
+  const held = (holds.get(clientOf(request))?.comments ?? []).filter((c) => c.postId === postId)
+  return send(response, 200, { postId, ids, closed, postAuthor: post.authorAccountId === account, held })
 }
 
 // The pinned comment (E09-12, ADR-0167): PUT and DELETE /api/v1/comments/{id}/pin by the post's author, of a comment
@@ -3928,6 +3940,10 @@ createServer(async (request, response) => {
     return send(response, 201, notificationArrival(request))
   if (url.pathname === '/__comment-arrival' && request.method === 'POST')
     return send(response, 201, commentArrival(JSON.parse((await readBody(request)) || '{}')))
+  if (url.pathname === '/__held' && request.method === 'POST') {
+    holds.set(client ?? '', JSON.parse((await readBody(request)) || '{}'))
+    return send(response, 204)
+  }
   if (url.pathname === '/__restrictions' && request.method === 'POST') {
     restrictions.set(client ?? '', JSON.parse((await readBody(request)) || '[]'))
     return send(response, 204)

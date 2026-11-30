@@ -184,6 +184,7 @@ public sealed class PostVersionEndpoints : IApiEndpoints
         IMediaLibrary media,
         FeedPageCache feed,
         ISpamCheck spam,
+        IHeldContent held,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -223,7 +224,7 @@ public sealed class PostVersionEndpoints : IApiEndpoints
             post,
             edit,
             account,
-            new PostEndpoints.EditServices(db, outbox, blogs, validator, cards, polls, media, feed, spam, time),
+            new PostEndpoints.EditServices(db, outbox, blogs, validator, cards, polls, media, feed, spam, held, time),
             version.Number,
             ct);
     }

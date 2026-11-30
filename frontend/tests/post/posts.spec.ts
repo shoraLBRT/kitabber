@@ -73,6 +73,7 @@ const post: Post = {
   revision: 1,
   comments: 'everyone',
   readingMinutes: 0,
+  underReview: false,
 }
 
 describe('post address', () => {

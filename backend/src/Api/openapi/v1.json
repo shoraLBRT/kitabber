@@ -13336,6 +13336,10 @@
           },
           "pinned": {
             "type": "boolean"
+          },
+          "underReview": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -15067,6 +15071,15 @@
           "postAuthor": {
             "type": "boolean",
             "default": false
+          },
+          "held": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CommentView"
+            }
           }
         }
       },
@@ -15963,6 +15976,10 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ImageLoop"
             }
+          },
+          "underReview": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

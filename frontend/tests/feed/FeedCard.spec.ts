@@ -56,6 +56,7 @@ function item(
     revision: 1,
     comments: 'everyone',
     readingMinutes: 0,
+    underReview: false,
   }
   return { post, author: anna, topic: null, bestComment: null, pinned: false, ...extra }
 }

@@ -46,8 +46,18 @@ public sealed record CommentEditInput(string? Text);
 /// <param name="PostAuthor">
 /// The account wrote the post (E09-12, ADR-0167): the comments under it offer «Закрепить» and «Открепить».
 /// </param>
+/// <param name="Held">
+/// The account's comments under the post that the antispam holds for a moderator (E15-23a, ADR-0183), oldest first,
+/// each with <see cref="CommentView.UnderReview"/>: the tree hides them from everyone, so the page puts them back in
+/// for their author alone, marked «На проверке». Not in <paramref name="Ids"/>: a held comment is neither edited nor
+/// deleted until a moderator decides.
+/// </param>
 public sealed record OwnCommentsView(
-    Guid PostId, IReadOnlyList<Guid> Ids, string? Closed = null, bool PostAuthor = false);
+    Guid PostId,
+    IReadOnlyList<Guid> Ids,
+    string? Closed = null,
+    bool PostAuthor = false,
+    IReadOnlyList<CommentView>? Held = null);
 
 /// <summary>The outside author of a guest comment.</summary>
 /// <param name="Name">The name shown instead of a blog.</param>
@@ -87,6 +97,10 @@ public sealed record GuestAuthorView(string Name, string? Url);
 /// <param name="Pinned">
 /// The post's author pinned it (E09-12, ADR-0167): it comes first under the post, marked «Закреплено автором».
 /// </param>
+/// <param name="UnderReview">
+/// The antispam holds the comment for a moderator (E15-23a, ADR-0183): hidden from everyone else, it reaches only its
+/// author — in the answer to writing or editing it and in <see cref="OwnCommentsView.Held"/> — marked «На проверке».
+/// </param>
 public sealed record CommentView(
     Guid Id,
     Guid PostId,
@@ -104,7 +118,8 @@ public sealed record CommentView(
     bool AuthorBlocked,
     IReadOnlyList<CommentAttachmentView> Attachments,
     IReadOnlyDictionary<Guid, CommentMentionView> Mentions,
-    bool Pinned);
+    bool Pinned,
+    bool UnderReview = false);
 
 /// <summary>A tree or a branch of comments, in the order of the tree.</summary>
 /// <param name="PostId">The post the comments are under.</param>
@@ -313,6 +328,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         IBlogDirectory blogs,
         IBlogSubscriptions subscriptions,
         IBlockList blocks,
+        IMediaLibrary media,
+        CommentLimits limits,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
@@ -333,7 +350,22 @@ public sealed class CommentEndpoints : IApiEndpoints
             .OrderBy(c => c.Path)
             .Select(c => c.Id)
             .ToListAsync(ct);
-        return TypedResults.Ok(new OwnCommentsView(postId, ids, closed, post.AuthorAccountId == account));
+        // The author's held comments, which the filter hides from every other read (ADR-0172), come back to the author
+        // alone, marked (E15-23a, ADR-0183); a rejected one is deleted and stays out.
+        var held = await db.Comments.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.PostId == postId && c.AuthorAccountId == account && c.HeldAt != null && c.DeletedAt == null)
+            .OrderBy(c => c.CreatedAt)
+            .ToListAsync(ct);
+        List<CommentView> views = [];
+        if (held.Count > 0)
+        {
+            var attachments = await CommentAttachments.ViewsAsync(db, media, [.. held.Select(c => c.Id)], ct);
+            var mentions = await CommentMentions.ViewsAsync(blogs, held.Select(c => c.Text), ct);
+            views.AddRange(held.Select(c => View(
+                c, 0, limits, attachments: attachments.GetValueOrDefault(c.Id), mentions: mentions)));
+        }
+
+        return TypedResults.Ok(new OwnCommentsView(postId, ids, closed, post.AuthorAccountId == account, views));
     }
 
     private static async Task<IResult> EditAsync(
@@ -672,7 +704,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         comment.IsDeleted || mentions is null
             ? new Dictionary<Guid, CommentMentionView>()
             : CommentMentions.Of(comment.Text, mentions),
-        comment.PinnedAt is not null);
+        comment.PinnedAt is not null,
+        !comment.IsDeleted && comment.HeldAt is not null);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

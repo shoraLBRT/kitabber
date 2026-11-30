@@ -3288,6 +3288,8 @@ export interface components {
                 [key: string]: components["schemas"]["CommentMentionView"];
             };
             pinned: boolean;
+            /** @default false */
+            underReview: boolean;
         };
         CommentVisitView: {
             /** Format: uuid */
@@ -3693,6 +3695,7 @@ export interface components {
             closed?: null | string;
             /** @default false */
             postAuthor: boolean;
+            held?: null | components["schemas"]["CommentView"][];
         };
         ParticipantView: {
             /** Format: uuid */
@@ -3933,6 +3936,8 @@ export interface components {
             imageLoops?: null | {
                 [key: string]: components["schemas"]["ImageLoop"];
             };
+            /** @default false */
+            underReview: boolean;
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];

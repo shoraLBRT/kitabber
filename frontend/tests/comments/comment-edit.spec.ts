@@ -231,6 +231,16 @@ describe('the API of the own comments', () => {
       ids: ['1', '2'],
       closed: 'subscribers',
       postAuthor: false,
+      held: [],
     })
+  })
+
+  it('reads the own comments the antispam holds, marked under review (E15-23a, ADR-0183)', async () => {
+    const held = { id: '3', postId: 'p1', parentId: null, text: 'bit.ly', underReview: true }
+    const mine = client(async () => ({
+      data: { postId: 'p1', ids: ['1'], held: [held] },
+      response: { status: 200 },
+    }))
+    expect((await loadOwnComments(mine.api, 'p1')).held).toEqual([held])
   })
 })

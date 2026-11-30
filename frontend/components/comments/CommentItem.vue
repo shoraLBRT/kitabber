@@ -43,8 +43,15 @@ const comment = computed(() => props.node.comment)
 const textParts = computed(() => commentTextParts(comment.value.text, comment.value.mentions ?? {}))
 const sending = computed(() => tree.pending.value[comment.value.id] === true)
 const replying = ref(tree.resume.value === props.node.comment.id)
+// Held by the antispam (E15-23a, ADR-0183): only its author sees it, marked «На проверке»; until a moderator decides it
+// takes no reply, no change and no menu — the API would not find it.
+const underReview = computed(() => comment.value.underReview === true && !comment.value.deleted)
 const replyable = computed(
-  () => !sending.value && !tree.closed.value && canReply(comment.value, tree.maxDepth.value),
+  () =>
+    !sending.value &&
+    !underReview.value &&
+    !tree.closed.value &&
+    canReply(comment.value, tree.maxDepth.value),
 )
 const editing = ref(false)
 // A comment of an author the reader blocked comes folded, with «Показать» (E11-06, ADR-0091).
@@ -59,7 +66,7 @@ const highlighted = computed(() => tree.highlighted.value === comment.value.id)
 // New since the previous opening (E09-08, ADR-0109): an accent edge with no ground and «новый» after the time.
 const fresh = computed(() => tree.fresh.value[comment.value.id] === true && !comment.value.deleted)
 const menuItems = computed(() =>
-  sending.value
+  sending.value || underReview.value
     ? []
     : commentMenuItems(
         comment.value,
@@ -97,7 +104,11 @@ const blockable = computed(() =>
 const ownComment = computed(() => tree.own.value[comment.value.id] === true)
 const likeShown = computed(
   () =>
-    tree.likes.value !== null && !sending.value && !comment.value.deleted && comment.value.kind === 'native',
+    tree.likes.value !== null &&
+    !sending.value &&
+    !underReview.value &&
+    !comment.value.deleted &&
+    comment.value.kind === 'native',
 )
 // The row of reactions (E10-02, E10-03, ReactionRow): the set to choose from, live counts from the post's topic.
 const reactions = computed(() => tree.likes.value?.reactions('comment', comment.value.id) ?? [])
@@ -212,6 +223,13 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
       <span v-if="fresh" class="comment__new" data-testid="comment-new">{{ t('comments.fresh') }}</span>
       <span v-if="comment.pinned && !comment.deleted" class="comment__pinned" data-testid="comment-pinned"
         ><Pin class="comment__pinned-icon" aria-hidden="true" />{{ t('comments.pinned') }}</span
+      >
+      <span
+        v-if="underReview"
+        class="comment__review"
+        :title="t('comments.underReviewHint')"
+        data-testid="comment-under-review"
+        >{{ t('comments.underReview') }}</span
       >
       <CommentMenu
         v-if="menuItems.length > 0"
@@ -420,6 +438,13 @@ a.comment__author:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Held by the antispam (E15-23a, ADR-0183): a muted mark only its author sees. */
+.comment__review {
   color: var(--color-muted);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
