@@ -1660,6 +1660,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{postId}/participants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people of the discussion under a post to mention: its author, then the latest commenters */
+        get: operations["GetPostParticipants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts/{postId}/reactions": {
         parameters: {
             query?: never;
@@ -2275,6 +2292,12 @@ export interface components {
             parentId?: null | string;
             attachments?: null | components["schemas"]["CommentAttachmentInput"][];
         };
+        CommentMentionView: {
+            /** Format: uuid */
+            id: string;
+            name: null | string;
+            nickname: null | string;
+        };
         CommentPlaceView: {
             /** Format: uuid */
             id: string;
@@ -2323,6 +2346,9 @@ export interface components {
             replies: number;
             authorBlocked: boolean;
             attachments: components["schemas"]["CommentAttachmentView"][];
+            mentions: {
+                [key: string]: components["schemas"]["CommentMentionView"];
+            };
         };
         CommentVisitView: {
             /** Format: uuid */
@@ -2684,6 +2710,12 @@ export interface components {
             postId: string;
             ids: string[];
             closed?: null | string;
+        };
+        ParticipantView: {
+            /** Format: uuid */
+            blogId: string;
+            name: null | string;
+            nickname: null | string;
         };
         PasswordResetConfirmation: {
             code: null | string;
@@ -8065,6 +8097,67 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPostParticipants: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

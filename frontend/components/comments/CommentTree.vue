@@ -35,6 +35,7 @@ import {
   type CommentAttachmentDraft,
 } from '../../utils/comment-attachments'
 import { bffGifs, type GifOperations } from '../../utils/gifs'
+import { bffCommentMentions, type CommentMentionSource } from '../../api/comment-mentions'
 
 const props = withDefaults(
   defineProps<{
@@ -72,6 +73,8 @@ const props = withDefaults(
     upload?: (file: File, kind: AttachmentKind) => Promise<AttachmentUpload>
     /** The GIF search of the forms (E06-11); through the site's server by default, `null` shows no «GIF». */
     gifs?: GifOperations | null
+    /** The forms' suggestion of mentions (E09-11); through the site's server by default, `null` offers none. */
+    mentions?: CommentMentionSource | null
   }>(),
   {
     pending: () => ({}),
@@ -92,6 +95,7 @@ const props = withDefaults(
     arrived: 0,
     upload: uploadCommentFile,
     gifs: () => bffGifs,
+    mentions: () => bffCommentMentions,
   },
 )
 
@@ -136,6 +140,7 @@ provide(commentTreeKey, {
   send: (text, parentId, attachments) => emit('send', text, parentId, attachments),
   upload: (file, kind) => props.upload(file, kind),
   gifs: props.gifs,
+  mentions: props.mentions,
   dismiss: (target) => emit('dismiss', target),
   signIn: (target) => emit('sign-in', target),
   canBlock: toRef(props, 'canBlock'),

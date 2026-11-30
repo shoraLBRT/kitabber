@@ -15,7 +15,8 @@ namespace Platform.Modules.Comments.Contracts;
 /// The author of <paramref name="ParentCommentId"/>; <c>null</c> for a reply to the post or to a guest comment.
 /// </param>
 /// <param name="MentionedAccountIds">
-/// The accounts the text mentions by <c>@ник</c>; empty until mentions in comments come (E09-11).
+/// The owners of the personal blogs the text mentions (E09-11, ADR-0165), the first ten of them, without the author and
+/// the people the author blocked.
 /// </param>
 /// <param name="OccurredAt">When the comment was written.</param>
 public sealed record CommentPosted(

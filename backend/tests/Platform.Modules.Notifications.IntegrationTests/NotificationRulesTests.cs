@@ -36,6 +36,20 @@ public sealed class NotificationRulesTests
     }
 
     [Fact]
+    public void EditMentionsNotifyUnderTheCommentsKeyButNotTheAuthor()
+    {
+        var comment = Guid.CreateVersion7(_at);
+        var added = new CommentMentionsAdded(
+            comment, Guid.CreateVersion7(_at), _actor, [_mentioned, _actor, _mentioned], _at);
+
+        var draft = Assert.Single(NotificationRules.ForCommentMentions(added));
+
+        Assert.Equal(
+            (_mentioned, NotificationType.Mention, _actor, (Guid?)added.PostId, (Guid?)comment, $"comment:{comment:N}"),
+            (draft.RecipientAccountId, draft.Type, draft.ActorAccountId, draft.PostId, draft.CommentId, draft.SourceKey));
+    }
+
+    [Fact]
     public void NobodyIsNotifiedAboutTheirOwnComment()
     {
         // The post's author replies to their own comment and mentions themselves.

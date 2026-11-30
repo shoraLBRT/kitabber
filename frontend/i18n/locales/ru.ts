@@ -996,6 +996,7 @@ export default {
     loading: 'Ищем…',
     empty: 'Ничего не нашлось',
     failed: 'Не удалось загрузить подсказки',
+    participant: 'в обсуждении',
   },
   subscription: {
     subscribe: 'Подписаться',

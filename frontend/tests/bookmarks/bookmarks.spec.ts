@@ -216,6 +216,7 @@ describe('the comment menu', () => {
     authorAccountId: 'a2',
     authorBlocked: false,
     attachments: [],
+    mentions: {},
     guest: null,
     text: 'Комментарий',
     deleted: false,

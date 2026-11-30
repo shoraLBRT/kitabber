@@ -101,7 +101,9 @@ public sealed class BlogCommentEndpoints : IApiEndpoints
             }
         }
 
-        return TypedResults.Ok(BlogComments.Page(kept, page.Limit, position, exhausted));
+        var mentions = await CommentMentions.ViewsAsync(blogs, kept.Select(v => v.Text), ct);
+        var named = kept.ConvertAll(v => v with { Text = CommentMentions.PlainText(v.Text, mentions) });
+        return TypedResults.Ok(BlogComments.Page(named, page.Limit, position, exhausted));
     }
 
     // The comments the tab reads, not deleted; null when there are none to read: a personal blog without an owner or

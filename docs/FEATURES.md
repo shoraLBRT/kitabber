@@ -360,7 +360,7 @@
   блоги — `/bff/search-blogs?kind=personal`, теги — `/bff/tag-suggestions`), `editor/mentions.ts` (триггер, имена в
   вернувшемся черновике). Тесты: `InlineHtmlTests`, `PostMentionsTests`, `PostMentionApiTests`, `NotificationRulesTests`,
   `NotificationGenerationTests`, `tests/editor/mentions.spec.ts`, `tests/editor/EditorSuggestions.spec.ts`,
-  `e2e/mentions.spec.ts`. Не сделано: упоминания с подсказкой в комментариях (E09-11, #148), индекс тегов под префикс.
+  `e2e/mentions.spec.ts`. Упоминания в комментариях — E09-11 (#148, ADR-0165). Не сделано: индекс тегов под префикс.
 - Предпросмотр поста (E05-23, #138, [ADR-0149](adr/0149-post-preview.md), предложено): «Предпросмотр» в подвале
   редактора (с автосохранением, ждёт текста) сохраняет последнюю правку сразу и открывает окно
   `components/editor/PostPreview.vue` (полноэкранный `UiModal`), где в `<iframe>` того же источника — страница
@@ -1237,6 +1237,19 @@
   `tests/comments/CommentAttachments.spec.ts`, `e2e/comment-attachments.spec.ts` в обоих профилях. Не сделано:
   вложения в черновике, вставка картинки из буфера, вложения в виджетах популярных, вкладке блога,
   закладках и лучшем комментарии ленты.
+- Упоминания в комментариях (E09-11, #148, [ADR-0165](adr/0165-comment-mentions.md), FR-COMMENT, предложено,
+  [docs/ui/comments.md](ui/comments.md)): в тексте комментария `<a data-mention="<id блога>"></a>` (сервер приводит
+  `<a data-mention="GUID">…</a>` к этой форме в `CommentRules.CleanText`), `CommentView.mentions` — текущие имя и ник
+  по `IBlogDirectory.CardsAsync`; вкладка «Комментарии», закладки, популярные и лучший комментарий ленты получают
+  `@Имя` простым текстом. `GET /api/v1/posts/{postId}/participants?q=&limit=` (вошедшие, политика
+  `comments.participants` 60/мин): автор поста, затем последние комментаторы без читающего и заблокированных, по слову
+  имени или нику. Уведомление `mention`: первые 10 личных блогов, без автора и заблокированных автором, в
+  `CommentPosted.MentionedAccountIds`; правка — событие `CommentMentionsAdded` (только новые) и
+  `CommentMentionsAddedNotificationsConsumer`; ключ комментария — адресат ответа и автор поста не получают второго.
+  Клиент: `utils/comment-mentions.ts` (сборка/разбор поля, части текста), `api/comment-mentions.ts` и
+  `/bff/post-participants` (участники первыми, затем поиск блогов, до 8), `CommentMentionSuggest.vue` в форме и правке,
+  ссылки в `CommentItem.vue`. Тесты: `CommentMentionsTests`, `CommentMentionApiTests`, `NotificationRulesTests`,
+  `NotificationGenerationTests`, `tests/comments/CommentMentions.spec.ts`, `e2e/comment-mentions.spec.ts`.
 - Учёт просмотров (E07-06, #70, [ADR-0071](adr/0071-post-view-counting.md), FR-POST): в модуле Posts счётчики
   `view_count` и `impression_count` у поста, таблицы `posts.post_views` (пост, вид, зритель, сутки UTC) и
   `posts.view_salts` (секрет суток для псевдонима гостя, прошлые удаляются). `POST /api/v1/posts/{id}/open`,

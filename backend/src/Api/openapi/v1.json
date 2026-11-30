@@ -6323,6 +6323,96 @@
         }
       }
     },
+    "/api/v1/posts/{postId}/participants": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "The people of the discussion under a post to mention: its author, then the latest commenters",
+        "operationId": "GetPostParticipants",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ParticipantView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts/{postId}/reactions": {
       "get": {
         "tags": [
@@ -8748,6 +8838,32 @@
           }
         }
       },
+      "CommentMentionView": {
+        "required": [
+          "id",
+          "name",
+          "nickname"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nickname": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CommentPlaceView": {
         "required": [
           "id",
@@ -8850,7 +8966,8 @@
           "deleted",
           "replies",
           "authorBlocked",
-          "attachments"
+          "attachments",
+          "mentions"
         ],
         "type": "object",
         "properties": {
@@ -8928,6 +9045,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CommentAttachmentView"
+            }
+          },
+          "mentions": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CommentMentionView"
             }
           }
         }
@@ -10468,6 +10591,32 @@
             }
           },
           "closed": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ParticipantView": {
+        "required": [
+          "blogId",
+          "name",
+          "nickname"
+        ],
+        "type": "object",
+        "properties": {
+          "blogId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nickname": {
             "type": [
               "null",
               "string"

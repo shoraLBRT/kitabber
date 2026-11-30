@@ -53,6 +53,7 @@ public static class NotificationsModule
     {
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<CommentPostedNotificationsConsumer, CommentPostedNotificationsConsumerDefinition>();
+        bus.AddConsumer<CommentMentionsAddedNotificationsConsumer, CommentMentionsAddedNotificationsConsumerDefinition>();
         bus.AddConsumer<ReactionPutNotificationsConsumer, ReactionPutNotificationsConsumerDefinition>();
         bus.AddConsumer<BlogSubscribedNotificationsConsumer, BlogSubscribedNotificationsConsumerDefinition>();
         bus.AddConsumer<PostRepostedNotificationsConsumer, PostRepostedNotificationsConsumerDefinition>();

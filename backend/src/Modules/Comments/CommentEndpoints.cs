@@ -72,6 +72,11 @@ public sealed record GuestAuthorView(string Name, string? Url);
 /// The signed-in reader blocked its author (E11-06, ADR-0091): the page shows it folded, with «Показать». Always
 /// <c>false</c> for a guest reader.
 /// </param>
+/// <param name="Mentions">
+/// The blogs the text mentions (E09-11, ADR-0165), keyed by the id a mention holds
+/// (<c>&lt;a data-mention="&lt;blog id&gt;"&gt;&lt;/a&gt;</c> in <paramref name="Text"/>), with their names as they are
+/// now; a blog that is gone is not there, and the page shows «удалённый аккаунт».
+/// </param>
 public sealed record CommentView(
     Guid Id,
     Guid PostId,
@@ -87,7 +92,8 @@ public sealed record CommentView(
     bool Deleted,
     int Replies,
     bool AuthorBlocked,
-    IReadOnlyList<CommentAttachmentView> Attachments);
+    IReadOnlyList<CommentAttachmentView> Attachments,
+    IReadOnlyDictionary<Guid, CommentMentionView> Mentions);
 
 /// <summary>A tree or a branch of comments, in the order of the tree.</summary>
 /// <param name="PostId">The post the comments are under.</param>
@@ -225,9 +231,10 @@ public sealed class CommentEndpoints : IApiEndpoints
         var shown = CommentTree.Sorted(CommentTree.Shown(tree, 0, levels), order, rated);
         var blocked = await BlockedByReaderAsync(user, blocks, ct);
         var attachments = await AttachmentsAsync(db, media, shown, ct);
+        var mentions = await MentionsAsync(blogs, shown, ct);
         var closed = await CommentPermissions.ClosedAsync(post, AccountOf(user), blogs, subscriptions, ct);
         return TypedResults.Ok(
-            new CommentTreeView(postId, limits.MaxDepth, Views(shown, limits, blocked, attachments), closed));
+            new CommentTreeView(postId, limits.MaxDepth, Views(shown, limits, blocked, attachments, mentions), closed));
     }
 
     private static async Task<IResult> GetBranchAsync(
@@ -257,9 +264,10 @@ public sealed class CommentEndpoints : IApiEndpoints
         var shown = CommentTree.Shown(branch, branch[0].Depth, levels);
         var blocked = await BlockedByReaderAsync(user, blocks, ct);
         var attachments = await AttachmentsAsync(db, media, shown, ct);
+        var mentions = await MentionsAsync(blogs, shown, ct);
         var closed = await CommentPermissions.ClosedAsync(post, AccountOf(user), blogs, subscriptions, ct);
-        return TypedResults.Ok(
-            new CommentTreeView(branch[0].PostId, limits.MaxDepth, Views(shown, limits, blocked, attachments), closed));
+        return TypedResults.Ok(new CommentTreeView(
+            branch[0].PostId, limits.MaxDepth, Views(shown, limits, blocked, attachments, mentions), closed));
     }
 
     private static async Task<IResult> GetPlaceAsync(
@@ -318,6 +326,9 @@ public sealed class CommentEndpoints : IApiEndpoints
         CommentLimits limits,
         TimeProvider time,
         IMediaLibrary media,
+        IBlogDirectory blogs,
+        IBlockList blocks,
+        IModuleOutbox<CommentsDbContext> outbox,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
@@ -347,12 +358,22 @@ public sealed class CommentEndpoints : IApiEndpoints
             });
         }
 
+        var mentionedBefore = CommentMentions.Notified(comment.Text);
         comment.Edit(text ?? string.Empty, now, attached: rows.Count > 0);
+        // Only the people the edit mentions anew are told (ADR-0165), in the same change as the text.
+        var added = CommentMentions.Notified(comment.Text).Except(mentionedBefore).ToList();
+        if (await CommentMentions.RecipientsAsync(blogs, blocks, account, added, ct) is { Count: > 0 } recipients)
+        {
+            await outbox.Publish(new CommentMentionsAdded(comment.Id, comment.PostId, account, recipients, now), ct);
+        }
+
         await db.SaveChangesAsync(ct);
         var under = comment.Path + CommentPath.Separator;
         var replies = await db.Comments.CountAsync(c => c.PostId == comment.PostId && c.Path.StartsWith(under), ct);
         var attachments = await CommentAttachments.ViewsAsync(rows, media, ct);
-        return TypedResults.Ok(View(comment, replies, limits, attachments: attachments.GetValueOrDefault(comment.Id)));
+        var mentions = await CommentMentions.ViewsAsync(blogs, [comment.Text], ct);
+        return TypedResults.Ok(View(
+            comment, replies, limits, attachments: attachments.GetValueOrDefault(comment.Id), mentions: mentions));
     }
 
     // A comment with replies stays as their stub; one without them goes, and so does every stub above it that is left
@@ -476,6 +497,10 @@ public sealed class CommentEndpoints : IApiEndpoints
         db.Comments.Add(comment);
         var rows = CommentAttachments.Rows(comment.Id, kept).ToList();
         db.Attachments.AddRange(rows);
+        // The people the text mentions are told with the rest (ADR-0165), the reply's addressee and the post's
+        // author once each: the rule of the event keeps the first reason.
+        var mentioned = await CommentMentions.RecipientsAsync(
+            blogs, blocks, account, CommentMentions.Notified(comment.Text), ct);
         // The comment and its event are one change (ADR-0092): the notifications of the people it concerns follow it.
         await outbox.Publish(
             new CommentPosted(
@@ -485,16 +510,17 @@ public sealed class CommentEndpoints : IApiEndpoints
                 account,
                 parent?.Id,
                 parent?.AuthorAccountId,
-                [],
+                mentioned,
                 comment.CreatedAt),
             ct);
         await db.SaveChangesAsync(ct);
         // Those reading the post learn of it once it is kept (ADR-0112).
         await CommentEvents.PublishPostedAsync(realtime, logger, comment, ct);
         var attachments = await CommentAttachments.ViewsAsync(rows, media, ct);
+        var mentions = await CommentMentions.ViewsAsync(blogs, [comment.Text], ct);
         return TypedResults.Created(
             $"/api/v1/comments/{comment.Id}/branch",
-            View(comment, replies: 0, limits, attachments: attachments.GetValueOrDefault(comment.Id)));
+            View(comment, replies: 0, limits, attachments: attachments.GetValueOrDefault(comment.Id), mentions: mentions));
     }
 
     // A comment with attachments may go without text (ADR-0139).
@@ -533,8 +559,17 @@ public sealed class CommentEndpoints : IApiEndpoints
         IReadOnlyList<ShownComment> shown,
         CommentLimits limits,
         IReadOnlySet<Guid> blocked,
-        IReadOnlyDictionary<Guid, IReadOnlyList<CommentAttachmentView>> attachments) =>
-        [.. shown.Select(s => View(s.Comment, s.Replies, limits, blocked, attachments.GetValueOrDefault(s.Comment.Id)))];
+        IReadOnlyDictionary<Guid, IReadOnlyList<CommentAttachmentView>> attachments,
+        IReadOnlyDictionary<Guid, CommentMentionView> mentions) =>
+        [
+            .. shown.Select(s => View(
+                s.Comment, s.Replies, limits, blocked, attachments.GetValueOrDefault(s.Comment.Id), mentions)),
+        ];
+
+    // The blogs the shown comments mention, read at once for the page (ADR-0165); a stub has no text.
+    private static Task<IReadOnlyDictionary<Guid, CommentMentionView>> MentionsAsync(
+        IBlogDirectory blogs, IReadOnlyList<ShownComment> shown, CancellationToken ct) =>
+        CommentMentions.ViewsAsync(blogs, shown.Where(s => !s.Comment.IsDeleted).Select(s => s.Comment.Text), ct);
 
     // The attachments of the shown comments that are not deleted: a stub shows none (ADR-0139).
     private static Task<IReadOnlyDictionary<Guid, IReadOnlyList<CommentAttachmentView>>> AttachmentsAsync(
@@ -553,7 +588,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         int replies,
         CommentLimits limits,
         IReadOnlySet<Guid>? blocked = null,
-        IReadOnlyList<CommentAttachmentView>? attachments = null) => new(
+        IReadOnlyList<CommentAttachmentView>? attachments = null,
+        IReadOnlyDictionary<Guid, CommentMentionView>? mentions = null) => new(
         comment.Id,
         comment.PostId,
         comment.ParentId,
@@ -568,7 +604,10 @@ public sealed class CommentEndpoints : IApiEndpoints
         comment.IsDeleted,
         replies,
         !comment.IsDeleted && comment.AuthorAccountId is { } author && blocked?.Contains(author) == true,
-        comment.IsDeleted ? [] : attachments ?? []);
+        comment.IsDeleted ? [] : attachments ?? [],
+        comment.IsDeleted || mentions is null
+            ? new Dictionary<Guid, CommentMentionView>()
+            : CommentMentions.Of(comment.Text, mentions));
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>
