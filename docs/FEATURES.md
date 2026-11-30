@@ -443,7 +443,7 @@
   `audio` `{media, caption}`, `file` `{media, name, size}`; сервер берёт только свои файлы своего вида, имя и размер
   — как у загрузки. Тесты: `UploadRulesTests`, `AttachmentApiTests`, `S3ObjectStorageTests`, `PostApiTests`,
   `BlockDocumentValidatorTests`, `tests/editor/attachment.spec.ts`, `tests/post/PostBlocks.spec.ts`,
-  `e2e/attachments.spec.ts`. Не сделано: антивирус, отдельный домен для скачиваний, аудио и файлы в мосте с
+  `e2e/attachments.spec.ts`. Антивирус — #171 (ADR-0182). Не сделано: отдельный домен для скачиваний, аудио и файлы в мосте с
   Telegram, в быстром посте и во вставке файлов из буфера.
 - Блок «Формула» (E05-26, #140, [ADR-0151](adr/0151-formula-block.md), предложено, FR-EDITOR): в меню блоков
   «Формула» — поле LaTeX (`editor/formula.ts`) и под ним живой предпросмотр через 250 мс после ввода
