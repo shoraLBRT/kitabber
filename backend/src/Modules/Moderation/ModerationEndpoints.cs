@@ -276,7 +276,7 @@ public sealed class ModerationEndpoints : IApiEndpoints
         Guid accountId, string kind, ClaimsPrincipal user, AccountBans bans, CancellationToken ct) =>
         Answer(await bans.LiftAsync(accountId, kind, AccountOf(user), ct));
 
-    private static BanView View(Ban b) =>
+    internal static BanView View(Ban b) =>
         new(b.Id, b.AccountId, b.Kind, b.Until, b.Reason, b.Note, b.AppliedBy, b.AppliedAt);
 
     private static IResult Answer(BanOutcome outcome) => outcome switch
@@ -354,18 +354,20 @@ public sealed class ModerationEndpoints : IApiEndpoints
 
     private static async Task<IResult> JournalAsync(
         Guid? postId, Guid? accountId, int? limit, PostSanctions sanctions, CancellationToken ct) =>
-        TypedResults.Ok((await sanctions.JournalAsync(postId, accountId, limit ?? 50, ct)).Select(e => new JournalEntryView(
-            e.Id,
-            e.At,
-            e.ActorAccountId,
-            e.Action.ToString().ToLowerInvariant(),
-            e.Kind,
-            e.PostId,
-            e.AuthorAccountId,
-            e.Reason,
-            e.Note,
-            e.SanctionId,
-            e.Until)).ToList());
+        TypedResults.Ok((await sanctions.JournalAsync(postId, accountId, limit ?? 50, ct)).Select(View).ToList());
+
+    internal static JournalEntryView View(JournalEntry e) => new(
+        e.Id,
+        e.At,
+        e.ActorAccountId,
+        e.Action.ToString().ToLowerInvariant(),
+        e.Kind,
+        e.PostId,
+        e.AuthorAccountId,
+        e.Reason,
+        e.Note,
+        e.SanctionId,
+        e.Until);
 
     private static SanctionView View(Sanction s) =>
         new(s.Id, s.PostId, s.Kind, s.Reason, s.Note, s.AppliedBy, s.AppliedAt, s.FromBlogId);

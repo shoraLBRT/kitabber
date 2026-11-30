@@ -30,6 +30,7 @@ public sealed class PermissionMatrixTests
         Permissions.PostsUnpublish,
         Permissions.PostsDelete,
         Permissions.FeedsExclude, Permissions.PostsWarn, Permissions.ReviewQueue,
+        Permissions.AccountsView,
     ];
 
     private static readonly string[] _editor = [.. _moderator, Permissions.EditorialPublish, Permissions.HomePin];
@@ -38,7 +39,7 @@ public sealed class PermissionMatrixTests
     [
         .. _editor, Permissions.RolesManage, Permissions.AuditRead, Permissions.PostsPurge, Permissions.TopicsManage,
         Permissions.DictionariesManage, Permissions.AchievementsManage, Permissions.SettingsManage,
-        Permissions.AntispamManage,
+        Permissions.AntispamManage, Permissions.AccountsPrivateView,
     ];
 
     public static TheoryData<string, string[]> RoleRights => new()

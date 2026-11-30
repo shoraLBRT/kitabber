@@ -9,6 +9,9 @@ namespace Platform.Modules.Blogs;
 internal sealed class BlogDirectory(
     BlogsDbContext db, PersonalBlogs personal, IMediaLibrary media, GuestPrivacyCache guestPrivacy) : IBlogDirectory
 {
+    /// <summary>The most blogs one search reads: a page of the panel and one more to tell there is a next.</summary>
+    private const int _maxSearchPage = 101;
+
     public async Task<BlogSummary?> FindAsync(Guid blogId, CancellationToken cancellationToken) =>
         await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == blogId, cancellationToken) is { } blog
             ? Summary(blog)
@@ -32,6 +35,40 @@ internal sealed class BlogDirectory(
                 || (s.Type == SubsiteType.Personal && s.OwnerAccountId != null
                     && ownerAccountIds.Contains(s.OwnerAccountId.Value)))
             .ToListAsync(cancellationToken);
+        return await CardsOfAsync(blogs, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<BlogCard>> SearchPersonalAsync(
+        string query, Guid? before, int size, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var text = query.Trim().TrimStart('@').Trim();
+        if (text.Length == 0)
+        {
+            return [];
+        }
+
+        var prefix = Topics.TopicCatalogRules.EscapeLike(text) + "%";
+        var contains = Topics.TopicCatalogRules.ContainsPattern(text);
+        var rows = db.Subsites.AsNoTracking().Where(s => s.Type == SubsiteType.Personal && s.OwnerAccountId != null
+            && ((s.Nickname != null && EF.Functions.ILike(s.Nickname, prefix, @"\"))
+                || (s.Name != null && EF.Functions.ILike(s.Name, contains, @"\"))));
+        if (before is { } id)
+        {
+            rows = rows.Where(s => s.Id < id);
+        }
+
+        var blogs = await rows.OrderByDescending(s => s.Id)
+            .Take(Math.Clamp(size, 1, _maxSearchPage))
+            .ToListAsync(cancellationToken);
+        return await CardsOfAsync(blogs, cancellationToken);
+    }
+
+    public Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken) =>
+        guestPrivacy.GetAsync(cancellationToken);
+
+    private async Task<IReadOnlyList<BlogCard>> CardsOfAsync(List<Subsite> blogs, CancellationToken cancellationToken)
+    {
         var avatarIds = blogs.Where(b => b.AvatarMediaId is not null).Select(b => b.AvatarMediaId!.Value).Distinct()
             .ToList();
         IReadOnlyDictionary<Guid, IReadOnlyList<ImageSource>> avatars = avatarIds.Count == 0
@@ -48,9 +85,6 @@ internal sealed class BlogDirectory(
                 blog.AvatarMediaId is { } id && avatars.TryGetValue(id, out var sources) ? sources : [])),
         ];
     }
-
-    public Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken) =>
-        guestPrivacy.GetAsync(cancellationToken);
 
     private static BlogSummary Summary(Subsite blog) => new(
         blog.Id,

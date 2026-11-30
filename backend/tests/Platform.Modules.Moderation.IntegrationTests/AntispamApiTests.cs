@@ -285,7 +285,7 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
 
         Assert.Single(await TreeAsync(post));
         var queue = (await QueueAsync()).ToDictionary(i => i.GetProperty("contentId").GetGuid());
-        Assert.Equal([heldId, otherId], queue.Keys.Order());
+        Assert.Equal(new[] { heldId, otherId }.Order(), queue.Keys.Order());
         Assert.Equal(post, queue[heldId].GetProperty("postId").GetGuid());
 
         (await DecideAsync(queue[heldId], "approve", _moderator)).Dispose();

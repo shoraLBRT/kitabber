@@ -45,6 +45,17 @@ public sealed class AccountBans(
         return bans;
     }
 
+    /// <summary>The kinds of the bans that hold now on each of <paramref name="accountIds"/>, for a page of the panel.</summary>
+    public async Task<ILookup<Guid, string>> HoldingKindsAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var bans = await db.Bans.AsNoTracking()
+            .Where(b => accountIds.Contains(b.AccountId) && b.LiftedAt == null && (b.Until == null || b.Until > now))
+            .Select(b => new { b.AccountId, b.Kind })
+            .ToListAsync(ct);
+        return bans.ToLookup(b => b.AccountId, b => b.Kind);
+    }
+
     /// <summary>Bans the account with <paramref name="kind"/> until <paramref name="until"/> (for good when <c>null</c>).</summary>
     public async Task<(BanOutcome Outcome, Ban? Ban)> PutAsync(
         Guid accountId, string kind, DateTimeOffset? until, string reason, string? note, Guid moderator,
