@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// Freezing and deleting the account in the settings (E03-11, FR-AUTH, ADR-0180). Freezing hides the profile from others
-// until «Разморозить». Deleting asks what to do with the posts and comments — keep them without the author or delete
-// them — and erases the account after the waiting period; until then «Восстановить аккаунт» takes it back. Until the
-// state is read the section shows a skeleton, and «Повторить» when it could not be. The calls come in as `api`
-// (api/account-lifecycle.ts), so the section is tested without a server.
+// Freezing and deleting the account in the settings (E03-11, FR-AUTH, ADR-0180), each confirmed in a window
+// (docs/ui/settings.md). Freezing hides the profile from others until «Разморозить». Deleting asks what to do with the
+// posts and comments — keep them without the author or delete them — and erases the account after the waiting period;
+// until then «Восстановить аккаунт» takes it back. Until the state is read the section shows a skeleton, and
+// «Повторить» when it could not be. The calls come in as `api` (api/account-lifecycle.ts), so the section is tested
+// without a server.
 import { onMounted, ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
+import UiModal from '../ui/UiModal.vue'
 import type {
   AccountLifecycleApi,
   AccountLifecycleState,
@@ -23,7 +25,7 @@ const current = ref<AccountLifecycleState>({
   erasureAt: null,
   content: null,
 })
-const asking = ref(false)
+const asking = ref<'freeze' | 'delete'>()
 const content = ref<ContentFate>('anonymize')
 const busy = ref<string>()
 const formError = ref<string>()
@@ -49,9 +51,9 @@ async function act(name: string, call: () => Promise<LifecycleOutcome>, done: st
   busy.value = name
   const result = await call()
   busy.value = undefined
+  asking.value = undefined
   if (result.status === 200 && result.body) {
     current.value = result.body as AccountLifecycleState
-    asking.value = false
     notice.value = done
     return
   }
@@ -117,7 +119,7 @@ function date(value: string | null): string {
             <UiButton v-if="current.frozenAt" :loading="busy === 'unfreeze'" @click="unfreeze()">{{
               t('settings.unfreezeAccount')
             }}</UiButton>
-            <UiButton v-else variant="secondary" :loading="busy === 'freeze'" @click="freeze()">{{
+            <UiButton v-else variant="danger" @click="asking = 'freeze'">{{
               t('settings.freezeAccount')
             }}</UiButton>
           </div>
@@ -125,27 +127,8 @@ function date(value: string | null): string {
 
         <div class="account-lifecycle__block" data-testid="lifecycle-delete">
           <p class="account-lifecycle__text">{{ t('settings.deleteHint') }}</p>
-          <form v-if="asking" class="account-lifecycle__block" novalidate @submit.prevent="remove">
-            <fieldset class="account-lifecycle__choice">
-              <legend>{{ t('settings.contentChoice') }}</legend>
-              <label>
-                <input v-model="content" type="radio" name="content" value="anonymize" />
-                {{ t('settings.contentAnonymize') }}
-              </label>
-              <label>
-                <input v-model="content" type="radio" name="content" value="delete" />
-                {{ t('settings.contentDelete') }}
-              </label>
-            </fieldset>
-            <div class="account-lifecycle__actions">
-              <UiButton variant="ghost" @click="asking = false">{{ t('actions.cancel') }}</UiButton>
-              <UiButton type="submit" variant="danger" :loading="busy === 'delete'">{{
-                t('settings.confirmDeletion')
-              }}</UiButton>
-            </div>
-          </form>
-          <div v-else class="account-lifecycle__actions">
-            <UiButton variant="danger" @click="asking = true">{{ t('settings.deleteAccount') }}</UiButton>
+          <div class="account-lifecycle__actions">
+            <UiButton variant="danger" @click="asking = 'delete'">{{ t('settings.deleteAccount') }}</UiButton>
           </div>
         </div>
       </template>
@@ -153,6 +136,57 @@ function date(value: string | null): string {
       <p v-if="formError" class="account-lifecycle__error" role="alert">{{ formError }}</p>
       <p v-if="notice" class="account-lifecycle__notice" role="status">{{ notice }}</p>
     </template>
+
+    <UiModal
+      :open="asking === 'freeze'"
+      :title="t('settings.freezeConfirm')"
+      @update:open="(open: boolean) => !open && (asking = undefined)"
+    >
+      <p class="account-lifecycle__text">{{ t('settings.freezeHint') }}</p>
+      <template #footer>
+        <UiButton variant="secondary" data-autofocus @click="asking = undefined">{{
+          t('actions.cancel')
+        }}</UiButton>
+        <UiButton
+          variant="danger"
+          :loading="busy === 'freeze'"
+          data-testid="freeze-confirm"
+          @click="freeze()"
+          >{{ t('settings.freezeAccount') }}</UiButton
+        >
+      </template>
+    </UiModal>
+
+    <UiModal
+      :open="asking === 'delete'"
+      :title="t('settings.deleteConfirm')"
+      @update:open="(open: boolean) => !open && (asking = undefined)"
+    >
+      <p class="account-lifecycle__text">{{ t('settings.deleteHint') }}</p>
+      <fieldset class="account-lifecycle__choice">
+        <legend>{{ t('settings.contentChoice') }}</legend>
+        <label>
+          <input v-model="content" type="radio" name="content" value="anonymize" />
+          {{ t('settings.contentAnonymize') }}
+        </label>
+        <label>
+          <input v-model="content" type="radio" name="content" value="delete" />
+          {{ t('settings.contentDelete') }}
+        </label>
+      </fieldset>
+      <template #footer>
+        <UiButton variant="secondary" data-autofocus @click="asking = undefined">{{
+          t('actions.cancel')
+        }}</UiButton>
+        <UiButton
+          variant="danger"
+          :loading="busy === 'delete'"
+          data-testid="delete-confirm"
+          @click="remove()"
+          >{{ t('settings.confirmDeletion') }}</UiButton
+        >
+      </template>
+    </UiModal>
   </section>
 </template>
 

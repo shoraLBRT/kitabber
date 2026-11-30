@@ -31,6 +31,9 @@ test.describe('заморозка и удаление аккаунта', () => {
     await expectNoHorizontalScroll(page)
 
     await press(section.getByRole('button', { name: 'Заморозить аккаунт' }))
+    const dialog = page.getByRole('dialog', { name: 'Заморозить аккаунт?' })
+    await expect(dialog).toBeVisible()
+    await press(dialog.getByRole('button', { name: 'Заморозить аккаунт' }))
     await expect(section.getByRole('status')).toHaveText('Аккаунт заморожен.')
     await expect(section).toContainText('Аккаунт заморожен с')
 
@@ -49,11 +52,12 @@ test.describe('заморозка и удаление аккаунта', () => {
     await section.scrollIntoViewIfNeeded()
 
     await press(section.getByRole('button', { name: 'Удалить аккаунт' }))
-    await expect(section.getByRole('group', { name: 'Что сделать с постами и комментариями' })).toBeVisible()
-    await expect(section.getByLabel('Оставить без имени автора')).toBeChecked()
-    await section.getByLabel('Удалить', { exact: true }).check()
+    const dialog = page.getByRole('dialog', { name: 'Удалить аккаунт?' })
+    await expect(dialog.getByRole('group', { name: 'Что сделать с постами и комментариями' })).toBeVisible()
+    await expect(dialog.getByLabel('Оставить без имени автора')).toBeChecked()
+    await dialog.getByLabel('Удалить', { exact: true }).check()
     await expectNoHorizontalScroll(page)
-    await press(section.getByRole('button', { name: 'Удалить аккаунт через 30 дней' }))
+    await press(dialog.getByRole('button', { name: 'Удалить аккаунт через 30 дней' }))
 
     const pending = section.getByTestId('lifecycle-deleting')
     await expect(pending).toContainText('Аккаунт будет удалён')
