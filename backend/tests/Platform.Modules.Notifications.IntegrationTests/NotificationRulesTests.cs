@@ -195,6 +195,31 @@ public sealed class NotificationRulesTests
         Assert.Empty(NotificationRules.ForRepost(reposted with { ReposterAccountId = _postAuthor }));
     }
 
+    // E09-13, ADR-0184: a thread the post's author deleted tells each author of its comments once, from the post's
+    // author and about the post; the post's author is not told about their own comments.
+    [Fact]
+    public void ADeletedThreadNotifiesTheAuthorsOfItsCommentsOnce()
+    {
+        var comment = Guid.CreateVersion7(_at.AddMinutes(-5));
+        var post = Guid.CreateVersion7(_at.AddDays(-4));
+        var deleted = new CommentThreadDeleted(
+            comment, post, _postAuthor, [_parentAuthor, _actor, _parentAuthor, _postAuthor], 5, _at);
+
+        var drafts = NotificationRules.ForCommentThreadDeleted(deleted);
+
+        Assert.Equal([_parentAuthor, _actor], drafts.Select(d => d.RecipientAccountId));
+        Assert.All(drafts, d =>
+        {
+            Assert.Equal(NotificationType.CommentThreadDeleted, d.Type);
+            Assert.Equal(_postAuthor, d.ActorAccountId);
+            Assert.Equal(post, d.PostId);
+            Assert.Null(d.CommentId);
+            Assert.Equal($"comment-thread:{comment:N}", d.SourceKey);
+        });
+        Assert.Empty(NotificationRules.ForCommentThreadDeleted(deleted with { AuthorAccountIds = [] }));
+        Assert.Equal("comment_thread_deleted", NotificationEndpoints.TypeName(NotificationType.CommentThreadDeleted));
+    }
+
     // E15-12, ADR-0176: a merge tells the merged topic's owner where it went; a change of owner tells both owners; the
     // other actions and the administrator's own topic notify no one.
     [Fact]

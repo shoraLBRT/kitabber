@@ -37,6 +37,19 @@ public sealed class CommentMentionsAddedNotificationsConsumer(NotificationWriter
 public sealed class CommentMentionsAddedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<CommentMentionsAddedNotificationsConsumer, NotificationsDbContext>;
 
+/// <summary>A thread the post's author deleted notifies the authors of its comments (E09-13, ADR-0184).</summary>
+public sealed class CommentThreadDeletedNotificationsConsumer(NotificationWriter writer) : IConsumer<CommentThreadDeleted>
+{
+    public Task Consume(ConsumeContext<CommentThreadDeleted> context) =>
+        writer.AddAndAnnounceAsync(context, NotificationRules.ForCommentThreadDeleted(context.Message));
+}
+
+/// <summary>
+/// The inbox of the Notifications schema for <see cref="CommentThreadDeletedNotificationsConsumer"/> (ADR-0005).
+/// </summary>
+public sealed class CommentThreadDeletedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<CommentThreadDeletedNotificationsConsumer, NotificationsDbContext>;
+
 /// <summary>A reaction notifies the author of the post or the comment (ADR-0092).</summary>
 public sealed class ReactionPutNotificationsConsumer(NotificationWriter writer) : IConsumer<ReactionPut>
 {
