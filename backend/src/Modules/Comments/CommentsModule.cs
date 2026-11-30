@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Http;
+using Platform.Http.RateLimiting;
 using Platform.Messaging;
 using Platform.Modules.Comments.Contracts;
 using Platform.Persistence;
@@ -33,6 +34,8 @@ public static class CommentsModule
         builder.Services.AddApiEndpoints<CommentVisitEndpoints>();
         builder.Services.AddApiEndpoints<BlogCommentEndpoints>();
         builder.Services.AddApiEndpoints<BookmarkCommentEndpoints>();
+        builder.Services.AddApiEndpoints<ParticipantEndpoints>();
+        builder.Services.AddRateLimitPolicy(ParticipantEndpoints.Policy, ParticipantEndpoints.PolicyDefaults);
         return builder;
     }
 

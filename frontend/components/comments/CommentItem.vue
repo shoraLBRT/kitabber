@@ -26,6 +26,7 @@ import { bookmarksKey } from '../../composables/useBookmarks'
 import { noBookmark } from '../../api/bookmarks'
 import { locale, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
+import { commentTextParts } from '../../utils/comment-mentions'
 
 const props = defineProps<{ node: CommentNode }>()
 
@@ -35,6 +36,8 @@ const bookmarks = inject(bookmarksKey, null)
 const expanded = ref(true)
 
 const comment = computed(() => props.node.comment)
+// A mention is drawn from the blog's id with its current name (E09-11, ADR-0165).
+const textParts = computed(() => commentTextParts(comment.value.text, comment.value.mentions ?? {}))
 const sending = computed(() => tree.pending.value[comment.value.id] === true)
 const replying = ref(tree.resume.value === props.node.comment.id)
 const replyable = computed(
@@ -212,6 +215,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
       v-if="editing && !comment.deleted"
       :comment-id="comment.id"
       :text="comment.text"
+      :mentions="comment.mentions"
       @close="editing = false"
     />
     <p v-else-if="folded" class="comment__folded" data-testid="comment-folded">
@@ -226,7 +230,18 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
       data-testid="comment-text"
       dir="auto"
     >
-      {{ isolateRtlText(comment.text) }}
+      <template v-for="(part, index) in textParts" :key="index"
+        ><NuxtLink
+          v-if="part.kind === 'mention' && part.href"
+          :to="part.href"
+          class="comment__mention"
+          data-testid="comment-mention-link"
+          >{{ part.label }}</NuxtLink
+        ><span v-else-if="part.kind === 'mention'" class="comment__mention comment__mention--gone">{{
+          part.label
+        }}</span
+        ><template v-else>{{ isolateRtlText(part.text) }}</template></template
+      >
     </p>
     <CommentAttachments
       v-if="!comment.deleted && !folded && (comment.attachments?.length ?? 0) > 0"
@@ -415,6 +430,16 @@ a.comment__author:hover {
 }
 
 /* The replies sit one indent to the right; the line on the left of the indent folds them. */
+/* A mention (ADR-0165): the blog's current name; a blog that is gone is plain muted text. */
+.comment__mention {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.comment__mention--gone {
+  color: var(--color-muted);
+}
+
 .comment__branch {
   display: flex;
   min-width: 0;

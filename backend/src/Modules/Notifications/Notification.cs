@@ -16,7 +16,7 @@ public enum NotificationType
     /// <summary>Someone put a reaction on the recipient's post or comment.</summary>
     Reaction = 3,
 
-    /// <summary>Someone mentioned the recipient by <c>@ник</c>.</summary>
+    /// <summary>Someone mentioned the recipient's personal blog in a comment (E09-11, ADR-0165).</summary>
     Mention = 4,
 
     /// <summary>Someone subscribed to the recipient's personal blog.</summary>

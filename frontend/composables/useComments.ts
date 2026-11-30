@@ -275,6 +275,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
       replies: 0,
       authorBlocked: false,
       attachments: localAttachments(drafts),
+      mentions: {},
     }
     failures.value = Object.fromEntries(Object.entries(failures.value).filter(([key]) => key !== target))
     pending.value = { ...pending.value, [local.id]: true }

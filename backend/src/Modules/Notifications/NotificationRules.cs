@@ -61,6 +61,31 @@ public static class NotificationRules
     }
 
     /// <summary>
+    /// The notifications of the people an edit of a comment mentions anew (E09-11, ADR-0165). The key is the comment's,
+    /// as for <see cref="ForComment"/>: a person the comment already notified — as the addressee of the reply, the
+    /// post's author or a mention — is not notified again, and a mention removed and written back notifies once.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForCommentMentions(CommentMentionsAdded added)
+    {
+        ArgumentNullException.ThrowIfNull(added);
+        var key = $"comment:{added.CommentId:N}";
+        return
+        [
+            .. (added.MentionedAccountIds ?? [])
+                .Where(account => account != added.AuthorAccountId)
+                .Distinct()
+                .Select(account => new NotificationDraft(
+                    account,
+                    NotificationType.Mention,
+                    added.AuthorAccountId,
+                    key,
+                    added.OccurredAt,
+                    added.PostId,
+                    added.CommentId)),
+        ];
+    }
+
+    /// <summary>
     /// The notification of a reaction: the author of the post or the comment. The key is the person and the target,
     /// whatever the reaction, so taking a reaction back and putting it again, or changing it, notifies once.
     /// </summary>

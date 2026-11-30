@@ -464,7 +464,13 @@ export function newCommentsOrder(
 export function withEdited(comments: readonly Comment[], edited: Comment): Comment[] {
   return comments.map((comment) =>
     comment.id === edited.id
-      ? { ...comment, text: edited.text, editedAt: edited.editedAt, editableUntil: edited.editableUntil }
+      ? {
+          ...comment,
+          text: edited.text,
+          mentions: edited.mentions,
+          editedAt: edited.editedAt,
+          editableUntil: edited.editableUntil,
+        }
       : comment,
   )
 }

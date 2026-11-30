@@ -1072,6 +1072,7 @@ const commentPost = (id, postId, parent, n, text, author) => {
     deleted: false,
     authorBlocked: false,
     attachments: [],
+    mentions: {},
   }
 }
 const commentId = (n) => `0195f3a0-0000-7000-8000-${n.toString(16).padStart(12, '0')}`
@@ -1237,7 +1238,7 @@ async function writeComment(request, response, postId) {
       detail: 'Автор заблокировал вас: отвечать ему нельзя.',
     })
   const input = JSON.parse((await readBody(request)) || '{}')
-  const text = typeof input.text === 'string' ? input.text.trim() : ''
+  const text = typeof input.text === 'string' ? commentMentionText(input.text.trim()) : ''
   if (text === 'сбой') return send(response, 500, { status: 500, code: 'internal' })
   const parent = input.parentId ? comments.find((comment) => comment.id === input.parentId) : null
   const errors = {}
@@ -1284,6 +1285,7 @@ async function writeComment(request, response, postId) {
     deleted: false,
     authorBlocked: false,
     attachments,
+    mentions: commentMentionsOf(text),
     replies: 0,
   })
 }
@@ -1336,7 +1338,7 @@ async function changeComment(request, response, id) {
   if (request.method === 'DELETE') return send(response, 204)
   if (known) return send(response, 403, { status: 403, code: 'comments.edit_closed' })
   const input = JSON.parse((await readBody(request)) || '{}')
-  const text = typeof input.text === 'string' ? input.text.trim() : ''
+  const text = typeof input.text === 'string' ? commentMentionText(input.text.trim()) : ''
   if (text === 'сбой') return send(response, 500, { status: 500, code: 'internal' })
   if (!text)
     return send(response, 400, {
@@ -1360,8 +1362,51 @@ async function changeComment(request, response, id) {
     deleted: false,
     authorBlocked: false,
     attachments: [],
+    mentions: commentMentionsOf(text),
     replies: 0,
   })
+}
+
+// Mentions in comments (E09-11, ADR-0165): as the server does, a mention keeps the blog's id alone and the comment's
+// view names the blogs it mentions as they are now. GET /api/v1/posts/{postId}/participants?q=&limit= gives the post's
+// author and then the latest commenters, without the person asking, whose name has a word or whose nickname begins so.
+const commentMention = /<a data-mention="([0-9a-fA-F-]{36})">[^<]*<\/a>/g
+const commentMentionText = (text) =>
+  text.replace(commentMention, (_, id) => `<a data-mention="${id.toLowerCase()}"></a>`)
+const commentMentionsOf = (text) =>
+  Object.fromEntries(
+    [...text.matchAll(/<a data-mention="([0-9a-f-]{36})"><\/a>/g)]
+      .map((m) => blogs.find((blog) => blog.id === m[1]))
+      .filter(Boolean)
+      .map((blog) => [blog.id, { id: blog.id, name: blog.name, nickname: blog.nickname }]),
+  )
+function postParticipants(request, response, url, postId) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const post = posts.find((item) => item.id === postId) ?? written.get(postId)
+  if (!post) return send(response, 404, { status: 404, code: 'comments.post_not_found' })
+  const q = (url.searchParams.get('q') ?? '').trim().replace(/^@/, '').toLowerCase()
+  const limit = Number(url.searchParams.get('limit') ?? 8)
+  const authors = comments
+    .filter((comment) => comment.postId === postId && comment.kind === 'native' && !comment.deleted)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((comment) => comment.authorAccountId)
+  const people = [...new Set([post.authorAccountId, ...authors])].filter((id) => id && id !== account)
+  const found = people
+    .map((id) => blogs.find((blog) => blog.type === 'personal' && blog.owner === id))
+    .filter(Boolean)
+    .filter(
+      (blog) =>
+        !q ||
+        (blog.nickname ?? '').toLowerCase().startsWith(q) ||
+        (blog.name ?? '')
+          .toLowerCase()
+          .split(/\s+/)
+          .some((word) => word.startsWith(q)),
+    )
+    .slice(0, limit)
+    .map((blog) => ({ blogId: blog.id, name: blog.name, nickname: blog.nickname }))
+  return send(response, 200, found)
 }
 
 // Publishing (E05-09, ADR-0046): GET /api/v1/topics, POST /api/v1/posts (a draft), PUT /api/v1/posts/{id} and
@@ -3917,6 +3962,9 @@ createServer(async (request, response) => {
     return commentTree(request, response, url)
   const [, commentedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/comments$/) ?? []
   if (commentedPost && request.method === 'POST') return writeComment(request, response, commentedPost)
+  const [, participantsPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/participants$/) ?? []
+  if (participantsPost && request.method === 'GET')
+    return postParticipants(request, response, url, participantsPost)
   const [, ownPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/comments\/mine$/) ?? []
   if (ownPost && request.method === 'GET') return ownComments(request, response, ownPost)
   const [, visitedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/comments\/visit$/) ?? []

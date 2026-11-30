@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Platform.Http;
 using Platform.Http.Pagination;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Reactions.Contracts;
 
@@ -50,6 +51,7 @@ public sealed class BookmarkCommentEndpoints : IApiEndpoints
         CommentsDbContext db,
         IBookmarkList bookmarks,
         IPostDirectory posts,
+        IBlogDirectory blogs,
         CancellationToken ct)
     {
         if (CommentEndpoints.AccountOf(user) is not { } account)
@@ -70,11 +72,13 @@ public sealed class BookmarkCommentEndpoints : IApiEndpoints
             ? new Dictionary<Guid, PostHeadline>()
             : await posts.PublishedHeadlinesAsync([.. shown.Select(c => c.PostId).Distinct()], ct);
         var views = new Dictionary<Guid, BlogCommentView>();
+        var mentions = await CommentMentions.ViewsAsync(blogs, shown.Select(c => c.Text), ct);
         foreach (var comment in shown)
         {
             if (published.TryGetValue(comment.PostId, out var post))
             {
-                views[comment.Id] = BlogComments.View(comment, post);
+                var view = BlogComments.View(comment, post);
+                views[comment.Id] = view with { Text = CommentMentions.PlainText(view.Text, mentions) };
             }
         }
 

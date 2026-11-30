@@ -17,7 +17,7 @@ public sealed record BlogCommentCursor(DateTimeOffset CreatedAt, Guid Id);
 /// <param name="Kind"><c>native</c> (an account of the platform) or <c>guest</c> (an outside author, FR-TG-6).</param>
 /// <param name="AuthorAccountId">The author of a native comment; <c>null</c> for a guest one.</param>
 /// <param name="Guest">The author of a guest comment; <c>null</c> for a native one.</param>
-/// <param name="Text">The whole text.</param>
+/// <param name="Text">The whole text, its mentions written as <c>@</c> and the blog's current name (ADR-0165).</param>
 /// <param name="CreatedAt">When it was written.</param>
 /// <param name="EditedAt">When its author last changed the text («изменено»); <c>null</c> for a text never changed.</param>
 public sealed record BlogCommentView(

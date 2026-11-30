@@ -24,5 +24,6 @@ export function comment(
     replies,
     authorBlocked: false,
     attachments: [],
+    mentions: {},
   }
 }

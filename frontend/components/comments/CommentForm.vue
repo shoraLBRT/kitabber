@@ -8,6 +8,8 @@
 // go without text. Attachments are not kept in the draft: a reload drops them, the uploaded files stay the person's.
 // «GIF» (E06-11, ADR-0162), shown only when the API says the search is on, opens the picker: a picked GIF is copied
 // into the storage as the person's picture and attached like an uploaded one.
+// `@` and the start of a name open the suggestion of mentions under the field (E09-11, ADR-0165): the people of this
+// discussion first, then blogs found. A picked name stands for its blog's id; the draft and the send hold the mention.
 import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import { commentTreeKey, formTarget } from './context'
@@ -22,6 +24,9 @@ import {
 } from '../../utils/comment-attachments'
 import { videoAccept } from '../../editor/video'
 import GifPicker from './GifPicker.vue'
+import CommentMentionSuggest from './CommentMentionSuggest.vue'
+import { composeMentions, splitMentions } from '../../utils/comment-mentions'
+import type { MentionSuggestion } from '../../api/comment-mentions'
 import { gifPreviewPath, type GifView } from '../../api/gifs'
 import { apiBaseKey } from '../../utils/post-blocks'
 import { t } from '../../i18n'
@@ -43,7 +48,10 @@ const draftKey = computed(() => commentDraftKey(tree.postId.value, props.parentI
 const failure = computed(() => tree.failures.value[target.value])
 const fieldId = computed(() => `comment-form-${target.value}`)
 
-const text = ref(failure.value?.text || readCommentDraft(draftStorage(), draftKey.value))
+const restored = splitMentions(failure.value?.text || readCommentDraft(draftStorage(), draftKey.value))
+const text = ref(restored.text)
+// The names picked from the suggestion and the blogs they stand for.
+let mentioned = restored.picked
 const open = ref(
   reply.value ||
     tree.resume.value === target.value ||
@@ -89,7 +97,9 @@ async function attachGif(gif: GifView) {
 watch(failure, (next) => {
   if (!next) return
   if (blank.value && attachments.value.length === 0) {
-    text.value = next.text
+    const back = splitMentions(next.text)
+    text.value = back.text
+    mentioned = back.picked
     attachments.value = next.attachments ?? []
     saveCommentDraft(draftStorage(), draftKey.value, next.text)
   }
@@ -152,8 +162,13 @@ async function unfold() {
 // The author blocked the person (E11-06, ADR-0091): the form says so and does not send again, but keeps the text.
 const blocked = computed(() => failure.value?.blocked === true)
 
+/** The text with the picked names written as mentions: what the draft keeps and the send carries. */
+function stored(): string {
+  return composeMentions(text.value, mentioned)
+}
+
 function onInput() {
-  saveCommentDraft(draftStorage(), draftKey.value, text.value)
+  saveCommentDraft(draftStorage(), draftKey.value, stored())
   if (failure.value && !blocked.value) tree.dismiss(target.value)
 }
 
@@ -164,11 +179,24 @@ function submit() {
     return
   }
   // The draft stays until the server keeps the comment; the field empties without wiping it out.
-  tree.send(text.value, props.parentId, ready.value)
+  tree.send(stored(), props.parentId, ready.value)
   text.value = ''
+  mentioned = new Map()
   attachments.value = []
   if (reply.value) emit('close')
   else open.value = false
+}
+
+async function insertMention(item: MentionSuggestion, start: number, end: number) {
+  const after = text.value.slice(end)
+  const space = after.startsWith(' ') ? '' : ' '
+  text.value = text.value.slice(0, start) + item.label + space + after
+  mentioned = new Map(mentioned).set(item.label, item.id)
+  onInput()
+  await nextTick()
+  const caret = start + item.label.length + space.length
+  field.value?.focus()
+  field.value?.setSelectionRange(caret, caret)
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -200,21 +228,30 @@ onMounted(() => {
       <label :for="fieldId" class="visually-hidden">{{
         reply ? t('comments.replyText') : t('comments.text')
       }}</label>
-      <textarea
-        :id="fieldId"
-        ref="field"
-        v-model="text"
-        dir="auto"
-        class="comment-form__field"
-        :placeholder="reply ? t('comments.replyPlaceholder') : t('comments.placeholder')"
-        :maxlength="maxLength"
-        rows="3"
-        :aria-invalid="failure ? 'true' : undefined"
-        :aria-describedby="failure ? `${fieldId}-error` : undefined"
-        data-testid="comment-form-text"
-        @input="onInput"
-        @keydown="onKeydown"
-      />
+      <div class="comment-form__field-wrap">
+        <textarea
+          :id="fieldId"
+          ref="field"
+          v-model="text"
+          dir="auto"
+          class="comment-form__field"
+          :placeholder="reply ? t('comments.replyPlaceholder') : t('comments.placeholder')"
+          :maxlength="maxLength"
+          rows="3"
+          :aria-invalid="failure ? 'true' : undefined"
+          :aria-describedby="failure ? `${fieldId}-error` : undefined"
+          data-testid="comment-form-text"
+          @input="onInput"
+          @keydown="onKeydown"
+        />
+        <CommentMentionSuggest
+          v-if="tree.mentions"
+          :field="field"
+          :post-id="tree.postId.value"
+          :source="tree.mentions"
+          @pick="insertMention"
+        />
+      </div>
       <p
         v-if="failure"
         :id="`${fieldId}-error`"
@@ -377,6 +414,10 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.comment-form__field-wrap {
+  position: relative;
 }
 
 .comment-form__field {

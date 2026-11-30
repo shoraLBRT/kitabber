@@ -219,6 +219,27 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         Assert.Empty(await NotificationsOfAsync(actor));
     }
 
+    // E09-11, ADR-0165: an edit's new mentions notify, but not the person the comment already notified as the addressee.
+    [Fact]
+    public async Task EditOfACommentNotifiesItsNewMentionsOnce()
+    {
+        var postAuthor = NewAccount();
+        var parentAuthor = NewAccount();
+        var mentioned = NewAccount();
+        var actor = NewAccount();
+        var post = Guid.CreateVersion7(_at);
+        var comment = Guid.CreateVersion7(_at);
+
+        await PublishAsync(new CommentPosted(comment, post, postAuthor, actor, Guid.CreateVersion7(_at), parentAuthor,
+            [], _at));
+        await PublishAsync(new CommentMentionsAdded(comment, post, actor, [mentioned, parentAuthor], _at.AddMinutes(1)));
+
+        var mention = Assert.Single(await NotificationsOfAsync(mentioned));
+        Assert.Equal((NotificationType.Mention, actor, post, comment), (mention.Type, mention.ActorAccountId,
+            mention.PostId, mention.CommentId));
+        Assert.Equal(NotificationType.CommentReply, Assert.Single(await NotificationsOfAsync(parentAuthor)).Type);
+    }
+
     // E10-08, ADR-0117: a repost notifies the original's author, about the original.
     [Fact]
     public async Task RepostNotifiesTheOriginalsAuthor()

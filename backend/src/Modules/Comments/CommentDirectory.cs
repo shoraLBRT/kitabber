@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Reactions.Contracts;
@@ -7,7 +8,8 @@ namespace Platform.Modules.Comments;
 
 /// <summary><see cref="ICommentDirectory"/> over the schema <c>comments</c> (ADR-0061, ADR-0062).</summary>
 internal sealed class CommentDirectory(
-    CommentsDbContext db, IPostDirectory posts, ILikeCounts likes, IReactionRatings ratings) : ICommentDirectory
+    CommentsDbContext db, IPostDirectory posts, ILikeCounts likes, IReactionRatings ratings, IBlogDirectory blogs)
+    : ICommentDirectory
 {
     public async Task<CommentSummary?> FindShownAsync(Guid commentId, CancellationToken cancellationToken)
     {
@@ -60,6 +62,10 @@ internal sealed class CommentDirectory(
             }
         }
 
+        // The excerpt is plain text: a mention is written as the blog's name (ADR-0165).
+        var mentions = await CommentMentions.ViewsAsync(
+            blogs, chosen.Values.Where(c => loaded.ContainsKey(c.Id)).Select(c => loaded[c.Id].Text), cancellationToken);
+
         // A chosen comment deleted between the queries is left out: the card shows no block rather than a stub.
         return chosen.Values
             .Where(c => loaded.ContainsKey(c.Id))
@@ -69,7 +75,7 @@ internal sealed class CommentDirectory(
                 c.PostId,
                 c.Kind == CommentKind.Guest ? null : c.AuthorAccountId,
                 c.Kind == CommentKind.Guest ? c.GuestName : null,
-                BestComments.Excerpt(c.Text),
+                BestComments.Excerpt(CommentMentions.PlainText(c.Text, mentions)),
                 counts.GetValueOrDefault(c.Id),
                 c.CreatedAt));
     }

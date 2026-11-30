@@ -21,6 +21,22 @@ public sealed class CommentPostedNotificationsConsumer(NotificationWriter writer
 public sealed class CommentPostedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<CommentPostedNotificationsConsumer, NotificationsDbContext>;
 
+/// <summary>
+/// An edit of a comment notifies the people it mentions anew (E09-11, ADR-0165); the Comments module named them and left
+/// out the ones its author blocked, and the writer leaves out those who blocked the author.
+/// </summary>
+public sealed class CommentMentionsAddedNotificationsConsumer(NotificationWriter writer) : IConsumer<CommentMentionsAdded>
+{
+    public Task Consume(ConsumeContext<CommentMentionsAdded> context) =>
+        writer.AddAndAnnounceAsync(context, NotificationRules.ForCommentMentions(context.Message));
+}
+
+/// <summary>
+/// The inbox of the Notifications schema for <see cref="CommentMentionsAddedNotificationsConsumer"/> (ADR-0005).
+/// </summary>
+public sealed class CommentMentionsAddedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<CommentMentionsAddedNotificationsConsumer, NotificationsDbContext>;
+
 /// <summary>A reaction notifies the author of the post or the comment (ADR-0092).</summary>
 public sealed class ReactionPutNotificationsConsumer(NotificationWriter writer) : IConsumer<ReactionPut>
 {

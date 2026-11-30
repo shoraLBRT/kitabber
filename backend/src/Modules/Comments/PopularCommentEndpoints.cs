@@ -9,6 +9,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Platform.Http;
 using Platform.Http.Problems;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Preferences.Contracts;
 using Platform.Modules.Reactions.Contracts;
@@ -39,6 +40,7 @@ public sealed class PopularCommentEndpoints : IApiEndpoints
         IPostDirectory posts,
         IReactionRatings ratings,
         PopularCommentsCache cache,
+        IBlogDirectory blogs,
         TimeProvider time,
         ClaimsPrincipal user,
         IBlockList blocks,
@@ -52,7 +54,7 @@ public sealed class PopularCommentEndpoints : IApiEndpoints
             });
         }
 
-        var stock = await cache.GetOrReadAsync(token => ReadAsync(db, posts, ratings, time, token), ct);
+        var stock = await cache.GetOrReadAsync(token => ReadAsync(db, posts, ratings, blogs, time, token), ct);
         var blocked = CommentEndpoints.AccountOf(user) is { } reader
             ? await blocks.BlockedByAsync(reader, ct)
             : new HashSet<Guid>();
@@ -63,7 +65,12 @@ public sealed class PopularCommentEndpoints : IApiEndpoints
     // Four queries: the native comments of the day without their texts, the posts among theirs that are published, the
     // ratings of those posts' comments, and the texts of the chosen ones.
     private static async Task<IReadOnlyList<PopularCommentView>> ReadAsync(
-        CommentsDbContext db, IPostDirectory posts, IReactionRatings ratings, TimeProvider time, CancellationToken ct)
+        CommentsDbContext db,
+        IPostDirectory posts,
+        IReactionRatings ratings,
+        IBlogDirectory blogs,
+        TimeProvider time,
+        CancellationToken ct)
     {
         var since = time.GetUtcNow() - PopularComments.Window;
         var candidates = await db.Comments.AsNoTracking()
@@ -94,6 +101,8 @@ public sealed class PopularCommentEndpoints : IApiEndpoints
             .Where(c => ids.Contains(c.Id) && c.DeletedAt == null)
             .Select(c => new { c.Id, c.Text })
             .ToDictionaryAsync(c => c.Id, c => c.Text, ct);
+        // The excerpt is plain text: a mention is written as the blog's name when the stock is read (ADR-0165).
+        var mentions = await CommentMentions.ViewsAsync(blogs, texts.Values, ct);
 
         // A chosen comment deleted between the queries is left out.
         return
@@ -110,7 +119,7 @@ public sealed class PopularCommentEndpoints : IApiEndpoints
                         post.Title,
                         post.Slug,
                         c.Comment.AuthorAccountId,
-                        BestComments.Excerpt(texts[c.Comment.Id]),
+                        BestComments.Excerpt(CommentMentions.PlainText(texts[c.Comment.Id], mentions)),
                         c.Rating,
                         c.Comment.CreatedAt);
                 }),

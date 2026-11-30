@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Platform.Configuration;
+using Platform.Http.RateLimiting;
 
 namespace Platform.Modules.Comments;
 
@@ -40,6 +41,8 @@ public static class CommentsSettings
         {
             Default = CommentLimits.Default.EditMinutes.ToString(CultureInfo.InvariantCulture),
         },
+        .. RateLimitingSettings.Policy(
+            ParticipantEndpoints.Policy, ParticipantEndpoints.PolicyDefaults, "the comment form's mention suggestion"),
     ];
 
     /// <summary>

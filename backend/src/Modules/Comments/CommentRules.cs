@@ -9,9 +9,12 @@ public static class CommentRules
     /// <summary>The longest name of a guest author.</summary>
     public const int MaxGuestNameLength = 128;
 
-    /// <summary>The text trimmed; an empty or blank one becomes <c>null</c>.</summary>
+    /// <summary>
+    /// The text trimmed, with its mentions in the stored form (<see cref="CommentMentions.Normalize"/>, ADR-0165); an
+    /// empty or blank one becomes <c>null</c>.
+    /// </summary>
     public static string? CleanText(string? text) =>
-        string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        string.IsNullOrWhiteSpace(text) ? null : CommentMentions.Normalize(text.Trim());
 
     /// <summary>
     /// Why a native comment may not reply to <paramref name="parent"/>, or <c>null</c> when it may: no one replies to
