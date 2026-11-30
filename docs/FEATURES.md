@@ -1741,6 +1741,18 @@
   «Модерации» (миграция Notifications `AddModerationNotifications`, поле `moderation` в ленте уведомлений). Экрана в
   админ-панели нет — у неё ещё нет входа (E15-10). Тесты: `Platform.Modules.Moderation.IntegrationTests`,
   `NotificationRulesTests`, `NotificationGenerationTests`, `tests/notifications/NotificationList.spec.ts`.
+- Админ-панель: каркас и вход (E15-10, #160, [ADR-0170](adr/0170-admin-panel-sign-in.md), FR-MOD, предложено):
+  панель — публичный клиент `admin` провайдера, сама проходит authorization code flow с PKCE S256 (`admin/src/auth/session.ts`),
+  токены только в памяти вкладки, обновление refresh-токеном с ротацией, выход отзывает его и заканчивает сессию
+  провайдера (`/connect/endsession`). Провайдер выдаёт клиенту `admin` код только модераторам и выше
+  (`access_denied` иначе), отказывает в обновлении после снятия роли, даёт ему access-токен на 5 минут, refresh — на
+  час без использования и требует вход не старше 12 часов (`max_age` запроса теперь учитывается для всех клиентов).
+  После входа панель читает `GET /api/v1/account/roles`: без прав разделов — «Нет доступа»; разделы «Модерация»
+  (заглушка, #161/#162), «Роли» (заглушка, #167) и «Журнал» (журналы ролей и модерации, только чтение) видны по
+  правам (`admin/src/access.ts`). Шапка с ролью и «Выйти», меню слева на 1440 px и строкой вкладок на 390 px. API,
+  discovery и токены — на адресе панели: Caddy под `ADMIN_ADDRESS` передаёт их `api`, CSP остаётся `connect-src 'self'`.
+  Тесты — `SignIn/AdminClientTests` (Testcontainers), `ProviderConfigurationTests`, `admin/tests/access.spec.ts`,
+  `session.spec.ts`, `proxy.spec.ts`, сквозной `admin/e2e/sign-in.spec.ts` против фейка `admin/e2e/fake-platform.mjs`.
 - Роли и права (E15-01, #157, [ADR-0168](adr/0168-roles-and-permissions.md), спецификация §3, предложено,
   [PERMISSIONS.md](PERMISSIONS.md)): матрица прав кодом — `Roles` и `Permissions` в `Identity.Contracts`, таблица
   PERMISSIONS.md собирается из кода и сверяется тестом. Роли платформы `moderator`, `editor`, `admin` — таблица

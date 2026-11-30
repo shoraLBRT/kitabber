@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -17,6 +18,32 @@ public static class OidcClients
 {
     public const string WebClientId = "web";
     public const string AdminClientId = "admin";
+
+    /// <summary>
+    /// The admin panel's session is its own and shorter than the site's (#160, ADR-0170): its access token lives 5
+    /// minutes (the site's 15), its refresh token an hour without use (the site's 30 days), and it never outlives a
+    /// provider sign-in older than <see cref="AdminSignInMaxAge"/>.
+    /// </summary>
+    public static readonly TimeSpan AdminAccessTokenLifetime = TimeSpan.FromMinutes(5);
+
+    /// <inheritdoc cref="AdminAccessTokenLifetime"/>
+    public static readonly TimeSpan AdminRefreshTokenLifetime = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// The oldest provider sign-in the admin panel accepts (#160, ADR-0170): with an older one the authorization endpoint
+    /// asks the person to sign in again, as an OpenID Connect <c>max_age</c> the client cannot lift.
+    /// </summary>
+    public static readonly TimeSpan AdminSignInMaxAge = TimeSpan.FromHours(12);
+
+    /// <summary>
+    /// The oldest provider sign-in an authorization request of <paramref name="clientId"/> accepts: the request's
+    /// <c>max_age</c> in seconds, capped for the admin panel by <see cref="AdminSignInMaxAge"/>; null for any age.
+    /// </summary>
+    public static TimeSpan? SignInMaxAge(string? clientId, long? requested)
+    {
+        TimeSpan? age = requested is { } seconds and >= 0 ? TimeSpan.FromSeconds(seconds) : null;
+        return clientId == AdminClientId && (age is null || age > AdminSignInMaxAge) ? AdminSignInMaxAge : age;
+    }
 
     /// <summary>The clients the configuration defines; a client without redirect addresses is left out.</summary>
     public static IReadOnlyList<OpenIddictApplicationDescriptor> FromConfiguration(IConfiguration configuration)
@@ -62,6 +89,14 @@ public static class OidcClients
             },
             Requirements = { Requirements.Features.ProofKeyForCodeExchange },
         };
+        if (clientId == AdminClientId)
+        {
+            // Per-client lifetimes (OpenIddict application settings) override the provider's defaults for this client.
+            descriptor.Settings[Settings.TokenLifetimes.AccessToken] = Lifetime(AdminAccessTokenLifetime);
+            descriptor.Settings[Settings.TokenLifetimes.IdentityToken] = Lifetime(AdminAccessTokenLifetime);
+            descriptor.Settings[Settings.TokenLifetimes.RefreshToken] = Lifetime(AdminRefreshTokenLifetime);
+        }
+
         foreach (var uri in redirectUris)
         {
             descriptor.RedirectUris.Add(uri);
@@ -72,6 +107,8 @@ public static class OidcClients
 
         return descriptor;
     }
+
+    private static string Lifetime(TimeSpan value) => value.ToString("c", CultureInfo.InvariantCulture);
 
     private static List<Uri> RedirectUris(string? value, string key, List<string> problems)
     {
