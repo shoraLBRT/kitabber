@@ -1482,6 +1482,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/{id}/loop/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The looping video of an animated GIF: loop.mp4 (H.264) or loop.webm (VP9), muted */
+        get: operations["GetGifLoopFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{id}/audio": {
         parameters: {
             query?: never;
@@ -2247,6 +2264,7 @@ export interface components {
             height: null | number;
             sources: components["schemas"]["ImageSource"][];
             preview: null | components["schemas"]["ImagePreview"];
+            loop?: null | components["schemas"]["ImageLoop"];
         };
         CommentEditInput: {
             text: null | string;
@@ -2571,6 +2589,10 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
+        ImageLoop: {
+            mp4Url: string;
+            webmUrl: null | string;
+        };
         ImagePreview: {
             color: string;
             image: string;
@@ -2869,6 +2891,9 @@ export interface components {
             };
             /** Format: uuid */
             replyToPostId?: null | string;
+            imageLoops?: null | {
+                [key: string]: components["schemas"]["ImageLoop"];
+            };
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];
@@ -7593,6 +7618,43 @@ export interface operations {
         responses: {
             /** @description OK */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetGifLoopFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Partial Content */
+            206: {
                 headers: {
                     [name: string]: unknown;
                 };

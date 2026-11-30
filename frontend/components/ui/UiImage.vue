@@ -6,9 +6,14 @@
 // link), loading, loaded, error; empty and error keep the box and show a placeholder in place of the picture.
 // With a preview (E06-03, ADR-0067) the box is filled, until the picture paints, with its dominant colour and its tiny
 // version stretched and blurred by an SVG filter: drawn on the server, it shows before scripts and before any request.
+// With a loop (an animated GIF, E06-08, ADR-0164) the box is a muted looping video instead, its poster the picture's
+// first frame; it plays only while on the screen and only when autoplay is allowed (the setting «Проигрывать видео в
+// лентах сразу, без звука» and no `prefers-reduced-motion: reduce`, composables/useVideoAutoplay.ts), otherwise it
+// stays on the poster. A browser that plays neither file keeps the poster too.
 import { ImageIcon, ImageOff } from 'lucide-vue-next'
-import { computed, getCurrentInstance, onMounted, ref, watch } from 'vue'
-import type { ImagePreview, ImageSource } from '../../types/ui'
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { ImageLoop, ImagePreview, ImageSource } from '../../types/ui'
+import { autoplayAllowed } from '../../composables/useVideoAutoplay'
 import { t } from '../../i18n'
 
 const props = withDefaults(
@@ -28,8 +33,10 @@ const props = withDefaults(
     fit?: 'cover' | 'contain'
     /** The blurred stand-in shown until the picture arrives. */
     preview?: ImagePreview | null
+    /** The looping video of an animated GIF (ADR-0164): played muted in place of the picture, which is its poster. */
+    loop?: ImageLoop | null
   }>(),
-  { src: undefined, sources: () => [], sizes: '100vw', fit: 'cover', preview: null },
+  { src: undefined, sources: () => [], sizes: '100vw', fit: 'cover', preview: null, loop: null },
 )
 
 const emit = defineEmits<{ load: []; error: [] }>()
@@ -100,11 +107,73 @@ onMounted(() => {
 watch([link, srcset], () => {
   status.value = 'loading'
 })
+
+// The loop's poster: the narrowest source at least 640 pixels wide, as a poster takes one link and no srcset.
+const poster = computed(() => sorted.value.find((source) => source.width >= 640)?.url ?? link.value)
+const video = ref<HTMLVideoElement>()
+const mounted = ref(false)
+const visible = ref(false)
+const playing = computed(() => mounted.value && visible.value && autoplayAllowed())
+let observer: IntersectionObserver | null = null
+
+onMounted(() => {
+  mounted.value = true
+  const element = video.value
+  if (!element) return
+  // Muted as a property too: a browser lets only a muted video start by itself.
+  element.muted = true
+  if (typeof IntersectionObserver !== 'function') {
+    visible.value = true
+    return
+  }
+  observer = new IntersectionObserver((records) => {
+    visible.value = records.some((record) => record.isIntersecting)
+  })
+  observer.observe(element)
+})
+
+onBeforeUnmount(() => observer?.disconnect())
+
+watch(playing, (on) => {
+  const element = video.value
+  if (!element) return
+  if (!on) {
+    element.pause()
+    return
+  }
+  // A browser may still refuse, or play neither file: the poster stays, as the picture would.
+  void Promise.resolve()
+    .then(() => element.play())
+    .catch(() => undefined)
+})
 </script>
 
 <template>
+  <video
+    v-if="loop && link"
+    ref="video"
+    class="ui-image"
+    :class="`ui-image--${fit}`"
+    data-testid="ui-image-loop"
+    :data-playing="String(playing)"
+    :style="{ aspectRatio: ratio, backgroundColor: previewColor }"
+    :poster="poster"
+    :width="width"
+    :height="height"
+    :autoplay="playing"
+    muted
+    loop
+    playsinline
+    disablepictureinpicture
+    preload="none"
+    role="img"
+    :aria-label="alt || undefined"
+  >
+    <source v-if="loop.webm" :src="loop.webm" type="video/webm" />
+    <source :src="loop.mp4" type="video/mp4" />
+  </video>
   <img
-    v-if="state === 'loading' || state === 'loaded'"
+    v-else-if="state === 'loading' || state === 'loaded'"
     ref="img"
     class="ui-image"
     :class="`ui-image--${fit}`"

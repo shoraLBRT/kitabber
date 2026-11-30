@@ -30,6 +30,15 @@ export interface ImageSource {
   width: number
 }
 
+/**
+ * The looping video an animated GIF is shown as (E06-08, ADR-0164): full links of a muted MP4 (H.264, every browser)
+ * and, when the server kept one, a smaller WebM (VP9), offered first.
+ */
+export interface ImageLoop {
+  mp4: string
+  webm?: string | null
+}
+
 /** A picture shown by the full-screen viewer (E06-05, ADR-0134): its sources, its stand-in, its size and alt text. */
 export interface ViewerPicture {
   sources: readonly ImageSource[]

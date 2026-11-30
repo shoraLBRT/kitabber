@@ -3,6 +3,7 @@
 // what the form tells the person.
 import type { ApiClient, components } from './client'
 import type { VideoProgress } from '../editor/video'
+import type { ImageLoop } from '../types/ui'
 
 export type UploadedMedia = components['schemas']['UploadedMedia']
 
@@ -47,6 +48,18 @@ export function audioPath(media: string): string {
 /** An attached file as a download under its original name: GET /api/v1/media/{id}/file, public (E05-18, ADR-0158). */
 export function filePath(media: string): string {
   return `/api/v1/media/${encodeURIComponent(media)}/file`
+}
+
+/**
+ * The looping video of an animated GIF as the page plays it (E06-08, ADR-0164): the API's paths made links the browser
+ * opens from `apiBase`; `null` without a ready video.
+ */
+export function imageLoopOf(
+  loop: components['schemas']['ImageLoop'] | null | undefined,
+  apiBase: string,
+): ImageLoop | null {
+  if (!loop) return null
+  return { mp4: apiBase + loop.mp4Url, webm: loop.webmUrl ? apiBase + loop.webmUrl : null }
 }
 
 export type VideoState = components['schemas']['VideoState']

@@ -46,6 +46,7 @@ import EmbedFrame from './EmbedFrame.vue'
 import LinkCard from './LinkCard.vue'
 import PostList from './PostList.vue'
 import UiImage from '../ui/UiImage.vue'
+import { imageLoopOf } from '../../api/media'
 import type { ImagePreview, ImageSource, ViewerPicture } from '../../types/ui'
 import { apiBaseKey, viewBlocks } from '../../utils/post-blocks'
 import type { Mentions } from '../../utils/inline-html'
@@ -58,6 +59,8 @@ const props = withDefaults(
     images?: Readonly<Record<string, readonly ImageSource[]>>
     /** The blurred stand-ins of the pictures by file id (PostView.imagePreviews). */
     previews?: Readonly<Record<string, ImagePreview>>
+    /** The looping videos of the animated GIFs by file id (PostView.imageLoops, ADR-0164). */
+    loops?: Readonly<Record<string, components['schemas']['ImageLoop']>> | null
     /** The blogs the text mentions, as they are now (PostView.mentions, ADR-0148). */
     mentions?: Mentions
     /** The cards of the posts the body embeds, as the server drew them for the reader (PostView.embeddedPosts, ADR-0160). */
@@ -65,7 +68,14 @@ const props = withDefaults(
     /** Drawn in a feed: a video may play by itself, muted, while in view (ADR-0137). */
     feed?: boolean
   }>(),
-  { images: () => ({}), previews: () => ({}), mentions: () => ({}), embeddedPosts: null, feed: false },
+  {
+    images: () => ({}),
+    previews: () => ({}),
+    loops: null,
+    mentions: () => ({}),
+    embeddedPosts: null,
+    feed: false,
+  },
 )
 
 /** The text column is at most --size-measure (680 px) wide; on a phone the picture takes the screen's width. */
@@ -79,6 +89,7 @@ const gallerySizes = (size: number) =>
 const blocks = computed(() => viewBlocks(props.document, props.mentions, { anchors: !props.feed }))
 
 const apiBase = inject(apiBaseKey, '')
+const loopOf = (media: string) => imageLoopOf(props.loops?.[media], apiBase)
 
 type Block = ReturnType<typeof viewBlocks>[number]
 
@@ -182,6 +193,7 @@ function openTag(event: MouseEvent) {
             class="post-blocks__picture"
             :sources="images[block.media] ?? []"
             :preview="previews[block.media]"
+            :loop="loopOf(block.media)"
             :sizes="imageSizes"
             :width="block.width"
             :height="block.height"
@@ -228,6 +240,7 @@ function openTag(event: MouseEvent) {
                 data-testid="post-gallery-picture"
                 :sources="images[picture.media] ?? []"
                 :preview="previews[picture.media]"
+                :loop="loopOf(picture.media)"
                 :sizes="gallerySizes(row.length)"
                 :width="picture.width"
                 :height="picture.height"
