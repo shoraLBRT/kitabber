@@ -122,4 +122,13 @@ internal sealed class HeldContent(ModerationDbContext db) : IHeldContent
             .Select(i => i.ContentId)
             .Distinct()
             .ToListAsync(cancellationToken);
+
+    public Task<bool> IsPostHeldAsync(Guid postId, CancellationToken cancellationToken) =>
+        db.ReviewItems.AsNoTracking()
+            .AnyAsync(
+                i => i.ContentKind == SpamContentKinds.Post
+                    && i.ContentId == postId
+                    && i.Status == ReviewStatuses.Pending
+                    && i.Held,
+                cancellationToken);
 }

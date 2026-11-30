@@ -141,6 +141,11 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// The looping videos of the animated GIFs among <paramref name="Images"/> (E06-08, ADR-0164), by the same key: the page
 /// plays one muted in a loop over the picture, which stays the fallback. A picture without a ready video has no entry.
 /// </param>
+/// <param name="UnderReview">
+/// The antispam holds the published post for a moderator (E15-23a, ADR-0183): it is out of the feeds and the search
+/// until approved, and its author sees «На проверке». Always <c>false</c> for everyone else, and for a post only flagged
+/// (ADR-0181).
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -168,7 +173,8 @@ public sealed record PostView(
     DateTimeOffset? EditedAt = null,
     IReadOnlyDictionary<Guid, EmbeddedPostView>? EmbeddedPosts = null,
     Guid? ReplyToPostId = null,
-    IReadOnlyDictionary<Guid, ImageLoop>? ImageLoops = null);
+    IReadOnlyDictionary<Guid, ImageLoop>? ImageLoops = null,
+    bool UnderReview = false);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -344,6 +350,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IMediaLibrary media,
         IBlogDirectory blogs,
         IEnumerable<IFeedExclusionSource> exclusionSources,
+        IHeldContent held,
         CancellationToken ct)
     {
         var post = await db.Posts.AsNoTracking().Where(p => p.Id == id).WithShownOriginals(db).SingleOrDefaultAsync(ct);
@@ -365,7 +372,7 @@ public sealed class PostEndpoints : IApiEndpoints
             return ApiProblems.Forbidden(SignInRequiredCode, "Автор показывает посты только вошедшим.");
         }
 
-        var view = await ViewAsync(post, db, media, blogs, ct);
+        var view = await ForAuthorAsync(await ViewAsync(post, db, media, blogs, ct), AccountOf(user), held, ct);
         if (view.EmbeddedPosts is { Count: > 0 })
         {
             // The cards of the embedded posts follow the reader's rules, as the feeds do (ADR-0160).
@@ -389,6 +396,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IMediaLibrary media,
         FeedPageCache feed,
         ISpamCheck spam,
+        IHeldContent held,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -410,7 +418,7 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         return await SaveEditAsync(
-            post, input, account, new EditServices(db, outbox, blogs, validator, cards, polls, media, feed, spam, time), null, ct);
+            post, input, account, new EditServices(db, outbox, blogs, validator, cards, polls, media, feed, spam, held, time), null, ct);
     }
 
     /// <summary>What saving an edit of a post needs (ADR-0029, ADR-0156).</summary>
@@ -424,6 +432,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IMediaLibrary Media,
         FeedPageCache Feed,
         ISpamCheck Spam,
+        IHeldContent Held,
         TimeProvider Time);
 
     /// <summary>
@@ -434,7 +443,7 @@ public sealed class PostEndpoints : IApiEndpoints
     internal static async Task<IResult> SaveEditAsync(
         Post post, PostInput input, Guid account, EditServices services, int? restoredFrom, CancellationToken ct)
     {
-        var (db, outbox, blogs, validator, cards, polls, media, feed, spam, time) = services;
+        var (db, outbox, blogs, validator, cards, polls, media, feed, spam, held, time) = services;
 
         // The post changed since the editor read it, e.g. in another tab (ADR-0131): nothing is overwritten.
         if (input.ExpectedRevision is { } expected && expected != post.Revision)
@@ -535,7 +544,7 @@ public sealed class PostEndpoints : IApiEndpoints
             await feed.InvalidateAsync(ct);
         }
 
-        return TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct));
+        return TypedResults.Ok(await ForAuthorAsync(await ViewAsync(post, db, media, blogs, ct), account, held, ct));
     }
 
     private static async Task<IResult> PublishAsync(
@@ -548,6 +557,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IBlogDirectory blogs,
         FeedPageCache feed,
         ISpamCheck spam,
+        IHeldContent held,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -564,7 +574,7 @@ public sealed class PostEndpoints : IApiEndpoints
 
         if (post!.Status == PostStatus.Published)
         {
-            return TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct));
+            return TypedResults.Ok(await ForAuthorAsync(await ViewAsync(post, db, media, blogs, ct), account, held, ct));
         }
 
         if (post.IsHeldByModeration)
@@ -615,7 +625,7 @@ public sealed class PostEndpoints : IApiEndpoints
 
         await db.SaveChangesAsync(ct);
         await feed.InvalidateAsync(ct);
-        return TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct));
+        return TypedResults.Ok(await ForAuthorAsync(await ViewAsync(post, db, media, blogs, ct), account, held, ct));
     }
 
     // E07-08, ADR-0155: the author takes the published post off. It is a draft again, in «Черновики», with its address
@@ -821,6 +831,19 @@ public sealed class PostEndpoints : IApiEndpoints
     internal static async Task<PostView> ViewAsync(
         Post post, PostsDbContext db, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct) =>
         (await ViewsAsync([post], db, media, blogs, ct))[0];
+
+    /// <summary>
+    /// <paramref name="view"/> with the mark «На проверке» (E15-23a, ADR-0183) when <paramref name="reader"/> wrote the
+    /// published post and the antispam holds it for a moderator: the Moderation module answers through
+    /// <see cref="IHeldContent"/>. Others never see the mark.
+    /// </summary>
+    internal static async Task<PostView> ForAuthorAsync(
+        PostView view, Guid? reader, IHeldContent held, CancellationToken ct) =>
+        reader == view.AuthorAccountId
+        && view.Status == "published"
+        && await held.IsPostHeldAsync(view.Id, ct)
+            ? view with { UnderReview = true }
+            : view;
 
     /// <summary>
     /// The views of <paramref name="posts"/>, with the sources of all their pictures fetched at once, the blogs all

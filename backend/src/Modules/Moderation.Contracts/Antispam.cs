@@ -120,4 +120,10 @@ public interface IHeldContent
     /// The posts waiting hidden in the review queue; a post only flagged (#540, ADR-0181) waits visible and is not one.
     /// </summary>
     Task<IReadOnlyCollection<Guid>> HeldPostsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether the post waits hidden in the review queue (E15-23a, ADR-0183): its author is shown «На проверке». A post
+    /// only flagged (ADR-0181) is not held.
+    /// </summary>
+    Task<bool> IsPostHeldAsync(Guid postId, CancellationToken cancellationToken);
 }

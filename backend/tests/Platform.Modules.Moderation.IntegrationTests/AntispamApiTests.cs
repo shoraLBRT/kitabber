@@ -503,6 +503,68 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
     }
 
     [Fact]
+    public async Task OnlyTheAuthorSeesTheirHeldPostUnderReviewUntilItIsApproved()
+    {
+        (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+        var id = await DraftAsync(_author, "Новое казино", "Заходите.");
+
+        using (var published = await PublishAsync(id, _author))
+        {
+            Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+            Assert.True(await UnderReviewAsync(published));
+        }
+
+        Assert.True(await PostUnderReviewAsync(id, _author));
+        Assert.False(await PostUnderReviewAsync(id, _user));
+        Assert.False(await PostUnderReviewAsync(id, null));
+
+        // An edit that the lists let through keeps the post waiting: the mark stays until a moderator decides.
+        var edit = $$"""{"title": "Новое место", "body": {{PostFactory.Body("Заходите все.")}}}""";
+        using (var edited = await SendAsync(HttpMethod.Put, $"/api/v1/posts/{id}", _author, edit))
+        {
+            Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+            Assert.True(await UnderReviewAsync(edited));
+        }
+
+        (await DecideAsync(Assert.Single(await QueueAsync()), "approve", _moderator)).Dispose();
+
+        Assert.False(await PostUnderReviewAsync(id, _author));
+    }
+
+    [Fact]
+    public async Task OnlyTheAuthorSeesTheirHeldCommentUnderReviewUntilItIsApproved()
+    {
+        var post = await DraftAsync(_author, "Пост", "Текст.");
+        (await PublishAsync(post, _author)).Dispose();
+
+        using var written = await CommentAsync(post, _user, "Скидки тут: https://bit.ly/abc");
+        Assert.Equal(HttpStatusCode.Created, written.StatusCode);
+        var view = await written.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var id = view.GetProperty("id").GetGuid();
+        Assert.True(view.GetProperty("underReview").GetBoolean());
+        using var shown = await CommentAsync(post, _user, "Обычный комментарий.");
+        Assert.False(await UnderReviewAsync(shown));
+
+        // Hidden from the tree for everyone; the author gets it back through their own comments, marked.
+        Assert.DoesNotContain(id, await TreeAsync(post));
+        var mine = await MineAsync(post, _user);
+        Assert.DoesNotContain(id, mine.GetProperty("ids").EnumerateArray().Select(i => i.GetGuid()));
+        var held = Assert.Single(mine.GetProperty("held").EnumerateArray());
+        Assert.Equal(
+            (id, true, "Скидки тут: https://bit.ly/abc"),
+            (held.GetProperty("id").GetGuid(), held.GetProperty("underReview").GetBoolean(),
+                held.GetProperty("text").GetString()));
+        Assert.Empty((await MineAsync(post, _author)).GetProperty("held").EnumerateArray());
+
+        (await DecideAsync(Assert.Single(await QueueAsync()), "approve", _moderator)).Dispose();
+
+        Assert.Empty((await MineAsync(post, _user)).GetProperty("held").EnumerateArray());
+        var comments = (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/posts/{post}/comments", Ct))
+            .GetProperty("comments").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetGuid());
+        Assert.False(comments[id].GetProperty("underReview").GetBoolean());
+    }
+
+    [Fact]
     public async Task AListToFlagPublishesThePostVisibleAndQueuesItAndARejectionDeletesIt()
     {
         (await SetActionAsync(SpamLists.StopWord, SpamActions.Flag, _admin)).Dispose();
@@ -512,6 +574,7 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         using (var published = await PublishAsync(id, _author))
         {
             Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+            Assert.False(await UnderReviewAsync(published));
         }
 
         Assert.Contains(id, await FreshFeedAsync());
@@ -567,7 +630,10 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         (await PublishAsync(post, _author)).Dispose();
         using var lone = await CommentAsync(post, _user, "Скидки тут: https://bit.ly/abc");
         Assert.Equal(HttpStatusCode.Created, lone.StatusCode);
-        var loneId = (await lone.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        var loneView = await lone.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var loneId = loneView.GetProperty("id").GetGuid();
+        // Flagged, not held: no «На проверке» for its author (ADR-0181, ADR-0183).
+        Assert.False(loneView.GetProperty("underReview").GetBoolean());
         using var parent = await CommentAsync(post, _user, "Ещё: vk.cc/xyz");
         var parentId = (await parent.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
         (await SendAsync(
@@ -720,6 +786,23 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         insert.Parameters.AddWithValue("a", account);
         insert.Parameters.AddWithValue("r", role);
         await insert.ExecuteNonQueryAsync(Ct);
+    }
+
+    private static async Task<bool> UnderReviewAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("underReview").GetBoolean();
+
+    private async Task<bool> PostUnderReviewAsync(Guid post, Guid? reader)
+    {
+        using var read = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{post}", reader);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        return await UnderReviewAsync(read);
+    }
+
+    private async Task<JsonElement> MineAsync(Guid post, Guid reader)
+    {
+        using var response = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{post}/comments/mine", reader);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
     }
 
     private async Task<HttpStatusCode> CommentStatusAsync(Guid post, Guid author, string text)
