@@ -5,14 +5,16 @@ import { noSideScroll, platform, signInAs } from './session'
 // review queue but never sees the lists; an admin keeps the lists. Each sign-in has its own queue and lists in the fake.
 const nav = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: 'Разделы' })
 
-test('модератор одобряет и отклоняет элементы очереди, а антиспама не видит', async ({ page }) => {
+test('модератор одобряет, скрывает и удаляет элементы очереди, в том числе с клавиатуры, а антиспама не видит', async ({
+  page,
+}) => {
   const errors = await signInAs(page, 'moderator')
 
   await expect(nav(page).getByRole('link', { name: 'Антиспам' })).toHaveCount(0)
   await nav(page).getByRole('link', { name: 'Проверка' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Проверка' })).toBeVisible()
   const list = page.getByTestId('review-list')
-  await expect(list.getByRole('button')).toHaveCount(20)
+  await expect(list.locator('li')).toHaveCount(20)
   await page.getByRole('button', { name: 'Показать ещё' }).click()
   await expect(list.getByRole('button')).toHaveCount(22)
   await expect(page.getByRole('button', { name: 'Показать ещё' })).toHaveCount(0)
@@ -20,34 +22,46 @@ test('модератор одобряет и отклоняет элементы
   // The held post: its markup stays text, the reason names the list, the author links to the user card.
   await list.getByRole('button', { name: /Лучшее казино/ }).click()
   const item = page.getByTestId('review-item')
+  // The whole text (#162) with the author's context; the markup stays text.
   await expect(item.getByTestId('review-text')).toHaveText(
-    'Лучшее казино <img src=x onerror="window.__xss=1"> заходите',
+    'Лучшее казино <img src=x onerror="window.__xss=1"> заходите\n\nПолный текст поста до конца.',
   )
   await expect(item.locator('img')).toHaveCount(0)
   await expect(item).toContainText('Стоп-фраза: казино')
+  await expect(item.getByTestId('review-author')).toHaveText('Алиса Ромашкина')
+  await expect(item.getByTestId('review-tally')).toContainText('одобрено 2, скрыто 0, удалено 1')
   await expect(item.getByRole('link', { name: 'Карточка автора' })).toHaveAttribute(
     'href',
     '#users/0195f3a0-0000-7000-8000-0000000000a1',
   )
+  await expect(page.getByTestId('review-keys')).toContainText('D — удалить')
   await noSideScroll(page)
 
-  await item.getByRole('button', { name: 'Отклонить' }).click()
+  await item.getByRole('button', { name: 'Удалить' }).click()
   await expect(item).toContainText('пост будет удалён как спам')
   await item.getByRole('button', { name: 'Отмена' }).click()
-  await item.getByRole('button', { name: 'Отклонить' }).click()
-  await item.getByRole('button', { name: 'Да, отклонить' }).click()
-  await expect(page.getByRole('status')).toHaveText('Пост отклонён.')
-  await expect(list.getByRole('button')).toHaveCount(21)
+  await item.getByRole('button', { name: 'Удалить' }).click()
+  await item.getByRole('button', { name: 'Да, удалить' }).click()
+  await expect(page.getByRole('status')).toHaveText('Пост удалён.')
+  await expect(list.locator('li')).toHaveCount(21)
   await expect(list.getByRole('button', { name: /Лучшее казино/ })).toHaveCount(0)
 
-  // A guest comment has no author card.
-  await list.getByRole('button', { name: /Гостевой отзыв/ }).click()
+  // The next item opens by itself: a guest comment, which has no author card. It is decided from the keyboard.
+  await expect(item.getByTestId('review-text')).toHaveText('Гостевой отзыв')
   await expect(item).toContainText('Гость')
   await expect(item).toContainText('Повтор текста у 3 авторов')
-  await item.getByRole('button', { name: 'Одобрить' }).click()
-  await item.getByRole('button', { name: 'Да, одобрить' }).click()
+  await page.keyboard.press('KeyA')
+  await expect(item).toContainText('Одобрить: комментарий будет опубликован?')
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('status')).toHaveText('Комментарий одобрен и опубликован.')
-  await expect(list.getByRole('button')).toHaveCount(20)
+  await expect(list.locator('li')).toHaveCount(20)
+  await expect(item.getByTestId('review-text')).toHaveText('Подпишитесь на канал 2')
+  await page.keyboard.press('KeyH')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toHaveText('Комментарий скрыт.')
+  await expect(list.locator('li')).toHaveCount(19)
+  await expect(page.getByTestId('review-stats')).toContainText('решено за 7 дн.: 3')
+  await expect(page.getByTestId('review-stats')).toContainText('среднее время решения: 1 ч 5 мин')
 
   // Forced by the address, «Антиспам» opens nothing: the panel falls back to the first section it may show.
   const asked: string[] = []
@@ -67,6 +81,11 @@ test('модератор одобряет и отклоняет элементы
         by: '0195f3a0-0000-7000-8000-0000000000a2',
         item: '0195f3a0-0000-7000-8000-0000000d0001',
         decision: 'approve',
+      },
+      {
+        by: '0195f3a0-0000-7000-8000-0000000000a2',
+        item: '0195f3a0-0000-7000-8000-0000000d0002',
+        decision: 'hide',
       },
     ]),
   )

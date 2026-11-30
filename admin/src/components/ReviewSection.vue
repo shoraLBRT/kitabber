@@ -1,18 +1,27 @@
 <script setup lang="ts">
-// «Проверка» (#537, ADR-0175): the antispam's review queue (review.queue, ADR-0172), oldest first by pages, and the
-// chosen item with its text. The text is the held content's excerpt as plain text: the panel never renders it as HTML.
-// «Одобрить» publishes it, «Отклонить» removes it (a post is deleted for spam); both ask once more and take the item
-// out of the queue. On a phone the item takes the list's place.
-import { computed, onMounted, ref } from 'vue'
+// «Проверка» (#537, ADR-0175; the moderator's workplace, #162, ADR-0177): the review queue (review.queue, ADR-0172),
+// oldest first by pages, the pace of the queue, and the chosen item with its whole text and its author's context. The
+// text is plain text: the panel never renders it as HTML. «Одобрить» publishes it, «Скрыть» takes a post off to its
+// author's drafts and keeps a comment hidden, «Удалить» deletes it; each asks once more and takes the item out of the
+// queue, and the next item opens. Everything works from the keyboard: J/K or the arrows move, A/H/D ask, Enter
+// confirms, Esc cancels. On a phone the item takes the list's place.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
 import {
   decide,
+  decisionOfKey,
+  duration,
   guestAccount,
   reasonTitle,
+  reviewCard,
   reviewQueue,
+  reviewStats,
   type Decision,
+  type ReviewCard,
   type ReviewItem,
+  type ReviewStats,
 } from '../api/antispam'
+import { banKinds } from '../api/users'
 import { userCardHash } from '../access'
 import { when } from '../people'
 
@@ -25,12 +34,52 @@ const message = ref('')
 const busy = ref(false)
 const selected = ref<string | null>(null)
 const asking = ref<Decision | null>(null)
+const card = ref<ReviewCard | null>(null)
+const stats = ref<ReviewStats | null>(null)
+const confirmButton = ref<HTMLButtonElement | null>(null)
 
 const item = computed(() => items.value?.find((i) => i.id === selected.value))
+const text = computed(() => (card.value?.item.id === selected.value ? card.value.text : item.value?.excerpt))
+const author = computed(() => (card.value?.item.id === selected.value ? card.value.author : null))
+const pace = computed(() => {
+  const s = stats.value
+  if (!s) return ''
+  return [
+    `В очереди: ${s.pending}`,
+    s.oldestPendingAt ? `самый старый с ${when(s.oldestPendingAt)}` : null,
+    `решено за ${s.days} дн.: ${s.decided}`,
+    s.averageDecisionSeconds != null ? `среднее время решения: ${duration(s.averageDecisionSeconds)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+})
 const canSeeUsers = computed(() => props.permissions.includes('accounts.view'))
 const kinds: Record<string, string> = { post: 'Пост', comment: 'Комментарий' }
 const kindOf = (i: ReviewItem) => kinds[i.contentKind] ?? i.contentKind
-const short = (text: string) => (text.length > 140 ? `${text.slice(0, 140).trimEnd()}…` : text)
+const short = (value: string) => (value.length > 140 ? `${value.slice(0, 140).trimEnd()}…` : value)
+const banTitle = (kind: string) => banKinds.find((k) => k.kind === kind)?.title ?? kind
+
+const decisions: { decision: Decision; title: string; key: string }[] = [
+  { decision: 'approve', title: 'Одобрить', key: 'A' },
+  { decision: 'hide', title: 'Скрыть', key: 'H' },
+  { decision: 'reject', title: 'Удалить', key: 'D' },
+]
+const decisionTitle = (d: Decision) => decisions.find((x) => x.decision === d)!.title
+
+function question(current: ReviewItem, decision: Decision): string {
+  const post = current.contentKind === 'post'
+  if (decision === 'approve') return `Одобрить: ${kindOf(current).toLowerCase()} будет опубликован?`
+  if (decision === 'hide') {
+    return post
+      ? 'Скрыть: пост станет черновиком автора и не опубликуется до снятия санкции, автор получит уведомление?'
+      : 'Скрыть: комментарий останется скрытым?'
+  }
+  return post
+    ? 'Удалить: пост будет удалён как спам, автор получит уведомление?'
+    : 'Удалить: комментарий будет удалён?'
+}
+
+const done: Record<Decision, string> = { approve: 'одобрен и опубликован', hide: 'скрыт', reject: 'удалён' }
 
 async function load(more = false) {
   busy.value = true
@@ -46,15 +95,42 @@ async function load(more = false) {
   next.value = page.value.nextCursor ?? null
 }
 
-function open(id: string) {
+async function loadStats() {
+  const result = await reviewStats(props.api)
+  stats.value = result.ok ? result.value : null
+}
+
+async function open(id: string) {
   selected.value = id
   asking.value = null
-  message.value = ''
+  card.value = null
+  const result = await reviewCard(props.api, id)
+  // Without the card the excerpt stands for the text, and the author is a link or an id as in the list.
+  if (result.ok && selected.value === id) card.value = result.value
+}
+
+function close() {
+  selected.value = null
+  asking.value = null
+}
+
+async function ask(decision: Decision) {
+  asking.value = decision
+  await nextTick()
+  confirmButton.value?.focus()
+}
+
+function move(step: number) {
+  const list = items.value ?? []
+  if (list.length === 0) return
+  const at = list.findIndex((i) => i.id === selected.value)
+  const to = at < 0 ? (step > 0 ? 0 : list.length - 1) : Math.min(list.length - 1, Math.max(0, at + step))
+  if (list[to] && list[to].id !== selected.value) void open(list[to].id)
 }
 
 async function confirm(decision: Decision) {
   const current = item.value
-  if (!current) return
+  if (!current || busy.value) return
   busy.value = true
   const result = await decide(props.api, current.id, decision)
   busy.value = false
@@ -67,111 +143,184 @@ async function confirm(decision: Decision) {
     message.value = 'Решение не сохранилось. Попробуйте ещё раз.'
     return
   }
-  // Decided here or by another moderator meanwhile: either way it has left the queue.
+  // Decided here or by another moderator meanwhile: either way it has left the queue, and the next one opens.
+  const at = items.value?.findIndex((i) => i.id === current.id) ?? -1
   items.value = items.value?.filter((i) => i.id !== current.id)
+  const following = items.value?.[Math.min(at, (items.value?.length ?? 0) - 1)]
   selected.value = null
   message.value = result.ok
-    ? decision === 'approve'
-      ? `${kindOf(current)} одобрен и опубликован.`
-      : `${kindOf(current)} отклонён.`
+    ? `${kindOf(current)} ${done[decision]}.`
     : 'Этот элемент уже проверил другой модератор.'
+  void loadStats()
+  if (following) await open(following.id)
 }
 
-onMounted(() => load())
+function typing(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null
+  return !!element && (/^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName) || element.isContentEditable)
+}
+
+function onKey(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey || typing(event.target)) return
+  if (event.code === 'KeyJ' || event.key === 'ArrowDown') {
+    event.preventDefault()
+    move(1)
+  } else if (event.code === 'KeyK' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    move(-1)
+  } else if (event.key === 'Escape') {
+    if (asking.value) asking.value = null
+    else close()
+  } else if (event.key === 'Enter') {
+    // On a focused button Enter is its own click; elsewhere it confirms what is asked.
+    if (
+      asking.value &&
+      !(event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement)
+    ) {
+      event.preventDefault()
+      void confirm(asking.value)
+    }
+  } else if (item.value && !busy.value) {
+    const decision = decisionOfKey(event.code)
+    if (decision) {
+      event.preventDefault()
+      void ask(decision)
+    }
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  void load()
+  void loadStats()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <div class="review" :class="{ 'review--open': item }">
-    <div class="review__list">
-      <p v-if="message" class="review__message" role="status">{{ message }}</p>
-      <p v-if="problem" class="review__muted" role="alert">{{ problem }}</p>
-      <p v-if="items === undefined" class="review__muted">Загружаем…</p>
-      <p v-else-if="items.length === 0 && !problem" class="review__muted">Очередь пуста.</p>
-      <ul v-else-if="items.length > 0" class="review__items" data-testid="review-list">
-        <li v-for="i in items" :key="i.id">
-          <button
-            type="button"
-            class="review__item"
-            :aria-current="i.id === selected ? 'true' : undefined"
-            @click="open(i.id)"
-          >
-            <span class="review__head">
-              <span class="review__kind">{{ kindOf(i) }}</span>
-              <time :datetime="i.createdAt">{{ when(i.createdAt) }}</time>
-            </span>
-            <span class="review__excerpt">{{ short(i.excerpt) }}</span>
-            <span class="review__reasons">{{ i.reasons.map(reasonTitle).join(' · ') }}</span>
-          </button>
-        </li>
-      </ul>
-      <button v-if="next" type="button" class="review__button" :disabled="busy" @click="load(true)">
-        Показать ещё
-      </button>
-    </div>
+  <div>
+    <p v-if="pace" class="review__stats" data-testid="review-stats">{{ pace }}</p>
+    <p class="review__keys" data-testid="review-keys">
+      Клавиши: <kbd>J</kbd>/<kbd>K</kbd> — следующий и предыдущий, <kbd>A</kbd> — одобрить, <kbd>H</kbd> —
+      скрыть, <kbd>D</kbd> — удалить, <kbd>Enter</kbd> — подтвердить, <kbd>Esc</kbd> — отмена.
+    </p>
+    <!-- Above the list and the item, so a phone, which shows one of them, shows it too. -->
+    <p v-if="message" class="review__message" role="status">{{ message }}</p>
+    <div class="review" :class="{ 'review--open': item }">
+      <div class="review__list">
+        <p v-if="problem" class="review__muted" role="alert">{{ problem }}</p>
+        <p v-if="items === undefined" class="review__muted">Загружаем…</p>
+        <p v-else-if="items.length === 0 && !problem" class="review__muted">Очередь пуста.</p>
+        <ul v-else-if="items.length > 0" class="review__items" data-testid="review-list">
+          <li v-for="i in items" :key="i.id">
+            <button
+              type="button"
+              class="review__item"
+              :aria-current="i.id === selected ? 'true' : undefined"
+              @click="open(i.id)"
+            >
+              <span class="review__head">
+                <span class="review__kind">{{ kindOf(i) }}</span>
+                <time :datetime="i.createdAt">{{ when(i.createdAt) }}</time>
+              </span>
+              <span class="review__excerpt">{{ short(i.excerpt) }}</span>
+              <span class="review__reasons">{{ i.reasons.map(reasonTitle).join(' · ') }}</span>
+            </button>
+          </li>
+        </ul>
+        <button v-if="next" type="button" class="review__button" :disabled="busy" @click="load(true)">
+          Показать ещё
+        </button>
+      </div>
 
-    <article v-if="item" class="review__card" data-testid="review-item" aria-labelledby="review-title">
-      <header class="review__card-head">
-        <button type="button" class="review__back" @click="selected = null">← К очереди</button>
-        <h2 id="review-title" class="review__title">{{ kindOf(item) }} на проверке</h2>
-      </header>
-      <dl class="review__facts">
-        <dt>Автор</dt>
-        <dd>
-          <span v-if="item.authorAccountId === guestAccount">Гость</span>
-          <a v-else-if="canSeeUsers" :href="userCardHash(item.authorAccountId)">Карточка автора</a>
-          <code v-else>{{ item.authorAccountId }}</code>
-        </dd>
-        <dt>Поставлен</dt>
-        <dd>
-          <time :datetime="item.createdAt">{{ when(item.createdAt) }}</time>
-        </dd>
-        <dt>Причины</dt>
-        <dd>
-          <ul class="review__reason-list">
-            <li v-for="r in item.reasons" :key="r">{{ reasonTitle(r) }}</li>
-          </ul>
-        </dd>
-        <dt>Пост</dt>
-        <dd>
-          <code>{{ item.postId }}</code>
-        </dd>
-      </dl>
-      <h3 class="review__subtitle">Текст</h3>
-      <!-- Text interpolation only: the excerpt is escaped, never parsed as HTML. -->
-      <p class="review__text" data-testid="review-text">{{ item.excerpt }}</p>
+      <article v-if="item" class="review__card" data-testid="review-item" aria-labelledby="review-title">
+        <header class="review__card-head">
+          <button type="button" class="review__back" @click="close">← К очереди</button>
+          <h2 id="review-title" class="review__title">{{ kindOf(item) }} на проверке</h2>
+        </header>
+        <dl class="review__facts">
+          <dt>Автор</dt>
+          <dd>
+            <span v-if="item.authorAccountId === guestAccount">Гость</span>
+            <template v-else>
+              <b v-if="author?.profile?.name || author?.profile?.nickname" data-testid="review-author">
+                {{ author.profile.name || `@${author.profile.nickname}` }}
+              </b>
+              <a v-if="canSeeUsers" :href="userCardHash(item.authorAccountId)">Карточка автора</a>
+              <code v-else>{{ item.authorAccountId }}</code>
+            </template>
+          </dd>
+          <template v-if="author">
+            <dt>Аккаунт</dt>
+            <dd>{{ author.createdAt ? `с ${when(author.createdAt)}` : 'удалён' }}</dd>
+            <dt>Баны</dt>
+            <dd data-testid="review-bans">
+              {{ author.bans.length ? author.bans.map(banTitle).join(', ') : 'нет' }}
+            </dd>
+            <dt>Прошлые проверки</dt>
+            <dd data-testid="review-tally">
+              одобрено {{ author.decisions.approved ?? 0 }}, скрыто {{ author.decisions.hidden ?? 0 }},
+              удалено
+              {{ author.decisions.rejected ?? 0 }}
+            </dd>
+            <dt>Журнал</dt>
+            <dd data-testid="review-history">
+              санкций {{ author.history.filter((l) => l.action === 'applied').length }} из последних
+              {{ author.history.length }} записей
+            </dd>
+          </template>
+          <dt>Поставлен</dt>
+          <dd>
+            <time :datetime="item.createdAt">{{ when(item.createdAt) }}</time>
+          </dd>
+          <dt>Причины</dt>
+          <dd>
+            <ul class="review__reason-list">
+              <li v-for="r in item.reasons" :key="r">{{ reasonTitle(r) }}</li>
+            </ul>
+          </dd>
+          <dt>Пост</dt>
+          <dd>
+            <code>{{ item.postId }}</code>
+          </dd>
+        </dl>
+        <h3 class="review__subtitle">Текст</h3>
+        <!-- Text interpolation only: the text is escaped, never parsed as HTML. -->
+        <p class="review__text" data-testid="review-text">{{ text }}</p>
 
-      <div v-if="asking" class="review__confirm" role="group" aria-label="Подтверждение">
-        <p class="review__question">
-          {{
-            asking === 'approve'
-              ? `Одобрить: ${kindOf(item).toLowerCase()} будет опубликован?`
-              : item.contentKind === 'post'
-                ? 'Отклонить: пост будет удалён как спам, автор получит уведомление?'
-                : 'Отклонить: комментарий останется скрытым?'
-          }}
-        </p>
-        <div class="review__actions">
+        <div v-if="asking" class="review__confirm" role="group" aria-label="Подтверждение">
+          <p class="review__question">{{ question(item, asking) }}</p>
+          <div class="review__actions">
+            <button
+              ref="confirmButton"
+              type="button"
+              class="review__button"
+              :class="asking === 'approve' ? 'review__button--primary' : 'review__button--danger'"
+              :disabled="busy"
+              @click="confirm(asking)"
+            >
+              Да, {{ decisionTitle(asking).toLowerCase() }}
+            </button>
+            <button type="button" class="review__button" :disabled="busy" @click="asking = null">
+              Отмена
+            </button>
+          </div>
+        </div>
+        <div v-else class="review__actions">
           <button
+            v-for="d in decisions"
+            :key="d.decision"
             type="button"
             class="review__button"
-            :class="asking === 'reject' ? 'review__button--danger' : 'review__button--primary'"
-            :disabled="busy"
-            @click="confirm(asking)"
+            :class="d.decision === 'approve' ? 'review__button--primary' : 'review__button--danger'"
+            :aria-keyshortcuts="d.key"
+            @click="ask(d.decision)"
           >
-            {{ asking === 'approve' ? 'Да, одобрить' : 'Да, отклонить' }}
+            {{ d.title }}
           </button>
-          <button type="button" class="review__button" :disabled="busy" @click="asking = null">Отмена</button>
         </div>
-      </div>
-      <div v-else class="review__actions">
-        <button type="button" class="review__button review__button--primary" @click="asking = 'approve'">
-          Одобрить
-        </button>
-        <button type="button" class="review__button review__button--danger" @click="asking = 'reject'">
-          Отклонить
-        </button>
-      </div>
-    </article>
+      </article>
+    </div>
   </div>
 </template>
 
@@ -185,6 +334,18 @@ onMounted(() => load())
 
 .review__muted {
   color: var(--color-muted);
+}
+
+.review__stats,
+.review__keys {
+  margin: 0 0 var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.review__keys kbd {
+  font: inherit;
+  font-weight: var(--font-weight-medium);
 }
 
 .review__message {
@@ -278,6 +439,9 @@ onMounted(() => load())
 }
 
 .review__facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: 0;
   overflow-wrap: anywhere;
 }

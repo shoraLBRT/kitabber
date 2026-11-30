@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { createApiClient } from '../src/api/client'
-import { entryProblem, reasonTitle, reviewPageSize } from '../src/api/antispam'
+import { decisionOfKey, duration, entryProblem, reasonTitle, reviewPageSize } from '../src/api/antispam'
 import AntispamSection from '../src/components/AntispamSection.vue'
 import ReviewSection from '../src/components/ReviewSection.vue'
 
@@ -72,6 +72,25 @@ describe('entry checks', () => {
   })
 })
 
+describe('the moderator’s workplace helpers', () => {
+  it('say how long a decision took', () => {
+    expect([0, 45, 60, 725, 3600, 3900, 86400, 93600].map(duration)).toEqual([
+      '0 с',
+      '45 с',
+      '1 мин',
+      '12 мин',
+      '1 ч',
+      '1 ч 5 мин',
+      '1 дн',
+      '1 дн 2 ч',
+    ])
+  })
+
+  it('read the decision keys by their place, whatever the layout', () => {
+    expect(['KeyA', 'KeyH', 'KeyD', 'KeyX'].map(decisionOfKey)).toEqual(['approve', 'hide', 'reject', null])
+  })
+})
+
 describe('ReviewSection', () => {
   const queue = (path: string) => {
     if (!path.startsWith('/api/v1/moderation/review?')) return undefined
@@ -99,7 +118,9 @@ describe('ReviewSection', () => {
 
     await buttons(wrapper, 'Показать ещё')[0]!.trigger('click')
     await flushPromises()
-    expect(calls[1]?.path).toBe(`/api/v1/moderation/review?cursor=next&limit=${reviewPageSize}`)
+    expect(calls.map((c) => c.path)).toContain(
+      `/api/v1/moderation/review?cursor=next&limit=${reviewPageSize}`,
+    )
     expect(wrapper.findAll('[data-testid="review-list"] li')).toHaveLength(3)
     expect(buttons(wrapper, 'Показать ещё')).toHaveLength(0)
 
@@ -129,18 +150,124 @@ describe('ReviewSection', () => {
     await flushPromises()
     await wrapper.findAll('[data-testid="review-list"] button')[0]!.trigger('click')
 
-    await buttons(wrapper, 'Отклонить')[0]!.trigger('click')
+    await buttons(wrapper, 'Удалить')[0]!.trigger('click')
     expect(wrapper.text()).toContain('пост будет удалён как спам')
     await buttons(wrapper, 'Отмена')[0]!.trigger('click')
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
 
-    await buttons(wrapper, 'Отклонить')[0]!.trigger('click')
-    await buttons(wrapper, 'Да, отклонить')[0]!.trigger('click')
+    await buttons(wrapper, 'Удалить')[0]!.trigger('click')
+    await buttons(wrapper, 'Да, удалить')[0]!.trigger('click')
     await flushPromises()
-    expect(calls.at(-1)).toMatchObject({ method: 'POST', path: '/api/v1/moderation/review/item-1/reject' })
-    expect(wrapper.find('[role="status"]').text()).toBe('Пост отклонён.')
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({
+      path: '/api/v1/moderation/review/item-1/reject',
+    })
+    expect(wrapper.find('[role="status"]').text()).toBe('Пост удалён.')
     expect(wrapper.findAll('[data-testid="review-list"] li')).toHaveLength(1)
+    // The next item opens by itself.
+    expect(wrapper.find('[data-testid="review-text"]').text()).toBe('Текст 2')
+
+    await buttons(wrapper, 'Скрыть')[0]!.trigger('click')
+    expect(wrapper.text()).toContain('комментарий останется скрытым')
+    await buttons(wrapper, 'Да, скрыть')[0]!.trigger('click')
+    await flushPromises()
+    expect(calls.filter((c) => c.method === 'POST').at(-1)?.path).toBe(
+      '/api/v1/moderation/review/item-2/hide',
+    )
+    expect(wrapper.find('[role="status"]').text()).toBe('Комментарий скрыт.')
     expect(wrapper.find('[data-testid="review-item"]').exists()).toBe(false)
+  })
+
+  it('shows the whole text and the author’s context from the card, and the pace of the queue', async () => {
+    const { api } = fakeApi((c) => {
+      if (c.path === '/api/v1/moderation/review/stats') {
+        return {
+          status: 200,
+          body: {
+            pending: 2,
+            oldestPendingAt: '2026-11-30T08:00:00Z',
+            days: 7,
+            decided: 5,
+            averageDecisionSeconds: 3900,
+          },
+        }
+      }
+      if (c.path === '/api/v1/moderation/review/item-1') {
+        return {
+          status: 200,
+          body: {
+            item: reviewItem(1, { contentKind: 'post' }),
+            text: 'Заголовок\nВесь <i>текст</i> целиком',
+            author: {
+              id: author,
+              createdAt: '2026-01-10T09:00:00Z',
+              profile: { blogId: 'blog-1', name: 'Алиса', nickname: 'alice', avatarSources: [] },
+              bans: ['messages'],
+              history: [{ action: 'applied' }, { action: 'hidden' }],
+              decisions: { approved: 1, hidden: 2, rejected: 3 },
+            },
+          },
+        }
+      }
+      return queue(c.path)
+    })
+    const wrapper = mount(ReviewSection, { props: { api, permissions: ['review.queue'] } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="review-stats"]').text()).toMatch(
+      /В очереди: 2 · самый старый с .+ · решено за 7 дн\.: 5 · среднее время решения: 1 ч 5 мин/,
+    )
+
+    await wrapper.findAll('[data-testid="review-list"] button')[0]!.trigger('click')
+    await flushPromises()
+    const card = wrapper.find('[data-testid="review-item"]')
+    expect(card.find('[data-testid="review-text"]').text()).toBe('Заголовок\nВесь <i>текст</i> целиком')
+    expect(card.find('i').exists()).toBe(false)
+    expect(card.find('[data-testid="review-author"]').text()).toBe('Алиса')
+    expect(card.find('[data-testid="review-bans"]').text()).toBe('Запрет мессенджера')
+    expect(card.find('[data-testid="review-tally"]').text()).toMatch(/одобрено 1, скрыто 2, удалено\s+3/)
+    expect(card.find('[data-testid="review-history"]').text()).toMatch(/санкций 1 из последних\s+2 записей/)
+  })
+
+  it('moves and decides from the keyboard', async () => {
+    const { api, calls } = fakeApi((c) => queue(c.path))
+    const wrapper = mount(ReviewSection, {
+      props: { api, permissions: ['review.queue'] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const press = async (code: string, key = code) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true }))
+      await flushPromises()
+    }
+
+    await press('KeyA', 'ф')
+    expect(wrapper.find('[data-testid="review-item"]').exists()).toBe(false)
+    await press('KeyJ', 'о')
+    expect(wrapper.find('[data-testid="review-text"]').text()).toBe('<b>Жирно</b> <script>alert(1)</script>')
+    await press('ArrowDown')
+    expect(wrapper.find('[data-testid="review-text"]').text()).toBe('Текст 2')
+    await press('KeyK', 'л')
+    expect(wrapper.find('[data-testid="review-text"]').text()).toBe('<b>Жирно</b> <script>alert(1)</script>')
+
+    await press('KeyD', 'в')
+    expect(wrapper.text()).toContain('пост будет удалён как спам')
+    await press('Escape')
+    expect(wrapper.text()).not.toContain('пост будет удалён как спам')
+    await press('KeyH', 'р')
+    expect(wrapper.text()).toContain('Скрыть: пост станет черновиком автора')
+    await press('Enter')
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([
+      '/api/v1/moderation/review/item-1/hide',
+    ])
+    expect(wrapper.find('[role="status"]').text()).toBe('Пост скрыт.')
+
+    await press('KeyA', 'ф')
+    await press('Enter')
+    expect(calls.filter((c) => c.method === 'POST').at(-1)?.path).toBe(
+      '/api/v1/moderation/review/item-2/approve',
+    )
+    expect(wrapper.find('[role="status"]').text()).toBe('Комментарий одобрен и опубликован.')
+    await press('Escape')
+    wrapper.unmount()
   })
 
   it('takes out an item another moderator decided and keeps one on a failure', async () => {
