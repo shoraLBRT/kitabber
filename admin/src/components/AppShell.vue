@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   BookOpen,
   ClipboardCheck,
+  FileText,
   Hash,
   LogOut,
   ScrollText,
@@ -15,6 +16,7 @@ import {
 import BrandLogo from './BrandLogo.vue'
 import AntispamSection from './AntispamSection.vue'
 import DictionariesSection from './DictionariesSection.vue'
+import PagesSection from './PagesSection.vue'
 import TopicsSection from './TopicsSection.vue'
 import JournalSection from './JournalSection.vue'
 import ReviewSection from './ReviewSection.vue'
@@ -37,6 +39,7 @@ const icons = {
   users: Users,
   topics: Hash,
   dictionaries: BookOpen,
+  pages: FileText,
   journal: ScrollText,
 } satisfies Record<SectionId, unknown>
 const nav = computed(() => visibleSections(props.permissions))
@@ -85,6 +88,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
       <AntispamSection v-else-if="current.id === 'antispam'" :api="api" />
       <TopicsSection v-else-if="current.id === 'topics'" :api="api" />
       <DictionariesSection v-else-if="current.id === 'dictionaries'" :api="api" />
+      <PagesSection v-else-if="current.id === 'pages'" :api="api" />
       <p v-else class="shell__placeholder" :data-issue="current.issue">
         Раздел появится в следующих версиях панели.
       </p>

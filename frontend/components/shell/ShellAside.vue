@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Right column of the desktop shell (E02-05, docs/spec.md section 5): "Популярные комментарии" and "Интересные
 // блоги". The default layout fills «Популярные комментарии» (E08-12, usePopularComments); «Интересные блоги» has no
-// data yet and shows the empty state.
+// data yet and shows the empty state. Below them, the footer with the static pages (E15-15, ADR-0178).
+import ShellFooter from './ShellFooter.vue'
 import ShellWidget, { type WidgetState } from './ShellWidget.vue'
 import { t } from '../../i18n'
 
@@ -30,6 +31,7 @@ const emit = defineEmits<{ retry: [widget: 'comments' | 'blogs'] }>()
     >
       <slot name="blogs" />
     </ShellWidget>
+    <ShellFooter />
   </aside>
 </template>
 

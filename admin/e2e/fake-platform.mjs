@@ -49,6 +49,7 @@ const accounts = {
       'antispam.manage',
       'topics.manage',
       'dictionaries.manage',
+      'settings.manage',
     ],
   },
 }
@@ -141,6 +142,100 @@ function freshReactions() {
   ].map(([code, title], i) => ({ code, title, position: i + 1, enabled: true, hasPicture: true }))
 }
 
+// The static pages (#169, ADR-0178): the four of the Pages module's catalog, none with a saved text yet.
+function freshPages() {
+  return [
+    ['about', 'О проекте'],
+    ['rules', 'Правила'],
+    ['privacy', 'Политика конфиденциальности'],
+    ['recommendations', 'Правила рекомендаций'],
+  ].map(([slug, title]) => ({ slug, title, revisions: [] }))
+}
+
+const pagePlaceholder = 'Текст этой страницы ещё готовится.'
+
+function pageView(page) {
+  const last = page.revisions.at(-1)
+  return last
+    ? {
+        slug: page.slug,
+        title: last.title,
+        body: last.body,
+        revision: last.number,
+        updatedAt: last.editedAt,
+        placeholder: false,
+      }
+    : {
+        slug: page.slug,
+        title: page.title,
+        body: pagePlaceholder,
+        revision: 0,
+        updatedAt: null,
+        placeholder: true,
+      }
+}
+
+// «Страницы» (#169, ADR-0178) with the real API's rights: settings.manage for the admin's calls; the page itself is
+// open to anyone. Answers whether it handled the request.
+function staticPages(request, url, response, who) {
+  const path = url.pathname
+  const open = path.match(/^\/api\/v1\/pages\/(\w+)$/)
+  const admin = path.match(/^\/api\/v1\/admin\/pages(?:\/(\w+)(\/revisions)?)?$/)
+  if (!open && !admin) return false
+  const pages = who.state.pages
+  const page = pages.find((p) => p.slug === (open ?? admin)[1])
+  if (open) {
+    if (page) json(response, 200, pageView(page))
+    else json(response, 404, { status: 404, code: 'pages.not_found' })
+    return true
+  }
+  if (!who.permissions.includes('settings.manage')) {
+    json(response, 403, { title: 'Forbidden', status: 403 })
+    return true
+  }
+  if (!admin[1]) {
+    json(
+      response,
+      200,
+      pages.map((p) => {
+        const view = pageView(p)
+        const last = p.revisions.at(-1)
+        return {
+          slug: p.slug,
+          title: view.title,
+          revision: view.revision,
+          updatedAt: view.updatedAt,
+          updatedBy: last?.editedBy ?? null,
+        }
+      }),
+    )
+    return true
+  }
+  if (!page) {
+    json(response, 404, { status: 404, code: 'pages.not_found' })
+    return true
+  }
+  if (admin[2]) {
+    json(response, 200, [...page.revisions].reverse())
+    return true
+  }
+  body(request, ({ title, body: text, revision }) => {
+    if (revision !== page.revisions.length) {
+      return json(response, 409, { status: 409, code: 'pages.revision_conflict' })
+    }
+    page.revisions.push({
+      number: revision + 1,
+      title: String(title).trim(),
+      body: String(text).trim(),
+      editedAt: '2026-11-30T09:15:00Z',
+      editedBy: who.id,
+    })
+    log.topicChanges.push({ by: who.id, page: page.slug })
+    json(response, 200, pageView(page))
+  })
+  return true
+}
+
 function freshLists() {
   const list = (name, action, entries = [], builtIn = []) => ({ list: name, action, entries, builtIn })
   return [
@@ -217,7 +312,13 @@ function authorize(request, url, response) {
   codes.set(code, {
     challenge: q.get('code_challenge'),
     role,
-    state: { queue: freshQueue(), lists: freshLists(), topics: freshTopics(), reactions: freshReactions() },
+    state: {
+      queue: freshQueue(),
+      lists: freshLists(),
+      topics: freshTopics(),
+      reactions: freshReactions(),
+      pages: freshPages(),
+    },
   })
   back.searchParams.set('code', code)
   redirect(response, back.href)
@@ -567,6 +668,7 @@ function api(request, url, response) {
   if (users(request, url, response, who)) return
   if (antispam(request, url, response, who)) return
   if (topicsAndDictionaries(request, url, response, who)) return
+  if (staticPages(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'
   if (url.pathname === '/api/v1/admin/roles/audit') {
