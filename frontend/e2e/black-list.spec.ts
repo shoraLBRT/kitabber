@@ -117,9 +117,15 @@ test.describe('кнопки «Заблокировать»', () => {
       .locator(':scope > .comment__head')
       .getByRole('button', { name: 'Меню комментария' })
     const items = await openMenu(page, trigger, 'Меню комментария', 'comment-menu-sheet')
-    // Анна wrote the post: «Закрепить» too (E09-12, e2e/comment-pin.spec.ts).
-    await expect(items).toHaveText(['Скопировать ссылку', 'В закладки', 'Закрепить', 'Заблокировать автора'])
-    await press(items.last())
+    // Анна wrote the post: «Закрепить» and «Удалить ветку» too (E09-12, E09-13).
+    await expect(items).toHaveText([
+      'Скопировать ссылку',
+      'В закладки',
+      'Закрепить',
+      'Заблокировать автора',
+      'Удалить ветку',
+    ])
+    await press(items.filter({ hasText: 'Заблокировать автора' }))
     await confirmBlock(page)
     await expect(foreign.locator(':scope > [data-testid="comment-folded"]')).toContainText(
       'Комментарий скрыт: вы заблокировали автора.',

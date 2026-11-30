@@ -1420,6 +1420,21 @@ function withCommentPin(request, shown, postId) {
   return [...marked.slice(at, end), ...marked.slice(0, at), ...marked.slice(end)]
 }
 
+// Deleting a thread (E09-13, ADR-0184): DELETE /api/v1/comments/{id}/thread by the post's author, with the API's
+// refusals. Like an own comment deleted, the deletion is answered, not kept: the page drops the thread itself, and the
+// journal and the notifications are tested by the backend (CommentThreadApiTests, CommentThreadDeletedWorkersTests).
+function deleteCommentThread(request, response, id) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const comment = findComment(id)
+  const post = comment && (posts.find((item) => item.id === comment.postId) ?? written.get(comment.postId))
+  if (!comment || post?.status !== 'published')
+    return send(response, 404, { status: 404, code: 'comments.comment_not_found' })
+  if (post.authorAccountId !== account)
+    return send(response, 403, { status: 403, code: 'comments.not_post_author' })
+  return send(response, 204)
+}
+
 function pinComment(request, response, id) {
   const account = subject(request)
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
@@ -4128,6 +4143,9 @@ createServer(async (request, response) => {
   const [, pinnedComment] = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)\/pin$/) ?? []
   if (pinnedComment && ['PUT', 'DELETE'].includes(request.method))
     return pinComment(request, response, pinnedComment)
+  const [, deletedThread] = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)\/thread$/) ?? []
+  if (deletedThread && request.method === 'DELETE')
+    return deleteCommentThread(request, response, deletedThread)
   const [, changed] = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)$/) ?? []
   if (changed && ['PATCH', 'DELETE'].includes(request.method))
     return changeComment(request, response, changed)

@@ -69,12 +69,14 @@ test.describe('правка и удаление комментария', () => {
     await expect(foreign.locator(':scope > .comment__head').getByTestId('comment-edited')).toHaveText(
       '· изменено',
     )
-    // Анна wrote the post, so a comment under it also takes «Закрепить» (E09-12): e2e/comment-pin.spec.ts.
+    // Анна wrote the post, so a comment under it also takes «Закрепить» (E09-12): e2e/comment-pin.spec.ts; and her own
+    // comment with replies takes «Удалить ветку» (E09-13): e2e/comment-thread.spec.ts.
     await expect(await openMenu(page, own)).toHaveText([
       'Скопировать ссылку',
       'В закладки',
       'Закрепить',
       'Удалить',
+      'Удалить ветку',
     ])
     await expectNoHorizontalScroll(page)
   })

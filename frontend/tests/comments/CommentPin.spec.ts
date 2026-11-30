@@ -47,13 +47,19 @@ afterEach(() => {
 describe('commentMenuItems: pin', () => {
   it('offers the post author «Закрепить» on a comment under the post, «Открепить» on the pinned one', () => {
     const root = comment('1', null, 1, 0, 'a2')
-    expect(commentMenuItems(root, false, now, false, false, null, true).map((i) => i.id)).toEqual(['pin'])
+    // «Удалить ветку» comes last for the post's author (E09-13): tests/comments/CommentThread.spec.ts.
+    expect(commentMenuItems(root, false, now, false, false, null, true).map((i) => i.id)).toEqual([
+      'pin',
+      'delete-thread',
+    ])
     expect(
       commentMenuItems({ ...root, pinned: true }, false, now, false, false, null, true).map((i) => i.label),
-    ).toEqual(['Открепить'])
-    expect(commentMenuItems(comment('1.1', '1', 2, 0, 'a2'), false, now, false, false, null, true)).toEqual(
-      [],
-    )
+    ).toEqual(['Открепить', 'Удалить ветку'])
+    expect(
+      commentMenuItems(comment('1.1', '1', 2, 0, 'a2'), false, now, false, false, null, true).map(
+        (i) => i.id,
+      ),
+    ).toEqual(['delete-thread'])
     expect(commentMenuItems(root, false, now, false, false, null, false)).toEqual([])
     expect(commentMenuItems({ ...root, deleted: true }, false, now, false, false, null, true)).toEqual([])
   })

@@ -5,7 +5,8 @@
 // «Редактировать» is passed on (`edit`): the comment opens its text in a form. «Заблокировать автора» (E11-06,
 // ADR-0091) asks first in BlockDialog and says once the author is blocked (`blocked`). «Скопировать ссылку» (E09-07,
 // ADR-0107) copies the comment's permanent link (`link`) and says so in a toast. «В закладки» (E10-07) is passed on
-// (`bookmark`), and so are the post author's «Закрепить» / «Открепить» (`pin`, E09-12, ADR-0167).
+// (`bookmark`), and so are the post author's «Закрепить» / «Открепить» (`pin`, E09-12, ADR-0167). The post author's
+// «Удалить ветку» (E09-13, ADR-0184) asks first in its own dialog; `removeThread` deletes the comment with its replies.
 import { Ellipsis } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
 import type { BookmarkState } from '../../api/bookmarks'
@@ -28,6 +29,8 @@ const props = defineProps<{
   items: CommentMenuItem[]
   /** Deletes the comment; `false` when it failed. */
   remove: () => Promise<boolean>
+  /** Deletes the comment with every reply under it, for the post's author; `false` when it failed. */
+  removeThread?: () => Promise<boolean>
   /** The author «Заблокировать автора» blocks: the account and its blog's title. */
   author?: { accountId: string; name: string } | null
   /** The comment's permanent link «Скопировать ссылку» copies. */
@@ -56,6 +59,7 @@ const sheetOpen = ref(false)
 const confirmOpen = ref(false)
 const blockOpen = ref(false)
 const deleting = ref(false)
+const threadOpen = ref(false)
 
 function openSheet() {
   opened.value = true
@@ -72,6 +76,7 @@ async function choose(id: string) {
   } else if (action === 'bookmark') emit('bookmark')
   else if (action === 'pin' || action === 'unpin') emit('pin', action === 'pin')
   else if (action === 'delete') confirmOpen.value = true
+  else if (action === 'delete-thread') threadOpen.value = true
   else if (action === 'block') blockOpen.value = true
   else emit('edit')
 }
@@ -84,6 +89,19 @@ async function confirmDelete() {
       confirmOpen.value = false
       toast.show(t('comments.deleted'))
     } else toast.show(t('comments.deleteFailed'), { tone: 'error' })
+  } finally {
+    deleting.value = false
+  }
+}
+
+async function confirmThread() {
+  if (deleting.value || !props.removeThread) return
+  deleting.value = true
+  try {
+    if (await props.removeThread()) {
+      threadOpen.value = false
+      toast.show(t('comments.threadDeleted'), { tone: 'success' })
+    } else toast.show(t('comments.deleteThreadFailed'), { tone: 'error' })
   } finally {
     deleting.value = false
   }
@@ -140,6 +158,24 @@ async function confirmDelete() {
           @click="confirmDelete"
         >
           {{ t('actions.delete') }}
+        </UiButton>
+      </template>
+    </UiModal>
+    <UiModal v-if="removeThread" v-model:open="threadOpen" :title="t('comments.deleteThreadConfirm')">
+      <p class="comment-menu__text">
+        {{ t('comments.deleteThreadConfirmText') }}
+      </p>
+      <template #footer>
+        <UiButton variant="secondary" data-autofocus @click="threadOpen = false">{{
+          t('actions.cancel')
+        }}</UiButton>
+        <UiButton
+          variant="danger"
+          :loading="deleting"
+          data-testid="comment-thread-delete-confirm"
+          @click="confirmThread"
+        >
+          {{ t('comments.deleteThread') }}
         </UiButton>
       </template>
     </UiModal>
