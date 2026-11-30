@@ -1784,6 +1784,24 @@
   комментарий удаляется мягко (`ICommentModeration`), одобренный задержанный при создании — оповещает как новый.
   Модераторы проверку не обходят. В тестах API проверка повторов выключена (`DuplicateMinLength` на пределе), кроме
   `AntispamApiTests`. Очередь отдаётся страницами (`CursorPage`, `cursor`/`limit`, ADR-0175). Пробелы ADR-0172 — #538.
+- Админ-панель: «Темы» и «Справочники» (E15-12, #168, [ADR-0176](adr/0176-admin-topics-and-dictionaries.md), FR-MOD,
+  предложено). API `/api/v1/admin/topics` (модуль Blogs, право `topics.manage`, только админ): список и поиск (скрытые
+  тоже), карточка, `PUT …/visibility` (скрыть: нет в каталоге, меню, списке тем редактора, поиске и лентах, страница и
+  лента темы — `404`, писать — `403 posts.topic_hidden`, подписаться нельзя), `PUT …/name` (название и адрес по
+  правилам новой темы, старый адрес ведёт на новый, без 30-дневного интервала), `POST …/merge` (необратимо:
+  подписчики без повторов, модераторы и предложение передачи удаляются, адреса и id темы ведут на приёмник, посты —
+  потребитель `TopicMergedPostsConsumer` в Posts, `409 blogs.topic_merged` на дальнейшие действия), `PUT …/owner`
+  (без согласия и лимита тем). Каждое действие — событие `TopicAdministered`: строка журнала модераторов
+  (`TopicJournalConsumer`, колонка `journal.topic_id`, `GET /moderation/journal?topicId=`) и уведомления
+  `topic_merged`, `topic_owner_assigned`, `topic_owner_removed` («Администрация» на сайте). Хост воркеров поднимает
+  Moderation и потребителя Posts. «Справочники» (право `dictionaries.manage`): `GET/PUT
+  /api/v1/admin/dictionaries/reactions[/{code}]` (модуль Reactions) — название 1–40, место 1–99, показ; последнюю
+  реакцию выключить нельзя (`409 reactions.set_last_enabled`); правка видна сразу. Панель: `TopicsSection.vue`
+  (поиск, карточка, скрытие одним нажатием, переименование с проверкой, передача со вторым нажатием, объединение по
+  адресу приёмника с двумя подтверждениями), `DictionariesSection.vue`, строки тем в «Журнале». Тесты:
+  `AdminTopicApiTests`, `AdminTopicRulesTests`, `TopicAdministeredWorkersTests`, `TopicMergeRulesTests`,
+  `AdminReactionSetApiTests`, `tests/topics.spec.ts`, `e2e/topics.spec.ts`. Не сделано: справочник причин (после
+  #158) и стоп-лист названий тем — #544; перенос скрытых читателями тем (E11-07) при объединении.
 - Админ-панель: «Проверка» и «Антиспам» (E15-22, #537, [ADR-0175](adr/0175-admin-antispam.md), FR-MOD,
   предложено): `admin/src/api/antispam.ts`, `ReviewSection.vue` (право `review.queue`: очередь по 20 с «Показать
   ещё», отрывок только интерполяцией, причины по-русски, автор — ссылка `#users/<id>` с `accounts.view`, гость —
