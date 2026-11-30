@@ -8,7 +8,11 @@ export type ReviewPage = components['schemas']['CursorPageOfReviewItemView']
 export type SpamList = components['schemas']['SpamListView']
 export type SpamEntry = components['schemas']['SpamListEntryView']
 
-export type Decision = 'approve' | 'reject'
+export type ReviewCard = components['schemas']['ReviewItemCardView']
+export type ReviewStats = components['schemas']['ReviewStats']
+
+/** «Одобрить», «Скрыть», «Удалить» (#162, ADR-0177); «Удалить» is the API's `reject`. */
+export type Decision = 'approve' | 'hide' | 'reject'
 export type SpamAction = 'reject' | 'review'
 
 /** A change that worked, or the problem code (the status when the API gave none) and the API's message, if any. */
@@ -113,13 +117,49 @@ export async function reviewQueue(api: ApiClient, cursor?: string | null): Promi
   return data ? { ok: true, value: data } : failure(response, error)
 }
 
+const decisionPaths = {
+  approve: '/api/v1/moderation/review/{id}/approve',
+  hide: '/api/v1/moderation/review/{id}/hide',
+  reject: '/api/v1/moderation/review/{id}/reject',
+} as const
+
 export async function decide(api: ApiClient, id: string, decision: Decision): Promise<Change> {
-  const path =
-    decision === 'approve'
-      ? '/api/v1/moderation/review/{id}/approve'
-      : '/api/v1/moderation/review/{id}/reject'
-  const { error, response } = await api.POST(path, { params: { path: { id } } })
+  const { error, response } = await api.POST(decisionPaths[decision], { params: { path: { id } } })
   return response.ok ? { ok: true, value: undefined } : failure(response, error)
+}
+
+/** An item with its whole text and the context of its author (#162). */
+export async function reviewCard(api: ApiClient, id: string): Promise<Change<ReviewCard>> {
+  const { data, error, response } = await api.GET('/api/v1/moderation/review/{id}', {
+    params: { path: { id } },
+  })
+  return data ? { ok: true, value: data } : failure(response, error)
+}
+
+/** The pace of the queue: what waits, and the average time to a decision over the last days (#162). */
+export async function reviewStats(api: ApiClient): Promise<Change<ReviewStats>> {
+  const { data, error, response } = await api.GET('/api/v1/moderation/review/stats')
+  return data ? { ok: true, value: data } : failure(response, error)
+}
+
+/** A span of seconds as the panel says it: «45 с», «12 мин», «3 ч 5 мин», «2 дн 4 ч». */
+export function duration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds))
+  if (s < 60) return `${s} с`
+  const minutes = Math.floor(s / 60)
+  if (minutes < 60) return `${minutes} мин`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return minutes % 60 ? `${hours} ч ${minutes % 60} мин` : `${hours} ч`
+  const days = Math.floor(hours / 24)
+  return hours % 24 ? `${days} дн ${hours % 24} ч` : `${days} дн`
+}
+
+/**
+ * The decision a key stands for in «Проверка» (#162): A, H and D by their place on the keyboard, so a Russian layout
+ * works too. Null for any other key.
+ */
+export function decisionOfKey(code: string): Decision | null {
+  return code === 'KeyA' ? 'approve' : code === 'KeyH' ? 'hide' : code === 'KeyD' ? 'reject' : null
 }
 
 /** The lists with their actions, entries and built-in values. */

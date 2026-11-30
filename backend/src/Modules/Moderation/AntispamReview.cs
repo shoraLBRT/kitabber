@@ -12,6 +12,26 @@ public enum ReviewOutcome
     AlreadyDecided,
 }
 
+/// <summary>The pace of the review queue (#162, ADR-0177).</summary>
+/// <param name="Pending">The items waiting now.</param>
+/// <param name="OldestPendingAt">When the oldest of them was queued; <c>null</c> when none waits.</param>
+/// <param name="Days">The window of the decided items, in days.</param>
+/// <param name="Decided">The items decided in the window.</param>
+/// <param name="AverageDecisionSeconds">
+/// The average time from queueing to the decision of those items, in whole seconds; <c>null</c> when none was decided.
+/// </param>
+public sealed record ReviewStats(
+    int Pending, DateTimeOffset? OldestPendingAt, int Days, int Decided, long? AverageDecisionSeconds)
+{
+    /// <summary>The average of <paramref name="durations"/> in whole seconds, rounded; <c>null</c> for none.</summary>
+    public static long? Average(IEnumerable<TimeSpan> durations)
+    {
+        ArgumentNullException.ThrowIfNull(durations);
+        var seconds = durations.Select(d => Math.Max(0, d.TotalSeconds)).ToList();
+        return seconds.Count == 0 ? null : (long)Math.Round(seconds.Average(), MidpointRounding.AwayFromZero);
+    }
+}
+
 /// <summary>
 /// The review queue of the antispam (E15-08, ADR-0172), the core of the moderator's workplace (#162). Deciding an item
 /// claims it in one statement, so two moderators never decide it twice, and writes a line of the journal in the same
@@ -59,6 +79,56 @@ public sealed class AntispamReview(
     public Task<ReviewOutcome> RejectAsync(Guid id, Guid moderator, CancellationToken ct) =>
         DecideAsync(id, ReviewStatuses.Rejected, moderator, ct);
 
+    /// <summary>
+    /// «Скрыть» (#162, ADR-0177): a post is taken off by the sanction <c>unpublishing</c> for spam (the author's draft
+    /// again, lifted from the post's sanctions); a comment stays held, hidden from every read but not deleted.
+    /// </summary>
+    public Task<ReviewOutcome> HideAsync(Guid id, Guid moderator, CancellationToken ct) =>
+        DecideAsync(id, ReviewStatuses.Hidden, moderator, ct);
+
+    /// <summary>The item of <paramref name="id"/>, decided or not; <c>null</c> when there is none.</summary>
+    public Task<ReviewItem?> FindAsync(Guid id, CancellationToken ct) =>
+        db.ReviewItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
+
+    /// <summary>
+    /// How the earlier items of <paramref name="author"/> were decided, by status, leaving out <paramref name="except"/>
+    /// (the item on the screen): the author's history in the queue.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, int>> TallyAsync(Guid author, Guid except, CancellationToken ct)
+    {
+        var counts = await db.ReviewItems.AsNoTracking()
+            .Where(i => i.AuthorAccountId == author && i.Id != except && i.Status != ReviewStatuses.Pending)
+            .GroupBy(i => i.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        return ReviewStatuses.Decided.ToDictionary(
+            s => s, s => counts.FirstOrDefault(c => c.Status == s)?.Count ?? 0, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// The pace of the queue (#162, ADR-0177): what is pending now and since when, and the items decided in the last
+    /// <paramref name="days"/> days with the average time from queueing to the decision.
+    /// </summary>
+    public async Task<ReviewStats> StatsAsync(int days, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var since = now.AddDays(-days);
+        var pending = await db.ReviewItems.AsNoTracking().Where(i => i.Status == ReviewStatuses.Pending)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Oldest = g.Min(i => i.CreatedAt) })
+            .SingleOrDefaultAsync(ct);
+        var decided = await db.ReviewItems.AsNoTracking()
+            .Where(i => i.Status != ReviewStatuses.Pending && i.DecidedAt >= since)
+            .Select(i => new { i.CreatedAt, DecidedAt = i.DecidedAt!.Value })
+            .ToListAsync(ct);
+        return new ReviewStats(
+            pending?.Count ?? 0,
+            pending?.Oldest,
+            days,
+            decided.Count,
+            ReviewStats.Average(decided.Select(d => d.DecidedAt - d.CreatedAt)));
+    }
+
     private async Task<ReviewOutcome> DecideAsync(Guid id, string status, Guid moderator, CancellationToken ct)
     {
         var item = await db.ReviewItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
@@ -82,8 +152,13 @@ public sealed class AntispamReview(
                 return ReviewOutcome.AlreadyDecided;
             }
 
-            db.Journal.Add(JournalEntry.OfReview(
-                item, status == ReviewStatuses.Approved ? JournalAction.Approved : JournalAction.Rejected, moderator, now));
+            var action = status switch
+            {
+                ReviewStatuses.Approved => JournalAction.Approved,
+                ReviewStatuses.Hidden => JournalAction.Hidden,
+                _ => JournalAction.Rejected,
+            };
+            db.Journal.Add(JournalEntry.OfReview(item, action, moderator, now));
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
@@ -100,6 +175,9 @@ public sealed class AntispamReview(
                 break;
             case (SpamContentKinds.Post, ReviewStatuses.Rejected):
                 await sanctions.PutAsync(item.ContentId, SanctionKinds.Deletion, "spam", null, moderator, ct);
+                break;
+            case (SpamContentKinds.Post, ReviewStatuses.Hidden):
+                await sanctions.PutAsync(item.ContentId, SanctionKinds.Unpublishing, "spam", null, moderator, ct);
                 break;
         }
 

@@ -77,6 +77,9 @@ public enum JournalAction
 
     /// <summary>An item of the review queue was rejected (E15-08, ADR-0172).</summary>
     Rejected = 4,
+
+    /// <summary>An item of the review queue was hidden (#162, ADR-0177).</summary>
+    Hidden = 5,
 }
 
 /// <summary>
@@ -180,7 +183,7 @@ public sealed class JournalEntry
             Kind = ReviewKind(item.ContentKind),
             PostId = item.PostId,
             AuthorAccountId = item.AuthorAccountId,
-            Reason = action == JournalAction.Rejected ? "spam" : null,
+            Reason = action is JournalAction.Rejected or JournalAction.Hidden ? "spam" : null,
             SanctionId = item.Id,
         };
     }

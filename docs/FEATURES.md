@@ -1802,6 +1802,19 @@
   `AdminTopicApiTests`, `AdminTopicRulesTests`, `TopicAdministeredWorkersTests`, `TopicMergeRulesTests`,
   `AdminReactionSetApiTests`, `tests/topics.spec.ts`, `e2e/topics.spec.ts`. Не сделано: справочник причин (после
   #158) и стоп-лист названий тем — #544; перенос скрытых читателями тем (E11-07) при объединении.
+- Рабочее место модератора (E15-20, #162, [ADR-0177](adr/0177-moderator-review-workplace.md), FR-MOD, предложено):
+  модуль Moderation — `review_items.text` (миграция `AddReviewText`, весь проверенный текст; у старых элементов
+  пусто, показывается отрывок), `AntispamReview.HideAsync`/`FindAsync`/`TallyAsync`/`StatsAsync`, статус и строка
+  журнала `hidden` (`JournalAction.Hidden`, причина `spam`). API под `review.queue`: `GET /api/v1/moderation/review/{id}`
+  (`ReviewItemCardView`: элемент, текст, `ReviewAuthorView` — дата аккаунта, профиль, баны, 10 строк журнала, счёт
+  прошлых решений), `POST …/review/{id}/hide` (пост — санкция `unpublishing` за спам, комментарий остаётся задержанным),
+  `GET …/review/stats?days=` (1–90, по умолчанию 7: ждёт, самый старый, решено, среднее время от постановки до решения в
+  секундах). `ReviewSection.vue`: строка темпа и подсказка клавиш над списком, сообщение о решении там же (видно на
+  телефоне), карточка с полным текстом и контекстом автора, «Одобрить»/«Скрыть»/«Удалить» с подтверждением, клавиши
+  J/K и стрелки, A/H/D, Enter, Esc (`decisionOfKey` по `KeyboardEvent.code`), после решения открывается следующий
+  элемент. Тесты: `AntispamApiTests` (карточка, «Скрыть», темп), `AntispamRulesTests`, `tests/antispam.spec.ts`,
+  `e2e/antispam.spec.ts`. Не сделано: источники очереди «премодерация» (#176) и «изображения» (#175) — свои задачи;
+  копия текста в очереди не стирается окончательным удалением поста; вернуть скрытый комментарий — #532.
 - Админ-панель: «Проверка» и «Антиспам» (E15-22, #537, [ADR-0175](adr/0175-admin-antispam.md), FR-MOD,
   предложено): `admin/src/api/antispam.ts`, `ReviewSection.vue` (право `review.queue`: очередь по 20 с «Показать
   ещё», отрывок только интерполяцией, причины по-русски, автор — ссылка `#users/<id>` с `accounts.view`, гость —

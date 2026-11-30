@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Platform.Http.Pagination;
 using Platform.Http.Problems;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Identity.Contracts;
+using Platform.Modules.Moderation.Contracts;
 
 namespace Platform.Modules.Moderation;
 
@@ -32,6 +34,34 @@ public sealed record ReviewItemView(
     DateTimeOffset CreatedAt,
     Guid? DecidedBy,
     DateTimeOffset? DecidedAt);
+
+/// <summary>The author of an item of the review queue as the moderator sees them (#162, ADR-0177).</summary>
+/// <param name="Id">The account.</param>
+/// <param name="CreatedAt">When the account was made; <c>null</c> when it is gone.</param>
+/// <param name="Profile">Its public profile; <c>null</c> while it has no personal blog.</param>
+/// <param name="Bans">The kinds of the bans that hold on it now.</param>
+/// <param name="History">
+/// Its latest lines in the moderators' journal, newest first: sanctions of its posts, bans, queue decisions.
+/// </param>
+/// <param name="Decisions">
+/// How its earlier items of the queue were decided: the count of <c>approved</c>, <c>hidden</c> and <c>rejected</c>.
+/// </param>
+public sealed record ReviewAuthorView(
+    Guid Id,
+    DateTimeOffset? CreatedAt,
+    AccountProfileView? Profile,
+    IReadOnlyList<string> Bans,
+    IReadOnlyList<JournalEntryView> History,
+    IReadOnlyDictionary<string, int> Decisions);
+
+/// <summary>An item of the review queue on the moderator's screen (#162, ADR-0177).</summary>
+/// <param name="Item">The item.</param>
+/// <param name="Text">
+/// The whole text the antispam checked: a post's title and blocks as plain text, a comment's text. Plain text, never
+/// markup to render.
+/// </param>
+/// <param name="Author">The author's context; <c>null</c> for a guest comment, which has no account.</param>
+public sealed record ReviewItemCardView(ReviewItemView Item, string Text, ReviewAuthorView? Author);
 
 /// <summary>An entry of a list of the antispam.</summary>
 /// <param name="Id">The entry.</param>
@@ -84,6 +114,15 @@ public static class AntispamEndpoints
     public const string EntryExistsCode = "moderation.spam_entry_exists";
     public const string EntryNotFoundCode = "moderation.spam_entry_not_found";
 
+    /// <summary>The lines of the author's journal history an item card shows.</summary>
+    public const int AuthorHistoryLines = 10;
+
+    /// <summary>The window of the queue's pace by default, in days.</summary>
+    public const int DefaultStatsDays = 7;
+
+    /// <summary>The widest window of the queue's pace, in days.</summary>
+    public const int MaxStatsDays = 90;
+
     public static void Map(RouteGroupBuilder moderation)
     {
         ArgumentNullException.ThrowIfNull(moderation);
@@ -117,6 +156,33 @@ public static class AntispamEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("RejectReviewItem")
             .WithSummary("Rejects an item of the review queue: the post is deleted for spam, the comment deleted");
+        moderation.MapPost("/review/{id:guid}/hide", (
+                Guid id, ClaimsPrincipal user, AntispamReview queue, CancellationToken ct) =>
+                DecideAsync(queue.HideAsync(id, AccountOf(user), ct)))
+            .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("HideReviewItem")
+            .WithSummary("Hides an item of the review queue: the post is taken off to the author's drafts, the comment stays hidden");
+        moderation.MapGet("/review/{id:guid}", CardAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
+            .Produces<ReviewItemCardView>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("GetReviewItem")
+            .WithSummary("Answers an item of the review queue with its whole text and the context of its author");
+        moderation.MapGet("/review/stats", StatsAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
+            .Produces<ReviewStats>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithName("GetReviewStats")
+            .WithSummary("Answers the pace of the review queue: what waits, and the average time to a decision");
         moderation.MapGet("/antispam", ListsAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.AntispamManage))
             .Produces<SpamListView[]>()
@@ -157,11 +223,11 @@ public static class AntispamEndpoints
         string? status, [AsParameters] PageQuery page, AntispamReview queue, CancellationToken ct)
     {
         var wanted = status ?? ReviewStatuses.Pending;
-        if (wanted is not (ReviewStatuses.Pending or ReviewStatuses.Approved or ReviewStatuses.Rejected))
+        if (wanted != ReviewStatuses.Pending && !ReviewStatuses.Decided.Contains(wanted))
         {
             return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
             {
-                ["status"] = ["pending, approved или rejected."],
+                ["status"] = ["pending, approved, hidden или rejected."],
             });
         }
 
@@ -175,11 +241,64 @@ public static class AntispamEndpoints
         };
         var fetched = await queue.ListAsync(wanted, after, request.FetchCount, ct);
         var listed = request.ToPage(fetched, i => new ReviewCursor(wanted, AtOf(i), i.Id));
-        return TypedResults.Ok(new CursorPage<ReviewItemView>(
-            [.. listed.Items.Select(i => new ReviewItemView(
-                i.Id, i.ContentKind, i.ContentId, i.PostId, i.AuthorAccountId, i.Excerpt, i.Reasons, i.Status,
-                i.CreatedAt, i.DecidedBy, i.DecidedAt))],
-            listed.NextCursor));
+        return TypedResults.Ok(new CursorPage<ReviewItemView>([.. listed.Items.Select(View)], listed.NextCursor));
+    }
+
+    private static ReviewItemView View(ReviewItem i) => new(
+        i.Id, i.ContentKind, i.ContentId, i.PostId, i.AuthorAccountId, i.Excerpt, i.Reasons, i.Status, i.CreatedAt,
+        i.DecidedBy, i.DecidedAt);
+
+    private static async Task<IResult> CardAsync(
+        Guid id,
+        AntispamReview queue,
+        IAccountDirectory directory,
+        IBlogDirectory blogs,
+        AccountBans bans,
+        PostSanctions sanctions,
+        CancellationToken ct)
+    {
+        if (await queue.FindAsync(id, ct) is not { } item)
+        {
+            return ApiProblems.NotFound(ReviewNotFoundCode, "There is no such item in the review queue.");
+        }
+
+        var text = item.Text.Length > 0 ? item.Text : item.Excerpt;
+        if (item.AuthorAccountId == SpamCheckRequest.GuestAuthor)
+        {
+            return TypedResults.Ok(new ReviewItemCardView(View(item), text, null));
+        }
+
+        var author = item.AuthorAccountId;
+        var account = (await directory.FindAsync([author], ct)).SingleOrDefault();
+        var cards = await blogs.CardsAsync([], [author], ct);
+        var card = cards.FirstOrDefault(c => c.Kind == BlogKind.Personal && c.OwnerAccountId == author);
+        var holding = await bans.HoldingAsync(author, ct);
+        var journal = await sanctions.JournalAsync(null, author, AuthorHistoryLines, ct);
+        var tally = await queue.TallyAsync(author, item.Id, ct);
+        return TypedResults.Ok(new ReviewItemCardView(
+            View(item),
+            text,
+            new ReviewAuthorView(
+                author,
+                account?.CreatedAt,
+                card is null ? null : new AccountProfileView(card.Id, card.Name, card.Nickname, card.AvatarSources),
+                [.. holding.Select(b => b.Kind).Distinct().Order(StringComparer.Ordinal)],
+                [.. journal.Select(ModerationEndpoints.View)],
+                tally)));
+    }
+
+    private static async Task<IResult> StatsAsync(int? days, AntispamReview queue, CancellationToken ct)
+    {
+        var window = days ?? DefaultStatsDays;
+        if (window is < 1 or > MaxStatsDays)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["days"] = [$"От 1 до {MaxStatsDays}."],
+            });
+        }
+
+        return TypedResults.Ok(await queue.StatsAsync(window, ct));
     }
 
     // The moment a page of the status is ordered by.

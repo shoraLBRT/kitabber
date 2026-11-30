@@ -297,7 +297,47 @@ function antispam(request, url, response, who) {
     const more = start + limit < pending.length
     return reply(200, { items, nextCursor: more ? items.at(-1).id : null })
   }
-  const decision = path.match(/^\/api\/v1\/moderation\/review\/([\w-]+)\/(approve|reject)$/)
+  // The pace of the queue (#162): a fixed average, so the screen reads the same in every run.
+  if (path === '/api/v1/moderation/review/stats' && request.method === 'GET') {
+    if (!may('review.queue')) return forbidden()
+    const pending = queue.filter((i) => i.status === 'pending')
+    const decided = queue.length - pending.length
+    return reply(200, {
+      pending: pending.length,
+      oldestPendingAt: pending[0]?.createdAt ?? null,
+      days: 7,
+      decided,
+      averageDecisionSeconds: decided ? 3900 : null,
+    })
+  }
+  // The item card (#162): the whole text, and the author's context; a guest has none.
+  const card = path.match(/^\/api\/v1\/moderation\/review\/([\w-]+)$/)
+  if (card && request.method === 'GET') {
+    if (!may('review.queue')) return forbidden()
+    const item = queue.find((i) => i.id === card[1])
+    if (!item) return reply(404, { title: 'Not Found', status: 404, code: 'moderation.review_not_found' })
+    const guest = item.authorAccountId === '00000000-0000-0000-0000-000000000000'
+    return reply(200, {
+      item,
+      text: item.contentKind === 'post' ? `${item.excerpt}\n\nПолный текст поста до конца.` : item.excerpt,
+      author: guest
+        ? null
+        : {
+            id: item.authorAccountId,
+            createdAt: '2026-01-10T09:00:00Z',
+            profile: {
+              blogId: item.authorAccountId,
+              name: 'Алиса Ромашкина',
+              nickname: 'alice',
+              avatarSources: [],
+            },
+            bans: [],
+            history: [],
+            decisions: { approved: 2, hidden: 0, rejected: 1 },
+          },
+    })
+  }
+  const decision = path.match(/^\/api\/v1\/moderation\/review\/([\w-]+)\/(approve|hide|reject)$/)
   if (decision && request.method === 'POST') {
     if (!may('review.queue')) return forbidden()
     const item = queue.find((i) => i.id === decision[1])
@@ -305,7 +345,7 @@ function antispam(request, url, response, who) {
     if (item.status !== 'pending') {
       return reply(409, { title: 'Conflict', status: 409, code: 'moderation.review_decided' })
     }
-    item.status = decision[2] === 'approve' ? 'approved' : 'rejected'
+    item.status = { approve: 'approved', hide: 'hidden', reject: 'rejected' }[decision[2]]
     log.decisions.push({ by: who.id, item: item.id, decision: decision[2] })
     return reply(204)
   }

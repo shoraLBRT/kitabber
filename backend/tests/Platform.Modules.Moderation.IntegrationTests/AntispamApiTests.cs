@@ -237,6 +237,123 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
     }
 
     [Fact]
+    public async Task TheCardShowsTheWholeTextAndTheAuthorsContext()
+    {
+        (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+        var body = "Начало. " + new string('а', ReviewItem.ExcerptMaxLength) + " Конец про казино.";
+        var earlier = await DraftAsync(_author, "Первый", "Казино рядом.");
+        (await PublishAsync(earlier, _author)).Dispose();
+        (await DecideAsync(Assert.Single(await QueueAsync()), "hide", _moderator)).Dispose();
+        var id = await DraftAsync(_author, "Второй", body);
+        (await PublishAsync(id, _author)).Dispose();
+        var item = Assert.Single(await QueueAsync());
+        var path = $"/api/v1/moderation/review/{item.GetProperty("id").GetGuid()}";
+
+        using (var refused = await SendAsync(HttpMethod.Get, path, _user))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+
+        using (var missing = await SendAsync(HttpMethod.Get, $"/api/v1/moderation/review/{Guid.NewGuid()}", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+
+        using var response = await SendAsync(HttpMethod.Get, path, _moderator);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var card = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var text = card.GetProperty("text").GetString()!;
+        Assert.Contains("Второй", text, StringComparison.Ordinal);
+        Assert.Contains("Конец про казино.", text, StringComparison.Ordinal);
+        Assert.True(text.Length > ReviewItem.ExcerptMaxLength);
+        var author = card.GetProperty("author");
+        Assert.Equal(_author, author.GetProperty("id").GetGuid());
+        Assert.NotEqual(JsonValueKind.Null, author.GetProperty("createdAt").ValueKind);
+        Assert.Equal(1, author.GetProperty("decisions").GetProperty("hidden").GetInt32());
+        Assert.Equal(0, author.GetProperty("decisions").GetProperty("approved").GetInt32());
+        Assert.Contains(
+            author.GetProperty("history").EnumerateArray(),
+            l => l.GetProperty("action").GetString() == "hidden" && l.GetProperty("kind").GetString() == "review_post");
+    }
+
+    [Fact]
+    public async Task AHiddenPostGoesBackToItsAuthorsDraftsAndAHiddenCommentStaysHidden()
+    {
+        (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+        var id = await DraftAsync(_author, "Казино", "Заходите.");
+        (await PublishAsync(id, _author)).Dispose();
+        var post = await DraftAsync(_author, "Пост", "Текст.");
+        (await PublishAsync(post, _author)).Dispose();
+        using var held = await CommentAsync(post, _user, "Казино тут.");
+        var comment = (await held.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        var queue = (await QueueAsync()).ToDictionary(i => i.GetProperty("contentId").GetGuid());
+
+        using (var refused = await DecideAsync(queue[id], "hide", _user))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+
+        using (var hidden = await DecideAsync(queue[id], "hide", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, hidden.StatusCode);
+        }
+
+        (await DecideAsync(queue[comment], "hide", _moderator)).Dispose();
+
+        using (var gone = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{id}", _user))
+        {
+            Assert.NotEqual(HttpStatusCode.OK, gone.StatusCode);
+        }
+
+        Assert.DoesNotContain(comment, await TreeAsync(post));
+        Assert.Empty(await QueueAsync());
+        var journal = await JournalAsync(id);
+        Assert.Equal(
+            [("applied", SanctionKinds.Unpublishing), ("hidden", "review_post")],
+            journal.Select(e => (e.GetProperty("action").GetString(), e.GetProperty("kind").GetString())));
+        using var decided = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review?status=hidden", _moderator);
+        Assert.Equal(2, (await decided.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task TheAverageTimeToADecisionIsMeasured()
+    {
+        (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+        foreach (var n in new[] { 1, 2 })
+        {
+            var id = await DraftAsync(_author, $"Казино {n}", $"Заходите {n}.");
+            (await PublishAsync(id, _author)).Dispose();
+        }
+
+        using (var refused = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review/stats", _user))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+
+        using (var invalid = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review/stats?days=0", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+
+        var before = await StatsAsync();
+        Assert.Equal((2, 0, JsonValueKind.Null), (
+            before.GetProperty("pending").GetInt32(), before.GetProperty("decided").GetInt32(),
+            before.GetProperty("averageDecisionSeconds").ValueKind));
+
+        var queue = await QueueAsync();
+        api.Time.Advance(TimeSpan.FromMinutes(2));
+        (await DecideAsync(queue[0], "approve", _moderator)).Dispose();
+        api.Time.Advance(TimeSpan.FromMinutes(2));
+        (await DecideAsync(queue[1], "reject", _moderator)).Dispose();
+
+        var after = await StatsAsync();
+        Assert.Equal((0, 2, 180L), (
+            after.GetProperty("pending").GetInt32(), after.GetProperty("decided").GetInt32(),
+            after.GetProperty("averageDecisionSeconds").GetInt64()));
+        Assert.Equal(JsonValueKind.Null, after.GetProperty("oldestPendingAt").ValueKind);
+    }
+
+    [Fact]
     public async Task TheQueueIsReadByPagesOldestFirst()
     {
         (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
@@ -517,6 +634,13 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         using var response = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review", _moderator);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").EnumerateArray()];
+    }
+
+    private async Task<JsonElement> StatsAsync()
+    {
+        using var response = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review/stats", _moderator);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
     }
 
     private async Task<List<JsonElement>> JournalAsync(Guid post)

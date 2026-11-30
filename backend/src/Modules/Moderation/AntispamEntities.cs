@@ -152,6 +152,12 @@ public static class ReviewStatuses
     public const string Approved = "approved";
 
     public const string Rejected = "rejected";
+
+    /// <summary>Hidden by a moderator (#162, ADR-0177): a post taken off to its author's drafts, a comment kept held.</summary>
+    public const string Hidden = "hidden";
+
+    /// <summary>The statuses of a decided item.</summary>
+    public static IReadOnlyList<string> Decided { get; } = [Approved, Hidden, Rejected];
 }
 
 /// <summary>
@@ -182,6 +188,12 @@ public sealed class ReviewItem
     /// <summary>The beginning of the text, up to <see cref="ExcerptMaxLength"/> characters.</summary>
     public string Excerpt { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// The whole text the antispam checked (#162, ADR-0177): a post's title and blocks, a comment's text. Empty for an
+    /// item queued before the text was kept; the excerpt stands for it then.
+    /// </summary>
+    public string Text { get; private set; } = string.Empty;
+
     /// <summary>What matched (<see cref="Contracts.SpamVerdict.Reasons"/>).</summary>
     public List<string> Reasons { get; private set; } = [];
 
@@ -204,6 +216,7 @@ public sealed class ReviewItem
             PostId = postId,
             AuthorAccountId = author,
             Excerpt = ExcerptOf(text),
+            Text = text.Trim(),
             Reasons = [.. reasons],
             CreatedAt = at,
         };
@@ -212,6 +225,7 @@ public sealed class ReviewItem
     public void Refresh(string text, IEnumerable<string> reasons)
     {
         Excerpt = ExcerptOf(text);
+        Text = text.Trim();
         Reasons = [.. reasons];
     }
 
