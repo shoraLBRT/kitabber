@@ -20,7 +20,10 @@ public sealed class AccountEventContractTests
         [AccountEventNames.Created] = "Аккаунт создан: у него впервые подтверждён способ входа (ADR-0025).",
         [AccountEventNames.EmailVerified] = "Почта аккаунта подтверждена кодом: первая или новая вместо прежней.",
         [AccountEventNames.Updated] = "Данные аккаунта изменились; changes называет, что именно (сейчас только email).",
-        [AccountEventNames.Deleted] = "Аккаунт удалён: модули и проекты стирают данные, которые держат по accountId.",
+        [AccountEventNames.Deleted] = "Аккаунт удалён: модули и проекты стирают данные, которые держат по accountId; "
+            + "content — что владелец выбрал для постов и комментариев (anonymize или delete, ADR-0180).",
+        [AccountEventNames.Frozen] = "Аккаунт заморожен или ждёт стирания: его профиль скрыт от других (ADR-0180).",
+        [AccountEventNames.Unfrozen] = "Аккаунт снова виден: разморожен или восстановлен до стирания (ADR-0180).",
     };
 
     // Words a property of an account event never contains (FR-ID-1): credentials, tokens, the address itself.

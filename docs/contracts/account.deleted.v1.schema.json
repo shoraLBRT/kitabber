@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:message:account.deleted.v1",
   "title": "account.deleted.v1",
-  "description": "Аккаунт удалён: модули и проекты стирают данные, которые держат по accountId.",
+  "description": "Аккаунт удалён: модули и проекты стирают данные, которые держат по accountId; content — что владелец выбрал для постов и комментариев (anonymize или delete, ADR-0180).",
   "type": "object",
   "properties": {
     "accountId": {
@@ -12,6 +12,9 @@
     "occurredAt": {
       "type": "string",
       "format": "date-time"
+    },
+    "content": {
+      "type": "string"
     }
   },
   "required": [
