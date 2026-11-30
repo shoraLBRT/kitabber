@@ -327,6 +327,18 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("character varying(1280)")
                         .HasColumnName("description");
 
+                    b.Property<DateTimeOffset?>("ErasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erased_at");
+
+                    b.Property<DateTimeOffset?>("FreezeChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("freeze_changed_at");
+
+                    b.Property<DateTimeOffset?>("FrozenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("frozen_at");
+
                     b.Property<bool>("HiddenByAdmin")
                         .HasColumnType("boolean")
                         .HasColumnName("hidden_by_admin");

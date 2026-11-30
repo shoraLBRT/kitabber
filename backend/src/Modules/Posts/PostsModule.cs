@@ -90,6 +90,7 @@ public static class PostsModule
     {
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<TopicMergedPostsConsumer, TopicMergedPostsConsumerDefinition>();
+        bus.AddConsumer<PostsAccountDeletedConsumer, PostsAccountDeletedConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<PostsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

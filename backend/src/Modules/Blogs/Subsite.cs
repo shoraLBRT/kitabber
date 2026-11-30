@@ -416,6 +416,70 @@ public sealed class Subsite
         OnboardedAt = now;
         return true;
     }
+
+    /// <summary>
+    /// When the owner's account was frozen or asked to be deleted (E03-11, ADR-0180, <c>account.frozen</c>); <c>null</c>
+    /// while it is shown. Nobody but the owner sees the profile of a frozen personal blog.
+    /// </summary>
+    public DateTimeOffset? FrozenAt { get; private set; }
+
+    /// <summary>
+    /// When the owner's account was erased (E03-11, ADR-0180, <c>account.deleted</c>): the profile is gone for good, and
+    /// the posts the owner chose to keep are shown without an author.
+    /// </summary>
+    public DateTimeOffset? ErasedAt { get; private set; }
+
+    /// <summary>
+    /// When the account was last frozen or unfrozen: the events come by separate queues, so one older than this changes
+    /// nothing (ADR-0180).
+    /// </summary>
+    public DateTimeOffset? FreezeChangedAt { get; private set; }
+
+    /// <summary>Hides the personal blog while its account is frozen; a repeat or an older event changes nothing.</summary>
+    public void Freeze(DateTimeOffset at)
+    {
+        if (FreezeChangedAt >= at)
+        {
+            return;
+        }
+
+        FrozenAt = at;
+        FreezeChangedAt = at;
+    }
+
+    /// <summary>Shows the personal blog again, unless it was frozen after <paramref name="at"/>.</summary>
+    public void Unfreeze(DateTimeOffset at)
+    {
+        if (FreezeChangedAt >= at)
+        {
+            return;
+        }
+
+        FrozenAt = null;
+        FreezeChangedAt = at;
+    }
+
+    /// <summary>
+    /// Erases the profile of a deleted account's personal blog (ADR-0180): name, description, nickname, avatar, cover,
+    /// the onboarding mark and the privacy settings go; the row stays so the kept posts still have their blog.
+    /// </summary>
+    public void Erase(DateTimeOffset at)
+    {
+        ErasedAt ??= at;
+        FrozenAt = null;
+        Name = null;
+        Description = null;
+        Nickname = null;
+        NicknameChangedAt = null;
+        AvatarMediaId = null;
+        CoverMediaId = null;
+        CoverPosition = SubsiteRules.CoverPositionDefault;
+        HiddenProfile = false;
+        ShowPostsToEveryone = true;
+    }
+
+    /// <summary>Whether others may not see the profile: the owner's account is frozen or erased.</summary>
+    public bool IsClosed => FrozenAt is not null || ErasedAt is not null;
 }
 
 /// <summary>
