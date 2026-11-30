@@ -91,12 +91,17 @@ public static partial class Lexicon
     /// </summary>
     public static IReadOnlyList<string> Words(string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
         var words = new List<string>();
         var spelled = new StringBuilder();
+        var spelledCyrillic = false;
         var previousEnd = -1;
-        foreach (Match match in WordPattern().Matches(Normalize(text)))
+        // Words are cut from the text as written: letters, hidden letters and the signs read as letters. Only a word
+        // with a Cyrillic letter is checked: a Latin or hex one («ebay», the id «e6ab…» of a mention) is not Russian.
+        foreach (Match match in RawWordPattern().Matches(text))
         {
-            var word = match.Value.Trim(Hidden);
+            var cyrillic = CyrillicPattern().IsMatch(match.Value);
+            var word = Normalize(match.Value).Trim(Hidden);
             if (word.Length == 0)
             {
                 continue;
@@ -106,15 +111,18 @@ public static partial class Lexicon
             if (word.Length == 1 && (spelled.Length == 0 || match.Index - previousEnd <= 2))
             {
                 spelled.Append(word);
+                spelledCyrillic |= cyrillic;
             }
             else
             {
-                Flush(words, spelled);
+                Flush(words, spelled, spelledCyrillic);
+                spelledCyrillic = false;
                 if (word.Length == 1)
                 {
                     spelled.Append(word);
+                    spelledCyrillic = cyrillic;
                 }
-                else
+                else if (cyrillic)
                 {
                     words.Add(word);
                 }
@@ -123,7 +131,7 @@ public static partial class Lexicon
             previousEnd = match.Index + match.Length;
         }
 
-        Flush(words, spelled);
+        Flush(words, spelled, spelledCyrillic);
         return words;
     }
 
@@ -199,9 +207,9 @@ public static partial class Lexicon
         return [.. patterns.Where(p => checkedWords.Any(w => Fits(w, p))).Distinct()];
     }
 
-    private static void Flush(List<string> words, StringBuilder spelled)
+    private static void Flush(List<string> words, StringBuilder spelled, bool cyrillic)
     {
-        if (spelled.Length >= SpelledOutMin)
+        if (cyrillic && spelled.Length >= SpelledOutMin)
         {
             words.Add(spelled.ToString());
         }
@@ -242,8 +250,12 @@ public static partial class Lexicon
         };
     }
 
-    [GeneratedRegex(@"[\p{L}*]+")]
-    private static partial Regex WordPattern();
+    // A word as written: letters, hidden letters, and the digits and signs Lookalike reads as letters.
+    [GeneratedRegex(@"[\p{L}*@$0346]+")]
+    private static partial Regex RawWordPattern();
+
+    [GeneratedRegex(@"\p{IsCyrillic}")]
+    private static partial Regex CyrillicPattern();
 
     [GeneratedRegex(@"^\p{L}+$")]
     private static partial Regex LettersPattern();

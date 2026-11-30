@@ -62,6 +62,7 @@ public sealed class ProfanityCorpusTests
         Assert.Equal(["пиздец"], Lexicon.Words("п.и.з.д.е.ц"));
         Assert.Equal(["дом"], Lexicon.Words("я в дом"));
         Assert.Equal(["жирный"], Lexicon.Words("**жирный**"));
+        Assert.Equal(["привет"], Lexicon.Words("<a data-mention=\"e6ab0c3d-4e6a\">x</a> привет ebay e b a"));
     }
 
     [Fact]
