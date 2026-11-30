@@ -9,8 +9,12 @@ using Platform.Testing.Containers;
 
 namespace Platform.Modules.Pages.IntegrationTests;
 
-/// <summary>The Api host on PostgreSQL and Redis in Testcontainers.</summary>
-public sealed class PagesApi(PostgresFixture postgres, RedisFixture redis) : IntegrationApiFactory(postgres, redis);
+/// <summary>The Api host on PostgreSQL and Redis in Testcontainers, signed in by the test scheme.</summary>
+public sealed class PagesApi : IntegrationApiFactory
+{
+    public PagesApi(PostgresFixture postgres, RedisFixture redis)
+        : base(postgres, redis) => WithModule(services => services.AddTestAuthentication());
+}
 
 /// <summary>E15-15 (ADR-0178): the rules of a new text of a static page.</summary>
 public sealed class StaticPageRulesTests

@@ -111,7 +111,7 @@ test.describe('каркас сайта', () => {
     await expect(screen.getByRole('heading', { name: 'Темы' })).toBeVisible()
     await expect(screen.getByTestId('theme-switch')).toBeVisible()
     await expect(screen.getByRole('link', { name: 'О проекте' })).toBeVisible()
-    await expect(screen.getByRole('link', { name: 'Правила' })).toBeVisible()
+    await expect(screen.getByRole('link', { name: 'Правила', exact: true })).toBeVisible()
     await expectNoHorizontalScroll(page)
   })
 
