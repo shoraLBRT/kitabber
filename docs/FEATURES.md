@@ -1726,6 +1726,16 @@
   модуля в той же записи; без изменений (повтор, отказ) — письма нет; аккаунту без почты писать некуда; первая
   привязка нового аккаунта письма не шлёт. Тесты — `External/SignInMethodLetterTests` (Testcontainers), снимки писем
   в `Platform.Mail.Tests`, `frontend/tests/settings/SignInMethods.spec.ts`, сквозной `e2e/sign-in-methods.spec.ts`.
+- Роли и права (E15-01, #157, [ADR-0168](adr/0168-roles-and-permissions.md), спецификация §3, предложено,
+  [PERMISSIONS.md](PERMISSIONS.md)): матрица прав кодом — `Roles` и `Permissions` в `Identity.Contracts`, таблица
+  PERMISSIONS.md собирается из кода и сверяется тестом. Роли платформы `moderator`, `editor`, `admin` — таблица
+  `identity.account_roles` (миграция `AddAccountRoles`, каскад с аккаунтом); модератор темы остаётся в Blogs (ADR-0121).
+  Политика `permission:<право>` на каждое право читает роли из базы при каждом запросе (в токене ролей нет, снятие
+  действует сразу). `GET /api/v1/account/roles` — свои роли и права; админу (`roles.manage`) — `GET /api/v1/admin/roles`,
+  `PUT`/`DELETE …/{role}/accounts/{accountId}` (последнего админа не снять, `409 last_admin`), журнал
+  `GET …/audit` (`audit.read`). Команда мигратора `roles [grant|revoke <почта|account-id> <роль> | audit]` выдаёт
+  первого админа. Журнал `identity.role_audit` только дополняется (триггер против `UPDATE`), хранит одни id и
+  переживает удаление аккаунта. Тесты: `Access/PermissionMatrixTests`, `Access/RoleApiTests`.
 - Внешние идентичности (E18-04, #88, [ADR-0098](adr/0098-external-identities.md), FR-ID-4): таблица
   `identity.external_identities` (миграция `AddExternalIdentities`) — пара «провайдер, субъект», уникальная по паре
   и по «аккаунт, провайдер»; ключи провайдеров — `ExternalProviders` (`yandex`, `vk`, `google`, `telegram`, формат

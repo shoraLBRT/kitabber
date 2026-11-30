@@ -41,6 +41,10 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 
     public DbSet<ExternalIdentityLogEntry> ExternalIdentityLog => Set<ExternalIdentityLogEntry>();
 
+    public DbSet<Access.AccountRole> AccountRoles => Set<Access.AccountRole>();
+
+    public DbSet<Access.RoleAuditEntry> RoleAudit => Set<Access.RoleAuditEntry>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -123,6 +127,26 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entry.Property(e => e.Action).HasConversion<string>().HasMaxLength(16);
             entry.HasIndex(e => new { e.AccountId, e.At });
             entry.HasOne<Account>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+        // Platform roles (ADR-0168): one row per account and role, gone with the account.
+        modelBuilder.Entity<Access.AccountRole>(role =>
+        {
+            role.ToTable("account_roles");
+            role.HasKey(r => new { r.AccountId, r.Role });
+            role.Property(r => r.Role).HasMaxLength(32);
+            role.HasOne<Account>().WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+        // The role journal (ADR-0168): append-only (no code path changes a line, a trigger refuses UPDATE), numbered in
+        // the order written, and without a foreign key, so its lines outlive the account; they hold identifiers only.
+        modelBuilder.Entity<Access.RoleAuditEntry>(entry =>
+        {
+            entry.ToTable("role_audit");
+            entry.HasKey(e => e.Id);
+            entry.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entry.Property(e => e.Role).HasMaxLength(32);
+            entry.Property(e => e.Action).HasConversion<string>().HasMaxLength(16);
+            entry.Property(e => e.Source).HasConversion<string>().HasMaxLength(16);
+            entry.HasIndex(e => new { e.AccountId, e.Id });
         });
     }
 }

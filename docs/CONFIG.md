@@ -365,6 +365,10 @@ openssl rand -base64 32                                                         
 | --- | --- | --- | --- | --- | --- |
 | `ConnectionStrings:Platform` | `ConnectionStrings__Platform` | да | да | — | PostgreSQL платформы в формате Npgsql: `Host=...;Port=...;Database=...;Username=...;Password=...` |
 
+Кроме migrate, status и ollback мигратор выполняет команды оператора без новых настроек: lags (фича-флаги,
+ADR-0125) и oles (роли платформы, [ADR-0168](adr/0168-roles-and-permissions.md); первый администратор —
+[DEPLOY.md](DEPLOY.md#роли)). Роли не попадают в токен доступа и не настраиваются: их читает политика при каждом запросе.
+
 ## Сидер демо-данных (`backend/tools/Seed`)
 
 Сначала применяет миграции всех модулей, потом пишет демо-данные (ADR-0009). В `Staging` и `Production` без

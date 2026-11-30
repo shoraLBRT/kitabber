@@ -12,6 +12,7 @@ using Platform.Http;
 using Platform.Http.RateLimiting;
 using Platform.Mail;
 using Platform.Messaging;
+using Platform.Modules.Identity.Access;
 using Platform.Modules.Identity.Captcha;
 using Platform.Modules.Identity.Email;
 using Platform.Modules.Identity.External;
@@ -224,6 +225,9 @@ public static class IdentityModule
         services.AddApiEndpoints<External.ExternalSignInEndpoints>();
         services.AddScoped<Passwords.AccountPasswords>();
         services.AddApiEndpoints<Passwords.PasswordEndpoints>();
+        // The platform roles and the policies of the permission matrix (ADR-0168).
+        services.AddPermissionPolicies();
+        services.AddApiEndpoints<RoleEndpoints>();
     }
 
     /// <summary>Maps the authorization and token endpoints; discovery and keys are answered by the provider itself.</summary>

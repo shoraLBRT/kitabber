@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Platform.Configuration;
 using Platform.Modules.FeatureFlags;
+using Platform.Modules.Identity;
+using Platform.Modules.Identity.Access;
 using Platform.Persistence;
 
 namespace Platform.Migrator;
@@ -26,7 +28,7 @@ public static class MigratorApp
         },
     ];
 
-    public const string Usage = "usage: migrate | status | rollback <schema> | flags [set <name> on|off]";
+    public const string Usage = "usage: migrate | status | rollback <schema> | flags [set <name> on|off] | roles [grant|revoke <email|account-id> <role> | audit]";
 
     /// <param name="addModules">The module databases to migrate; <see cref="ModuleCatalog"/> when omitted.</param>
     public static async Task<int> RunAsync(
@@ -85,6 +87,15 @@ public static class MigratorApp
                     {
                         return await FeatureFlagCommand.RunAsync(
                             scope.ServiceProvider.GetRequiredService<IFeatureFlags>(), words[1..], output, error);
+                    }
+
+                case ("roles", _):
+                    // The platform roles (ADR-0168): the first admin is granted here, before the admin API is usable.
+                    await using (var scope = host.Services.CreateAsyncScope())
+                    {
+                        var roles = new AccountRoles(
+                            scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), TimeProvider.System);
+                        return await RoleCommand.RunAsync(roles, words[1..], output, error);
                     }
 
                 default:
