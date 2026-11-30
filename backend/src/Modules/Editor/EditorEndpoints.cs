@@ -20,6 +20,7 @@ public sealed class EditorEndpoints : IApiEndpoints
     {
         var editor = v1.MapGroup("/editor").RequireAuthorization().WithTags("Editor");
         editor.MapPost("/documents/validation", Validate)
+            .AllowedWhileRestricted("Validating a document stores nothing.")
             .Produces<JsonObject>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

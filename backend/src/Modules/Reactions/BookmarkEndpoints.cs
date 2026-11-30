@@ -58,6 +58,7 @@ public sealed class BookmarkEndpoints : IApiEndpoints
             .WithName("GetPostBookmarks")
             .WithSummary("Which of a published post and its comments the account keeps, and the author's counts");
         posts.MapPut("/bookmark", PutPostBookmarkAsync)
+            .AllowedWhileRestricted("Bookmarks are private to the account.")
             .RequireAuthorization()
             .Produces<BookmarkView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -65,6 +66,7 @@ public sealed class BookmarkEndpoints : IApiEndpoints
             .WithName("PutPostBookmark")
             .WithSummary("Keeps a published post in the account's bookmarks; keeping it again changes nothing");
         posts.MapDelete("/bookmark", TakePostBookmarkAsync)
+            .AllowedWhileRestricted("Bookmarks are private to the account.")
             .RequireAuthorization()
             .Produces<BookmarkView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -74,6 +76,7 @@ public sealed class BookmarkEndpoints : IApiEndpoints
 
         var comments = v1.MapGroup("/comments/{id:guid}").WithTags("Bookmarks");
         comments.MapPut("/bookmark", PutCommentBookmarkAsync)
+            .AllowedWhileRestricted("Bookmarks are private to the account.")
             .RequireAuthorization()
             .Produces<BookmarkView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -81,6 +84,7 @@ public sealed class BookmarkEndpoints : IApiEndpoints
             .WithName("PutCommentBookmark")
             .WithSummary("Keeps a shown comment in the account's bookmarks; keeping it again changes nothing");
         comments.MapDelete("/bookmark", TakeCommentBookmarkAsync)
+            .AllowedWhileRestricted("Bookmarks are private to the account.")
             .RequireAuthorization()
             .Produces<BookmarkView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

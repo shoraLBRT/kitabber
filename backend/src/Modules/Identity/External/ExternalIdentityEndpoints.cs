@@ -27,6 +27,7 @@ public sealed class ExternalIdentityEndpoints : IApiEndpoints
             .WithName("ListExternalIdentities")
             .WithSummary("Lists the external sign-in providers linked to the account, in the order they were linked");
         identities.MapDelete("/{identityId:guid}", UnlinkAsync)
+            .AllowedWhileRestricted("Unlinking a sign-in provider is the account's own setting.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)

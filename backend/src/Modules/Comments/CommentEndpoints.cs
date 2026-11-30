@@ -196,6 +196,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .WithName("EditComment")
             .WithSummary("Changes the text of the author's own comment while the time to change it lasts");
         comments.MapDelete("/{id:guid}", DeleteAsync)
+            .AllowedWhileRestricted("Deleting one's own comment cleans up.")
             .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

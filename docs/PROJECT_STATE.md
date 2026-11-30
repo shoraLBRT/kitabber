@@ -169,7 +169,7 @@
   - [ADR-0167](adr/0167-pinned-comment.md): Закреплённый комментарий: `pinned_at` на комментарии, один на пост (правило эндпоинта), только автор поста через `IPostDirectory`, только первый уровень, первым при любом порядке, удаление снимает, без события реального времени — предложено
   - [ADR-0168](adr/0168-roles-and-permissions.md): Роли и права: матрица кодом в `Identity.Contracts` и `docs/PERMISSIONS.md` из неё; роли `moderator`/`editor`/`admin` в `identity.account_roles`, модератор темы — в Blogs; ролей нет в токене, политика читает их из базы на каждый запрос; `migrator roles` и `/api/v1/admin/roles`; журнал `identity.role_audit` только дополняется и хранит одни id.
   - [ADR-0170](adr/0170-admin-panel-sign-in.md): Вход в админку: публичный клиент `admin` с PKCE в браузере, токены только в памяти; access 5 мин, refresh час без использования, вход не старше 12 ч, код только модераторам и выше — правила провайдера; API и токены на адресе панели через Caddy, CSP остаётся `connect-src 'self'`.
-  - [ADR-0171](adr/0171-account-bans.md): Баны аккаунтов: `moderation.bans` (`general`/`messages`, срок или навсегда), метка `RequiresUnrestrictedAccount` и middleware Moderation, `403 account.restricted`, срок по `TimeProvider`, кэш в Redis, ранг выше цели — предложено
+  - [ADR-0171](adr/0171-account-bans.md): Баны аккаунтов: `moderation.bans` (`general`/`messages`, срок или навсегда), метка `RequiresUnrestrictedAccount` или исключение `AllowedWhileRestricted` с причиной на каждом записывающем адресе со входом (проверяет `AccountWriteMarkTests`) и middleware Moderation, `403 account.restricted`, срок по `TimeProvider`, кэш в Redis, ранг выше цели — предложено
   - [ADR-0169](adr/0169-post-sanctions.md): Санкции модератора: модуль Moderation (схема `moderation`), меняет пост только через `IPostModeration`; `feed_exclusion` — `IFeedExclusionSource`, `topic_removal` — в личный блог с запретом вернуть, `unpublishing` — снятие с запретом публиковать, `deletion` — мягкое удаление, `purge` — только админ, без отмены; журнал только дополняется (триггер); причины пока кодом до справочника E15-17; уведомления `moderation_sanction`/`moderation_sanction_lifted` от «Модерации».
   - [ADR-0165](adr/0165-comment-mentions.md): Упоминания в комментариях: `<a data-mention>` с id блога как в посте, `CommentView.mentions` по текущим именам, простые списки — `@Имя`; подсказка — участники обсуждения (`GET /posts/{id}/participants`), затем блоги; уведомление `mention` (до 10, при правке — только новым, ключ комментария) — предложено
   - [ADR-0164](adr/0164-gif-to-video.md): GIF в видео: анимированный GIF — зацикленные MP4 (H.264) и WebM (VP9) без звука из воркеров, только если меньше GIF; GIF остаётся оригиналом — предложено
@@ -199,7 +199,7 @@
 | Набор | Число тестов |
 | --- | --- |
 | Сервер, модульные | 548 |
-| Сервер, интеграционные | 1641 |
+| Сервер, интеграционные | 1643 |
 | Клиент, компонентные | 1717 |
 | Сквозные (в каждом из двух профилей) | 526 прогонов |
 | Админка, модульные и компонентные | 29 |

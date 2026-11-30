@@ -126,7 +126,8 @@ public sealed class ModerationEndpoints : IApiEndpoints
 
     public void MapV1(IEndpointRouteBuilder v1)
     {
-        var moderation = v1.MapGroup("/moderation").WithTags("Moderation");
+        var moderation = v1.MapGroup("/moderation").WithTags("Moderation")
+            .AllowedWhileRestricted("Moderation is a moderator's act: a ban does not take moderation rights away.");
         moderation.MapGet("/reasons", () => TypedResults.Ok(SanctionReasons.All))
             .RequireAuthorization(Permissions.Policy(Permissions.ReportsHandle))
             .Produces<SanctionReason[]>()

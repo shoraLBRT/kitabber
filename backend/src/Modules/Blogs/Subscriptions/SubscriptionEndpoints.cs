@@ -44,6 +44,7 @@ public sealed class SubscriptionEndpoints : IApiEndpoints
             .WithName("SubscribeToBlog")
             .WithSummary("Subscribes to a blog or a topic; subscribing again changes nothing");
         blog.MapDelete("/subscription", UnsubscribeAsync)
+            .AllowedWhileRestricted("Unsubscribing removes one's own subscription.")
             .RequireAuthorization()
             .Produces<SubscriptionView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -52,6 +53,7 @@ public sealed class SubscriptionEndpoints : IApiEndpoints
             .WithSummary("Unsubscribes from a blog or a topic; unsubscribing when not subscribed changes nothing");
         blog.MapPut("/subscription/notifications", (Guid id, ClaimsPrincipal user, BlogsDbContext db, CancellationToken ct)
                 => SetNotificationsAsync(id, true, user, db, ct))
+            .AllowedWhileRestricted("Notifications of a subscription are the account's own setting.")
             .RequireAuthorization()
             .Produces<SubscriptionView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -61,6 +63,7 @@ public sealed class SubscriptionEndpoints : IApiEndpoints
             .WithSummary("Turns on the notifications about new posts of a subscribed blog or topic; idempotent");
         blog.MapDelete("/subscription/notifications", (Guid id, ClaimsPrincipal user, BlogsDbContext db, CancellationToken ct)
                 => SetNotificationsAsync(id, false, user, db, ct))
+            .AllowedWhileRestricted("Notifications of a subscription are the account's own setting.")
             .RequireAuthorization()
             .Produces<SubscriptionView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

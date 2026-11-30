@@ -108,6 +108,7 @@ public sealed class GifEndpoints : IApiEndpoints
             .WithSummary("The caller's favourite GIFs, the newest first");
 
         gifs.MapPut("/favourites", AddFavouriteAsync)
+            .AllowedWhileRestricted("Favourite GIFs are private to the account.")
             .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()
@@ -120,6 +121,7 @@ public sealed class GifEndpoints : IApiEndpoints
             .WithSummary("Keep a GIF among the caller's favourites");
 
         gifs.MapDelete("/favourites/{gifId}", RemoveFavouriteAsync)
+            .AllowedWhileRestricted("Favourite GIFs are private to the account.")
             .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

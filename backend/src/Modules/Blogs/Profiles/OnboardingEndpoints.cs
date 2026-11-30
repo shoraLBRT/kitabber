@@ -38,6 +38,7 @@ public sealed class OnboardingEndpoints : IApiEndpoints
     {
         v1.MapGroup("/profiles").WithTags("Profiles")
             .MapPost("/me/onboarding", FinishAsync)
+            .AllowedWhileRestricted("Finishing onboarding is the account's own setup.")
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesValidationProblem()

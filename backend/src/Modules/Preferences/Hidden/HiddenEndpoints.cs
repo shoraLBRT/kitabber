@@ -57,6 +57,7 @@ public sealed class HiddenEndpoints : IApiEndpoints
             .WithName("GetOwnHiddenList")
             .WithSummary("The posts and topics the signed-in account hid from its feeds, the latest hidden first");
         own.MapPut("/posts/{postId:guid}", HidePostAsync)
+            .AllowedWhileRestricted("Hidden posts and topics are private to the account.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -64,6 +65,7 @@ public sealed class HiddenEndpoints : IApiEndpoints
             .WithName("HidePost")
             .WithSummary("Hides a published post from the feeds of the signed-in account");
         own.MapDelete("/posts/{postId:guid}", ShowPostAsync)
+            .AllowedWhileRestricted("Hidden posts and topics are private to the account.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("ShowHiddenPost")
@@ -74,6 +76,7 @@ public sealed class HiddenEndpoints : IApiEndpoints
             .WithName("GetHiddenTopicState")
             .WithSummary("Whether the signed-in account hid a topic from its feeds");
         own.MapPut("/topics/{blogId:guid}", HideTopicAsync)
+            .AllowedWhileRestricted("Hidden posts and topics are private to the account.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -81,6 +84,7 @@ public sealed class HiddenEndpoints : IApiEndpoints
             .WithName("HideTopic")
             .WithSummary("Hides a topic from the feeds of the signed-in account");
         own.MapDelete("/topics/{blogId:guid}", ShowTopicAsync)
+            .AllowedWhileRestricted("Hidden posts and topics are private to the account.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("ShowHiddenTopic")

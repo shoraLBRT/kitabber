@@ -40,6 +40,7 @@ public sealed class AccountEmailEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("GetAccountEmail");
         email.MapPut(string.Empty, ChangeAsync)
+            .AllowedWhileRestricted("The e-mail is the account's own setting.")
             .WithRateLimit(CodePolicy)
             .Produces(StatusCodes.Status202Accepted)
             .Produces(StatusCodes.Status204NoContent)
@@ -49,6 +50,7 @@ public sealed class AccountEmailEndpoints : IApiEndpoints
             .WithName("ChangeAccountEmail")
             .WithSummary("Sets the account's email and sends it a confirmation code");
         email.MapPost("/confirmation", ConfirmAsync)
+            .AllowedWhileRestricted("The e-mail is the account's own setting.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

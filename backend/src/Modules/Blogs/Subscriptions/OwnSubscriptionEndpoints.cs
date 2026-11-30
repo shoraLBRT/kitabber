@@ -76,6 +76,7 @@ public sealed class OwnSubscriptionEndpoints : IApiEndpoints
             .WithName("GetOwnSubscriptions")
             .WithSummary("The blogs and topics the signed-in account follows, the newest first, searched by name");
         own.MapPost("/unsubscribe", UnsubscribeAsync)
+            .AllowedWhileRestricted("Unsubscribing removes one's own subscriptions.")
             .Produces<BulkUnsubscribeResult>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

@@ -33,6 +33,7 @@ public sealed class CommentVisitEndpoints : IApiEndpoints
     public void MapV1(IEndpointRouteBuilder v1)
     {
         v1.MapPost("/posts/{postId:guid}/comments/visit", VisitAsync)
+            .AllowedWhileRestricted("Remembering the last visit is part of reading.")
             .WithTags("Comments")
             .RequireAuthorization()
             .Produces<CommentVisitView>()

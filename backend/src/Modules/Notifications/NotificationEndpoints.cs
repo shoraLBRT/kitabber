@@ -114,12 +114,14 @@ public sealed class NotificationEndpoints : IApiEndpoints
             .WithName("GetOwnUnreadNotifications")
             .WithSummary("The number of the unread notification rows of the signed-in account");
         own.MapPost("/read", MarkReadAsync)
+            .AllowedWhileRestricted("Marking notifications read is part of reading.")
             .Produces<UnreadNotificationsView>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("MarkOwnNotificationsRead")
             .WithSummary("Marks the shown notification rows of the signed-in account read and gives the unread number");
         own.MapPost("/read-all", MarkAllReadAsync)
+            .AllowedWhileRestricted("Marking notifications read is part of reading.")
             .Produces<UnreadNotificationsView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("MarkAllOwnNotificationsRead")

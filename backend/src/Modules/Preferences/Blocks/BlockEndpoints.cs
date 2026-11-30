@@ -36,12 +36,14 @@ public sealed class BlockEndpoints : IApiEndpoints
             .WithName("GetOwnBlockList")
             .WithSummary("The black list of the signed-in account, the latest blocked first");
         own.MapPut("/{accountId:guid}", BlockAsync)
+            .AllowedWhileRestricted("The block list is private to the account.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("BlockAccount")
             .WithSummary("Adds an account to the black list of the signed-in account");
         own.MapDelete("/{accountId:guid}", UnblockAsync)
+            .AllowedWhileRestricted("The block list is private to the account.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("UnblockAccount")

@@ -57,6 +57,7 @@ public sealed class PasswordEndpoints : IApiEndpoints
 
         var account = v1.MapGroup("/account/password").RequireAuthorization().WithTags("Account");
         account.MapPut(string.Empty, ChangeAsync)
+            .AllowedWhileRestricted("The password is the account's own setting.")
             .WithRateLimit(SignInEndpoints.AttemptPolicy)
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()

@@ -71,6 +71,7 @@ public sealed class PollEndpoints : IApiEndpoints
             .WithName("VoteInPoll")
             .WithSummary("Casts the reader's one vote in a poll, or replaces the vote they cast before");
         polls.MapDelete("/vote", RetractAsync)
+            .AllowedWhileRestricted("Retracting one's own vote removes it.")
             .RequireAuthorization()
             .WithRateLimit(PollsSettings.VotePolicy)
             .Produces<PollView>()

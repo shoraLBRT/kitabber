@@ -117,6 +117,7 @@ internal sealed class RealtimeEndpoints : IApiEndpoints
 {
     public void MapV1(IEndpointRouteBuilder v1) =>
         v1.MapPost("/realtime/tickets", IssueAsync)
+            .AllowedWhileRestricted("A realtime ticket is for reading live updates.")
             .RequireAuthorization()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("CreateRealtimeTicket")

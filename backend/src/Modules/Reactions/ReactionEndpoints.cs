@@ -68,6 +68,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
             .WithName("PutPostReaction")
             .WithSummary("Puts a reaction of the set on a published post of another author, or changes the account's one to it");
         posts.MapDelete("/reaction", TakePostReactionAsync)
+            .AllowedWhileRestricted("Taking back one's own reaction removes it.")
             .RequireAuthorization()
             .Produces<ReactionsView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -87,6 +88,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
             .WithName("PutCommentReaction")
             .WithSummary("Puts a reaction of the set on a comment of another account, or changes the account's one to it");
         comments.MapDelete("/reaction", TakeCommentReactionAsync)
+            .AllowedWhileRestricted("Taking back one's own reaction removes it.")
             .RequireAuthorization()
             .Produces<ReactionsView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

@@ -36,7 +36,8 @@ public sealed class RoleEndpoints : IApiEndpoints
             .WithName("GetAccountAccess")
             .WithSummary("Answers the platform roles of the signed-in account and the rights they give");
 
-        var admin = v1.MapGroup("/admin/roles").WithTags("Admin");
+        var admin = v1.MapGroup("/admin/roles").WithTags("Admin")
+            .AllowedWhileRestricted("Managing roles is an admin's act, not the account's own content.");
         admin.MapGet(string.Empty, HoldersAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.RolesManage))
             .Produces<RoleHolderView[]>()

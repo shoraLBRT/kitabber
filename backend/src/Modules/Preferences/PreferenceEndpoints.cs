@@ -61,12 +61,14 @@ public sealed class PreferenceEndpoints : IApiEndpoints
             .WithName("GetOwnPreferences")
             .WithSummary("The settings of the signed-in account, or the defaults when it never changed them");
         own.MapPut("/me/general", PutGeneralAsync)
+            .AllowedWhileRestricted("Preferences are the account's own settings.")
             .Produces<PreferencesView>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("PutOwnGeneralPreferences")
             .WithSummary("Changes the section «Основные» of the signed-in account's settings");
         own.MapPut("/me/feeds", PutFeedsAsync)
+            .AllowedWhileRestricted("Preferences are the account's own settings.")
             .Produces<PreferencesView>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
