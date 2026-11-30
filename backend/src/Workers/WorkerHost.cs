@@ -4,12 +4,14 @@ using Platform.Configuration;
 using Platform.Mail;
 using Platform.Messaging;
 using Platform.Modules.Blogs;
+using Platform.Modules.Comments;
 using Platform.Modules.Media;
 using Platform.Modules.Moderation;
 using Platform.Modules.Notifications;
 using Platform.Modules.Polls;
 using Platform.Modules.Posts;
 using Platform.Modules.Preferences;
+using Platform.Modules.Reactions;
 using Platform.Modules.Search;
 using Platform.Observability;
 
@@ -42,6 +44,8 @@ public static class WorkerHost
         builder.Services.AddPollsWorkers(builder.Configuration);
         builder.Services.AddSearchWorkers(builder.Configuration);
         builder.Services.AddMediaWorkers(builder.Configuration);
+        builder.Services.AddCommentsWorkers(builder.Configuration);
+        builder.Services.AddReactionsWorkers(builder.Configuration);
         Configure(builder.Services, builder.Configuration, bus =>
         {
             AddModules(bus);
@@ -68,5 +72,5 @@ public static class WorkerHost
     // One line per module: its consumers and, when it publishes, its outbox (AddModuleOutbox, ADR-0005).
     private static void AddModules(IBusRegistrationConfigurator bus) =>
         bus.AddBlogsConsumers().AddPostsConsumers().AddModerationConsumers().AddPreferencesConsumers().AddPollsConsumers().AddNotificationsConsumers().AddSearchConsumers()
-            .AddMediaConsumers();
+            .AddMediaConsumers().AddCommentsConsumers().AddReactionsConsumers();
 }

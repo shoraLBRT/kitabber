@@ -78,6 +78,8 @@ public static class BlogsModule
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<AccountCreatedBlogsConsumer, AccountCreatedBlogsConsumerDefinition>();
         bus.AddConsumer<AccountDeletedBlogsConsumer, AccountDeletedBlogsConsumerDefinition>();
+        bus.AddConsumer<AccountFrozenBlogsConsumer, AccountFrozenBlogsConsumerDefinition>();
+        bus.AddConsumer<AccountUnfrozenBlogsConsumer, AccountUnfrozenBlogsConsumerDefinition>();
         // Drains the queue of the former AccountActivated for one release (ADR-0087, item 9).
         bus.AddConsumer<AccountActivatedConsumer, AccountActivatedConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<BlogsDbContext>(outbox =>

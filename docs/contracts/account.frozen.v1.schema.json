@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:message:account.frozen.v1",
+  "title": "account.frozen.v1",
+  "description": "Аккаунт заморожен или ждёт стирания: его профиль скрыт от других (ADR-0180).",
+  "type": "object",
+  "properties": {
+    "accountId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "accountId",
+    "occurredAt"
+  ]
+}

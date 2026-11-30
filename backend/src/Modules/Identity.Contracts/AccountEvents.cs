@@ -42,7 +42,45 @@ public sealed record AccountUpdated(Guid AccountId, DateTimeOffset OccurredAt, I
 /// <param name="OccurredAt">When the account was deleted.</param>
 [MessageUrn(AccountEventNames.Deleted)]
 [EntityName(AccountEventNames.Deleted)]
-public sealed record AccountDeleted(Guid AccountId, DateTimeOffset OccurredAt);
+public sealed record AccountDeleted(Guid AccountId, DateTimeOffset OccurredAt)
+{
+    /// <summary>
+    /// What the owner chose for their posts and comments (E03-11, ADR-0180), one of <see cref="AccountContentFates"/>:
+    /// <c>anonymize</c> keeps them without the author's profile, <c>delete</c> erases them. A reader that does not know
+    /// the value treats it as <c>anonymize</c>.
+    /// </summary>
+    public string Content { get; init; } = AccountContentFates.Anonymize;
+}
+
+/// <summary>
+/// The account was frozen by its owner or waits for its erasure (E03-11, ADR-0180): its profile is hidden from others
+/// until <see cref="AccountUnfrozen"/>.
+/// </summary>
+/// <param name="AccountId">The account_id (UUID v7).</param>
+/// <param name="OccurredAt">When it was frozen.</param>
+[MessageUrn(AccountEventNames.Frozen)]
+[EntityName(AccountEventNames.Frozen)]
+public sealed record AccountFrozen(Guid AccountId, DateTimeOffset OccurredAt);
+
+/// <summary>The account is shown again (E03-11, ADR-0180): unfrozen, or its deletion was taken back.</summary>
+/// <param name="AccountId">The account_id (UUID v7).</param>
+/// <param name="OccurredAt">When it was unfrozen.</param>
+[MessageUrn(AccountEventNames.Unfrozen)]
+[EntityName(AccountEventNames.Unfrozen)]
+public sealed record AccountUnfrozen(Guid AccountId, DateTimeOffset OccurredAt);
+
+/// <summary>The values of <see cref="AccountDeleted.Content"/> (E03-11, ADR-0180).</summary>
+public static class AccountContentFates
+{
+    /// <summary>The posts and comments stay, without the author's profile.</summary>
+    public const string Anonymize = "anonymize";
+
+    /// <summary>The posts and comments are erased.</summary>
+    public const string Delete = "delete";
+
+    /// <summary>Whether <paramref name="value"/> is one of the fates.</summary>
+    public static bool IsKnown(string? value) => value is Anonymize or Delete;
+}
 
 /// <summary>
 /// The names of the account events (ADR-0087): <c>account.&lt;event&gt;.v&lt;version&gt;</c>. A name is both the
@@ -55,6 +93,8 @@ public static class AccountEventNames
     public const string EmailVerified = "account.email_verified.v1";
     public const string Updated = "account.updated.v1";
     public const string Deleted = "account.deleted.v1";
+    public const string Frozen = "account.frozen.v1";
+    public const string Unfrozen = "account.unfrozen.v1";
 
     /// <summary>Every account event with its type; docs/contracts has a schema for each.</summary>
     public static IReadOnlyDictionary<string, Type> All { get; } = new Dictionary<string, Type>
@@ -63,6 +103,8 @@ public static class AccountEventNames
         [EmailVerified] = typeof(AccountEmailVerified),
         [Updated] = typeof(AccountUpdated),
         [Deleted] = typeof(AccountDeleted),
+        [Frozen] = typeof(AccountFrozen),
+        [Unfrozen] = typeof(AccountUnfrozen),
     };
 }
 

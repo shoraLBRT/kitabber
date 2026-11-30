@@ -621,6 +621,15 @@ namespace Platform.Modules.Identity.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("DeletionContent")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("deletion_content");
+
+                    b.Property<DateTimeOffset?>("DeletionRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deletion_requested_at");
+
                     b.Property<string>("Email")
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)")
@@ -629,6 +638,10 @@ namespace Platform.Modules.Identity.Migrations
                     b.Property<DateTimeOffset?>("EmailConfirmedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("email_confirmed_at");
+
+                    b.Property<DateTimeOffset?>("FrozenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("frozen_at");
 
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(254)
@@ -647,6 +660,10 @@ namespace Platform.Modules.Identity.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_accounts");
+
+                    b.HasIndex("DeletionRequestedAt")
+                        .HasDatabaseName("ix_accounts_deletion_requested_at")
+                        .HasFilter("deletion_requested_at IS NOT NULL");
 
                     b.HasIndex("NormalizedEmail")
                         .IsUnique()

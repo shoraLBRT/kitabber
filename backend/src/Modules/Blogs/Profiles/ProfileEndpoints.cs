@@ -151,6 +151,12 @@ public sealed class ProfileEndpoints : IApiEndpoints
     /// <summary>The problem code of what a hidden profile shows to signed-in readers only (ADR-0128).</summary>
     public const string ProfileHiddenCode = "blogs.profile_hidden";
 
+    /// <summary>The problem code of the profile of a frozen account (E03-11, ADR-0180), for everyone but its owner.</summary>
+    public const string ProfileFrozenCode = "blogs.profile_frozen";
+
+    /// <summary>The problem code of the profile of an erased account (E03-11, ADR-0180).</summary>
+    public const string ProfileDeletedCode = "blogs.profile_deleted";
+
     /// <summary>The problem code of a nickname change sooner than 30 days after the last one (ADR-0090).</summary>
     public const string NicknameChangeTooSoonCode = "blogs.nickname_change_too_soon";
 
@@ -544,9 +550,32 @@ public sealed class ProfileEndpoints : IApiEndpoints
     private static async Task<IResult> GetByIdAsync(
         Guid id, ClaimsPrincipal user, BlogsDbContext db, IMediaLibrary media, IBlockList blocks,
         CancellationToken ct) =>
-        await ShownAsync(db, await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct), ct) is { } blog
-            ? TypedResults.Ok(await ReadAsync(blog, AccountOf(user), db, media, blocks, ct))
-            : ApiProblems.NotFound(ProfileNotFoundCode);
+        await AnswerAsync(
+            await ShownAsync(db, await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct), ct),
+            AccountOf(user), db, media, blocks, ct);
+
+    // The profile of a frozen or erased account (E03-11, ADR-0180) is closed to everyone but its owner: 404 with a code
+    // that tells the page which of the two it is.
+    private static async Task<IResult> AnswerAsync(
+        Subsite? blog, Guid? viewer, BlogsDbContext db, IMediaLibrary media, IBlockList blocks, CancellationToken ct)
+    {
+        if (blog is null)
+        {
+            return ApiProblems.NotFound(ProfileNotFoundCode);
+        }
+
+        if (blog.ErasedAt is not null)
+        {
+            return ApiProblems.NotFound(ProfileDeletedCode);
+        }
+
+        if (blog.FrozenAt is not null && (viewer is null || viewer != blog.OwnerAccountId))
+        {
+            return ApiProblems.NotFound(ProfileFrozenCode);
+        }
+
+        return TypedResults.Ok(await ReadAsync(blog, viewer, db, media, blocks, ct));
+    }
 
     // What a reader gets of a blog (ADR-0176): a merged topic answers with the topic it was merged into, and a topic the
     // administration hid is not found.
@@ -564,10 +593,10 @@ public sealed class ProfileEndpoints : IApiEndpoints
     private static async Task<IResult> GetByAccountAsync(
         Guid accountId, ClaimsPrincipal user, BlogsDbContext db, IMediaLibrary media, IBlockList blocks,
         CancellationToken ct) =>
-        await db.Subsites.AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Type == SubsiteType.Personal && s.OwnerAccountId == accountId, ct) is { } blog
-            ? TypedResults.Ok(await ReadAsync(blog, AccountOf(user), db, media, blocks, ct))
-            : ApiProblems.NotFound(ProfileNotFoundCode);
+        await AnswerAsync(
+            await db.Subsites.AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Type == SubsiteType.Personal && s.OwnerAccountId == accountId, ct),
+            AccountOf(user), db, media, blocks, ct);
 
     private static async Task<IResult> GetByNicknameAsync(
         string nickname, ClaimsPrincipal user, BlogsDbContext db, IMediaLibrary media, IBlockList blocks,
@@ -586,10 +615,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             blog = await db.Subsites.AsNoTracking().SingleOrDefaultAsync(s => s.Id == formerOwner, ct);
         }
 
-        blog = await ShownAsync(db, blog, ct);
-        return blog is not null
-            ? TypedResults.Ok(await ReadAsync(blog, AccountOf(user), db, media, blocks, ct))
-            : ApiProblems.NotFound(ProfileNotFoundCode);
+        return await AnswerAsync(await ShownAsync(db, blog, ct), AccountOf(user), db, media, blocks, ct);
     }
 
     // A reader's view of any blog: a topic also names its owner (ADR-0082); a personal blog says whether the reader

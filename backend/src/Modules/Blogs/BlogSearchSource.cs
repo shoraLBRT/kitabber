@@ -23,7 +23,7 @@ internal sealed class BlogSearchSource(BlogsDbContext db) : IBlogSearchSource
 
     // A blog with neither a name nor a nickname has nothing to be found by; a hidden topic is not found (ADR-0176).
     private IQueryable<Subsite> Findable() =>
-        db.Subsites.AsNoTracking().Where(s => (s.Name != null || s.Nickname != null) && !s.HiddenByAdmin);
+        db.Subsites.AsNoTracking().Where(s => (s.Name != null || s.Nickname != null) && !s.HiddenByAdmin && s.FrozenAt == null);
 
     private static BlogSearchDocument Document(Subsite blog) => new(
         blog.Id,

@@ -198,6 +198,10 @@ public static class IdentityModule
         services.AddPlatformMail();
         services.AddScoped<AccountEmails>();
         services.AddScoped<AccountDeletions>();
+        // Freezing and deleting by the owner, and the erasure after the waiting period (E03-11, ADR-0180).
+        services.AddScoped<Lifecycle.AccountLifecycle>();
+        services.AddApiEndpoints<Lifecycle.AccountLifecycleEndpoints>();
+        services.AddHostedService<Lifecycle.AccountErasureService>();
         services.AddScoped<IAuthorizationHandler, ConfirmedEmailHandler>();
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, ConfirmedEmailResultHandler>();
         services.AddAuthorizationBuilder().AddPolicy(AccountPolicies.ConfirmedEmail, policy => policy

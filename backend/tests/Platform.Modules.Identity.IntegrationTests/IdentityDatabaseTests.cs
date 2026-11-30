@@ -38,8 +38,10 @@ public sealed class IdentityDatabaseTests(PostgresFixture postgres)
                 """));
         Assert.Equal(
             [
-                "created_at timestamp with time zone NO", "email character varying YES",
-                "email_confirmed_at timestamp with time zone YES", "id uuid NO", "normalized_email character varying YES",
+                "created_at timestamp with time zone NO", "deletion_content character varying YES",
+                "deletion_requested_at timestamp with time zone YES", "email character varying YES",
+                "email_confirmed_at timestamp with time zone YES", "frozen_at timestamp with time zone YES", "id uuid NO",
+                "normalized_email character varying YES",
                 "password_hash character varying YES", "session_stamp character varying YES",
             ],
             await Strings(db, """

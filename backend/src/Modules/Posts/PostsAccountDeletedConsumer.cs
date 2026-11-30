@@ -1,0 +1,49 @@
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Platform.Messaging;
+using Platform.Modules.Identity.Contracts;
+using Platform.Modules.Posts.Contracts;
+
+namespace Platform.Modules.Posts;
+
+/// <summary>
+/// Erases the posts of a deleted account (FR-ID-5, E03-11, ADR-0180) as its owner chose: with
+/// <see cref="AccountContentFates.Delete"/> every post is purged (<see cref="Post.Purge"/>) with its versions; with
+/// <see cref="AccountContentFates.Anonymize"/> the published posts stay without the author's profile (the Blogs module
+/// erases it), and only what nobody read — drafts never published and deleted posts — is purged. Each purged post is
+/// announced with <see cref="PostChanged"/> (search follows) and the cached feed pages are dropped. The changes and the
+/// inbox record are saved together after it returns (<see cref="PostsAccountDeletedConsumerDefinition"/>); a repeat
+/// purges the same posts again without harm.
+/// </summary>
+public sealed class PostsAccountDeletedConsumer(PostsDbContext db, FeedPageCache feed, TimeProvider time)
+    : IConsumer<AccountDeleted>
+{
+    public async Task Consume(ConsumeContext<AccountDeleted> context)
+    {
+        var account = context.Message.AccountId;
+        var ct = context.CancellationToken;
+        var deleteAll = context.Message.Content == AccountContentFates.Delete;
+        var posts = await db.Posts.IgnoreQueryFilters()
+            .Where(p => p.AuthorAccountId == account && (deleteAll || p.PublishedAt == null || p.DeletedAt != null))
+            .ToListAsync(ct);
+        if (posts.Count == 0)
+        {
+            return;
+        }
+
+        var now = time.GetUtcNow();
+        var ids = posts.Select(p => p.Id).ToList();
+        db.PostVersions.RemoveRange(await db.PostVersions.Where(v => ids.Contains(v.PostId)).ToListAsync(ct));
+        foreach (var post in posts)
+        {
+            post.Purge(now);
+            await context.Publish(new PostChanged(post.Id, now), ct);
+        }
+
+        await feed.InvalidateAsync(ct);
+    }
+}
+
+/// <summary>The inbox of the Posts schema for <see cref="PostsAccountDeletedConsumer"/> (ADR-0005).</summary>
+public sealed class PostsAccountDeletedConsumerDefinition
+    : ModuleConsumerDefinition<PostsAccountDeletedConsumer, PostsDbContext>;

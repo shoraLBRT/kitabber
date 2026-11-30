@@ -1896,10 +1896,23 @@
   Их собирает `AccountEventPublisher` из изменений аккаунтов перед `SaveChanges` и кладёт в outbox Identity
   (`AccountActivated` убран в #409: Blogs читает `account.created`, а до #424 дочищает очередь `account-activated`
   записью `LegacyAccountActivated`, ADR-0087 п. 9). Удаление — служба `AccountDeletions`
-  (без API: запрос, срок ожидания и восстановление — E03-11, #170); неактивированная регистрация удаляется без
+  (запрос, срок ожидания и восстановление — E03-11, #170, ниже); неактивированная регистрация удаляется без
   события. Схемы — [docs/contracts](contracts/README.md), строятся из кода (`UPDATE_CONTRACTS=1`), тест сверяет их и
   правила совместимости. Первый модуль, стирающий своё: Preferences (`AccountDeletedConsumer`, inbox в схеме
   `preferences`, миграция `AddPreferencesInbox`, модуль подключён к хосту воркеров). Остальные модули — в E03-11.
+- Заморозка и удаление аккаунта (E03-11, #170, [ADR-0180](adr/0180-account-freeze-and-deletion.md), FR-AUTH):
+  `/api/v1/account/lifecycle` — состояние, `PUT`/`DELETE /freeze`, `PUT /deletion` с `{ content: anonymize | delete }`,
+  `DELETE /deletion` — восстановление. Срок ожидания 30 дней (`AccountLifecycleRules.ErasureDelay`); стирает
+  `AccountErasureService` в хосте API (`Identity:Erasure:IntervalSeconds`, час) через `AccountDeletions`, и
+  `account.deleted` несёт `content`. Скрытие профиля — события `account.frozen` / `account.unfrozen`: Blogs ставит
+  `Subsite.FrozenAt` (404 `blogs.profile_frozen` всем, кроме владельца, блог не ищется). По `account.deleted` Blogs
+  стирает профиль личного блога (`Subsite.Erase`, 404 `blogs.profile_deleted`), прежние никнеймы и подписки в обе
+  стороны; Posts — все посты при `delete`, иначе черновики и удалённые (`Post.Purge` с версиями); Comments — отметки
+  прочтения и при `delete` превращает комментарии в заглушки; Reactions — закладки. Comments и Reactions подключены
+  к хосту воркеров. Сайт: раздел «Заморозка и удаление» в «Аккаунт и вход» (`AccountLifecycle.vue`,
+  `/bff/account-lifecycle*`), подтверждение в окне. Тесты — `AccountLifecycleTests` (Identity),
+  `ClosedProfileApiTests`, `AccountLifecycleWorkersTests`, `AccountContentErasureTests` (Blogs), `AccountLifecycle.spec.ts`,
+  `e2e/account-lifecycle.spec.ts`.
 - Вход по OpenID Connect (E18-02, [ADR-0018](adr/0018-openid-connect-provider.md), FR-ID-2): API подключает модуль
   Identity (`AddIdentityModule`, `MapIdentityEndpoints`; теперь API нужен `ConnectionStrings:Platform`). Identity —
   провайдер на OpenIddict 7: `/.well-known/openid-configuration`, `/.well-known/jwks`, `/connect/authorize`,
