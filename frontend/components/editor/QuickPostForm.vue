@@ -148,11 +148,13 @@ async function submit() {
     error.value =
       outcome.status === 'email-not-confirmed'
         ? t('editor.emailNotConfirmed')
-        : outcome.status === 'invalid'
-          ? Object.keys(outcome.errors).every((field) => field === 'blogId')
-            ? t('editor.topicUnavailable')
-            : Object.values(outcome.errors).join(' ')
-          : t('editor.publishFailed')
+        : outcome.status === 'refused'
+          ? outcome.message
+          : outcome.status === 'invalid'
+            ? Object.keys(outcome.errors).every((field) => field === 'blogId')
+              ? t('editor.topicUnavailable')
+              : Object.values(outcome.errors).join(' ')
+            : t('editor.publishFailed')
   } finally {
     publishing.value = false
   }

@@ -211,6 +211,32 @@ public sealed class JournalEntry
         };
     }
 
+    /// <summary>The kind of an entry added to or removed from a list of the antispam (E15-23, ADR-0179).</summary>
+    public const string SpamListEntryKind = "antispam_entry";
+
+    /// <summary>The kind of a change of the action of a list of the antispam (E15-23, ADR-0179).</summary>
+    public const string SpamListActionKind = "antispam_action";
+
+    /// <summary>
+    /// The line of an administrator's edit of a list of the antispam or of the vocabulary filter (E15-23, ADR-0179): an
+    /// entry added (<see cref="JournalAction.Applied"/>) or removed (<see cref="JournalAction.Lifted"/>), or the list's
+    /// action set. The reason is the list, the note the entry's value or the new action, the sanction id the entry; the
+    /// author is empty, as for a topic without an owner.
+    /// </summary>
+    public static JournalEntry OfSpamList(
+        string kind, JournalAction action, string list, string note, Guid? entryId, Guid actor, DateTimeOffset at) =>
+        new()
+        {
+            At = at,
+            ActorAccountId = actor,
+            Action = action,
+            Kind = kind,
+            AuthorAccountId = Guid.Empty,
+            Reason = list,
+            Note = note,
+            SanctionId = entryId,
+        };
+
     public static JournalEntry OfPurge(
         Guid postId, Guid author, string reason, string? note, Guid actor, DateTimeOffset at) =>
         new()

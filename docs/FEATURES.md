@@ -1783,7 +1783,10 @@
   журнала (`approved`/`rejected`, `review_post`/`review_comment`); отклонённый пост — санкция `deletion` за `spam`,
   комментарий удаляется мягко (`ICommentModeration`), одобренный задержанный при создании — оповещает как новый.
   Модераторы проверку не обходят. В тестах API проверка повторов выключена (`DuplicateMinLength` на пределе), кроме
-  `AntispamApiTests`. Очередь отдаётся страницами (`CursorPage`, `cursor`/`limit`, ADR-0175). Пробелы ADR-0172 — #538.
+  `AntispamApiTests`. Очередь отдаётся страницами (`CursorPage`, `cursor`/`limit`, ADR-0175). Пробелы ADR-0172 закрыты
+  в #538 (ADR-0179): задержанный пост не находится поиском и подсказками (`IHeldContent`, `SearchQuery.ExcludedPosts`),
+  отказ `422` сайт показывает словами сервера, правки списков пишутся в журнал модерации (`antispam_entry`,
+  `antispam_action`). Пометка «На проверке» для автора — #549.
 - Статические страницы (E15-15, #169, [ADR-0178](adr/0178-static-pages.md), FR-MOD, предложено). Новый модуль
   `Platform.Modules.Pages` (схема `pages`, таблица `revisions`, ключ `slug, number`): набор страниц в коде
   (`StaticPageCatalog`: `about`, `rules`, `privacy`, `recommendations`), каждое сохранение — новая правка, текущая —

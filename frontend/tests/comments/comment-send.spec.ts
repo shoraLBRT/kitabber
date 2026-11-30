@@ -125,6 +125,16 @@ describe('sendComment', () => {
     expect(await sendComment(thrown.api, 'p1', 'Текст', null)).toEqual({ status: 'error' })
   })
 
+  // E15-23 (ADR-0179): the antispam's refusal shows the server's neutral message under the form.
+  it('gives the neutral message of an antispam refusal', async () => {
+    const detail = 'Публикация отклонена автоматической проверкой. Измените текст и попробуйте ещё раз.'
+    const spam = client(async () => ({
+      error: { code: 'moderation.spam_rejected', detail },
+      response: { status: 422 },
+    }))
+    expect(await sendComment(spam.api, 'p1', 'Ответ', null)).toEqual({ status: 'refused', message: detail })
+  })
+
   // E11-06 (ADR-0091): the author blocked the person; another 403 stays a plain failure.
   it('tells a black list apart from other refusals', async () => {
     const blocked = client(async () => ({

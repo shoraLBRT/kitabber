@@ -9,6 +9,7 @@ using Platform.Http.Problems;
 using Platform.Http.RateLimiting;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Preferences.Contracts;
 
 namespace Platform.Modules.Search;
@@ -228,6 +229,7 @@ public sealed partial class SearchResultEndpoints : IApiEndpoints
         ISearchIndex index,
         IBlogDirectory blogs,
         IBlockList blocks,
+        IHeldContent held,
         TimeProvider time,
         HttpContext context,
         ILogger<SearchResultEndpoints> logger,
@@ -275,7 +277,8 @@ public sealed partial class SearchResultEndpoints : IApiEndpoints
                     searchOrder!.Value,
                     titlesOnly ?? false,
                     Since(searchPeriod!.Value, time.GetUtcNow()),
-                    ExcludedAccounts: [.. hiddenAuthors]),
+                    ExcludedAccounts: [.. hiddenAuthors],
+                    ExcludedPosts: await held.HeldPostsAsync(ct)),
                 ct);
         }
         catch (HttpRequestException exception)

@@ -1,7 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { createApiClient } from '../src/api/client'
-import { decisionOfKey, duration, entryProblem, reasonTitle, reviewPageSize } from '../src/api/antispam'
+import {
+  decisionOfKey,
+  duration,
+  entryProblem,
+  reasonTitle,
+  reviewPageSize,
+  spamListLine,
+} from '../src/api/antispam'
 import AntispamSection from '../src/components/AntispamSection.vue'
 import ReviewSection from '../src/components/ReviewSection.vue'
 
@@ -69,6 +76,22 @@ describe('entry checks', () => {
     expect(reasonTitle('spam_domain: spam.example')).toBe('Спам-домен: spam.example')
     expect(reasonTitle('duplicate: 3 authors')).toBe('Повтор текста у 3 авторов')
     expect(reasonTitle('something_new: x')).toBe('something_new: x')
+  })
+})
+
+// E15-23 (ADR-0179): the edits of the lists in the moderators' journal, in words.
+describe('spamListLine', () => {
+  it('words an entry added or removed and an action set, and leaves other lines alone', () => {
+    expect(
+      spamListLine({ kind: 'antispam_entry', action: 'applied', reason: 'stop_word', note: 'казино' }),
+    ).toBe('Стоп-фразы: добавлено «казино»')
+    expect(
+      spamListLine({ kind: 'antispam_entry', action: 'lifted', reason: 'spam_domain', note: 'spam.example' }),
+    ).toBe('Спам-домены: удалено «spam.example»')
+    expect(
+      spamListLine({ kind: 'antispam_action', action: 'applied', reason: 'insult', note: 'review' }),
+    ).toBe('Оскорбления: действие — на проверку')
+    expect(spamListLine({ kind: 'review_post', action: 'approved', reason: null })).toBeNull()
   })
 })
 

@@ -3,6 +3,7 @@
 // the outcome carries the post's canonical address for the page to open. A draft kept from a failed attempt comes
 // back in `draftId`, so trying again does not make a second draft. An autosaved draft (E05-22, ADR-0131) is saved
 // naming its revision: a draft another tab changed since is not overwritten (`conflict`).
+import { antispamRefusal } from './antispam'
 import type { ApiClient } from './client'
 import { postPath, type CommentPolicy, type Post } from './posts'
 import type { PostDocument } from '../editor/document'
@@ -28,6 +29,8 @@ export type PublishOutcome =
   | { status: 'published'; post: Post; path: string }
   | { status: 'invalid'; errors: Record<string, string>; draftId: string | null; revision?: number | null }
   | { status: 'email-not-confirmed'; draftId: string; revision?: number | null }
+  /** The antispam turned the post down (ADR-0172): the server's neutral message; the draft is kept. */
+  | { status: 'refused'; message: string; draftId: string; revision?: number | null }
   | { status: 'conflict'; draftId: string }
   | { status: 'unauthorized' }
   | { status: 'error'; draftId: string | null; revision?: number | null }
@@ -80,6 +83,8 @@ export async function publishPost(client: ApiClient, input: PublishInput): Promi
         return { status: 'email-not-confirmed', draftId, revision }
       if (status === 400)
         return { status: 'invalid', errors: fieldErrors(published.error), draftId, revision }
+      const spam = antispamRefusal(status, published.error)
+      if (spam) return { status: 'refused', message: spam, draftId, revision }
       return { status: 'error', draftId, revision }
     }
 
