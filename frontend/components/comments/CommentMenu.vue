@@ -5,7 +5,7 @@
 // «Редактировать» is passed on (`edit`): the comment opens its text in a form. «Заблокировать автора» (E11-06,
 // ADR-0091) asks first in BlockDialog and says once the author is blocked (`blocked`). «Скопировать ссылку» (E09-07,
 // ADR-0107) copies the comment's permanent link (`link`) and says so in a toast. «В закладки» (E10-07) is passed on
-// (`bookmark`).
+// (`bookmark`), and so are the post author's «Закрепить» / «Открепить» (`pin`, E09-12, ADR-0167).
 import { Ellipsis } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
 import type { BookmarkState } from '../../api/bookmarks'
@@ -47,7 +47,7 @@ const shown = computed(() => {
   return props.items.map((item) => (item.id === 'bookmark' ? bookmarkItem(bookmark()) : item))
 })
 
-const emit = defineEmits<{ edit: []; blocked: []; bookmark: [] }>()
+const emit = defineEmits<{ edit: []; blocked: []; bookmark: []; pin: [pinned: boolean] }>()
 
 const label = t('comments.menu')
 const toast = useToast()
@@ -70,6 +70,7 @@ async function choose(id: string) {
   if (action === 'copy-link') {
     if (props.link) void copyCommentLink(props.link, toast)
   } else if (action === 'bookmark') emit('bookmark')
+  else if (action === 'pin' || action === 'unpin') emit('pin', action === 'pin')
   else if (action === 'delete') confirmOpen.value = true
   else if (action === 'block') blockOpen.value = true
   else emit('edit')

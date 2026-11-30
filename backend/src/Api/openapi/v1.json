@@ -5356,6 +5356,124 @@
         }
       }
     },
+    "/api/v1/comments/{id}/pin": {
+      "put": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Pins a comment under the post at the top of its comments, unpinning the previous one",
+        "operationId": "PinComment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Takes the pin off a comment of the post's author's post",
+        "operationId": "UnpinComment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comments/popular": {
       "get": {
         "tags": [
@@ -9058,7 +9176,8 @@
           "replies",
           "authorBlocked",
           "attachments",
-          "mentions"
+          "mentions",
+          "pinned"
         ],
         "type": "object",
         "properties": {
@@ -9143,6 +9262,9 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/CommentMentionView"
             }
+          },
+          "pinned": {
+            "type": "boolean"
           }
         }
       },
@@ -10686,6 +10808,10 @@
               "null",
               "string"
             ]
+          },
+          "postAuthor": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

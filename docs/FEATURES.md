@@ -1259,6 +1259,13 @@
   `/bff/post-participants` (участники первыми, затем поиск блогов, до 8), `CommentMentionSuggest.vue` в форме и правке,
   ссылки в `CommentItem.vue`. Тесты: `CommentMentionsTests`, `CommentMentionApiTests`, `NotificationRulesTests`,
   `NotificationGenerationTests`, `tests/comments/CommentMentions.spec.ts`, `e2e/comment-mentions.spec.ts`.
+- Закреплённый комментарий (E09-12, #156, [ADR-0167](adr/0167-pinned-comment.md), FR-COMMENT, предложено,
+  [docs/ui/comments.md](ui/comments.md)): колонка `comments.comments.pinned_at` (миграция `AddCommentPins`);
+  `PUT`/`DELETE /api/v1/comments/{id}/pin` (204) — только автор поста (через `IPostDirectory`, `comments.not_post_author`),
+  только комментарий первого уровня (`comments.pin_not_top_level`) и не удалённый (`comments.pin_deleted`), новый закреп
+  снимает прежний; удаление комментария снимает отметку. `CommentTree.Sorted` ставит закреплённую ветку первой в обоих
+  порядках, `CommentView.pinned`, `OwnCommentsView.postAuthor`. Клиент: «Закрепить»/«Открепить» в меню «…» автора поста
+  (BFF `/bff/comment-pin`), пометка «Закреплено автором», ветка переносится наверх сразу. Без события реального времени.
 - Учёт просмотров (E07-06, #70, [ADR-0071](adr/0071-post-view-counting.md), FR-POST): в модуле Posts счётчики
   `view_count` и `impression_count` у поста, таблицы `posts.post_views` (пост, вид, зритель, сутки UTC) и
   `posts.view_salts` (секрет суток для псевдонима гостя, прошлые удаляются). `POST /api/v1/posts/{id}/open`,

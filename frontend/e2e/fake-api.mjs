@@ -1182,7 +1182,7 @@ function commentTree(request, response, url) {
     if (!posts.some((item) => item.id === postId) && !written.has(postId))
       return send(response, 404, { status: 404, code: 'comments.post_not_found' })
     const ordered = comments.filter((comment) => comment.postId === postId)
-    const shown = sortedThreads(shownComments(ordered, 0, levels), sort)
+    const shown = withCommentPin(request, sortedThreads(shownComments(ordered, 0, levels), sort), postId)
     const closed = commentsClosed(written.get(postId), subject(request))
     return send(response, 200, { postId, maxDepth: 8, comments: shown, closed })
   }
@@ -1323,10 +1323,48 @@ function visitComments(request, response, postId) {
 function ownComments(request, response, postId) {
   const account = subject(request)
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
-  if (!posts.some((item) => item.id === postId) && written.get(postId)?.status !== 'published')
+  const post = posts.find((item) => item.id === postId) ?? written.get(postId)
+  if (post?.status !== 'published')
     return send(response, 404, { status: 404, code: 'comments.post_not_found' })
   const ids = comments.filter((c) => c.postId === postId && c.authorAccountId === account).map((c) => c.id)
-  return send(response, 200, { postId, ids, closed: commentsClosed(written.get(postId), account) })
+  const closed = commentsClosed(written.get(postId), account)
+  return send(response, 200, { postId, ids, closed, postAuthor: post.authorAccountId === account })
+}
+
+// The pinned comment (E09-12, ADR-0167): PUT and DELETE /api/v1/comments/{id}/pin by the post's author, of a comment
+// under the post itself, with the API's refusals. The pins are kept per client address (`x-forwarded-for`), as the
+// posts' pins are, so parallel tests never see each other's: the tree puts the pinned thread first, marked `pinned`.
+const commentPins = new Map() // client address -> Map(post id -> comment id)
+
+function withCommentPin(request, shown, postId) {
+  const pinned = commentPins.get(clientOf(request))?.get(postId)
+  const marked = shown.map((comment) => ({ ...comment, pinned: comment.id === pinned }))
+  const at = marked.findIndex((comment) => comment.pinned && comment.depth === 1)
+  if (at < 0) return marked
+  let end = at + 1
+  while (end < marked.length && marked[end].depth > 1) end++
+  return [...marked.slice(at, end), ...marked.slice(0, at), ...marked.slice(end)]
+}
+
+function pinComment(request, response, id) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const comment = findComment(id)
+  const post = comment && (posts.find((item) => item.id === comment.postId) ?? written.get(comment.postId))
+  if (!comment || post?.status !== 'published')
+    return send(response, 404, { status: 404, code: 'comments.comment_not_found' })
+  if (post.authorAccountId !== account)
+    return send(response, 403, { status: 403, code: 'comments.not_post_author' })
+  const client = clientOf(request)
+  const own = commentPins.get(client) ?? new Map()
+  if (request.method === 'DELETE') {
+    if (own.get(comment.postId) === id) own.delete(comment.postId)
+  } else {
+    if (comment.depth !== 1) return send(response, 409, { status: 409, code: 'comments.pin_not_top_level' })
+    own.set(comment.postId, id)
+  }
+  commentPins.set(client, own)
+  return send(response, 204)
 }
 
 async function changeComment(request, response, id) {
@@ -3991,6 +4029,9 @@ createServer(async (request, response) => {
     return popularComments(request, response, url)
   const [, commentedBlog] = url.pathname.match(/^\/api\/v1\/comments\/blogs\/([^/]+)$/) ?? []
   if (commentedBlog && request.method === 'GET') return blogComments(request, response, url, commentedBlog)
+  const [, pinnedComment] = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)\/pin$/) ?? []
+  if (pinnedComment && ['PUT', 'DELETE'].includes(request.method))
+    return pinComment(request, response, pinnedComment)
   const [, changed] = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)$/) ?? []
   if (changed && ['PATCH', 'DELETE'].includes(request.method))
     return changeComment(request, response, changed)

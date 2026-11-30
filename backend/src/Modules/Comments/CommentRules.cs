@@ -55,6 +55,32 @@ public static class CommentRules
             : edit && now >= EditableUntil(comment, window) ? CommentChange.EditClosed
             : CommentChange.Allowed;
     }
+
+    /// <summary>
+    /// Whether <paramref name="comment"/> may be pinned at the top of its post's comments (E09-12, ADR-0167): only a
+    /// comment under the post itself — a reply stays in its thread — and not a deleted one, the stub of its replies.
+    /// Who pins (the post's author only) is the endpoint's check: the post is another module's.
+    /// </summary>
+    public static CommentPin PinProblem(Comment comment)
+    {
+        ArgumentNullException.ThrowIfNull(comment);
+        return comment.IsDeleted ? CommentPin.Deleted
+            : comment.Depth != 1 ? CommentPin.NotTopLevel
+            : CommentPin.Allowed;
+    }
+}
+
+/// <summary>Whether a comment may be pinned (E09-12, ADR-0167).</summary>
+public enum CommentPin
+{
+    /// <summary>The comment may be pinned.</summary>
+    Allowed,
+
+    /// <summary>A reply to a comment is not pinned: only a comment under the post itself.</summary>
+    NotTopLevel,
+
+    /// <summary>A deleted comment, the stub of its replies, is not pinned.</summary>
+    Deleted,
 }
 
 /// <summary>Whether a change of a comment by an account is allowed (E09-05, ADR-0059).</summary>

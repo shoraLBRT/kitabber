@@ -27,6 +27,7 @@ import {
   withoutComment,
   withDeleted,
   withEdited,
+  withPinned,
   type Comment,
   type CommentArrival,
   type CommentAttachmentInput,
@@ -90,9 +91,11 @@ async function arrival(postId: string, commentId: string): Promise<CommentArriva
   }
 }
 
-async function ownComments(postId: string): Promise<{ ids: string[]; closed?: CommentsClosed | null }> {
+type OwnComments = { ids: string[]; closed?: CommentsClosed | null; postAuthor?: boolean }
+
+async function ownComments(postId: string): Promise<OwnComments> {
   try {
-    return await $fetch<{ ids: string[]; closed?: CommentsClosed | null }>('/bff/own-comments', {
+    return await $fetch<OwnComments>('/bff/own-comments', {
       query: { postId },
     })
   } catch {
@@ -116,6 +119,8 @@ export function useComments(postId: () => string, branchId: () => string | null 
   // The own comments are known (E11-06): only then may someone else's comment offer «Заблокировать автора», so the
   // person's own comment never does while they are read.
   const ownRead = ref(false)
+  // The person wrote the post (E09-12, ADR-0167): the comments under it take «Закрепить» and «Открепить».
+  const postAuthor = ref(false)
   const sort = ref<CommentSort>('popular')
   // A phone reads fewer levels and opens a deeper branch on its own screen (E09-06); known once the page is shown.
   const phone = ref(false)
@@ -225,9 +230,10 @@ export function useComments(postId: () => string, branchId: () => string | null 
 
   async function addOwn() {
     if (!account.value.signedIn) return
-    const { ids, closed } = await ownComments(postId())
+    const { ids, closed, postAuthor: author } = await ownComments(postId())
     own.value = { ...own.value, ...Object.fromEntries(ids.map((id) => [id, true as const])) }
     ownRead.value = true
+    postAuthor.value = author === true
     // The person's own answer to who may write (ADR-0150) replaces the tree's, read without their token.
     if (closed !== undefined && state.value.status === 'found') state.value = { ...state.value, closed }
   }
@@ -276,6 +282,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
       authorBlocked: false,
       attachments: localAttachments(drafts),
       mentions: {},
+      pinned: false,
     }
     failures.value = Object.fromEntries(Object.entries(failures.value).filter(([key]) => key !== target))
     pending.value = { ...pending.value, [local.id]: true }
@@ -335,6 +342,20 @@ export function useComments(postId: () => string, branchId: () => string | null 
     return true
   }
 
+  /**
+   * Pins a comment at the top (`pinned`) or takes the pin off (E09-12, ADR-0167), for the post's author; `false` when
+   * the server did not. The pinned thread moves first at once; an unpinned one keeps its place until the next read.
+   */
+  async function pin(id: string, pinned: boolean): Promise<boolean> {
+    try {
+      await $fetch('/bff/comment-pin', { method: pinned ? 'PUT' : 'DELETE', query: { id } })
+    } catch {
+      return false
+    }
+    update((comments) => withPinned(comments, pinned ? id : null))
+    return true
+  }
+
   function dismiss(target: FormTarget) {
     failures.value = Object.fromEntries(Object.entries(failures.value).filter(([key]) => key !== target))
   }
@@ -364,6 +385,8 @@ export function useComments(postId: () => string, branchId: () => string | null 
     failures,
     own,
     ownRead,
+    postAuthor,
+    pin,
     sort,
     phone,
     blocked,

@@ -51,6 +51,9 @@ const props = withDefaults(
     own?: Readonly<Record<string, true>>
     edit?: (id: string, text: string) => Promise<string | null>
     remove?: (id: string) => Promise<boolean>
+    /** The reader wrote the post (E09-12, ADR-0167): the comments' menus offer «Закрепить» and «Открепить». */
+    postAuthor?: boolean
+    pin?: (id: string, pinned: boolean) => Promise<boolean>
     /** Where a deep branch opens on its own screen (a phone, E09-06); `null` reads it in place. */
     branchLink?: ((commentId: string) => string) | null
     /** The tree is one branch on its own screen (E09-06): no heading, no order, no form under the post. */
@@ -84,6 +87,8 @@ const props = withDefaults(
     own: () => ({}),
     edit: async () => t('comments.editFailed'),
     remove: async () => false,
+    postAuthor: false,
+    pin: async () => false,
     branchLink: null,
     branch: false,
     likes: null,
@@ -136,6 +141,8 @@ provide(commentTreeKey, {
   now,
   edit: (id, text) => props.edit(id, text),
   remove: (id) => props.remove(id),
+  postAuthor: toRef(props, 'postAuthor'),
+  pin: (id, pinned) => props.pin(id, pinned),
   more: (commentId) => emit('more', commentId),
   send: (text, parentId, attachments) => emit('send', text, parentId, attachments),
   upload: (file, kind) => props.upload(file, kind),
