@@ -78,7 +78,24 @@ public static class CommentTree
             return [];
         }
 
-        var removed = new List<Comment> { thread[at] };
+        return WithEmptyStubsAbove(thread, at, [thread[at]]);
+    }
+
+    /// <summary>
+    /// Deletes <paramref name="commentId"/> with every reply under it from <paramref name="thread"/>, the comments of its
+    /// thread in the order of the tree (E09-13, ADR-0184), and gives the comments to remove from the database: the
+    /// comment, its replies at any depth, and each stub above it that is left with no replies (ADR-0059).
+    /// </summary>
+    public static IReadOnlyList<Comment> DeleteThread(IReadOnlyList<Comment> thread, Guid commentId)
+    {
+        ArgumentNullException.ThrowIfNull(thread);
+        var at = thread.Select((c, i) => (c, i)).Single(x => x.c.Id == commentId).i;
+        return WithEmptyStubsAbove(thread, at, [thread[at], .. Under(thread, at)]);
+    }
+
+    // The comments `removed` from under the comment at `at` and up, with each stub above it they leave with no replies.
+    private static List<Comment> WithEmptyStubsAbove(IReadOnlyList<Comment> thread, int at, List<Comment> removed)
+    {
         var byId = thread.ToDictionary(c => c.Id);
         for (var parentId = thread[at].ParentId; parentId is { } id && byId.TryGetValue(id, out var parent);)
         {

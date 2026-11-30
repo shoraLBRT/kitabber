@@ -420,6 +420,51 @@ export async function deleteComment(client: ApiClient, id: string): Promise<numb
 }
 
 /**
+ * Deletes a comment with every reply under it (E09-13, ADR-0184): DELETE /comments/{id}/thread, for the post's author
+ * only; the status of the API, 0 when it could not be reached.
+ */
+export async function deleteCommentThread(client: ApiClient, id: string): Promise<number> {
+  try {
+    const { response } = await client.DELETE('/api/v1/comments/{id}/thread', { params: { path: { id } } })
+    return response.status
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * The comments after the post's author deleted the thread of `id`, as the server does it (E09-13, ADR-0184): the
+ * comment and every reply under it go, each comment above counts their number less, and each stub above left with no
+ * replies goes too (ADR-0059).
+ */
+export function withoutThread(comments: readonly Comment[], id: string): Comment[] {
+  const deleted = comments.find((comment) => comment.id === id)
+  if (!deleted) return [...comments]
+  const byId = new Map(comments.map((comment) => [comment.id, comment]))
+  const under = (comment: Comment): boolean => {
+    for (let parentId = comment.parentId; parentId !== null;) {
+      if (parentId === id) return true
+      parentId = byId.get(parentId)?.parentId ?? null
+    }
+    return false
+  }
+  const gone = 1 + deleted.replies
+  const above = deleted.parentId === null ? new Set<string>() : ancestors(comments, deleted.parentId)
+  let rest = comments
+    .filter((comment) => comment.id !== id && !under(comment))
+    .map((comment) =>
+      above.has(comment.id) ? { ...comment, replies: Math.max(0, comment.replies - gone) } : comment,
+    )
+  for (let parentId = deleted.parentId; parentId !== null;) {
+    const parent = rest.find((comment) => comment.id === parentId)
+    if (!parent?.deleted || parent.replies > 0) break
+    rest = withoutComment(rest, parent.id)
+    parentId = parent.parentId
+  }
+  return rest
+}
+
+/**
  * Pins a comment at the top of its post's comments or takes the pin off (E09-12, ADR-0167): PUT or DELETE
  * /comments/{id}/pin, for the post's author only; the status of the API, 0 when it could not be reached.
  */

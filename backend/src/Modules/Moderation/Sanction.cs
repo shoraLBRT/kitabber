@@ -211,6 +211,29 @@ public sealed class JournalEntry
         };
     }
 
+    /// <summary>The kind of a thread of comments the post's author deleted under their post (E09-13, ADR-0184).</summary>
+    public const string CommentThreadKind = "comment_thread_delete";
+
+    /// <summary>
+    /// The line of a thread of comments the post's author deleted under their post (E09-13, ADR-0184): the actor and the
+    /// author are the post's author, the sanction id is the comment whose thread went, the note how many comments went.
+    /// </summary>
+    public static JournalEntry OfCommentThread(Comments.Contracts.CommentThreadDeleted deleted)
+    {
+        ArgumentNullException.ThrowIfNull(deleted);
+        return new()
+        {
+            At = deleted.OccurredAt,
+            ActorAccountId = deleted.PostAuthorAccountId,
+            Action = JournalAction.Applied,
+            Kind = CommentThreadKind,
+            PostId = deleted.PostId,
+            AuthorAccountId = deleted.PostAuthorAccountId,
+            Note = $"комментариев: {deleted.Count}",
+            SanctionId = deleted.CommentId,
+        };
+    }
+
     /// <summary>The kind of an entry added to or removed from a list of the antispam (E15-23, ADR-0179).</summary>
     public const string SpamListEntryKind = "antispam_entry";
 

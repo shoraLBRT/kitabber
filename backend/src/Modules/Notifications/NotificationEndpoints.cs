@@ -148,6 +148,7 @@ public sealed class NotificationEndpoints : IApiEndpoints
         NotificationType.TopicMerged => "topic_merged",
         NotificationType.TopicOwnerAssigned => "topic_owner_assigned",
         NotificationType.TopicOwnerRemoved => "topic_owner_removed",
+        NotificationType.CommentThreadDeleted => "comment_thread_deleted",
         _ => type.ToString().ToLowerInvariant(),
     };
 

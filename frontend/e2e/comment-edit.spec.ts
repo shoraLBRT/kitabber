@@ -48,7 +48,7 @@ async function openMenu(page: Page, comment: Locator) {
 
 async function deleteComment(page: Page, comment: Locator) {
   const items = await openMenu(page, comment)
-  await press(items.filter({ hasText: 'Удалить' }))
+  await press(items.filter({ hasText: /^\s*Удалить\s*$/ }))
   const dialog = page.getByRole('dialog', { name: 'Удалить комментарий?' })
   await expect(dialog).toBeVisible()
   await press(dialog.getByRole('button', { name: 'Удалить' }))
@@ -69,12 +69,14 @@ test.describe('правка и удаление комментария', () => {
     await expect(foreign.locator(':scope > .comment__head').getByTestId('comment-edited')).toHaveText(
       '· изменено',
     )
-    // Анна wrote the post, so a comment under it also takes «Закрепить» (E09-12): e2e/comment-pin.spec.ts.
+    // Анна wrote the post, so a comment under it also takes «Закрепить» (E09-12): e2e/comment-pin.spec.ts; and her own
+    // comment with replies takes «Удалить ветку» (E09-13): e2e/comment-thread.spec.ts.
     await expect(await openMenu(page, own)).toHaveText([
       'Скопировать ссылку',
       'В закладки',
       'Закрепить',
       'Удалить',
+      'Удалить ветку',
     ])
     await expectNoHorizontalScroll(page)
   })

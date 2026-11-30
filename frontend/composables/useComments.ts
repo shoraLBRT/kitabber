@@ -28,6 +28,7 @@ import {
   withDeleted,
   withEdited,
   withPinned,
+  withoutThread,
   type Comment,
   type CommentArrival,
   type CommentAttachmentInput,
@@ -352,6 +353,20 @@ export function useComments(postId: () => string, branchId: () => string | null 
   }
 
   /**
+   * Deletes a comment with every reply under it (E09-13, ADR-0184), for the post's author; `false` when the server did
+   * not. The thread goes from the page at once.
+   */
+  async function removeThread(id: string): Promise<boolean> {
+    try {
+      await $fetch('/bff/comment-thread', { method: 'DELETE', query: { id } })
+    } catch {
+      return false
+    }
+    update((comments) => withoutThread(comments, id))
+    return true
+  }
+
+  /**
    * Pins a comment at the top (`pinned`) or takes the pin off (E09-12, ADR-0167), for the post's author; `false` when
    * the server did not. The pinned thread moves first at once; an unpinned one keeps its place until the next read.
    */
@@ -396,6 +411,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
     ownRead,
     postAuthor,
     pin,
+    removeThread,
     sort,
     phone,
     blocked,

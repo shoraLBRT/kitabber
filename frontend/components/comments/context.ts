@@ -80,6 +80,8 @@ export type CommentTreeContext = {
   postAuthor: Readonly<Ref<boolean>>
   /** Pins a comment at the top or takes the pin off: `false` when it failed. */
   pin: (id: string, pinned: boolean) => Promise<boolean>
+  /** Deletes a comment with every reply under it, for the post's author (E09-13): `false` when it failed. */
+  removeThread: (id: string) => Promise<boolean>
   /** Forgets a failure once its form has shown it. */
   dismiss: (target: FormTarget) => void
   /** The reader may block the authors of others' comments (E11-06): signed in, with the own comments read. */

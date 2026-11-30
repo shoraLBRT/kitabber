@@ -66,6 +66,12 @@ public enum NotificationType
 
     /// <summary>The administration gave the recipient's topic to another owner (E15-12, ADR-0176); no actor is named.</summary>
     TopicOwnerRemoved = 17,
+
+    /// <summary>
+    /// The post's author deleted a thread under their post with the recipient's comment in it (E09-13, ADR-0184); the
+    /// actor is the post's author, the post is named, the deleted comment is not.
+    /// </summary>
+    CommentThreadDeleted = 18,
 }
 
 /// <summary>

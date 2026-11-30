@@ -140,6 +140,11 @@ function remove() {
   return tree.remove(comment.value.id)
 }
 
+// The post's author deletes the comment with every reply under it (E09-13, ADR-0184).
+function removeThread() {
+  return tree.removeThread(comment.value.id)
+}
+
 // The post's author pins the comment at the top or takes the pin off (E09-12, ADR-0167), and is told how it went.
 async function pin(pinned: boolean) {
   const done = await tree.pin(comment.value.id, pinned)
@@ -235,6 +240,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         v-if="menuItems.length > 0"
         :items="menuItems"
         :remove="remove"
+        :remove-thread="removeThread"
         :author="blockable"
         :link="link"
         :bookmark="bookmarkOf"

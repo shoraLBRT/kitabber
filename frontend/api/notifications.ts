@@ -174,6 +174,8 @@ export function actionText(
       return t('notifications.postMention')
     case 'post_reply':
       return t('notifications.postReply')
+    case 'comment_thread_deleted':
+      return t('notifications.commentThreadDeleted')
     default:
       return t('notifications.unknownType')
   }

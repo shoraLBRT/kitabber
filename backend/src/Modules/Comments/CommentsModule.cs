@@ -31,6 +31,7 @@ public static class CommentsModule
         builder.Services.AddScoped<ICommentModeration, CommentModeration>();
         builder.Services.AddApiEndpoints<CommentEndpoints>();
         builder.Services.AddApiEndpoints<CommentPinEndpoints>();
+        builder.Services.AddApiEndpoints<CommentThreadEndpoints>();
         builder.Services.AddScoped<PopularCommentsCache>();
         builder.Services.AddApiEndpoints<PopularCommentEndpoints>();
         builder.Services.AddApiEndpoints<CommentVisitEndpoints>();

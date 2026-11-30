@@ -324,6 +324,30 @@ public static class NotificationRules
     }
 
     /// <summary>
+    /// The notifications of a thread the post's author deleted (E09-13, ADR-0184): each author of a deleted comment once,
+    /// named the post's author and pointed at the post, never at the comment that is gone. The key is the thread, so a
+    /// repeated event notifies once.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForCommentThreadDeleted(CommentThreadDeleted deleted)
+    {
+        ArgumentNullException.ThrowIfNull(deleted);
+        var key = $"comment-thread:{deleted.CommentId:N}";
+        return
+        [
+            .. deleted.AuthorAccountIds
+                .Where(author => author != deleted.PostAuthorAccountId)
+                .Distinct()
+                .Select(author => new NotificationDraft(
+                    author,
+                    NotificationType.CommentThreadDeleted,
+                    deleted.PostAuthorAccountId,
+                    key,
+                    deleted.OccurredAt,
+                    deleted.PostId)),
+        ];
+    }
+
+    /// <summary>
     /// The notifications of an administrator's action on a topic (E15-12, ADR-0176), from the administration with no
     /// actor named: the owner of a merged topic learns where it went; when a topic changes hands, the new owner and the
     /// former one learn it. Hiding, showing and renaming notify no one. The key is the action, so a repeated event

@@ -50,6 +50,7 @@ const {
   ownRead,
   postAuthor,
   pin,
+  removeThread,
   sort,
   phone,
   retry,
@@ -220,6 +221,7 @@ onMounted(() => {
     :remove="remove"
     :post-author="postAuthor"
     :pin="pin"
+    :remove-thread="removeThread"
     :branch-link="branchLink"
     :branch="branchId !== null"
     :likes="likes"

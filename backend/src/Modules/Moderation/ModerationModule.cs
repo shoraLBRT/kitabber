@@ -15,7 +15,8 @@ namespace Platform.Modules.Moderation;
 /// The Moderation module in the API host (E15-04, ADR-0169): the sanctions of posts and their API, the journal of the
 /// moderators' actions, the posts removed from the feeds for the Posts module (<see cref="IFeedExclusionSource"/>) and
 /// the outbox of <see cref="PostSanctioned"/> and <see cref="PostSanctionLifted"/>. In the workers host its consumer
-/// journals the administrators' actions on topics (<see cref="TopicJournalConsumer"/>).
+/// journals the administrators' actions on topics (<see cref="TopicJournalConsumer"/>) and the threads of comments the
+/// posts' authors deleted (<see cref="CommentThreadJournalConsumer"/>).
 /// </summary>
 public static class ModerationModule
 {
@@ -69,6 +70,7 @@ public static class ModerationModule
     {
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<TopicJournalConsumer, TopicJournalConsumerDefinition>();
+        bus.AddConsumer<CommentThreadJournalConsumer, CommentThreadJournalConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<ModerationDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

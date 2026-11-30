@@ -1266,6 +1266,15 @@
   снимает прежний; удаление комментария снимает отметку. `CommentTree.Sorted` ставит закреплённую ветку первой в обоих
   порядках, `CommentView.pinned`, `OwnCommentsView.postAuthor`. Клиент: «Закрепить»/«Открепить» в меню «…» автора поста
   (BFF `/bff/comment-pin`), пометка «Закреплено автором», ветка переносится наверх сразу. Без события реального времени.
+- Удаление ветки автором поста (E09-13, #172, [ADR-0184](adr/0184-comment-thread-deletion.md), FR-COMMENT, частично
+  предложено, [docs/ui/comments.md](ui/comments.md)): `DELETE /api/v1/comments/{id}/thread` (204) — только автор поста
+  (`comments.not_post_author`), незабаненный; `CommentTree.DeleteThread` удаляет комментарий любого уровня со всеми
+  ответами и опустевшими заглушками выше. Событие `CommentThreadDeleted` (outbox Comments): `CommentThreadJournalConsumer`
+  пишет строку `comment_thread_delete` в журнал модераторов, Notifications шлёт `comment_thread_deleted` авторам
+  удалённых комментариев (ссылка на пост). Клиент: «Удалить ветку» в меню «…» (BFF `/bff/comment-thread`) с
+  подтверждением, ветка уходит со страницы сразу. Тесты: `CommentThreadDeleteTests`, `CommentThreadApiTests`,
+  `CommentThreadDeletedWorkersTests`, `NotificationRulesTests`, `tests/comments/CommentThread.spec.ts`,
+  `e2e/comment-thread.spec.ts`.
 - Учёт просмотров (E07-06, #70, [ADR-0071](adr/0071-post-view-counting.md), FR-POST): в модуле Posts счётчики
   `view_count` и `impression_count` у поста, таблицы `posts.post_views` (пост, вид, зритель, сутки UTC) и
   `posts.view_salts` (секрет суток для псевдонима гостя, прошлые удаляются). `POST /api/v1/posts/{id}/open`,
