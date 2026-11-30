@@ -132,8 +132,8 @@ public sealed class CommentMentionApiTests(CommentsApi api) : IClassFixture<Comm
             Assert.Equal(HttpStatusCode.OK, added.StatusCode);
 
             var mentioned = await WaitForAsync(events, e => e.CommentId == id);
-            Assert.Equal((post.Id, _author, [_boris]), (mentioned.PostId, mentioned.AuthorAccountId,
-                mentioned.MentionedAccountIds.ToArray()));
+            Assert.Equal((post.Id, _author), (mentioned.PostId, mentioned.AuthorAccountId));
+            Assert.Equal([_boris], mentioned.MentionedAccountIds);
             await Task.Delay(500, Ct);
             Assert.Single(events, e => e.CommentId == id);
         }
@@ -147,7 +147,7 @@ public sealed class CommentMentionApiTests(CommentsApi api) : IClassFixture<Comm
     public async Task ParticipantsAreThePostsAuthorThenTheLatestCommentersWithoutTheReaderAndTheBlocked()
     {
         var post = await SavePostAsync();
-        var carol = await SaveConfirmedAccountAsync(4, $"carol{Guid.NewGuid():N}"[..20] + "@example.com");
+        var carol = await SaveConfirmedAccountAsync(4, $"carol{Guid.NewGuid():N}@example.com");
         await CreateAsync(post.Id, "Первый", _anna);
         await CreateAsync(post.Id, "Второй", _boris);
         await CreateAsync(post.Id, "Мой", carol);
@@ -223,7 +223,7 @@ public sealed class CommentMentionApiTests(CommentsApi api) : IClassFixture<Comm
     private async Task<Post> SavePostAsync()
     {
         var now = api.Time.GetUtcNow();
-        var post = Post.CreateDraft(Guid.CreateVersion7(now), _author, "Пост", PostFactory.Body("Текст поста."), now);
+        var post = Post.CreateDraft(_author, _authorBlog.Id, "Пост", PostFactory.Body("Текст поста."), now);
         post.Publish(now);
         await api.SaveAsync<PostsDbContext>(post);
         api.Time.Advance(TimeSpan.FromSeconds(1));
