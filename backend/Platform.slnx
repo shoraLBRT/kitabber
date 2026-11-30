@@ -58,6 +58,12 @@
   <Folder Name="/src/Modules/Notifications/">
     <Project Path="src/Modules/Notifications/Platform.Modules.Notifications.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Moderation.Contracts/">
+    <Project Path="src/Modules/Moderation.Contracts/Platform.Modules.Moderation.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Moderation/">
+    <Project Path="src/Modules/Moderation/Platform.Modules.Moderation.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Notifications.Contracts/">
     <Project Path="src/Modules/Notifications.Contracts/Platform.Modules.Notifications.Contracts.csproj" />
   </Folder>
@@ -117,6 +123,7 @@
     <Project Path="tests/Platform.Modules.Editor.Tests/Platform.Modules.Editor.Tests.csproj" />
     <Project Path="tests/Platform.Modules.FeatureFlags.IntegrationTests/Platform.Modules.FeatureFlags.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Identity.IntegrationTests/Platform.Modules.Identity.IntegrationTests.csproj" />
+    <Project Path="tests/Platform.Modules.Moderation.IntegrationTests/Platform.Modules.Moderation.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Notifications.IntegrationTests/Platform.Modules.Notifications.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Polls.IntegrationTests/Platform.Modules.Polls.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Posts.IntegrationTests/Platform.Modules.Posts.IntegrationTests.csproj" />

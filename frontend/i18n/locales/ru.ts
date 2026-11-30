@@ -1107,6 +1107,22 @@ export default {
     subscriptionPost: 'опубликовал новый пост',
     topicTransferOffer: 'предлагает вам тему',
     unknownType: 'что-то сделал',
+    moderation: 'Модерация',
+    sanction: {
+      feed_exclusion: 'убрала ваш пост из лент',
+      topic_removal: 'убрала ваш пост из темы в ваш блог',
+      unpublishing: 'сняла ваш пост с публикации',
+      deletion: 'удалила ваш пост',
+      purge: 'окончательно удалила ваш пост',
+    },
+    sanctionLifted: {
+      feed_exclusion: 'вернула ваш пост в ленты',
+      topic_removal: 'вернула ваш пост в тему',
+      unpublishing: 'вернула ваш пост в публикацию',
+      deletion: 'восстановила ваш пост',
+    },
+    sanctionChanged: 'изменила статус вашего поста',
+    reason: 'Причина: {reason}.',
     others: 'и ещё {count}',
     grouped: {
       postComment: 'прокомментировали ваш пост',

@@ -80,7 +80,7 @@ public sealed class Post
     public Guid? RepostOfPostId { get; init; }
 
     /// <summary>What the reposter wrote over the repost; <c>null</c> without a text and for an ordinary post.</summary>
-    public string? RepostText { get; init; }
+    public string? RepostText { get; private set; }
 
     public bool IsRepost => RepostOfPostId is not null;
 
@@ -138,7 +138,22 @@ public sealed class Post
     /// <summary>Who may write comments under the post (E05-24, ADR-0150); the Comments module enforces it.</summary>
     public PostCommentPolicy CommentPolicy { get; private set; } = PostCommentPolicy.Everyone;
 
+    /// <summary>
+    /// When a moderator took the post off (E15-04, ADR-0169); <c>null</c> otherwise. While it is set, the author cannot
+    /// publish the draft: only lifting the sanction does.
+    /// </summary>
+    public DateTimeOffset? ModerationHeldAt { get; private set; }
+
+    /// <summary>
+    /// The topic a moderator removed the post from (E15-04, ADR-0169); the author may not move it back there while the
+    /// sanction holds. <c>null</c> otherwise.
+    /// </summary>
+    public Guid? BarredBlogId { get; private set; }
+
     public bool IsDeleted => DeletedAt is not null;
+
+    /// <summary>Whether a moderator took the post off and the author cannot publish it (ADR-0169).</summary>
+    public bool IsHeldByModeration => ModerationHeldAt is not null;
 
     /// <summary>
     /// Whether the author took the published post off (E07-08, ADR-0155): a draft again, one that was published. Its
@@ -322,6 +337,59 @@ public sealed class Post
     {
         DeletedAt ??= now;
         PinnedAt = null;
+    }
+
+    /// <summary>
+    /// A moderator takes the published post off (E15-04, ADR-0169): as <see cref="Unpublish"/>, and the author cannot
+    /// publish it until <see cref="Release"/>.
+    /// </summary>
+    public void Hold(DateTimeOffset now)
+    {
+        Unpublish(now);
+        ModerationHeldAt ??= now;
+    }
+
+    /// <summary>Lifts the hold of a moderator; the caller publishes the post again.</summary>
+    public void Release() => ModerationHeldAt = null;
+
+    /// <summary>Brings back a post deleted softly (E15-04, ADR-0169).</summary>
+    public void Restore() => DeletedAt = null;
+
+    /// <summary>
+    /// A moderator moves the post into <paramref name="blogId"/> (E15-04, ADR-0169) and bars the author from moving it
+    /// into <paramref name="barredBlogId"/>; a new revision, so an editor open on the old one saves nothing over it.
+    /// </summary>
+    public void MoveByModeration(Guid blogId, Guid? barredBlogId, DateTimeOffset now)
+    {
+        EnsureBlog(blogId);
+        if (blogId != BlogId)
+        {
+            PinnedAt = null;
+            BlogId = blogId;
+        }
+
+        BarredBlogId = barredBlogId;
+        UpdatedAt = now;
+        Revision++;
+    }
+
+    /// <summary>
+    /// Erases the post for good (E15-04, ADR-0169): deleted, without its title, text, tags and cover. The caller removes
+    /// its versions; nothing brings it back.
+    /// </summary>
+    public void Purge(DateTimeOffset now)
+    {
+        DeletedAt ??= now;
+        PinnedAt = null;
+        Title = null;
+        Body = EmptyBody;
+        RepostText = null;
+        Tags = [];
+        CoverMediaId = null;
+        ModerationHeldAt = null;
+        BarredBlogId = null;
+        UpdatedAt = now;
+        Revision++;
     }
 
     /// <summary>

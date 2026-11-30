@@ -46,6 +46,9 @@ public sealed class NotificationWriter(
                 CommentId = draft.CommentId,
                 BlogId = draft.BlogId,
                 ReactionKind = draft.ReactionKind,
+                Sanction = draft.Sanction,
+                Reason = draft.Reason,
+                ReasonNote = draft.ReasonNote,
                 SourceKey = draft.SourceKey,
                 CreatedAt = draft.OccurredAt,
             });

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      The Moderation module (FR-MOD, E15-04, ADR-0169): the sanctions moderators put on posts and lift again, and the
+      append-only journal of their actions. Its tables live in the schema `moderation`; a post and its author are known
+      only by their identifiers (FR-ID-1). It changes a post only through IPostModeration of the Posts module, keeps the
+      posts removed from the feeds out of them through IFeedExclusionSource, and tells the author through its outbox.
+    -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Modules.Moderation</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../Http/Platform.Http.csproj" />
+        <ProjectReference Include="../../Messaging/Platform.Messaging.csproj" />
+        <ProjectReference Include="../../Persistence/Platform.Persistence.csproj" />
+        <ProjectReference Include="../Blogs.Contracts/Platform.Modules.Blogs.Contracts.csproj" />
+        <ProjectReference Include="../Identity.Contracts/Platform.Modules.Identity.Contracts.csproj" />
+        <ProjectReference Include="../Moderation.Contracts/Platform.Modules.Moderation.Contracts.csproj" />
+        <ProjectReference Include="../Posts.Contracts/Platform.Modules.Posts.Contracts.csproj" />
+    </ItemGroup>
+
+</Project>

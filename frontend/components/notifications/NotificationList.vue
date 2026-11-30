@@ -19,6 +19,7 @@ import {
   actorName,
   appendNotifications,
   notificationLink,
+  reasonText,
   othersText,
   unreadOf,
   type Notification,
@@ -177,6 +178,9 @@ const link = resolveComponent('NuxtLink')
                 {{ actionText(item) }}
                 <span v-if="!item.read" class="visually-hidden">{{ t('notifications.unreadMark') }}</span>
               </span>
+              <span v-if="reasonText(item)" class="notifications__reason" data-testid="notification-reason">{{
+                reasonText(item)
+              }}</span>
               <time class="notifications__time" :datetime="item.createdAt">{{
                 timeFormat.format(new Date(item.createdAt))
               }}</time>
@@ -264,6 +268,11 @@ const link = resolveComponent('NuxtLink')
 }
 
 .notifications__text {
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.notifications__reason {
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
 }

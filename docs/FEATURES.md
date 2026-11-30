@@ -1726,6 +1726,21 @@
   модуля в той же записи; без изменений (повтор, отказ) — письма нет; аккаунту без почты писать некуда; первая
   привязка нового аккаунта письма не шлёт. Тесты — `External/SignInMethodLetterTests` (Testcontainers), снимки писем
   в `Platform.Mail.Tests`, `frontend/tests/settings/SignInMethods.spec.ts`, сквозной `e2e/sign-in-methods.spec.ts`.
+- Санкции модератора над постами (E15-04, #163, [ADR-0169](adr/0169-post-sanctions.md), FR-MOD, предложено): модуль
+  Moderation (схема `moderation`, миграция `AddSanctions`, контракты `Moderation.Contracts`). `POST
+  /api/v1/moderation/posts/{postId}/sanctions/{kind}` с `{reason, note}` ставит санкцию, `DELETE` того же адреса —
+  «Отменить»: `feed_exclusion` (`feeds.exclude`, пост пропадает из всех лент через `IFeedExclusionSource`, по ссылке
+  открывается), `topic_removal` (`topic.posts.remove`, пост переезжает в личный блог автора, вернуть в тему правкой
+  нельзя — `409 posts.blog_barred`), `unpublishing` (`posts.unpublish`, черновик, который автор не опубликует —
+  `409 posts.held_by_moderation`; отмена публикует снова), `deletion` (новое право `posts.delete`). `POST
+  …/purge` (новое право `posts.purge`, админ) стирает заголовок, текст, обложку и версии без отмены. Пост меняется
+  через `IPostModeration` модуля Posts (миграция `AddModerationHolds`: `moderation_held_at`, `barred_blog_id`).
+  Причины — пока фиксированный набор `SanctionReasons` (`GET /api/v1/moderation/reasons`), с `other` нужны слова.
+  Журнал `moderation.journal` (`GET /api/v1/moderation/journal`, `audit.read`) только дополняется — триггер против
+  `UPDATE`. Автору — уведомления `moderation_sanction` (с причиной и словами) и `moderation_sanction_lifted` от
+  «Модерации» (миграция Notifications `AddModerationNotifications`, поле `moderation` в ленте уведомлений). Экрана в
+  админ-панели нет — у неё ещё нет входа (E15-10). Тесты: `Platform.Modules.Moderation.IntegrationTests`,
+  `NotificationRulesTests`, `NotificationGenerationTests`, `tests/notifications/NotificationList.spec.ts`.
 - Роли и права (E15-01, #157, [ADR-0168](adr/0168-roles-and-permissions.md), спецификация §3, предложено,
   [PERMISSIONS.md](PERMISSIONS.md)): матрица прав кодом — `Roles` и `Permissions` в `Identity.Contracts`, таблица
   PERMISSIONS.md собирается из кода и сверяется тестом. Роли платформы `moderator`, `editor`, `admin` — таблица

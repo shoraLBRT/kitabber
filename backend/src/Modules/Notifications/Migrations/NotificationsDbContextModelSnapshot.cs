@@ -284,9 +284,24 @@ namespace Platform.Modules.Notifications.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("read_at");
 
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("ReasonNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason_note");
+
                     b.Property<Guid>("RecipientAccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("recipient_account_id");
+
+                    b.Property<string>("Sanction")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("sanction");
 
                     b.Property<string>("SourceKey")
                         .IsRequired()

@@ -9,6 +9,7 @@ using Platform.Modules.Editor;
 using Platform.Modules.FeatureFlags;
 using Platform.Modules.Identity.SignIn;
 using Platform.Modules.Media;
+using Platform.Modules.Moderation;
 using Platform.Modules.Notifications;
 using Platform.Modules.Polls;
 using Platform.Modules.Posts;
@@ -35,10 +36,11 @@ builder.AddNotificationsModule();
 builder.AddMediaModule();
 builder.AddSearchModule();
 builder.AddFeatureFlagsModule();
+builder.AddModerationModule();
 builder.Services.AddPlatformMessaging(
     builder.Configuration,
     bus => bus.AddIdentityOutbox().AddBlogsOutbox().AddCommentsOutbox().AddReactionsOutbox().AddPostsOutbox()
-        .AddMediaOutbox());
+        .AddMediaOutbox().AddModerationOutbox());
 builder.Services.AddPlatformRealtime(builder.Configuration);
 
 var app = builder.Build();

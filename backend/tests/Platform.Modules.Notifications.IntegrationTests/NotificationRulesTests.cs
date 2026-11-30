@@ -133,6 +133,28 @@ public sealed class NotificationRulesTests
         Assert.Empty(NotificationRules.ForPostReply(replied with { ReplierAccountId = _postAuthor }));
     }
 
+    // E15-04, ADR-0169.
+    [Fact]
+    public void SanctionNotifiesTheAuthorWithTheReasonFromNoOne()
+    {
+        var post = Guid.CreateVersion7(_at.AddDays(-1));
+        var sanction = Guid.CreateVersion7(_at);
+        var sanctioned = new Moderation.Contracts.PostSanctioned(
+            sanction, post, _postAuthor, "unpublishing", "Спам и обман", "Ссылки на казино", _at);
+
+        var draft = Assert.Single(NotificationRules.ForSanction(sanctioned));
+
+        Assert.Equal((_postAuthor, NotificationType.ModerationSanction, Guid.Empty, post), (draft.RecipientAccountId,
+            draft.Type, draft.ActorAccountId, draft.PostId));
+        Assert.Equal(("unpublishing", "Спам и обман", "Ссылки на казино"), (draft.Sanction, draft.Reason, draft.ReasonNote));
+        var lifted = Assert.Single(NotificationRules.ForSanctionLifted(
+            new Moderation.Contracts.PostSanctionLifted(sanction, post, _postAuthor, "unpublishing", _at.AddHours(1))));
+        Assert.Equal((_postAuthor, NotificationType.ModerationSanctionLifted, "unpublishing"), (lifted.RecipientAccountId,
+            lifted.Type, lifted.Sanction));
+        Assert.Null(lifted.Reason);
+        Assert.NotEqual(draft.SourceKey, lifted.SourceKey);
+    }
+
     // E10-08, ADR-0117.
     [Fact]
     public void RepostNotifiesTheOriginalsAuthorOncePerReposter()

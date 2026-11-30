@@ -191,6 +191,12 @@ public sealed class PostEndpoints : IApiEndpoints
     /// <summary>Only a published post is taken off (E07-08, ADR-0155).</summary>
     public const string NotPublishedCode = "posts.not_published";
 
+    /// <summary>A moderator took the post off (E15-04, ADR-0169): the author publishes it only once that is lifted.</summary>
+    public const string HeldByModerationCode = "posts.held_by_moderation";
+
+    /// <summary>A moderator removed the post from this topic (E15-04, ADR-0169): the author does not move it back.</summary>
+    public const string BlogBarredCode = "posts.blog_barred";
+
     public void MapV1(IEndpointRouteBuilder v1)
     {
         var posts = v1.MapGroup("/posts").WithTags("Posts");
@@ -234,6 +240,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("PublishPost")
             .WithSummary("Publishes the author's draft once it passes the checks; a published post stays as it is");
         posts.MapPost("/{id:guid}/unpublish", UnpublishAsync)
@@ -434,6 +441,11 @@ public sealed class PostEndpoints : IApiEndpoints
             return unset;
         }
 
+        if (input.BlogId is { } barred && barred != post!.BlogId && barred == post.BarredBlogId)
+        {
+            return ApiProblems.Conflict(BlogBarredCode, "A moderator removed the post from this topic.");
+        }
+
         if (input.BlogId is { } blogId && blogId != post!.BlogId
             && BlogProblem(await blogs.FindAsync(blogId, ct), account) is { } problem)
         {
@@ -529,6 +541,12 @@ public sealed class PostEndpoints : IApiEndpoints
         if (post!.Status == PostStatus.Published)
         {
             return TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct));
+        }
+
+        if (post.IsHeldByModeration)
+        {
+            return ApiProblems.Conflict(
+                HeldByModerationCode, "A moderator took the post off; it is published again only when that is lifted.");
         }
 
         if (PostChecks.Problems(post.Title, post.Body, validator) is { Count: > 0 } problems)

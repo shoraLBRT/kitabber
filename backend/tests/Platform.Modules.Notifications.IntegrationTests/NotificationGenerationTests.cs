@@ -183,6 +183,28 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         Assert.Empty(await NotificationsOfAsync(replier));
     }
 
+    // E15-04, ADR-0169: the author is told of a sanction with its reason, once per sanction, and of its lift.
+    [Fact]
+    public async Task SanctionAndItsLiftNotifyTheAuthorWithTheReason()
+    {
+        var author = NewAccount();
+        var post = Guid.CreateVersion7(_at);
+        var sanction = Guid.CreateVersion7(_at);
+        var sanctioned = new Moderation.Contracts.PostSanctioned(
+            sanction, post, author, "feed_exclusion", "Спам и обман", "Ссылки на казино", _at);
+
+        await PublishAsync(sanctioned);
+        await PublishAsync(sanctioned);
+        await PublishAsync(new Moderation.Contracts.PostSanctionLifted(sanction, post, author, "feed_exclusion", _at));
+
+        var notifications = await NotificationsOfAsync(author);
+        Assert.Equal(2, notifications.Count);
+        var put = Assert.Single(notifications, n => n.Type == NotificationType.ModerationSanction);
+        Assert.Equal((Guid.Empty, post, "feed_exclusion", "Спам и обман", "Ссылки на казино"),
+            (put.ActorAccountId, put.PostId, put.Sanction, put.Reason, put.ReasonNote));
+        Assert.Contains(notifications, n => n.Type == NotificationType.ModerationSanctionLifted);
+    }
+
     private static Blogs.Subscriptions.Subscription Bell(Guid account, Guid blog, bool on)
     {
         var subscription = Blogs.Subscriptions.Subscription.Create(account, blog, _at);

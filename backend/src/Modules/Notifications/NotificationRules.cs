@@ -1,5 +1,6 @@
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Reactions.Contracts;
 
@@ -15,6 +16,9 @@ namespace Platform.Modules.Notifications;
 /// <param name="CommentId">The comment, when there is one.</param>
 /// <param name="BlogId">The blog, for a subscription.</param>
 /// <param name="ReactionKind">The reaction, for a reaction.</param>
+/// <param name="Sanction">The sanction, for a moderation notification.</param>
+/// <param name="Reason">The reason's name, for a sanction put.</param>
+/// <param name="ReasonNote">The moderator's words, for a sanction put.</param>
 public sealed record NotificationDraft(
     Guid RecipientAccountId,
     NotificationType Type,
@@ -24,7 +28,10 @@ public sealed record NotificationDraft(
     Guid? PostId = null,
     Guid? CommentId = null,
     Guid? BlogId = null,
-    string? ReactionKind = null);
+    string? ReactionKind = null,
+    string? Sanction = null,
+    string? Reason = null,
+    string? ReasonNote = null);
 
 /// <summary>
 /// Who is notified about an event, apart from the database (ADR-0092). Nobody is notified about their own action, and
@@ -109,6 +116,46 @@ public static class NotificationRules
                 PostId: put.PostId,
                 CommentId: onComment ? put.TargetId : null,
                 ReactionKind: put.Kind),
+        ];
+    }
+
+    /// <summary>
+    /// The notification of a sanction on a post (E15-04, ADR-0169): its author, with the kind and the reason. No actor
+    /// is named (<see cref="Guid.Empty"/>): the author hears from «Модерация», not from a moderator by name. The key is
+    /// the sanction, so a repeated event notifies once.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForSanction(PostSanctioned sanctioned)
+    {
+        ArgumentNullException.ThrowIfNull(sanctioned);
+        return
+        [
+            new NotificationDraft(
+                sanctioned.AuthorAccountId,
+                NotificationType.ModerationSanction,
+                Guid.Empty,
+                $"sanction:{sanctioned.SanctionId:N}",
+                sanctioned.OccurredAt,
+                PostId: sanctioned.PostId,
+                Sanction: sanctioned.Kind,
+                Reason: sanctioned.Reason,
+                ReasonNote: sanctioned.Note),
+        ];
+    }
+
+    /// <summary>The notification of a sanction lifted (E15-04, ADR-0169): its author, from «Модерация».</summary>
+    public static IReadOnlyList<NotificationDraft> ForSanctionLifted(PostSanctionLifted lifted)
+    {
+        ArgumentNullException.ThrowIfNull(lifted);
+        return
+        [
+            new NotificationDraft(
+                lifted.AuthorAccountId,
+                NotificationType.ModerationSanctionLifted,
+                Guid.Empty,
+                $"sanction-lifted:{lifted.SanctionId:N}",
+                lifted.OccurredAt,
+                PostId: lifted.PostId,
+                Sanction: lifted.Kind),
         ];
     }
 

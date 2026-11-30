@@ -167,6 +167,33 @@ public sealed class PostRepliedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<PostRepliedNotificationsConsumer, NotificationsDbContext>;
 
 /// <summary>
+/// A sanction on a post notifies its author with the reason (E15-04, ADR-0169). The black list does not apply: the
+/// notification is from «Модерация», not from a person.
+/// </summary>
+public sealed class PostSanctionedNotificationsConsumer(NotificationWriter writer)
+    : IConsumer<Moderation.Contracts.PostSanctioned>
+{
+    public async Task Consume(ConsumeContext<Moderation.Contracts.PostSanctioned> context) =>
+        await writer.AddAndAnnounceAsync(context, NotificationRules.ForSanction(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="PostSanctionedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class PostSanctionedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<PostSanctionedNotificationsConsumer, NotificationsDbContext>;
+
+/// <summary>A sanction lifted notifies the post's author (E15-04, ADR-0169).</summary>
+public sealed class PostSanctionLiftedNotificationsConsumer(NotificationWriter writer)
+    : IConsumer<Moderation.Contracts.PostSanctionLifted>
+{
+    public async Task Consume(ConsumeContext<Moderation.Contracts.PostSanctionLifted> context) =>
+        await writer.AddAndAnnounceAsync(context, NotificationRules.ForSanctionLifted(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="PostSanctionLiftedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class PostSanctionLiftedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<PostSanctionLiftedNotificationsConsumer, NotificationsDbContext>;
+
+/// <summary>
 /// Erases the notifications of a deleted account (FR-ID-5, ADR-0087): those it received and those its actions caused.
 /// A repeat finds nothing and does nothing.
 /// </summary>

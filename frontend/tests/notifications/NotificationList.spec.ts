@@ -10,6 +10,7 @@ import {
   appendNotifications,
   badgeText,
   notificationLink,
+  reasonText,
   othersText,
   unreadOf,
   type Notification,
@@ -255,6 +256,44 @@ describe('notification helpers', () => {
     expect(actionText(offer)).toBe('предлагает вам тему')
     expect(notificationLink(offer)).toBe('/topics/0195f3a0-0000-7000-8000-0000000000b4/manage')
     expect(notificationLink({ ...offer, blogId: null })).toBe('/u/boris')
+  })
+
+  // E15-04, ADR-0169: a moderator's decision is from «Модерация», tells the sanction and the reason, and a deleted
+  // post is not linked.
+  it('tells a sanction from «Модерация» with its reason and its lift', () => {
+    const sanction = notification('n10', {
+      type: 'moderation_sanction',
+      commentId: null,
+      actor: { ...boris, accountId: '00000000-0000-0000-0000-000000000000', name: null, nickname: null },
+      moderation: { sanction: 'unpublishing', reason: 'Спам и обман', note: 'Ссылки на казино' },
+    })
+    expect(actorName(sanction)).toBe('Модерация')
+    expect(actionText(sanction)).toBe('сняла ваш пост с публикации')
+    expect(reasonText(sanction)).toBe('Причина: Спам и обман. Ссылки на казино')
+    expect(reasonText({ moderation: { sanction: 'deletion', reason: 'Спам и обман', note: null } })).toBe(
+      'Причина: Спам и обман.',
+    )
+    expect(notificationLink(sanction)).toBe(`/u/-/${sanction.postId}`)
+    expect(
+      notificationLink({
+        ...sanction,
+        moderation: { sanction: 'deletion', reason: 'Спам и обман', note: null },
+      }),
+    ).toBeNull()
+
+    const lifted = {
+      ...sanction,
+      type: 'moderation_sanction_lifted',
+      moderation: { sanction: 'deletion', reason: null, note: null },
+    }
+    expect(actorName(lifted)).toBe('Модерация')
+    expect(actionText(lifted)).toBe('восстановила ваш пост')
+    expect(reasonText(lifted)).toBeNull()
+    expect(notificationLink(lifted)).toBe(`/u/-/${sanction.postId}`)
+    expect(actionText({ ...lifted, moderation: { sanction: 'purge', reason: null, note: null } })).toBe(
+      'изменила статус вашего поста',
+    )
+    expect(reasonText(first)).toBeNull()
   })
 
   it('reads the unread number and writes the counter', () => {

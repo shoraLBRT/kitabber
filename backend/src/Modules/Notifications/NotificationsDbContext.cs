@@ -41,6 +41,10 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
 
     public const int ReactionKindMaxLength = 32;
 
+    public const int ReasonMaxLength = 200;
+
+    public const int ReasonNoteMaxLength = 1000;
+
     public static string Schema => "notifications";
 
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -57,6 +61,9 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             notification.Property(n => n.Type).HasConversion<string>().HasMaxLength(32);
             notification.Property(n => n.SourceKey).HasMaxLength(SourceKeyMaxLength);
             notification.Property(n => n.ReactionKind).HasMaxLength(ReactionKindMaxLength);
+            notification.Property(n => n.Sanction).HasMaxLength(ReactionKindMaxLength);
+            notification.Property(n => n.Reason).HasMaxLength(ReasonMaxLength);
+            notification.Property(n => n.ReasonNote).HasMaxLength(ReasonNoteMaxLength);
             notification.Property(n => n.GroupKey).HasMaxLength(GroupKeyMaxLength)
                 .HasComputedColumnSql(GroupKeySql, stored: true);
             notification.HasIndex(n => new { n.RecipientAccountId, n.SourceKey }).IsUnique()
