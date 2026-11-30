@@ -69,11 +69,16 @@ public sealed class AntispamLists(ModerationDbContext db, IDistributedCache cach
         await db.SpamListEntries.AsNoTracking().OrderByDescending(e => e.AddedAt).ThenByDescending(e => e.Id)
             .ToListAsync(ct);
 
-    /// <summary>The action of every list, the default one for a list never changed.</summary>
-    public async Task<IReadOnlyDictionary<string, string>> ActionsAsync(CancellationToken ct)
+    /// <summary>
+    /// The action of every list, the default one for a list never changed; <c>null</c> for the exceptions, which have
+    /// none.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string?>> ActionsAsync(CancellationToken ct)
     {
         var chosen = await db.SpamListSettings.AsNoTracking().ToDictionaryAsync(s => s.List, s => s.Action, ct);
-        return SpamLists.All.ToDictionary(l => l, l => chosen.GetValueOrDefault(l) ?? SpamLists.DefaultAction(l));
+        return SpamLists.All.ToDictionary(
+            l => l,
+            l => SpamLists.HasAction(l) ? chosen.GetValueOrDefault(l) ?? SpamLists.DefaultAction(l) : null);
     }
 
     /// <summary>Adds <paramref name="value"/> to <paramref name="list"/>, unless it is no entry or is listed already.</summary>

@@ -15,6 +15,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The vocabulary of the filter of obscene words and insults (E15-18, ADR-0173): moderation data, not code. -->
+        <EmbeddedResource Include="Lexicon/*.txt" Exclude="Lexicon/README.txt" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="../../Configuration/Platform.Configuration.csproj" />
         <ProjectReference Include="../../Http/Platform.Http.csproj" />
         <ProjectReference Include="../../Messaging/Platform.Messaging.csproj" />

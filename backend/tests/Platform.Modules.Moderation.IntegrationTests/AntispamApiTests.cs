@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Platform.Modules.Identity;
 using Platform.Modules.Identity.Contracts;
@@ -103,7 +104,7 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         var lists = await ListsAsync();
         Assert.Equal(SpamLists.All, lists.Select(l => l.GetProperty("list").GetString()));
         Assert.Equal(
-            [SpamActions.Reject, SpamActions.Reject, SpamActions.Review],
+            [SpamActions.Reject, SpamActions.Reject, SpamActions.Review, SpamActions.Reject, SpamActions.Review, null],
             lists.Select(l => l.GetProperty("action").GetString()));
         Assert.Single(lists[0].GetProperty("entries").EnumerateArray());
         Assert.Contains("bit.ly", lists[2].GetProperty("builtIn").EnumerateArray().Select(v => v.GetString()));
@@ -333,6 +334,93 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         Assert.DoesNotContain(loneId, tree);
         Assert.Contains(parentId, tree);
         Assert.Equal(loneId, Assert.Single(await QueueAsync()).GetProperty("contentId").GetGuid());
+    }
+
+    [Fact]
+    public async Task ObsceneWordsAreRefusedAndInsultsGoToReviewByDefault()
+    {
+        var post = await DraftAsync(_author, "Пост", "Текст.");
+        (await PublishAsync(post, _author)).Dispose();
+
+        using (var refused = await CommentAsync(post, _user, "Ну и п*здец тут"))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            Assert.Equal(SpamVerdict.SpamRejectedCode, await CodeOf(refused));
+        }
+
+        using var insult = await CommentAsync(post, _user, "Автор — д е б и л");
+        Assert.Equal(HttpStatusCode.Created, insult.StatusCode);
+        var insultId = (await insult.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Created, await CommentStatusAsync(post, _user, "Застрахуй машину, пока не поздно."));
+
+        var item = Assert.Single(await QueueAsync());
+        Assert.Equal(insultId, item.GetProperty("contentId").GetGuid());
+        Assert.Equal(["insult: дебил*"], item.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()));
+        Assert.Single(await TreeAsync(post));
+
+        using (var draft = await SendAsync(
+            HttpMethod.Post, "/api/v1/posts", _author,
+            JsonSerializer.Serialize(new { title = "Хуйня", body = JsonDocument.Parse(PostFactory.Body("Текст.")).RootElement })))
+        {
+            var id = (await draft.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+            using var published = await PublishAsync(id, _author);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, published.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task AnAdminExtendsTheVocabularyAndItsExceptionsAndSetsTheirActions()
+    {
+        var post = await DraftAsync(_author, "Пост", "Текст.");
+        (await PublishAsync(post, _author)).Dispose();
+
+        using (var added = await AddAsync(SpamLists.Insult, "Балбес*", _admin))
+        {
+            Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+            Assert.Equal("балбес*", (await added.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("normalized").GetString());
+        }
+
+        using (var invalid = await AddAsync(SpamLists.Profanity, "два слова", _admin))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+
+        using (var none = await SetActionAsync(SpamLists.ProfanityAllow, SpamActions.Reject, _admin))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        }
+
+        (await SetActionAsync(SpamLists.Insult, SpamActions.Reject, _admin)).Dispose();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await CommentStatusAsync(post, _user, "Ты балбесина"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await CommentStatusAsync(post, _user, "Ты лох"));
+
+        (await AddAsync(SpamLists.ProfanityAllow, "лох", _admin)).Dispose();
+        Assert.Equal(HttpStatusCode.Created, await CommentStatusAsync(post, _user, "Лох — это кустарник"));
+
+        var lists = (await ListsAsync()).ToDictionary(l => l.GetProperty("list").GetString()!);
+        Assert.Contains("*хуй*", lists[SpamLists.Profanity].GetProperty("builtIn").EnumerateArray().Select(v => v.GetString()));
+        Assert.Contains("*страху*", lists[SpamLists.ProfanityAllow].GetProperty("builtIn").EnumerateArray().Select(v => v.GetString()));
+    }
+
+    [Fact]
+    public async Task AGuestCommentIsCheckedByTheVocabularyFilterWithoutAnAuthor()
+    {
+        var post = await DraftAsync(_author, "Пост", "Текст.");
+        (await PublishAsync(post, _author)).Dispose();
+        await using var scope = api.Services.CreateAsyncScope();
+        var spam = scope.ServiceProvider.GetRequiredService<ISpamCheck>();
+
+        var obscene = await spam.CheckAsync(
+            new SpamCheckRequest(SpamContentKinds.Comment, Guid.NewGuid(), post, SpamCheckRequest.GuestAuthor, "Бл@ть", []), Ct);
+        var insult = await spam.CheckAsync(
+            new SpamCheckRequest(SpamContentKinds.Comment, Guid.NewGuid(), post, SpamCheckRequest.GuestAuthor, "Идиот", []), Ct);
+        var clean = await spam.CheckAsync(
+            new SpamCheckRequest(SpamContentKinds.Comment, Guid.NewGuid(), post, SpamCheckRequest.GuestAuthor, _longText, []), Ct);
+
+        Assert.True(obscene.IsRejected);
+        Assert.True(insult.IsHeld);
+        Assert.Equal(SpamVerdictKind.Clean, clean.Kind);
+        Assert.Equal(Guid.Empty, Assert.Single(await QueueAsync()).GetProperty("authorAccountId").GetGuid());
     }
 
     private async Task<Guid> SaveConfirmedAccountAsync(int number, string email)

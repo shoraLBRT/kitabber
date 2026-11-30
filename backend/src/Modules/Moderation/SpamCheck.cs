@@ -21,7 +21,9 @@ internal sealed class SpamCheck(
         var ct = cancellationToken;
         var snapshot = await lists.SnapshotAsync(ct);
         var words = SpamText.Words(request.Text);
-        var matched = SpamText.Matches(snapshot, words, SpamText.Hosts(request.Text, request.Links));
+        // The stop lists, then the vocabulary filter (ADR-0173): one verdict by the strictest action matched.
+        var matched = SpamText.Matches(snapshot, words, SpamText.Hosts(request.Text, request.Links))
+            .Concat(SpamText.LexiconMatches(snapshot, request.Text)).ToList();
         if (matched.Any(m => snapshot.ActionOf(m.List) == SpamActions.Reject))
         {
             return new SpamVerdict(SpamVerdictKind.Reject, SpamVerdict.SpamRejectedCode, Reasons(matched));
@@ -30,7 +32,8 @@ internal sealed class SpamCheck(
         var reasons = Reasons(matched);
         var now = time.GetUtcNow();
         var (hash, length) = SpamText.Fingerprint(words);
-        var checksRepeats = length >= limits.DuplicateMinLength;
+        // A guest (a comment the Telegram bridge carries over, ADR-0173) has no account to count repeats by.
+        var checksRepeats = length >= limits.DuplicateMinLength && request.AuthorAccountId != SpamCheckRequest.GuestAuthor;
         if (checksRepeats)
         {
             var since = now - limits.Kept;

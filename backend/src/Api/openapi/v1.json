@@ -14781,7 +14781,10 @@
             "type": "string"
           },
           "action": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "entries": {
             "type": "array",

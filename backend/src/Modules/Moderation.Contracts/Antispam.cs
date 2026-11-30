@@ -58,7 +58,10 @@ public sealed record SpamVerdict(SpamVerdictKind Kind, string? Code, IReadOnlyLi
 /// <param name="ContentKind">One of <see cref="SpamContentKinds"/>.</param>
 /// <param name="ContentId">The post or the comment.</param>
 /// <param name="PostId">The post: the post itself, or the one the comment is under.</param>
-/// <param name="AuthorAccountId">The author.</param>
+/// <param name="AuthorAccountId">
+/// The author; <see cref="GuestAuthor"/> for a guest comment, whose author has no account (FR-TG-6, ADR-0173): such
+/// content is checked by the lists and the vocabulary filter, not for repeats.
+/// </param>
 /// <param name="Text">The plain text: a post's title and blocks, a comment's text.</param>
 /// <param name="Links">The addresses the content links to beyond its text (a post's links and embeds).</param>
 /// <param name="MayHold">
@@ -72,7 +75,14 @@ public sealed record SpamCheckRequest(
     Guid AuthorAccountId,
     string Text,
     IReadOnlyList<string> Links,
-    bool MayHold = true);
+    bool MayHold = true)
+{
+    /// <summary>
+    /// The author of a guest comment (FR-TG-6): no account. The Telegram bridge (E19) passes it when it carries a guest
+    /// comment over; the review queue shows such an item without an author.
+    /// </summary>
+    public static readonly Guid GuestAuthor = Guid.Empty;
+}
 
 /// <summary>
 /// The antispam of the platform (E15-08, ADR-0172): stop words and phrases, spam domains, link shorteners and repeated
