@@ -33,7 +33,7 @@ public sealed class AccountRoles(IdentityDbContext db, TimeProvider time)
     public const int MaxAuditLines = 200;
 
     // One change of roles at a time: the «last admin» check and the change are atomic across instances.
-    private const long LockKey = 0x726F6C6573; // "roles"
+    private const long _lockKey = 0x726F6C6573; // "roles"
 
     /// <summary>The roles of the account, lowest first; empty for an ordinary user or a missing account.</summary>
     public async Task<IReadOnlyList<string>> OfAsync(Guid accountId, CancellationToken cancellationToken)
@@ -120,7 +120,7 @@ public sealed class AccountRoles(IdentityDbContext db, TimeProvider time)
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockKey})", cancellationToken);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({_lockKey})", cancellationToken);
         if (!await db.Accounts.AnyAsync(a => a.Id == accountId, cancellationToken))
         {
             return RoleChangeOutcome.AccountNotFound;
