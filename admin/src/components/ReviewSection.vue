@@ -4,7 +4,8 @@
 // text is plain text: the panel never renders it as HTML. «Одобрить» publishes it, «Скрыть» takes a post off to its
 // author's drafts and keeps a comment hidden, «Удалить» deletes it; each asks once more and takes the item out of the
 // queue, and the next item opens. Everything works from the keyboard: J/K or the arrows move, A/H/D ask, Enter
-// confirms, Esc cancels. On a phone the item takes the list's place.
+// confirms, Esc cancels. On a phone the item takes the list's place. Flagged content (#540, ADR-0181) is visible
+// meanwhile: «Одобрить» just closes the item, and a flagged comment is deleted or approved, never hidden.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
 import {
@@ -65,10 +66,17 @@ const decisions: { decision: Decision; title: string; key: string }[] = [
   { decision: 'reject', title: 'Удалить', key: 'D' },
 ]
 const decisionTitle = (d: Decision) => decisions.find((x) => x.decision === d)!.title
+const flagged = (i: ReviewItem) => i.held === false
+const available = (i: ReviewItem) =>
+  decisions.filter((d) => !(d.decision === 'hide' && flagged(i) && i.contentKind === 'comment'))
 
 function question(current: ReviewItem, decision: Decision): string {
   const post = current.contentKind === 'post'
-  if (decision === 'approve') return `Одобрить: ${kindOf(current).toLowerCase()} будет опубликован?`
+  if (decision === 'approve') {
+    return flagged(current)
+      ? `Одобрить: ${kindOf(current).toLowerCase()} останется опубликованным?`
+      : `Одобрить: ${kindOf(current).toLowerCase()} будет опубликован?`
+  }
   if (decision === 'hide') {
     return post
       ? 'Скрыть: пост станет черновиком автора и не опубликуется до снятия санкции, автор получит уведомление?'
@@ -149,7 +157,7 @@ async function confirm(decision: Decision) {
   const following = items.value?.[Math.min(at, (items.value?.length ?? 0) - 1)]
   selected.value = null
   message.value = result.ok
-    ? `${kindOf(current)} ${done[decision]}.`
+    ? `${kindOf(current)} ${decision === 'approve' && flagged(current) ? 'одобрен' : done[decision]}.`
     : 'Этот элемент уже проверил другой модератор.'
   void loadStats()
   if (following) await open(following.id)
@@ -182,7 +190,7 @@ function onKey(event: KeyboardEvent) {
     }
   } else if (item.value && !busy.value) {
     const decision = decisionOfKey(event.code)
-    if (decision) {
+    if (decision && available(item.value).some((d) => d.decision === decision)) {
       event.preventDefault()
       void ask(decision)
     }
@@ -220,7 +228,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               @click="open(i.id)"
             >
               <span class="review__head">
-                <span class="review__kind">{{ kindOf(i) }}</span>
+                <span class="review__kind"
+                  >{{ kindOf(i) }}<template v-if="flagged(i)"> · помечен</template></span
+                >
                 <time :datetime="i.createdAt">{{ when(i.createdAt) }}</time>
               </span>
               <span class="review__excerpt">{{ short(i.excerpt) }}</span>
@@ -238,6 +248,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <button type="button" class="review__back" @click="close">← К очереди</button>
           <h2 id="review-title" class="review__title">{{ kindOf(item) }} на проверке</h2>
         </header>
+        <p v-if="flagged(item)" class="review__muted" data-testid="review-flagged">
+          Помечен: опубликован и виден читателям, пока вы не решите.
+        </p>
         <dl class="review__facts">
           <dt>Автор</dt>
           <dd>
@@ -308,7 +321,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </div>
         <div v-else class="review__actions">
           <button
-            v-for="d in decisions"
+            v-for="d in available(item)"
             :key="d.decision"
             type="button"
             class="review__button"

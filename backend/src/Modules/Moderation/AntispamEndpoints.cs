@@ -18,7 +18,10 @@ namespace Platform.Modules.Moderation;
 /// <param name="AuthorAccountId">The author; an empty id for a guest comment, which has no account (ADR-0173).</param>
 /// <param name="Excerpt">The beginning of the text, up to 1000 characters.</param>
 /// <param name="Reasons">What the antispam matched, such as <c>stop_word: казино</c> or <c>insult: дебил*</c>.</param>
-/// <param name="Status"><c>pending</c>, <c>approved</c> or <c>rejected</c>.</param>
+/// <param name="Held">
+/// Whether the content waits hidden; <c>false</c> for content only flagged (#540, ADR-0181), which is visible meanwhile.
+/// </param>
+/// <param name="Status"><c>pending</c>, <c>approved</c>, <c>hidden</c> or <c>rejected</c>.</param>
 /// <param name="CreatedAt">When it was queued.</param>
 /// <param name="DecidedBy">The moderator who decided; <c>null</c> while pending.</param>
 /// <param name="DecidedAt">When it was decided; <c>null</c> while pending.</param>
@@ -30,6 +33,7 @@ public sealed record ReviewItemView(
     Guid AuthorAccountId,
     string Excerpt,
     IReadOnlyList<string> Reasons,
+    bool Held,
     string Status,
     DateTimeOffset CreatedAt,
     Guid? DecidedBy,
@@ -97,7 +101,7 @@ public sealed record SpamListView(
 public sealed record SpamListEntryRequest(string? Value);
 
 /// <summary>The action of a list.</summary>
-/// <param name="Action"><c>reject</c> or <c>review</c>.</param>
+/// <param name="Action"><c>reject</c>, <c>review</c> or <c>flag</c>.</param>
 public sealed record SpamListActionRequest(string? Action);
 
 /// <summary>
@@ -110,6 +114,7 @@ public static class AntispamEndpoints
 {
     public const string ReviewNotFoundCode = "moderation.review_not_found";
     public const string ReviewDecidedCode = "moderation.review_decided";
+    public const string ReviewNotApplicableCode = "moderation.review_not_applicable";
     public const string UnknownListCode = "moderation.unknown_list";
     public const string EntryExistsCode = "moderation.spam_entry_exists";
     public const string EntryNotFoundCode = "moderation.spam_entry_not_found";
@@ -166,7 +171,7 @@ public static class AntispamEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("HideReviewItem")
-            .WithSummary("Hides an item of the review queue: the post is taken off to the author's drafts, the comment stays hidden");
+            .WithSummary("Hides an item of the review queue: a post goes to the author's drafts, a held comment stays hidden");
         moderation.MapGet("/review/{id:guid}", CardAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
             .Produces<ReviewItemCardView>()
@@ -245,7 +250,7 @@ public static class AntispamEndpoints
     }
 
     private static ReviewItemView View(ReviewItem i) => new(
-        i.Id, i.ContentKind, i.ContentId, i.PostId, i.AuthorAccountId, i.Excerpt, i.Reasons, i.Status, i.CreatedAt,
+        i.Id, i.ContentKind, i.ContentId, i.PostId, i.AuthorAccountId, i.Excerpt, i.Reasons, i.Held, i.Status, i.CreatedAt,
         i.DecidedBy, i.DecidedAt);
 
     private static async Task<IResult> CardAsync(
@@ -309,6 +314,8 @@ public static class AntispamEndpoints
     {
         ReviewOutcome.Done => TypedResults.NoContent(),
         ReviewOutcome.NotFound => ApiProblems.NotFound(ReviewNotFoundCode, "There is no such item in the review queue."),
+        ReviewOutcome.NotApplicable => ApiProblems.Conflict(
+            ReviewNotApplicableCode, "A flagged comment is visible: it is deleted, not hidden."),
         _ => ApiProblems.Conflict(ReviewDecidedCode, "The item was decided already."),
     };
 

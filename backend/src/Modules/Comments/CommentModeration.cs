@@ -86,6 +86,39 @@ internal sealed class CommentModeration(
         return true;
     }
 
+    public async Task<bool> DeleteAsync(Guid commentId, CancellationToken cancellationToken)
+    {
+        var ct = cancellationToken;
+        var comment = await db.Comments.IgnoreQueryFilters()
+            .SingleOrDefaultAsync(c => c.Id == commentId && c.DeletedAt == null, ct);
+        if (comment is null)
+        {
+            return false;
+        }
+
+        if (comment.HeldAt is not null)
+        {
+            return await RejectAsync(commentId, ct);
+        }
+
+        // As the author's deletion (ADR-0059): its thread holds the stubs above it and the replies under it.
+        var now = time.GetUtcNow();
+        var root = comment.Path.Split(CommentPath.Separator)[0];
+        var thread = await db.Comments
+            .Where(c => c.PostId == comment.PostId && c.Path.StartsWith(root))
+            .OrderBy(c => c.Path)
+            .ToListAsync(ct);
+        db.Comments.RemoveRange(CommentTree.Delete(thread, comment.Id, now));
+        // A stub keeps no attachments (ADR-0139); a removed comment takes its own with it (the foreign key cascades).
+        if (comment.IsDeleted)
+        {
+            db.Attachments.RemoveRange(await db.Attachments.Where(a => a.CommentId == comment.Id).ToListAsync(ct));
+        }
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     private Task<Comment?> HeldAsync(Guid commentId, CancellationToken ct) =>
         db.Comments.IgnoreQueryFilters()
             .SingleOrDefaultAsync(c => c.Id == commentId && c.HeldAt != null && c.DeletedAt == null, ct);

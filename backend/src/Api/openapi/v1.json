@@ -11258,7 +11258,7 @@
         "tags": [
           "Moderation"
         ],
-        "summary": "Hides an item of the review queue: the post is taken off to the author's drafts, the comment stays hidden",
+        "summary": "Hides an item of the review queue: a post goes to the author's drafts, a held comment stays hidden",
         "operationId": "HideReviewItem",
         "parameters": [
           {
@@ -16595,6 +16595,7 @@
           "authorAccountId",
           "excerpt",
           "reasons",
+          "held",
           "status",
           "createdAt",
           "decidedBy",
@@ -16629,6 +16630,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "held": {
+            "type": "boolean"
           },
           "status": {
             "type": "string"

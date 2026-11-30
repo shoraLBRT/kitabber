@@ -10,6 +10,12 @@ public enum ReviewOutcome
     Done,
     NotFound,
     AlreadyDecided,
+
+    /// <summary>
+    /// The decision does not apply to the item: «Скрыть» of a comment only flagged (#540, ADR-0181), which is visible
+    /// and may have replies, so it is deleted instead.
+    /// </summary>
+    NotApplicable,
 }
 
 /// <summary>The pace of the review queue (#162, ADR-0177).</summary>
@@ -38,6 +44,10 @@ public sealed record ReviewStats(
 /// transaction. «Одобрить» returns a post to the feeds without notifications (the feeds leave out only a pending post)
 /// and shows a comment; «Отклонить» deletes a post by the sanction <c>deletion</c> for spam (its own journal line and
 /// the author's notification) and deletes a comment softly.
+/// <para>
+/// An item of content only flagged (#540, ADR-0181) waits visible: «Одобрить» just closes it, «Отклонить» deletes the
+/// post the same way and the visible comment as a moderator, and «Скрыть» applies to a post only.
+/// </para>
 /// </summary>
 public sealed class AntispamReview(
     ModerationDbContext db, PostSanctions sanctions, ICommentModeration comments, TimeProvider time)
@@ -137,6 +147,11 @@ public sealed class AntispamReview(
             return ReviewOutcome.NotFound;
         }
 
+        if (status == ReviewStatuses.Hidden && item.ContentKind == SpamContentKinds.Comment && !item.Held)
+        {
+            return item.Status == ReviewStatuses.Pending ? ReviewOutcome.NotApplicable : ReviewOutcome.AlreadyDecided;
+        }
+
         var now = time.GetUtcNow();
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
@@ -164,14 +179,17 @@ public sealed class AntispamReview(
         }
 
         // What the decision does to the content follows the claim: the post or the comment may have changed since,
-        // and a step that no longer applies is skipped.
+        // and a step that no longer applies is skipped. Approving a flagged item leaves its visible content as it is.
         switch (item.ContentKind, status)
         {
-            case (SpamContentKinds.Comment, ReviewStatuses.Approved):
+            case (SpamContentKinds.Comment, ReviewStatuses.Approved) when item.Held:
                 await comments.ApproveAsync(item.ContentId, ct);
                 break;
-            case (SpamContentKinds.Comment, ReviewStatuses.Rejected):
+            case (SpamContentKinds.Comment, ReviewStatuses.Rejected) when item.Held:
                 await comments.RejectAsync(item.ContentId, ct);
+                break;
+            case (SpamContentKinds.Comment, ReviewStatuses.Rejected):
+                await comments.DeleteAsync(item.ContentId, ct);
                 break;
             case (SpamContentKinds.Post, ReviewStatuses.Rejected):
                 await sanctions.PutAsync(item.ContentId, SanctionKinds.Deletion, "spam", null, moderator, ct);

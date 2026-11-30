@@ -94,6 +94,7 @@ function freshQueue() {
     authorAccountId: accounts.user.id,
     excerpt: `Подпишитесь на канал ${n}`,
     reasons: ['duplicate: 3 authors'],
+    held: true,
     status: 'pending',
     createdAt: at(n),
     decidedBy: null,
@@ -107,7 +108,12 @@ function freshQueue() {
       excerpt: 'Лучшее казино <img src=x onerror="window.__xss=1"> заходите',
       reasons: ['stop_word: казино'],
     }),
-    item(1, { excerpt: 'Гостевой отзыв', authorAccountId: '00000000-0000-0000-0000-000000000000' }),
+    // Flagged (#540): the guest comment is visible meanwhile, so it is deleted or approved, never hidden.
+    item(1, {
+      excerpt: 'Гостевой отзыв',
+      authorAccountId: '00000000-0000-0000-0000-000000000000',
+      held: false,
+    }),
     ...Array.from({ length: 20 }, (_, n) => item(n + 2)),
   ]
 }
@@ -446,6 +452,9 @@ function antispam(request, url, response, who) {
     if (item.status !== 'pending') {
       return reply(409, { title: 'Conflict', status: 409, code: 'moderation.review_decided' })
     }
+    if (decision[2] === 'hide' && item.contentKind === 'comment' && !item.held) {
+      return reply(409, { title: 'Conflict', status: 409, code: 'moderation.review_not_applicable' })
+    }
     item.status = { approve: 'approved', hide: 'hidden', reject: 'rejected' }[decision[2]]
     log.decisions.push({ by: who.id, item: item.id, decision: decision[2] })
     return reply(204)
@@ -489,8 +498,8 @@ function antispam(request, url, response, who) {
   }
   if (setting && request.method === 'PUT') {
     body(request, ({ action }) => {
-      if (list.action === null || !['reject', 'review'].includes(action)) {
-        return json(response, 400, { status: 400, errors: { action: ['reject или review.'] } })
+      if (list.action === null || !['reject', 'review', 'flag'].includes(action)) {
+        return json(response, 400, { status: 400, errors: { action: ['reject, review или flag.'] } })
       }
       list.action = action
       log.listChanges.push({ by: who.id, list: list.list, action })

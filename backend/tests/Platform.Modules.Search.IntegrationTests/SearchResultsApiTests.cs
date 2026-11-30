@@ -102,7 +102,10 @@ public sealed class SearchResultsApiTests(SearchApi api) : IClassFixture<SearchA
         await api.Index.PutAsync(held, Ct);
         await api.Index.PutAsync(clean, Ct);
         await api.SaveAsync<Moderation.ModerationDbContext>(Moderation.ReviewItem.Pending(
-            SpamContentKinds.Post, held.Id, held.Id, _boris, "Мёд оптом", ["stop_word: оптом"], now));
+            SpamContentKinds.Post, held.Id, held.Id, _boris, "Мёд оптом", ["stop_word: оптом"], held: true, now));
+        // A post only flagged (#540, ADR-0181) waits visible: the search finds it.
+        await api.SaveAsync<Moderation.ModerationDbContext>(Moderation.ReviewItem.Pending(
+            SpamContentKinds.Post, clean.Id, clean.Id, _boris, "Мёд с пасеки", ["stop_word: пасеки"], held: false, now));
         using var client = api.CreateClient();
 
         var forGuest = await ReadAsync(client, "/api/v1/search/posts?q=мёд", null);

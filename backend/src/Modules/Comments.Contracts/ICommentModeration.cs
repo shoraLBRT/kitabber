@@ -15,4 +15,11 @@ public interface ICommentModeration
 
     /// <summary>Deletes the held comment softly: it stays hidden; the queue item keeps its excerpt for the record.</summary>
     Task<bool> RejectAsync(Guid commentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes a comment the antispam only flagged (#540, ADR-0181), visible and perhaps with replies, as its author
+    /// would: one with replies stays as their stub, one without is removed. A held one is deleted as by
+    /// <see cref="RejectAsync"/>. Answers <c>false</c> when the comment is gone or deleted already.
+    /// </summary>
+    Task<bool> DeleteAsync(Guid commentId, CancellationToken cancellationToken);
 }

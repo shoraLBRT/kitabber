@@ -6,7 +6,8 @@ namespace Platform.Modules.Moderation;
 
 /// <summary>
 /// The antispam (E15-08, ADR-0172) over the lists (<see cref="AntispamLists"/>) and the fingerprints of the schema
-/// <c>moderation</c>. A list set to «reject» refuses the content; one set to «review» lets it through to the queue. The
+/// <c>moderation</c>. A list set to «reject» refuses the content; one set to «review» lets it through hidden to the queue, one set
+/// to «flag» lets it through visible and queues it (#540, ADR-0181). The
 /// same text of the same author in another content within <see cref="AntispamLimits.DuplicateWindow"/> is refused as a
 /// duplicate; the same text of <see cref="AntispamLimits.CrossAuthorThreshold"/> different authors within
 /// <see cref="AntispamLimits.CrossAuthorWindow"/> goes to review. Content let through leaves its fingerprint, content
@@ -34,6 +35,7 @@ internal sealed class SpamCheck(
         var (hash, length) = SpamText.Fingerprint(words);
         // A guest (a comment the Telegram bridge carries over, ADR-0173) has no account to count repeats by.
         var checksRepeats = length >= limits.DuplicateMinLength && request.AuthorAccountId != SpamCheckRequest.GuestAuthor;
+        var repeated = false;
         if (checksRepeats)
         {
             var since = now - limits.Kept;
@@ -52,17 +54,23 @@ internal sealed class SpamCheck(
             if (authors >= limits.CrossAuthorThreshold)
             {
                 reasons = [.. reasons, $"duplicate: {authors} authors"];
+                repeated = true;
             }
         }
 
-        var held = reasons.Count > 0;
+        // Content goes hidden to review when a list set to «review» matched or many authors repeat it; when only lists
+        // set to «flag» matched, it goes visible and is queued all the same (#540, ADR-0181).
+        var queued = reasons.Count > 0;
+        var held = repeated || matched.Any(m => snapshot.ActionOf(m.List) == SpamActions.Review);
         if (held && !request.MayHold)
         {
             return new SpamVerdict(SpamVerdictKind.Reject, SpamVerdict.SpamRejectedCode, reasons);
         }
 
-        await RecordAsync(request, checksRepeats ? hash : null, held ? reasons : null, now, ct);
-        return held ? new SpamVerdict(SpamVerdictKind.Review, null, reasons) : SpamVerdict.Clean;
+        await RecordAsync(request, checksRepeats ? hash : null, queued ? reasons : null, held, now, ct);
+        return !queued ? SpamVerdict.Clean
+            : held ? new SpamVerdict(SpamVerdictKind.Review, null, reasons)
+            : new SpamVerdict(SpamVerdictKind.Flag, null, reasons);
     }
 
 
@@ -72,7 +80,12 @@ internal sealed class SpamCheck(
     // The fingerprint of the content replaces its earlier one, old fingerprints go, and a content to review has one
     // pending item: a newer verdict refreshes it.
     private async Task RecordAsync(
-        SpamCheckRequest request, string? hash, IReadOnlyList<string>? reasons, DateTimeOffset now, CancellationToken ct)
+        SpamCheckRequest request,
+        string? hash,
+        IReadOnlyList<string>? reasons,
+        bool held,
+        DateTimeOffset now,
+        CancellationToken ct)
     {
         if (hash is not null)
         {
@@ -94,11 +107,11 @@ internal sealed class SpamCheck(
             {
                 db.ReviewItems.Add(ReviewItem.Pending(
                     request.ContentKind, request.ContentId, request.PostId, request.AuthorAccountId, request.Text, reasons,
-                    now));
+                    held, now));
             }
             else
             {
-                pending.Refresh(request.Text, reasons);
+                pending.Refresh(request.Text, reasons, held);
             }
         }
 
