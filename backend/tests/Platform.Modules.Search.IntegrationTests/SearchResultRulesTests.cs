@@ -113,10 +113,13 @@ public sealed class SearchResultRulesTests
     public void OpenSearchRequestCarriesTheFiltersOfPosts()
     {
         var since = _now.AddDays(-7);
+        var held = Guid.CreateVersion7();
 
         var request = OpenSearchIndex.FindRequest(
             SearchIndexKind.Posts,
-            new SearchQuery("кофе", 20, 11, SearchOrder.Date, TitlesOnly: true, PublishedSince: since, ExcludedAccounts: [_boris]));
+            new SearchQuery(
+                "кофе", 20, 11, SearchOrder.Date, TitlesOnly: true, PublishedSince: since, ExcludedAccounts: [_boris],
+                ExcludedPosts: [held]));
 
         Assert.Equal(20, request["from"]!.GetValue<int>());
         Assert.Equal(11, request["size"]!.GetValue<int>());
@@ -128,6 +131,7 @@ public sealed class SearchResultRulesTests
         Assert.Equal(
             _boris.ToString("D"),
             query["must_not"]![0]!["terms"]!["authorAccountId"]![0]!.GetValue<string>());
+        Assert.Equal(held.ToString("D"), query["must_not"]![1]!["ids"]!["values"]![0]!.GetValue<string>());
         Assert.Equal("desc", request["sort"]![0]!["publishedAt"]!["order"]!.GetValue<string>());
     }
 

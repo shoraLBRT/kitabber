@@ -22,6 +22,9 @@ public enum SearchOrder
 /// The accounts the reader blocked (ADR-0091): their posts and their personal blogs are left out; topics never are. For a
 /// guest's posts search, the owners of hidden profiles not shown to everyone (ADR-0128); their blogs are not searched here.
 /// </param>
+/// <param name="ExcludedPosts">
+/// Posts: those left out whoever reads, such as the posts the antispam holds for a moderator (E15-23, ADR-0179).
+/// </param>
 public sealed record SearchQuery(
     string Text,
     int From,
@@ -30,7 +33,8 @@ public sealed record SearchQuery(
     bool TitlesOnly = false,
     DateTimeOffset? PublishedSince = null,
     string? BlogKind = null,
-    IReadOnlyCollection<Guid>? ExcludedAccounts = null);
+    IReadOnlyCollection<Guid>? ExcludedAccounts = null,
+    IReadOnlyCollection<Guid>? ExcludedPosts = null);
 
 /// <summary>
 /// The search engine behind the Search module (ADR-0094): OpenSearch (<see cref="OpenSearchIndex"/>) or the fake of the

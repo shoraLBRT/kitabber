@@ -72,6 +72,25 @@ describe('publishPost', () => {
     })
   })
 
+  it('gives the neutral message of an antispam refusal with the draft to try again', async () => {
+    const draft: Answer = [201, { ...post, status: 'draft' }]
+    const detail = 'Такой же текст уже опубликован недавно. Не повторяйте его.'
+
+    expect(
+      await publishPost(
+        clientAnswering(draft, [422, { code: 'moderation.duplicate', detail }]).client,
+        input,
+      ),
+    ).toEqual({ status: 'refused', message: detail, draftId: postId })
+    // Another 422 is not the antispam's: the editor shows its general error.
+    expect(
+      await publishPost(
+        clientAnswering(draft, [422, { code: 'posts.other', detail: 'Не то.' }]).client,
+        input,
+      ),
+    ).toEqual({ status: 'error', draftId: postId })
+  })
+
   it('tells an account without a confirmed email, a lost session and a failure apart', async () => {
     const draft: Answer = [201, { ...post, status: 'draft' }]
 

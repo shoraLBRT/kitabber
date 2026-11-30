@@ -31,6 +31,7 @@ public static class ModerationModule
         builder.Services.AddScoped<AccountBans>();
         builder.Services.AddScoped<IAccountRestrictions, AccountRestrictions>();
         builder.Services.AddScoped<IFeedExclusionSource, ModerationFeedExclusions>();
+        builder.Services.AddScoped<IHeldContent, HeldContent>();
         builder.Services.AddSingleton(AntispamSettings.ReadLimits(builder.Configuration));
         builder.Services.AddScoped<AntispamLists>();
         builder.Services.AddScoped<ISpamCheck, SpamCheck>();
@@ -107,4 +108,15 @@ internal sealed class ModerationFeedExclusions(ModerationDbContext db) : IFeedEx
             .ToListAsync(ct);
         return posts.Count == 0 ? FeedExclusions.None : new FeedExclusions(posts, [], []);
     }
+}
+
+/// <summary>The posts the antispam holds for a moderator (E15-23, ADR-0179): the pending items of the review queue.</summary>
+internal sealed class HeldContent(ModerationDbContext db) : IHeldContent
+{
+    public async Task<IReadOnlyCollection<Guid>> HeldPostsAsync(CancellationToken cancellationToken) =>
+        await db.ReviewItems.AsNoTracking()
+            .Where(i => i.ContentKind == SpamContentKinds.Post && i.Status == ReviewStatuses.Pending)
+            .Select(i => i.ContentId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
 }

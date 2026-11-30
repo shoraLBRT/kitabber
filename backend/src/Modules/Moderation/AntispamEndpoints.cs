@@ -349,14 +349,15 @@ public static class AntispamEndpoints
         };
     }
 
-    private static async Task<IResult> RemoveAsync(string list, Guid id, AntispamLists lists, CancellationToken ct)
+    private static async Task<IResult> RemoveAsync(
+        string list, Guid id, ClaimsPrincipal user, AntispamLists lists, CancellationToken ct)
     {
         if (!SpamLists.All.Contains(list))
         {
             return UnknownList();
         }
 
-        return await lists.RemoveAsync(list, id, ct)
+        return await lists.RemoveAsync(list, id, AccountOf(user), ct)
             ? TypedResults.NoContent()
             : ApiProblems.NotFound(EntryNotFoundCode, "There is no such entry in the list.");
     }

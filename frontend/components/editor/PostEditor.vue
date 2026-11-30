@@ -289,7 +289,7 @@ async function submitEdit() {
     }
     if (outcome.status === 'invalid' && Object.keys(outcome.errors).length > 0)
       return showErrors(outcome.errors)
-    toast.show(t('editor.editSaveFailed'), { tone: 'error' })
+    toast.show(outcome.status === 'refused' ? outcome.message : t('editor.editSaveFailed'), { tone: 'error' })
   } finally {
     publishing.value = false
   }
@@ -404,9 +404,11 @@ async function submit() {
     toast.show(
       outcome.status === 'email-not-confirmed'
         ? t('editor.emailNotConfirmed')
-        : outcome.status === 'invalid'
-          ? t('editor.topicUnavailable')
-          : t('editor.publishFailed'),
+        : outcome.status === 'refused'
+          ? outcome.message
+          : outcome.status === 'invalid'
+            ? t('editor.topicUnavailable')
+            : t('editor.publishFailed'),
       { tone: 'error' },
     )
   } finally {

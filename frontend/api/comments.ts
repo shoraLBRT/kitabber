@@ -2,6 +2,7 @@
 // tree, some levels down, each with the number of replies under it at any depth; the replies a read left out come
 // with the branch of their comment («Показать ещё N ответов»). The page keeps the comments as that one ordered list and
 // builds the nested tree from it, so a loaded branch only takes the place of its comment's part of the list.
+import { antispamRefusal } from './antispam'
 import type { ApiClient, components } from './client'
 import type { Profile } from './profiles'
 import { t } from '../i18n'
@@ -285,6 +286,8 @@ export async function sendComment(
       return { status: 'refused', message: Object.values(errors).flat()[0] ?? t('comments.refused') }
     }
     if (response.status === 401) return { status: 'unauthorized' }
+    const spam = antispamRefusal(response.status, error)
+    if (spam) return { status: 'refused', message: spam }
     const problem = error as { code?: string; detail?: string } | undefined
     if (response.status === 403 && problem?.code === commentBlockedCode) return { status: 'blocked' }
     // The author closed the comments meanwhile (ADR-0150): the server's reason goes under the form.
@@ -397,6 +400,8 @@ export async function editComment(client: ApiClient, id: string, text: string): 
       return { status: 'refused', message: Object.values(errors).flat()[0] ?? t('comments.textRefused') }
     }
     if (response.status === 401) return { status: 'unauthorized' }
+    const spam = antispamRefusal(response.status, error)
+    if (spam) return { status: 'refused', message: spam }
     const refused = editRefused[response.status]
     return refused ? { status: 'refused', message: refused } : { status: 'error' }
   } catch {
