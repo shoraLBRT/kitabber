@@ -12,7 +12,7 @@ public sealed class NotificationViewRulesTests
             ["comment_reply", "post_comment", "reaction", "mention", "new_subscriber", "repost", "subscription_post",
                 "topic_transfer_offer", "post_mention", "post_reply", "moderation_sanction", "moderation_sanction_lifted",
                 "account_restricted", "account_restriction_lifted", "topic_merged", "topic_owner_assigned",
-                "topic_owner_removed"],
+                "topic_owner_removed", "comment_thread_deleted"],
             names);
     }
 

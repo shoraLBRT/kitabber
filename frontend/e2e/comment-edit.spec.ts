@@ -48,7 +48,7 @@ async function openMenu(page: Page, comment: Locator) {
 
 async function deleteComment(page: Page, comment: Locator) {
   const items = await openMenu(page, comment)
-  await press(items.filter({ hasText: 'Удалить' }))
+  await press(items.filter({ hasText: /^\s*Удалить\s*$/ }))
   const dialog = page.getByRole('dialog', { name: 'Удалить комментарий?' })
   await expect(dialog).toBeVisible()
   await press(dialog.getByRole('button', { name: 'Удалить' }))

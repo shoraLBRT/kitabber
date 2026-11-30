@@ -70,7 +70,7 @@ public sealed class CommentThreadApiTests(CommentsApi api) : IClassFixture<Comme
             Assert.Equal(1, await StoredCountAsync(post));
             var thread = await WaitForAsync(events, e => e.CommentId == root);
             Assert.Equal((post, _author, 4), (thread.PostId, thread.PostAuthorAccountId, thread.Count));
-            Assert.Equal([_other, _reader], thread.AuthorAccountIds.Order());
+            Assert.Equal(new[] { _other, _reader }.Order(), thread.AuthorAccountIds.Order());
             Assert.DoesNotContain(own, await IdsAsync(post));
             Assert.DoesNotContain(again, await IdsAsync(post));
         }

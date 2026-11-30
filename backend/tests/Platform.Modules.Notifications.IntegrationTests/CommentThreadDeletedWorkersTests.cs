@@ -78,7 +78,7 @@ public sealed class CommentThreadDeletedWorkersTests(PostgresFixture postgres) :
             .Where(n => n.Type == NotificationType.CommentThreadDeleted)
             .Select(n => new { n.RecipientAccountId, n.ActorAccountId })
             .ToListAsync(Ct);
-        Assert.Equal([first, second], recipients.Select(r => r.RecipientAccountId).Order());
+        Assert.Equal(new[] { first, second }.Order(), recipients.Select(r => r.RecipientAccountId).Order());
         Assert.All(recipients, r => Assert.Equal(postAuthor, r.ActorAccountId));
     }
 
