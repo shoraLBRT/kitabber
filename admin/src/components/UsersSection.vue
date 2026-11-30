@@ -1,19 +1,26 @@
 <script setup lang="ts">
 // «Пользователи» (#167, ADR-0174): the search of accounts by nickname, name or id (and email, for an admin), newest
-// first by pages, and the card of the chosen one. On a phone the card takes the list's place.
-import { onMounted, ref } from 'vue'
+// first by pages, and the card of the chosen one. On a phone the card takes the list's place. A #users/<id> hash (a link
+// from «Проверка», #537) opens that account's card.
+import { onMounted, ref, watch } from 'vue'
 import type { ApiClient } from '../api/client'
 import { searchAccounts, type AccountItem } from '../api/users'
 import { displayName, roleNames } from '../people'
 import UserCard from './UserCard.vue'
 
-const props = defineProps<{ api: ApiClient; permissions: string[] }>()
+const props = defineProps<{ api: ApiClient; permissions: string[]; accountId?: string | null }>()
 
 const query = ref('')
 const items = ref<AccountItem[] | null>()
 const next = ref<string | null>(null)
 const problem = ref('')
-const selected = ref<string | null>(null)
+const selected = ref<string | null>(props.accountId ?? null)
+watch(
+  () => props.accountId,
+  (id) => {
+    if (id) selected.value = id
+  },
+)
 const busy = ref(false)
 
 const problems: Record<string, string> = {

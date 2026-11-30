@@ -22,17 +22,35 @@ public enum ReviewOutcome
 public sealed class AntispamReview(
     ModerationDbContext db, PostSanctions sanctions, ICommentModeration comments, TimeProvider time)
 {
-    /// <summary>The most items one request reads.</summary>
-    public const int MaxItems = 200;
-
-    /// <summary>The items of <paramref name="status"/>, the pending ones oldest first, the decided ones newest first.</summary>
-    public async Task<IReadOnlyList<ReviewItem>> ListAsync(string status, int limit, CancellationToken ct)
+    /// <summary>
+    /// The items of <paramref name="status"/> after <paramref name="after"/> (the moment and the id of the last item of
+    /// the previous page), at most <paramref name="count"/>: the pending ones oldest first by the time they were queued,
+    /// the decided ones newest first by the time they were decided.
+    /// </summary>
+    public async Task<IReadOnlyList<ReviewItem>> ListAsync(
+        string status, (DateTimeOffset At, Guid Id)? after, int count, CancellationToken ct)
     {
         var items = db.ReviewItems.AsNoTracking().Where(i => i.Status == status);
-        items = status == ReviewStatuses.Pending
-            ? items.OrderBy(i => i.CreatedAt).ThenBy(i => i.Id)
-            : items.OrderByDescending(i => i.DecidedAt).ThenByDescending(i => i.Id);
-        return await items.Take(Math.Clamp(limit, 1, MaxItems)).ToListAsync(ct);
+        if (status == ReviewStatuses.Pending)
+        {
+            if (after is var (at, id))
+            {
+                items = items.Where(i => i.CreatedAt > at || (i.CreatedAt == at && i.Id.CompareTo(id) > 0));
+            }
+
+            items = items.OrderBy(i => i.CreatedAt).ThenBy(i => i.Id);
+        }
+        else
+        {
+            if (after is var (at, id))
+            {
+                items = items.Where(i => i.DecidedAt < at || (i.DecidedAt == at && i.Id.CompareTo(id) < 0));
+            }
+
+            items = items.OrderByDescending(i => i.DecidedAt).ThenByDescending(i => i.Id);
+        }
+
+        return await items.Take(count).ToListAsync(ct);
     }
 
     public Task<ReviewOutcome> ApproveAsync(Guid id, Guid moderator, CancellationToken ct) =>

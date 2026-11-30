@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Platform.Http.Pagination;
 using Platform.Http.Problems;
 using Platform.Modules.Identity.Contracts;
 
@@ -88,12 +89,12 @@ public static class AntispamEndpoints
         ArgumentNullException.ThrowIfNull(moderation);
         moderation.MapGet("/review", ListReviewAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
-            .Produces<ReviewItemView[]>()
+            .Produces<CursorPage<ReviewItemView>>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithName("ListReviewItems")
-            .WithSummary("Lists the review queue of the antispam: the pending items oldest first, or the decided ones");
+            .WithSummary("Lists the review queue of the antispam by pages: the pending items oldest first, or the decided ones");
         moderation.MapPost("/review/{id:guid}/approve", (
                 Guid id, ClaimsPrincipal user, AntispamReview queue, CancellationToken ct) =>
                 DecideAsync(queue.ApproveAsync(id, AccountOf(user), ct)))
@@ -153,7 +154,7 @@ public static class AntispamEndpoints
     }
 
     private static async Task<IResult> ListReviewAsync(
-        string? status, int? limit, AntispamReview queue, CancellationToken ct)
+        string? status, [AsParameters] PageQuery page, AntispamReview queue, CancellationToken ct)
     {
         var wanted = status ?? ReviewStatuses.Pending;
         if (wanted is not (ReviewStatuses.Pending or ReviewStatuses.Approved or ReviewStatuses.Rejected))
@@ -164,10 +165,26 @@ public static class AntispamEndpoints
             });
         }
 
-        return TypedResults.Ok((await queue.ListAsync(wanted, limit ?? 50, ct)).Select(i => new ReviewItemView(
-            i.Id, i.ContentKind, i.ContentId, i.PostId, i.AuthorAccountId, i.Excerpt, i.Reasons, i.Status, i.CreatedAt,
-            i.DecidedBy, i.DecidedAt)).ToList());
+        var request = page.ToRequest<ReviewCursor>();
+        (DateTimeOffset, Guid)? after = request.After switch
+        {
+            null => null,
+            { Status: var s } cursor when s == wanted => (cursor.At, cursor.Id),
+            _ => throw new ApiProblemException(StatusCodes.Status400BadRequest, ApiErrorCodes.InvalidCursor,
+                "Invalid cursor", "The cursor belongs to another status. Start again without a cursor."),
+        };
+        var fetched = await queue.ListAsync(wanted, after, request.FetchCount, ct);
+        var listed = request.ToPage(fetched, i => new ReviewCursor(wanted, AtOf(i), i.Id));
+        return TypedResults.Ok(new CursorPage<ReviewItemView>(
+            [.. listed.Items.Select(i => new ReviewItemView(
+                i.Id, i.ContentKind, i.ContentId, i.PostId, i.AuthorAccountId, i.Excerpt, i.Reasons, i.Status,
+                i.CreatedAt, i.DecidedBy, i.DecidedAt))],
+            listed.NextCursor));
     }
+
+    // The moment a page of the status is ordered by.
+    private static DateTimeOffset AtOf(ReviewItem item) =>
+        item.Status == ReviewStatuses.Pending ? item.CreatedAt : item.DecidedAt ?? item.CreatedAt;
 
     private static async Task<IResult> DecideAsync(Task<ReviewOutcome> decision) => await decision switch
     {
@@ -272,3 +289,6 @@ public static class AntispamEndpoints
     private static Guid AccountOf(ClaimsPrincipal user) =>
         Guid.Parse((user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier))!.Value);
 }
+
+/// <summary>The cursor of the review queue: the status it lists and the moment and the id of the last item.</summary>
+internal sealed record ReviewCursor(string Status, DateTimeOffset At, Guid Id);

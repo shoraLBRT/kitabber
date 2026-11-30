@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
-import { hasPanelAccess, roleTitle, sectionFor, sections, visibleSections } from '../src/access'
+import { accountFor, hasPanelAccess, roleTitle, sectionFor, sections, visibleSections } from '../src/access'
 import { createApiClient } from '../src/api/client'
 import AppShell from '../src/components/AppShell.vue'
 
@@ -17,7 +17,7 @@ const moderator = [
   'accounts.view',
 ]
 const editor = [...moderator, 'editorial.publish', 'home.pin']
-const admin = [...editor, 'roles.manage', 'audit.read', 'settings.manage']
+const admin = [...editor, 'roles.manage', 'audit.read', 'settings.manage', 'antispam.manage']
 const ids = (list: { id: string }[]) => list.map((s) => s.id)
 
 describe('access to the panel', () => {
@@ -32,9 +32,10 @@ describe('access to the panel', () => {
 
   it('shows each section only to the rights that open it', () => {
     expect(ids(visibleSections(user))).toEqual([])
-    expect(ids(visibleSections(moderator))).toEqual(['moderation', 'users'])
-    expect(ids(visibleSections(editor))).toEqual(['moderation', 'users'])
-    expect(ids(visibleSections(admin))).toEqual(['moderation', 'users', 'journal'])
+    expect(ids(visibleSections(moderator))).toEqual(['moderation', 'review', 'users'])
+    expect(ids(visibleSections(editor))).toEqual(['moderation', 'review', 'users'])
+    expect(ids(visibleSections(admin))).toEqual(['moderation', 'review', 'antispam', 'users', 'journal'])
+    expect(ids(visibleSections(['review.queue']))).toEqual(['review'])
     expect(ids(visibleSections(['audit.read']))).toEqual(['journal'])
   })
 
@@ -44,6 +45,16 @@ describe('access to the panel', () => {
     expect(sectionFor('', admin)?.id).toBe('moderation')
     expect(sectionFor('#users', user)).toBeUndefined()
     expect(sectionFor('#users', moderator)?.id).toBe('users')
+  })
+
+  it('opens a user card by the hash and never a section the rights do not open', () => {
+    const id = '0195f3a0-0000-7000-8000-0000000000a1'
+    expect(sectionFor(`#users/${id}`, moderator)?.id).toBe('users')
+    expect(accountFor(`#users/${id}`)).toBe(id)
+    expect(accountFor('#users')).toBeNull()
+    expect(accountFor('#users/<script>')).toBeNull()
+    expect(sectionFor('#antispam', moderator)?.id).toBe('moderation')
+    expect(sectionFor('#antispam', admin)?.id).toBe('antispam')
   })
 
   it('names the placeholders after the issues that build them', () => {
@@ -65,7 +76,7 @@ describe('AppShell', () => {
 
   it('lists the sections of the rights and signs out from the header', async () => {
     const wrapper = mount(AppShell, { props: { api, roles: ['moderator'], permissions: moderator } })
-    expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual(['Модерация', 'Пользователи'])
+    expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual(['Модерация', 'Проверка', 'Пользователи'])
     expect(wrapper.find('[data-testid="account-role"]').text()).toBe('Модератор платформы')
     expect(wrapper.find('h1').text()).toBe('Модерация')
     await wrapper.find('button').trigger('click')
@@ -76,7 +87,13 @@ describe('AppShell', () => {
     window.location.hash = '#journal'
     const wrapper = mount(AppShell, { props: { api, roles: ['admin'], permissions: admin } })
     await flushPromises()
-    expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual(['Модерация', 'Пользователи', 'Журнал'])
+    expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual([
+      'Модерация',
+      'Проверка',
+      'Антиспам',
+      'Пользователи',
+      'Журнал',
+    ])
     expect(wrapper.find('nav a[aria-current="page"]').text()).toBe('Журнал')
     expect(wrapper.findAll('h2').map((h) => h.text())).toEqual(['Роли', 'Модерация'])
     expect(wrapper.text()).toContain('Записей пока нет.')

@@ -3,9 +3,11 @@
 // provider's rules for the client `admin`: its redirect address only, PKCE with S256 only, a code once and only with
 // its verifier, rotated refresh tokens, and no code for an account below moderator (`access_denied`). The person
 // "signs in" by reaching the authorization endpoint as the role of the `fake_role` cookie (moderator by default).
+// The review queue and the antispam lists (#537) change: each sign-in gets its own copy of them, so the tests and the
+// two profiles never see each other's decisions.
 // `vite preview` forwards the panel's same-origin calls here, as Caddy forwards them to the API on the stand; the
 // panel navigates to this origin to sign in and out, as it navigates to the site's. GET /__log tells a test what happened.
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 
 const port = Number(process.env.FAKE_PLATFORM_PORT ?? 4175)
@@ -44,6 +46,7 @@ const accounts = {
       'roles.manage',
       'audit.read',
       'accounts.private.view',
+      'antispam.manage',
     ],
   },
 }
@@ -75,9 +78,62 @@ const memberCard = {
   ],
   roleHistory: [],
 }
-const codes = new Map() // code -> { challenge, role }
-const refreshTokens = new Map() // token -> role
-const accessTokens = new Map() // token -> role
+// The review queue of a fresh sign-in (#537): a post and a comment held by the antispam, the post's text with markup
+// that must stay text, and enough items of filler for a second page (the panel asks for 20 a page).
+const post = '0195f3a0-0000-7000-8000-00000000b010'
+function freshQueue() {
+  const at = (minute) => `2026-11-30T08:${String(minute).padStart(2, '0')}:00Z`
+  const item = (n, fields) => ({
+    id: `0195f3a0-0000-7000-8000-0000000d${String(n).padStart(4, '0')}`,
+    contentKind: 'comment',
+    contentId: `0195f3a0-0000-7000-8000-0000000e${String(n).padStart(4, '0')}`,
+    postId: post,
+    authorAccountId: accounts.user.id,
+    excerpt: `Подпишитесь на канал ${n}`,
+    reasons: ['duplicate: 3 authors'],
+    status: 'pending',
+    createdAt: at(n),
+    decidedBy: null,
+    decidedAt: null,
+    ...fields,
+  })
+  return [
+    item(0, {
+      contentKind: 'post',
+      contentId: post,
+      excerpt: 'Лучшее казино <img src=x onerror="window.__xss=1"> заходите',
+      reasons: ['stop_word: казино'],
+    }),
+    item(1, { excerpt: 'Гостевой отзыв', authorAccountId: '00000000-0000-0000-0000-000000000000' }),
+    ...Array.from({ length: 20 }, (_, n) => item(n + 2)),
+  ]
+}
+
+// The lists of a fresh sign-in (#537, ADR-0172): an entry in the stop phrases, built-in shorteners, actions by default.
+function freshLists() {
+  const list = (name, action, entries = [], builtIn = []) => ({ list: name, action, entries, builtIn })
+  return [
+    list('stop_word', 'review', [
+      {
+        id: '0195f3a0-0000-7000-8000-0000000f0001',
+        list: 'stop_word',
+        value: 'Казино',
+        normalized: 'казино',
+        addedBy: accounts.admin.id,
+        addedAt: '2026-11-29T10:00:00Z',
+      },
+    ]),
+    list('spam_domain', 'reject'),
+    list('shortener', 'review', [], ['bit.ly', 'clck.ru']),
+    list('profanity', 'reject'),
+    list('insult', 'review'),
+    list('profanity_allow', null),
+  ]
+}
+
+const codes = new Map() // code -> { challenge, role, state }
+const refreshTokens = new Map() // token -> { role, state }
+const accessTokens = new Map() // token -> { role, state }
 const log = {
   signIns: [],
   refreshes: 0,
@@ -85,6 +141,8 @@ const log = {
   endSessions: [],
   roleChanges: [],
   privateViews: [],
+  decisions: [],
+  listChanges: [],
 }
 
 function json(response, status, body) {
@@ -124,16 +182,21 @@ function authorize(request, url, response) {
     return redirect(response, back.href)
   }
   const code = randomBytes(16).toString('base64url')
-  codes.set(code, { challenge: q.get('code_challenge'), role })
+  codes.set(code, {
+    challenge: q.get('code_challenge'),
+    role,
+    state: { queue: freshQueue(), lists: freshLists() },
+  })
   back.searchParams.set('code', code)
   redirect(response, back.href)
 }
 
-function issue(response, role) {
+function issue(response, grant) {
+  const { role } = grant
   const access = randomBytes(24).toString('base64url')
   const refresh = randomBytes(24).toString('base64url')
-  accessTokens.set(access, role)
-  refreshTokens.set(refresh, role)
+  accessTokens.set(access, grant)
+  refreshTokens.set(refresh, grant)
   json(response, 200, {
     token_type: 'Bearer',
     expires_in: accessSeconds,
@@ -146,11 +209,11 @@ function issue(response, role) {
 function token(form, response) {
   if (form.get('client_id') !== 'admin') return json(response, 400, { error: 'invalid_client' })
   if (form.get('grant_type') === 'refresh_token') {
-    const role = refreshTokens.get(form.get('refresh_token') ?? '')
+    const grant = refreshTokens.get(form.get('refresh_token') ?? '')
     refreshTokens.delete(form.get('refresh_token') ?? '')
-    if (!role) return json(response, 400, { error: 'invalid_grant' })
+    if (!grant) return json(response, 400, { error: 'invalid_grant' })
     log.refreshes++
-    return issue(response, role)
+    return issue(response, { role: grant.role, state: grant.state })
   }
   const grant = codes.get(form.get('code') ?? '')
   codes.delete(form.get('code') ?? '')
@@ -163,13 +226,107 @@ function token(form, response) {
   ) {
     return json(response, 400, { error: 'invalid_grant' })
   }
-  issue(response, grant.role)
+  issue(response, { role: grant.role, state: grant.state })
 }
 
 function account(request) {
   const header = request.headers.authorization ?? ''
-  const role = header.startsWith('Bearer ') ? accessTokens.get(header.slice(7)) : undefined
-  return role ? accounts[role] : undefined
+  const grant = header.startsWith('Bearer ') ? accessTokens.get(header.slice(7)) : undefined
+  return grant ? { ...accounts[grant.role], state: grant.state } : undefined
+}
+
+function body(request, handle) {
+  let text = ''
+  request.on('data', (chunk) => (text += chunk))
+  request.on('end', () => handle(JSON.parse(text || '{}')))
+}
+
+// «Проверка» and «Антиспам» (#537) with the real API's rights, codes and paging: review.queue for the queue,
+// antispam.manage for the lists. Answers whether it handled the request.
+function antispam(request, url, response, who) {
+  const reply = (status, data) => {
+    if (status === 204) {
+      response.writeHead(204)
+      response.end()
+    } else json(response, status, data)
+    return true
+  }
+  const forbidden = () => reply(403, { title: 'Forbidden', status: 403 })
+  const may = (permission) => who.permissions.includes(permission)
+  const { queue, lists } = who.state
+  const path = url.pathname
+  if (path === '/api/v1/moderation/review' && request.method === 'GET') {
+    if (!may('review.queue')) return forbidden()
+    const limit = Number(url.searchParams.get('limit') ?? 20)
+    const cursor = url.searchParams.get('cursor')
+    const pending = queue.filter((i) => i.status === 'pending')
+    const start = cursor ? pending.findIndex((i) => i.id === cursor) + 1 : 0
+    const items = pending.slice(start, start + limit)
+    const more = start + limit < pending.length
+    return reply(200, { items, nextCursor: more ? items.at(-1).id : null })
+  }
+  const decision = path.match(/^\/api\/v1\/moderation\/review\/([\w-]+)\/(approve|reject)$/)
+  if (decision && request.method === 'POST') {
+    if (!may('review.queue')) return forbidden()
+    const item = queue.find((i) => i.id === decision[1])
+    if (!item) return reply(404, { title: 'Not Found', status: 404, code: 'moderation.review_not_found' })
+    if (item.status !== 'pending') {
+      return reply(409, { title: 'Conflict', status: 409, code: 'moderation.review_decided' })
+    }
+    item.status = decision[2] === 'approve' ? 'approved' : 'rejected'
+    log.decisions.push({ by: who.id, item: item.id, decision: decision[2] })
+    return reply(204)
+  }
+  if (!path.startsWith('/api/v1/moderation/antispam')) return false
+  if (!may('antispam.manage')) return forbidden()
+  if (path === '/api/v1/moderation/antispam' && request.method === 'GET') return reply(200, lists)
+  const entries = path.match(/^\/api\/v1\/moderation\/antispam\/(\w+)\/entries(?:\/([\w-]+))?$/)
+  const setting = path.match(/^\/api\/v1\/moderation\/antispam\/settings\/(\w+)$/)
+  const list = lists.find((l) => l.list === (entries ?? setting)?.[1])
+  if (!list) return reply(404, { title: 'Not Found', status: 404, code: 'moderation.unknown_list' })
+  if (entries && request.method === 'POST') {
+    body(request, ({ value }) => {
+      const typed = String(value ?? '').trim()
+      if (!typed) return json(response, 400, { status: 400, errors: { value: ['Введите значение.'] } })
+      const normalized = typed.toLowerCase()
+      if (list.entries.some((e) => e.normalized === normalized)) {
+        return json(response, 409, { title: 'Conflict', status: 409, code: 'moderation.spam_entry_exists' })
+      }
+      const entry = {
+        id: randomUUID(),
+        list: list.list,
+        value: typed,
+        normalized,
+        addedBy: who.id,
+        addedAt: '2026-11-30T09:00:00Z',
+      }
+      list.entries.unshift(entry)
+      log.listChanges.push({ by: who.id, list: list.list, added: typed })
+      json(response, 201, entry)
+    })
+    return true
+  }
+  if (entries?.[2] && request.method === 'DELETE') {
+    const entry = list.entries.find((e) => e.id === entries[2])
+    if (!entry)
+      return reply(404, { title: 'Not Found', status: 404, code: 'moderation.spam_entry_not_found' })
+    list.entries = list.entries.filter((e) => e !== entry)
+    log.listChanges.push({ by: who.id, list: list.list, removed: entry.value })
+    return reply(204)
+  }
+  if (setting && request.method === 'PUT') {
+    body(request, ({ action }) => {
+      if (list.action === null || !['reject', 'review'].includes(action)) {
+        return json(response, 400, { status: 400, errors: { action: ['reject или review.'] } })
+      }
+      list.action = action
+      log.listChanges.push({ by: who.id, list: list.list, action })
+      response.writeHead(204)
+      response.end()
+    })
+    return true
+  }
+  return false
 }
 
 // The users section (#167, ADR-0174) with the real API's rights: accounts.view for the list and the card, roles.manage
@@ -231,6 +388,7 @@ function api(request, url, response) {
     return json(response, 200, { roles: who.roles, permissions: who.permissions })
   }
   if (users(request, url, response, who)) return
+  if (antispam(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'
   if (url.pathname === '/api/v1/admin/roles/audit') {

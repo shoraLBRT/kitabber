@@ -2,7 +2,7 @@
 // (ADR-0168): the panel shows a section only to an account with one of its rights, and an account with none of them
 // sees «Нет доступа». The API checks every right again on each request; this only decides what is shown.
 
-export type SectionId = 'moderation' | 'users' | 'journal'
+export type SectionId = 'moderation' | 'review' | 'antispam' | 'users' | 'journal'
 
 export interface Section {
   id: SectionId
@@ -19,16 +19,18 @@ export const sections: readonly Section[] = [
     title: 'Модерация',
     permissions: [
       'reports.handle',
-      'review.queue',
       'posts.unpublish',
       'posts.delete',
       'feeds.exclude',
       'posts.warn',
       'accounts.ban',
     ],
-    // E15-03 the report queue, E15-20 the review queue.
+    // E15-03 the report queue.
     issue: 161,
   },
+  // The antispam's review queue and its lists (#537, ADR-0175); the lists are an admin's.
+  { id: 'review', title: 'Проверка', permissions: ['review.queue'] },
+  { id: 'antispam', title: 'Антиспам', permissions: ['antispam.manage'] },
   // The users with their card, roles and bans (#167, ADR-0174); roles are granted on the card.
   { id: 'users', title: 'Пользователи', permissions: ['accounts.view', 'roles.manage'] },
   { id: 'journal', title: 'Журнал', permissions: ['audit.read'] },
@@ -45,11 +47,24 @@ export function hasPanelAccess(permissions: readonly string[]): boolean {
   return visibleSections(permissions).length > 0
 }
 
-/** The section a location hash (#journal) names, if the rights open it; else the first one they open. */
+/**
+ * The section a location hash (#journal, or #users/<id> for a user card) names, if the rights open it; else the first
+ * one they open.
+ */
 export function sectionFor(hash: string, permissions: readonly string[]): Section | undefined {
   const visible = visibleSections(permissions)
-  return visible.find((s) => `#${s.id}` === hash) ?? visible[0]
+  const [id] = hash.split('/')
+  return visible.find((s) => `#${s.id}` === id) ?? visible[0]
 }
+
+/** The account a #users/<id> hash opens the card of. */
+export function accountFor(hash: string): string | null {
+  const match = /^#users\/([0-9a-f-]{36})$/i.exec(hash)
+  return match?.[1] ?? null
+}
+
+/** The hash that opens the card of an account in «Пользователи». */
+export const userCardHash = (accountId: string) => `#users/${accountId}`
 
 const roleTitles: Record<string, string> = {
   moderator: 'Модератор платформы',
