@@ -138,6 +138,27 @@ public sealed class AntispamRulesTests
             SpamLists.All);
     }
 
+    [Fact]
+    public void TheAverageTimeToADecisionIsInWholeSecondsAndNoneWithoutDecisions()
+    {
+        Assert.Null(ReviewStats.Average([]));
+        Assert.Equal(90, ReviewStats.Average([TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2)]));
+        Assert.Equal(2, ReviewStats.Average([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)]));
+        Assert.Equal(0, ReviewStats.Average([TimeSpan.FromSeconds(-5)]));
+    }
+
+    [Fact]
+    public void AnItemKeepsTheWholeTextAndAnExcerptOfIt()
+    {
+        var text = new string('б', ReviewItem.ExcerptMaxLength * 2);
+        var item = ReviewItem.Pending("post", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), $"  {text} ", ["x"], DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(text, item.Text);
+        Assert.Equal(ReviewItem.ExcerptMaxLength, item.Excerpt.Length);
+        item.Refresh("новый", ["y"]);
+        Assert.Equal(("новый", "новый"), (item.Text, item.Excerpt));
+    }
+
     private static IConfiguration Configuration(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder()
             .AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value)))
