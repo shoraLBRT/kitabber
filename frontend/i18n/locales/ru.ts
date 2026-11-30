@@ -28,6 +28,9 @@ export default {
     rating: 'Рейтинг',
     about: 'О проекте',
     rules: 'Правила',
+    privacy: 'Конфиденциальность',
+    recommendations: 'Правила рекомендаций',
+    footer: 'Подвал сайта',
     feed: 'Лента',
     notifications: 'Уведомления',
     menu: 'Меню',
@@ -86,6 +89,11 @@ export default {
     themeDark: 'Тёмная',
     widgetEmpty: 'Пока здесь пусто',
     closeToast: 'Закрыть уведомление',
+  },
+  staticPages: {
+    loading: 'Загружаем страницу',
+    failed: 'Не удалось загрузить страницу.',
+    updated: 'Обновлено {date}',
   },
   errorPage: {
     notFound: 'Страница не найдена',

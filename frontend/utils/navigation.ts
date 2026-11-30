@@ -41,10 +41,25 @@ export const mainNav: NavItem[] = [
 /** The cookie choice (E02-13, ADR-0066): open to guests, so it is a service link and not an account item. */
 export const cookieSettingsPath = '/settings/cookies'
 
-/** Service links at the bottom of the left column. */
-export const serviceNav: NavItem[] = [
+/**
+ * The static pages (E15-15, ADR-0178), each at `/<slug>` as the API names it: in the menu (the left column, the phone's
+ * «Меню» screen) and in the footer of the right column.
+ */
+export const staticNav: NavItem[] = [
   { id: 'about', label: t('nav.about'), to: '/about' },
   { id: 'rules', label: t('nav.rules'), to: '/rules' },
+  { id: 'privacy', label: t('nav.privacy'), to: '/privacy' },
+  { id: 'recommendations', label: t('nav.recommendations'), to: '/recommendations' },
+]
+
+/** The menu's name of a static page. */
+export function staticNavLabel(slug: string): string {
+  return staticNav.find((item) => item.id === slug)?.label ?? ''
+}
+
+/** Service links at the bottom of the left column. */
+export const serviceNav: NavItem[] = [
+  ...staticNav,
   { id: 'cookies', label: t('nav.cookies'), to: cookieSettingsPath },
 ]
 

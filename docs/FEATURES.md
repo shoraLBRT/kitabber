@@ -1784,6 +1784,21 @@
   комментарий удаляется мягко (`ICommentModeration`), одобренный задержанный при создании — оповещает как новый.
   Модераторы проверку не обходят. В тестах API проверка повторов выключена (`DuplicateMinLength` на пределе), кроме
   `AntispamApiTests`. Очередь отдаётся страницами (`CursorPage`, `cursor`/`limit`, ADR-0175). Пробелы ADR-0172 — #538.
+- Статические страницы (E15-15, #169, [ADR-0178](adr/0178-static-pages.md), FR-MOD, предложено). Новый модуль
+  `Platform.Modules.Pages` (схема `pages`, таблица `revisions`, ключ `slug, number`): набор страниц в коде
+  (`StaticPageCatalog`: `about`, `rules`, `privacy`, `recommendations`), каждое сохранение — новая правка, текущая —
+  с наибольшим номером; без правок — заглушка каталога (`placeholder: true`). API: `GET /api/v1/pages/{slug}` всем
+  (404 `pages.not_found`); под `settings.manage` — `GET /api/v1/admin/pages`, `PUT /api/v1/admin/pages/{slug}`
+  (`{ title, body, revision }`, заголовок 1–120, текст 1–50 000; правка не от текущей — 409
+  `pages.revision_conflict`), `GET …/{slug}/revisions` (50 последних с текстами). Текст — простой: абзацы через пустую
+  строку, `## ` — подзаголовок, строки `- ` — список; сайт рисует его как текст, без HTML. Сайт: `/about`, `/rules`,
+  `/privacy`, `/recommendations` (`components/static/StaticPageScreen.vue` и `StaticPageView.vue`), первая отрисовка
+  на сервере, переходы — через `/bff/static-page`, сбой — 500 и «Повторить»; ссылки — `staticNav` в меню (левая
+  колонка, экран «Меню») и подвал `ShellFooter` внизу правой колонки с названием из `brand/brand.json`; адрес
+  `recommendations` зарезервирован для тем. Админка: раздел «Страницы» (`PagesSection.vue`, `admin/src/api/pages.ts`):
+  список, форма, история правок с «Взять этот текст», сообщение о конфликте. Тесты: `StaticPageApiTests`,
+  `StaticPageRulesTests`, `tests/static/StaticPageView.spec.ts`, `e2e/static-pages.spec.ts`, `admin/tests/pages.spec.ts`,
+  `admin/e2e/pages.spec.ts`. Не сделано: сами тексты — работа владельца (#158), на стенде видны заглушки.
 - Админ-панель: «Темы» и «Справочники» (E15-12, #168, [ADR-0176](adr/0176-admin-topics-and-dictionaries.md), FR-MOD,
   предложено). API `/api/v1/admin/topics` (модуль Blogs, право `topics.manage`, только админ): список и поиск (скрытые
   тоже), карточка, `PUT …/visibility` (скрыть: нет в каталоге, меню, списке тем редактора, поиске и лентах, страница и

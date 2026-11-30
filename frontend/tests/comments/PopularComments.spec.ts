@@ -5,6 +5,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import PopularCommentList from '../../components/comments/PopularCommentList.vue'
 import ShellAside from '../../components/shell/ShellAside.vue'
+import { global } from '../shell/fixtures'
 import { popularCommentPath, type PopularComment } from '../../api/popular-comments'
 import type { Profile } from '../../api/profiles'
 import { popularCommentsState } from '../../composables/usePopularComments'
@@ -123,6 +124,7 @@ describe('ShellAside with the popular comments', () => {
   const widget = (state: 'loading' | 'error' | 'empty' | 'ready') =>
     mount(ShellAside, {
       props: { commentsState: state },
+      global,
       slots: { comments: '<p data-testid="slotted">Комментарии</p>' },
     }).findAll('section')[0]!
 
@@ -143,7 +145,7 @@ describe('ShellAside with the popular comments', () => {
   })
 
   it('asks to retry the comments widget', async () => {
-    const w = mount(ShellAside, { props: { commentsState: 'error' } })
+    const w = mount(ShellAside, { props: { commentsState: 'error' }, global })
     await w.get('button').trigger('click')
     expect(w.emitted('retry')).toEqual([['comments']])
   })

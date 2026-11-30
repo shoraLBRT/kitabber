@@ -11,6 +11,7 @@ using Platform.Modules.Identity.SignIn;
 using Platform.Modules.Media;
 using Platform.Modules.Moderation;
 using Platform.Modules.Notifications;
+using Platform.Modules.Pages;
 using Platform.Modules.Polls;
 using Platform.Modules.Posts;
 using Platform.Modules.Preferences;
@@ -37,6 +38,7 @@ builder.AddMediaModule();
 builder.AddSearchModule();
 builder.AddFeatureFlagsModule();
 builder.AddModerationModule();
+builder.AddPagesModule();
 builder.Services.AddPlatformMessaging(
     builder.Configuration,
     bus => bus.AddIdentityOutbox().AddBlogsOutbox().AddCommentsOutbox().AddReactionsOutbox().AddPostsOutbox()

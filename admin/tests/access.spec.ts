@@ -49,10 +49,12 @@ describe('access to the panel', () => {
       'users',
       'topics',
       'dictionaries',
+      'pages',
       'journal',
     ])
     expect(ids(visibleSections(['review.queue']))).toEqual(['review'])
     expect(ids(visibleSections(['audit.read']))).toEqual(['journal'])
+    expect(ids(visibleSections(['settings.manage']))).toEqual(['pages'])
   })
 
   it('opens the section of the hash only when the rights allow it', () => {
@@ -110,6 +112,7 @@ describe('AppShell', () => {
       'Пользователи',
       'Темы',
       'Справочники',
+      'Страницы',
       'Журнал',
     ])
     expect(wrapper.find('nav a[aria-current="page"]').text()).toBe('Журнал')

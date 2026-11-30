@@ -92,6 +92,8 @@ public static class TopicCreationRules
         // Pages of the site (frontend/pages).
         "branch", "brand", "index", "login", "menu", "new", "onboarding", "post", "profile", "reactions", "register",
         "settings", "tokens", "topics", "write",
+        // The static pages (E15-15, ADR-0178): /about, /rules and /privacy are below.
+        "recommendations",
         // Service prefixes of the site and the API.
         "about", "account", "admin", "api", "assets", "auth", "bff", "connect", "favicon", "health", "img", "media",
         "robots", "sitemap", "static",

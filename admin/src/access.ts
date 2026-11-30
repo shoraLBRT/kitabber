@@ -2,7 +2,8 @@
 // (ADR-0168): the panel shows a section only to an account with one of its rights, and an account with none of them
 // sees «Нет доступа». The API checks every right again on each request; this only decides what is shown.
 
-export type SectionId = 'moderation' | 'review' | 'antispam' | 'users' | 'topics' | 'dictionaries' | 'journal'
+export type SectionId =
+  'moderation' | 'review' | 'antispam' | 'users' | 'topics' | 'dictionaries' | 'pages' | 'journal'
 
 export interface Section {
   id: SectionId
@@ -36,6 +37,8 @@ export const sections: readonly Section[] = [
   // The topics and the directories (#168, ADR-0176): an admin's.
   { id: 'topics', title: 'Темы', permissions: ['topics.manage'] },
   { id: 'dictionaries', title: 'Справочники', permissions: ['dictionaries.manage'] },
+  // The static pages of the site with their history (#169, ADR-0178): an admin's, under the platform's settings.
+  { id: 'pages', title: 'Страницы', permissions: ['settings.manage'] },
   { id: 'journal', title: 'Журнал', permissions: ['audit.read'] },
 ]
 

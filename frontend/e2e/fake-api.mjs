@@ -435,6 +435,32 @@ function hiddenRoute(request, response, url) {
 const defaultFeatureFlags = { postReport: false }
 const featureFlags = new Map() // client address -> flags set by a test
 
+// The static pages (E15-15, ADR-0178): GET /api/v1/pages/{slug}. «Правила» has a saved text, the others show the
+// placeholder of the Pages module's catalog, as on a stand where the administration has saved nothing yet.
+const staticPagePlaceholder =
+  'Текст этой страницы ещё готовится. Администрация опубликует его здесь, как только он будет готов.'
+const placeholderPage = (slug, title) => ({
+  slug,
+  title,
+  body: staticPagePlaceholder,
+  revision: 0,
+  updatedAt: null,
+  placeholder: true,
+})
+const staticPages = {
+  about: placeholderPage('about', 'О проекте'),
+  rules: {
+    slug: 'rules',
+    title: 'Правила сайта',
+    body: '## Общее\nУважайте собеседников.\n\n- Без оскорблений\n- Без спама',
+    revision: 3,
+    updatedAt: '2026-11-30T10:00:00Z',
+    placeholder: false,
+  },
+  privacy: placeholderPage('privacy', 'Политика конфиденциальности'),
+  recommendations: placeholderPage('recommendations', 'Правила рекомендаций'),
+}
+
 // The bans of the signed-in account (E15-05, ADR-0171): GET /api/v1/moderation/me/restrictions, none by default. A
 // test bans its own client address only: POST /__restrictions?client=<address> with the list the API would answer.
 const restrictions = new Map() // client address -> bans set by a test
@@ -3955,6 +3981,10 @@ createServer(async (request, response) => {
     return bearer(request)
       ? send(response, 200, restrictions.get(clientOf(request)) ?? [])
       : send(response, 401, { code: 'unauthorized' })
+  if (url.pathname.startsWith('/api/v1/pages/') && request.method === 'GET') {
+    const page = staticPages[url.pathname.slice('/api/v1/pages/'.length)]
+    return page ? send(response, 200, page) : send(response, 404, { code: 'pages.not_found' })
+  }
   if (url.pathname === '/api/v1/feature-flags' && request.method === 'GET')
     return send(response, 200, { flags: { ...defaultFeatureFlags, ...featureFlags.get(clientOf(request)) } })
   if (url.pathname === '/api/v1/reactions/set' && request.method === 'GET')

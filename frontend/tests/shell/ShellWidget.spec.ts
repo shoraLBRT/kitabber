@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import ShellAside from '../../components/shell/ShellAside.vue'
 import ShellWidget, { type WidgetState } from '../../components/shell/ShellWidget.vue'
+import { global } from './fixtures'
 
 const mountWidget = (state?: WidgetState) =>
   mount(ShellWidget, { props: { title: 'Интересные блоги', state }, slots: { default: '<p>Блог Анны</p>' } })
@@ -42,7 +43,7 @@ describe('ShellWidget', () => {
 
 describe('ShellAside', () => {
   it('names the widget that asks to retry', async () => {
-    const w = mount(ShellAside, { props: { blogsState: 'error' } })
+    const w = mount(ShellAside, { props: { blogsState: 'error' }, global })
     await w.get('button').trigger('click')
     expect(w.emitted('retry')).toEqual([['blogs']])
   })
