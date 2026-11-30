@@ -1,16 +1,17 @@
 // The «…» menu of a comment (E09-05, FR-COMMENT, docs/ui/comments.md, ADR-0059). Any reader's item: «Скопировать
 // ссылку», the comment's permanent link (E09-07, ADR-0107), when the page knows its post's address. The author's items:
 // «Редактировать» while the time to change the text lasts and «Удалить» at any time. A signed-in reader's item on
-// someone else's comment: «Заблокировать автора» (E11-06, ADR-0091). The reader's report and the post author's items
-// (pin, delete the branch) come with their own tasks, into this same list.
-import { Ban, BookmarkMinus, BookmarkPlus, Link, Pencil, Trash2 } from 'lucide-vue-next'
+// someone else's comment: «Заблокировать автора» (E11-06, ADR-0091). The post author's «Закрепить» / «Открепить» on a
+// comment under the post (E09-12, ADR-0167). The reader's report and deleting a branch come with their own tasks, into
+// this same list.
+import { Ban, BookmarkMinus, BookmarkPlus, Link, Pencil, Pin, PinOff, Trash2 } from 'lucide-vue-next'
 import type { BookmarkState } from '../api/bookmarks'
 import { canEdit, type Comment } from '../api/comments'
 import type { MenuItem } from '../types/ui'
 import type { useToast } from '../composables/useToast'
 import { t } from '../i18n'
 
-export type CommentMenuAction = 'copy-link' | 'bookmark' | 'edit' | 'delete' | 'block'
+export type CommentMenuAction = 'copy-link' | 'bookmark' | 'pin' | 'unpin' | 'edit' | 'delete' | 'block'
 
 export interface CommentMenuItem extends MenuItem {
   id: CommentMenuAction
@@ -21,7 +22,8 @@ export interface CommentMenuItem extends MenuItem {
  * offers bookmarks (`bookmark`, the comment's state, E10-07); then the author's for their
  * own comment, or «Заблокировать автора» for someone else's native comment when the reader may block (`canBlock`:
  * signed in) and has not blocked its author yet; none for a deleted comment, a guest's one aside from the link, or
- * one still being sent.
+ * one still being sent. The post's author (`postAuthor`) has «Закрепить», or «Открепить» for the pinned one, on any
+ * comment under the post itself (E09-12, ADR-0167), after the bookmark.
  */
 export function commentMenuItems(
   comment: Comment,
@@ -30,12 +32,19 @@ export function commentMenuItems(
   canBlock = false,
   linked = false,
   bookmark: BookmarkState | null = null,
+  postAuthor = false,
 ): CommentMenuItem[] {
   if (comment.deleted) return []
   const items: CommentMenuItem[] = linked
     ? [{ id: 'copy-link', label: t('actions.copyLink'), icon: Link }]
     : []
   if (bookmark) items.push(bookmarkItem(bookmark))
+  if (postAuthor && comment.depth === 1)
+    items.push(
+      comment.pinned
+        ? { id: 'unpin', label: t('comments.unpin'), icon: PinOff }
+        : { id: 'pin', label: t('comments.pin'), icon: Pin },
+    )
   if (!own) {
     if (canBlock && comment.kind === 'native' && comment.authorAccountId && !comment.authorBlocked)
       items.push({ id: 'block', label: t('blocks.blockAuthor'), icon: Ban, danger: true })

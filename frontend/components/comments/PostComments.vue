@@ -48,6 +48,8 @@ const {
   failures,
   own,
   ownRead,
+  postAuthor,
+  pin,
   sort,
   phone,
   retry,
@@ -216,6 +218,8 @@ onMounted(() => {
     :own="own"
     :edit="edit"
     :remove="remove"
+    :post-author="postAuthor"
+    :pin="pin"
     :branch-link="branchLink"
     :branch="branchId !== null"
     :likes="likes"

@@ -10,6 +10,7 @@
 // before «Ответить» (E10-01). The time links to the comment itself (E09-07, ADR-0107), «Скопировать ссылку» in the menu
 // copies that link, and the comment a link named is highlighted. Its pictures and video follow the text (E09-10,
 // CommentAttachments); a deleted or folded comment shows none.
+import { Pin } from 'lucide-vue-next'
 import { computed, inject, ref, watch } from 'vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import CommentEdit from './CommentEdit.vue'
@@ -27,6 +28,7 @@ import { noBookmark } from '../../api/bookmarks'
 import { locale, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
 import { commentTextParts } from '../../utils/comment-mentions'
+import { useToast } from '../../composables/useToast'
 
 const props = defineProps<{ node: CommentNode }>()
 
@@ -34,6 +36,7 @@ const tree = inject(commentTreeKey)!
 // The person's bookmarks (E10-07, ADR-0113): «В закладки» in the menu; none outside the app (a test of the tree alone).
 const bookmarks = inject(bookmarksKey, null)
 const expanded = ref(true)
+const toast = useToast()
 
 const comment = computed(() => props.node.comment)
 // A mention is drawn from the blog's id with its current name (E09-11, ADR-0165).
@@ -67,6 +70,7 @@ const menuItems = computed(() =>
         // A placeholder: the comment's own state is read by its menu only once it opens, so a tree of 1000 comments
         // does no bookmark work per comment.
         bookmarks ? noBookmark : null,
+        tree.postAuthor.value,
       ),
 )
 const bookmarkOf = bookmarks ? () => bookmarks.of('comment', comment.value.id) : null
@@ -123,6 +127,13 @@ const branchLink = computed(() => tree.branchLink.value?.(comment.value.id) ?? n
 
 function remove() {
   return tree.remove(comment.value.id)
+}
+
+// The post's author pins the comment at the top or takes the pin off (E09-12, ADR-0167), and is told how it went.
+async function pin(pinned: boolean) {
+  const done = await tree.pin(comment.value.id, pinned)
+  if (done) toast.show(t(pinned ? 'comments.pinDone' : 'comments.unpinDone'), { tone: 'success' })
+  else toast.show(t(pinned ? 'comments.pinFailed' : 'comments.unpinFailed'), { tone: 'error' })
 }
 
 const timeFormat = new Intl.DateTimeFormat(locale, {
@@ -199,6 +210,9 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         >{{ t('comments.edited') }}</span
       >
       <span v-if="fresh" class="comment__new" data-testid="comment-new">{{ t('comments.fresh') }}</span>
+      <span v-if="comment.pinned && !comment.deleted" class="comment__pinned" data-testid="comment-pinned"
+        ><Pin class="comment__pinned-icon" aria-hidden="true" />{{ t('comments.pinned') }}</span
+      >
       <CommentMenu
         v-if="menuItems.length > 0"
         :items="menuItems"
@@ -209,6 +223,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         @edit="editing = true"
         @blocked="blockable && tree.blocked(blockable.accountId)"
         @bookmark="bookmarks?.toggle('comment', comment.id)"
+        @pin="pin"
       />
     </div>
     <CommentEdit
@@ -398,6 +413,21 @@ a.comment__author:hover {
   color: var(--color-accent);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
+}
+
+/* Pinned by the post's author (E09-12, ADR-0167): a muted mark with a pin after the time. */
+.comment__pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.comment__pinned-icon {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
 }
 
 .comment__folded {

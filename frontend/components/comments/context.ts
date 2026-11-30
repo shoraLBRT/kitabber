@@ -76,6 +76,10 @@ export type CommentTreeContext = {
   edit: (id: string, text: string) => Promise<string | null>
   /** Deletes an own comment: `false` when it failed. */
   remove: (id: string) => Promise<boolean>
+  /** The reader wrote the post (E09-12, ADR-0167): the comments under it take «Закрепить» and «Открепить». */
+  postAuthor: Readonly<Ref<boolean>>
+  /** Pins a comment at the top or takes the pin off: `false` when it failed. */
+  pin: (id: string, pinned: boolean) => Promise<boolean>
   /** Forgets a failure once its form has shown it. */
   dismiss: (target: FormTarget) => void
   /** The reader may block the authors of others' comments (E11-06): signed in, with the own comments read. */

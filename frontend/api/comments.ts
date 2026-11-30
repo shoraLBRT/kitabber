@@ -307,7 +307,13 @@ export function withComment(
   added: Comment,
   sort: CommentSort = 'popular',
 ): Comment[] {
-  if (added.parentId === null) return sort === 'date' ? [added, ...comments] : [...comments, added]
+  if (added.parentId === null) {
+    if (sort !== 'date') return [...comments, added]
+    // The pinned thread stays first (E09-12, ADR-0167): the newest comes right after it.
+    let top = comments[0]?.pinned ? 1 : 0
+    while (top > 0 && top < comments.length && comments[top]!.depth > 1) top++
+    return [...comments.slice(0, top), added, ...comments.slice(top)]
+  }
   const at = comments.findIndex((comment) => comment.id === added.parentId)
   if (at < 0) return [...comments]
   let end = at + 1
@@ -408,17 +414,51 @@ export async function deleteComment(client: ApiClient, id: string): Promise<numb
   }
 }
 
+/**
+ * Pins a comment at the top of its post's comments or takes the pin off (E09-12, ADR-0167): PUT or DELETE
+ * /comments/{id}/pin, for the post's author only; the status of the API, 0 when it could not be reached.
+ */
+export async function pinComment(client: ApiClient, id: string, pinned: boolean): Promise<number> {
+  try {
+    const options = { params: { path: { id } } }
+    const { response } = pinned
+      ? await client.PUT('/api/v1/comments/{id}/pin', options)
+      : await client.DELETE('/api/v1/comments/{id}/pin', options)
+    return response.status
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * The comments with `id` pinned (E09-12, ADR-0167): its thread first and marked, the previous pinned one unmarked where
+ * it stands; `null` takes the pin off, the comment staying where it is until the next read puts it in order.
+ */
+export function withPinned(comments: readonly Comment[], id: string | null): Comment[] {
+  const marked = comments.map((comment) =>
+    comment.pinned || comment.id === id ? { ...comment, pinned: comment.id === id } : comment,
+  )
+  const at = marked.findIndex((comment) => comment.id === id && comment.depth === 1)
+  if (at < 0) return marked
+  let end = at + 1
+  while (end < marked.length && marked[end]!.depth > 1) end++
+  return [...marked.slice(at, end), ...marked.slice(0, at), ...marked.slice(end)]
+}
+
 /** The person's comments under the post, which take «Редактировать» and «Удалить»; none when they cannot be read. */
 export async function loadOwnComments(
   client: ApiClient,
   postId: string,
-): Promise<{ ids: string[]; closed?: CommentsClosed | null }> {
+): Promise<{ ids: string[]; closed?: CommentsClosed | null; postAuthor?: boolean }> {
   try {
     const { data } = await client.GET('/api/v1/posts/{postId}/comments/mine', {
       params: { path: { postId } },
     })
-    // Whether the person may write (E05-24, ADR-0150): the tree is read without their token, so it comes here.
-    return data ? { ids: data.ids, closed: commentsClosedOf(data.closed) } : { ids: [] }
+    // Whether the person may write (E05-24, ADR-0150): the tree is read without their token, so it comes here; so
+    // does whether they wrote the post, which lets them pin a comment (E09-12, ADR-0167).
+    return data
+      ? { ids: data.ids, closed: commentsClosedOf(data.closed), postAuthor: data.postAuthor === true }
+      : { ids: [] }
   } catch {
     return { ids: [] }
   }
@@ -506,6 +546,8 @@ export function withDeleted(comments: readonly Comment[], id: string): Comment[]
       editedAt: null,
       editableUntil: null,
       attachments: [],
+      // A stub is not pinned (ADR-0167).
+      pinned: false,
     }
     return comments.map((comment) => (comment.id === id ? { ...comment, ...stub } : comment))
   }

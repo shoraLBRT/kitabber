@@ -265,6 +265,13 @@ export default {
     repliesFailed: 'Не удалось загрузить ответы.',
     moreReplies: 'Показать ещё {replies}',
     menu: 'Меню комментария',
+    pin: 'Закрепить',
+    unpin: 'Открепить',
+    pinned: 'Закреплено автором',
+    pinDone: 'Комментарий закреплён',
+    unpinDone: 'Комментарий откреплён',
+    pinFailed: 'Не удалось закрепить комментарий',
+    unpinFailed: 'Не удалось открепить комментарий',
     deleteFailed: 'Не удалось удалить комментарий',
     deleteConfirm: 'Удалить комментарий?',
     deleteConfirmText:

@@ -227,6 +227,10 @@ describe('the API of the own comments', () => {
       data: { postId: 'p1', ids: ['1', '2'], closed: 'subscribers' },
       response: { status: 200 },
     }))
-    expect(await loadOwnComments(mine.api, 'p1')).toEqual({ ids: ['1', '2'], closed: 'subscribers' })
+    expect(await loadOwnComments(mine.api, 'p1')).toEqual({
+      ids: ['1', '2'],
+      closed: 'subscribers',
+      postAuthor: false,
+    })
   })
 })
