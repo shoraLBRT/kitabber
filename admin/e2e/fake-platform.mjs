@@ -24,6 +24,7 @@ const moderatorRights = [
   'feeds.exclude',
   'posts.warn',
   'review.queue',
+  'accounts.view',
 ]
 const accounts = {
   user: { id: '0195f3a0-0000-7000-8000-0000000000a1', roles: [], permissions: userRights },
@@ -35,13 +36,56 @@ const accounts = {
   admin: {
     id: '0195f3a0-0000-7000-8000-0000000000a3',
     roles: ['admin'],
-    permissions: [...moderatorRights, 'editorial.publish', 'home.pin', 'roles.manage', 'audit.read'],
+    permissions: [
+      ...moderatorRights,
+      'messages.ban',
+      'editorial.publish',
+      'home.pin',
+      'roles.manage',
+      'audit.read',
+      'accounts.private.view',
+    ],
   },
+}
+// The account the users section shows (#167): its card never changes, so the two profiles may run side by side.
+const member = {
+  id: accounts.user.id,
+  createdAt: '2026-11-01T10:00:00Z',
+  status: 'active',
+  roles: [],
+  profile: { blogId: accounts.user.id, name: 'Алиса Ромашкина', nickname: 'alice', avatarSources: [] },
+}
+const memberCard = {
+  ...member,
+  bans: [],
+  sanctions: [
+    {
+      id: 9,
+      at: '2026-11-20T12:00:00Z',
+      actorAccountId: accounts.moderator.id,
+      action: 'applied',
+      kind: 'unpublishing',
+      postId: '0195f3a0-0000-7000-8000-00000000b001',
+      authorAccountId: accounts.user.id,
+      reason: 'spam',
+      note: 'Реклама',
+      sanctionId: '0195f3a0-0000-7000-8000-00000000c002',
+      until: null,
+    },
+  ],
+  roleHistory: [],
 }
 const codes = new Map() // code -> { challenge, role }
 const refreshTokens = new Map() // token -> role
 const accessTokens = new Map() // token -> role
-const log = { signIns: [], refreshes: 0, revocations: 0, endSessions: [] }
+const log = {
+  signIns: [],
+  refreshes: 0,
+  revocations: 0,
+  endSessions: [],
+  roleChanges: [],
+  privateViews: [],
+}
 
 function json(response, status, body) {
   response.writeHead(status, { 'content-type': 'application/json' })
@@ -128,12 +172,65 @@ function account(request) {
   return role ? accounts[role] : undefined
 }
 
+// The users section (#167, ADR-0174) with the real API's rights: accounts.view for the list and the card, roles.manage
+// for roles, accounts.private.view (and a reason) for personal data. Answers whether it handled the request.
+function users(request, url, response, who) {
+  const reply = (status, body) => {
+    json(response, status, body)
+    return true
+  }
+  const forbidden = () => reply(403, { title: 'Forbidden', status: 403 })
+  const may = (permission) => who.permissions.includes(permission)
+  const path = url.pathname
+  if (path === '/api/v1/admin/accounts') {
+    if (!may('accounts.view')) return forbidden()
+    const q = (url.searchParams.get('q') ?? '').toLowerCase()
+    const found = !q || 'alice алиса ромашкина'.includes(q.replace(/^@/, ''))
+    return reply(200, { items: found ? [{ ...member, bans: [] }] : [], nextCursor: null })
+  }
+  if (path === `/api/v1/admin/accounts/${member.id}`) {
+    return may('accounts.view') ? reply(200, memberCard) : forbidden()
+  }
+  if (path === `/api/v1/admin/accounts/${member.id}/private` && request.method === 'POST') {
+    if (!may('accounts.private.view')) return forbidden()
+    let body = ''
+    request.on('data', (chunk) => (body += chunk))
+    request.on('end', () => {
+      const reason = (JSON.parse(body || '{}').reason ?? '').trim()
+      if (reason.length < 5) return json(response, 400, { title: 'Validation failed', status: 400 })
+      log.privateViews.push({ by: who.id, account: member.id, reason })
+      json(response, 200, {
+        accountId: member.id,
+        email: 'alice@example.com',
+        emailConfirmedAt: '2026-11-01T10:05:00Z',
+        hasPassword: false,
+        signInMethods: [{ method: 'email', title: 'Почта', since: null }],
+        devices: [],
+      })
+    })
+    return true
+  }
+  const role = path.match(/^\/api\/v1\/admin\/roles\/(\w+)\/accounts\/([\w-]+)$/)
+  if (role) {
+    if (!may('roles.manage')) return forbidden()
+    log.roleChanges.push({ method: request.method, role: role[1], account: role[2] })
+    response.writeHead(204)
+    response.end()
+    return true
+  }
+  if (path === '/api/v1/moderation/reasons') {
+    return reply(200, [{ code: 'spam', title: 'Спам и обман' }])
+  }
+  return false
+}
+
 function api(request, url, response) {
   const who = account(request)
   if (!who) return json(response, 401, { title: 'Unauthorized', status: 401 })
   if (url.pathname === '/api/v1/account/roles') {
     return json(response, 200, { roles: who.roles, permissions: who.permissions })
   }
+  if (users(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'
   if (url.pathname === '/api/v1/admin/roles/audit') {

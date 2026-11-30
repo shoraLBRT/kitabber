@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { LogOut, ScrollText, ShieldAlert, Users } from 'lucide-vue-next'
 import BrandLogo from './BrandLogo.vue'
 import JournalSection from './JournalSection.vue'
+import UsersSection from './UsersSection.vue'
 import type { ApiClient } from '../api/client'
 import { roleTitle, sectionFor, visibleSections, type SectionId } from '../access'
 
@@ -16,7 +17,7 @@ const props = defineProps<{
 }>()
 defineEmits<{ 'sign-out': [] }>()
 
-const icons = { moderation: ShieldAlert, roles: Users, journal: ScrollText } satisfies Record<
+const icons = { moderation: ShieldAlert, users: Users, journal: ScrollText } satisfies Record<
   SectionId,
   unknown
 >
@@ -55,6 +56,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
     <main v-if="current" class="shell__main">
       <h1 class="shell__title">{{ current.title }}</h1>
       <JournalSection v-if="current.id === 'journal'" :api="api" />
+      <UsersSection v-else-if="current.id === 'users'" :api="api" :permissions="permissions" />
       <p v-else class="shell__placeholder" :data-issue="current.issue">
         Раздел появится в следующих версиях панели.
       </p>
