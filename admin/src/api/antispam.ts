@@ -13,7 +13,7 @@ export type ReviewStats = components['schemas']['ReviewStats']
 
 /** «Одобрить», «Скрыть», «Удалить» (#162, ADR-0177); «Удалить» is the API's `reject`. */
 export type Decision = 'approve' | 'hide' | 'reject'
-export type SpamAction = 'reject' | 'review'
+export type SpamAction = 'reject' | 'review' | 'flag'
 
 /** A change that worked, or the problem code (the status when the API gave none) and the API's message, if any. */
 export type Change<T = undefined> = { ok: true; value: T } | { ok: false; code: string; message?: string }
@@ -192,7 +192,7 @@ export async function setAction(api: ApiClient, list: string, action: SpamAction
 }
 
 /** The actions of the lists in words. */
-const actionTitles: Record<string, string> = { reject: 'отклонять', review: 'на проверку' }
+const actionTitles: Record<string, string> = { reject: 'отклонять', review: 'на проверку', flag: 'помечать' }
 
 /**
  * A line of the moderators' journal that records an edit of the lists (E15-23, ADR-0179) in words: «Стоп-фразы:

@@ -47,13 +47,18 @@ test('модератор одобряет, скрывает и удаляет э
   await expect(list.getByRole('button', { name: /Лучшее казино/ })).toHaveCount(0)
 
   // The next item opens by itself: a guest comment, which has no author card. It is decided from the keyboard.
+  // It is flagged (#540): visible meanwhile, so it is not hidden, and approving it just closes the item.
   await expect(item.getByTestId('review-text')).toHaveText('Гостевой отзыв')
   await expect(item).toContainText('Гость')
   await expect(item).toContainText('Повтор текста у 3 авторов')
+  await expect(item.getByTestId('review-flagged')).toContainText('виден читателям')
+  await expect(item.getByRole('button', { name: 'Скрыть' })).toHaveCount(0)
+  await page.keyboard.press('KeyH')
+  await expect(item.getByRole('group', { name: 'Подтверждение' })).toHaveCount(0)
   await page.keyboard.press('KeyA')
-  await expect(item).toContainText('Одобрить: комментарий будет опубликован?')
+  await expect(item).toContainText('Одобрить: комментарий останется опубликованным?')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('status')).toHaveText('Комментарий одобрен и опубликован.')
+  await expect(page.getByRole('status')).toHaveText('Комментарий одобрен.')
   await expect(list.locator('li')).toHaveCount(20)
   await expect(item.getByTestId('review-text')).toHaveText('Подпишитесь на канал 2')
   await page.keyboard.press('KeyH')
@@ -118,6 +123,8 @@ test('администратор ведёт списки антиспама', as
   // Stop phrases: the action, an entry added after a refused one, an entry removed after the confirmation.
   const stop = page.getByTestId('list-stop_word')
   await expect(stop.getByLabel('На проверку')).toBeChecked()
+  await stop.getByLabel('Помечать').check()
+  await expect(page.getByRole('status')).toHaveText('Совпадения теперь публикуются и уходят на проверку.')
   await stop.getByLabel('Отклонять').check()
   await expect(page.getByRole('status')).toHaveText('Совпадения теперь отклоняются.')
   const input = stop.getByLabel('Новая запись')

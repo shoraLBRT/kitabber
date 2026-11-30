@@ -2772,7 +2772,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Hides an item of the review queue: the post is taken off to the author's drafts, the comment stays hidden */
+        /** Hides an item of the review queue: a post goes to the author's drafts, a held comment stays hidden */
         post: operations["HideReviewItem"];
         delete?: never;
         options?: never;
@@ -4104,6 +4104,7 @@ export interface components {
             authorAccountId: string;
             excerpt: string;
             reasons: string[];
+            held: boolean;
             status: string;
             /** Format: date-time */
             createdAt: string;

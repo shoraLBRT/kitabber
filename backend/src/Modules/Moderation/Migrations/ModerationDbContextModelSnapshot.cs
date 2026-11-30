@@ -412,6 +412,10 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("excerpt");
 
+                    b.Property<bool>("Held")
+                        .HasColumnType("boolean")
+                        .HasColumnName("held");
+
                     b.Property<Guid>("PostId")
                         .HasColumnType("uuid")
                         .HasColumnName("post_id");

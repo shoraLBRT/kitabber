@@ -91,6 +91,9 @@ describe('spamListLine', () => {
     expect(
       spamListLine({ kind: 'antispam_action', action: 'applied', reason: 'insult', note: 'review' }),
     ).toBe('Оскорбления: действие — на проверку')
+    expect(spamListLine({ kind: 'antispam_action', action: 'applied', reason: 'insult', note: 'flag' })).toBe(
+      'Оскорбления: действие — помечать',
+    )
     expect(spamListLine({ kind: 'review_post', action: 'approved', reason: null })).toBeNull()
   })
 })

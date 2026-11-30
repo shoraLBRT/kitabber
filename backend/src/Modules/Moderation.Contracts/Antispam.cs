@@ -21,10 +21,16 @@ public enum SpamVerdictKind
 
     /// <summary>The content is refused with <see cref="SpamVerdict.Code"/> and a neutral message.</summary>
     Reject = 3,
+
+    /// <summary>
+    /// The content goes as usual, visible and in the feeds, but a moderator looks at it in the review queue (#540,
+    /// ADR-0181): for the caller it is the same as <see cref="Clean"/>.
+    /// </summary>
+    Flag = 4,
 }
 
 /// <summary>The answer of <see cref="ISpamCheck.CheckAsync"/>.</summary>
-/// <param name="Kind">Clean, to review or rejected.</param>
+/// <param name="Kind">Clean, flagged, to review or rejected.</param>
 /// <param name="Code">
 /// For a rejection, <see cref="SpamVerdict.SpamRejectedCode"/> or <see cref="SpamVerdict.DuplicateCode"/>; otherwise
 /// <c>null</c>.
@@ -49,6 +55,9 @@ public sealed record SpamVerdict(SpamVerdictKind Kind, string? Code, IReadOnlyLi
     public bool IsRejected => Kind == SpamVerdictKind.Reject;
 
     public bool IsHeld => Kind == SpamVerdictKind.Review;
+
+    /// <summary>Whether the content goes visible but waits for a moderator's look (#540, ADR-0181).</summary>
+    public bool IsFlagged => Kind == SpamVerdictKind.Flag;
 
     /// <summary>The neutral message of a refusal, by its code.</summary>
     public string Message => Code == DuplicateCode ? DuplicateMessage : RejectedMessage;
@@ -107,6 +116,8 @@ public interface ISpamCheck
 /// </summary>
 public interface IHeldContent
 {
-    /// <summary>The posts waiting in the review queue.</summary>
+    /// <summary>
+    /// The posts waiting hidden in the review queue; a post only flagged (#540, ADR-0181) waits visible and is not one.
+    /// </summary>
     Task<IReadOnlyCollection<Guid>> HeldPostsAsync(CancellationToken cancellationToken);
 }

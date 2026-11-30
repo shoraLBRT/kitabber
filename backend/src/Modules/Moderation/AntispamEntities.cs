@@ -51,7 +51,13 @@ public static class SpamActions
     /// <summary>The content goes, but waits for a moderator in the review queue.</summary>
     public const string Review = "review";
 
-    public static IReadOnlyList<string> All { get; } = [Reject, Review];
+    /// <summary>
+    /// The content goes as usual, visible and in the feeds, and a moderator looks at it in the review queue (#540,
+    /// ADR-0181).
+    /// </summary>
+    public const string Flag = "flag";
+
+    public static IReadOnlyList<string> All { get; } = [Reject, Review, Flag];
 }
 
 /// <summary>An entry of a list of the antispam (ADR-0172): unique by its list and its normalized value.</summary>
@@ -197,6 +203,12 @@ public sealed class ReviewItem
     /// <summary>What matched (<see cref="Contracts.SpamVerdict.Reasons"/>).</summary>
     public List<string> Reasons { get; private set; } = [];
 
+    /// <summary>
+    /// Whether the content waits hidden (#540, ADR-0181): a post out of the feeds and the search, a comment hidden from
+    /// every read. An item of content only flagged waits visible. Once hidden, a newer verdict keeps it hidden.
+    /// </summary>
+    public bool Held { get; private set; } = true;
+
     /// <summary>One of <see cref="ReviewStatuses"/>.</summary>
     public string Status { get; private set; } = ReviewStatuses.Pending;
 
@@ -207,7 +219,14 @@ public sealed class ReviewItem
     public DateTimeOffset? DecidedAt { get; private set; }
 
     public static ReviewItem Pending(
-        string kind, Guid contentId, Guid postId, Guid author, string text, IEnumerable<string> reasons, DateTimeOffset at) =>
+        string kind,
+        Guid contentId,
+        Guid postId,
+        Guid author,
+        string text,
+        IEnumerable<string> reasons,
+        bool held,
+        DateTimeOffset at) =>
         new()
         {
             Id = Guid.CreateVersion7(at),
@@ -218,15 +237,20 @@ public sealed class ReviewItem
             Excerpt = ExcerptOf(text),
             Text = text.Trim(),
             Reasons = [.. reasons],
+            Held = held,
             CreatedAt = at,
         };
 
-    /// <summary>A new verdict of the same content: the newer text and reasons.</summary>
-    public void Refresh(string text, IEnumerable<string> reasons)
+    /// <summary>
+    /// A new verdict of the same content: the newer text and reasons; a verdict to hide hides a flagged item, and a
+    /// hidden one stays hidden until a moderator decides.
+    /// </summary>
+    public void Refresh(string text, IEnumerable<string> reasons, bool held)
     {
         Excerpt = ExcerptOf(text);
         Text = text.Trim();
         Reasons = [.. reasons];
+        Held |= held;
     }
 
     private static string ExcerptOf(string text)

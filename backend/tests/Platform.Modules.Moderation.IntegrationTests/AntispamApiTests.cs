@@ -503,6 +503,116 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
     }
 
     [Fact]
+    public async Task AListToFlagPublishesThePostVisibleAndQueuesItAndARejectionDeletesIt()
+    {
+        (await SetActionAsync(SpamLists.StopWord, SpamActions.Flag, _admin)).Dispose();
+        (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+        var id = await DraftAsync(_author, "Новое казино", "Заходите.");
+
+        using (var published = await PublishAsync(id, _author))
+        {
+            Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        }
+
+        Assert.Contains(id, await FreshFeedAsync());
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            Assert.DoesNotContain(id, await scope.ServiceProvider.GetRequiredService<IHeldContent>().HeldPostsAsync(Ct));
+        }
+
+        var item = Assert.Single(await QueueAsync());
+        Assert.Equal(("post", id, false), (
+            item.GetProperty("contentKind").GetString(), item.GetProperty("contentId").GetGuid(),
+            item.GetProperty("held").GetBoolean()));
+
+        using (var rejected = await DecideAsync(item, "reject", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, rejected.StatusCode);
+        }
+
+        using (var gone = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{id}", _user))
+        {
+            Assert.NotEqual(HttpStatusCode.OK, gone.StatusCode);
+        }
+
+        Assert.Equal(
+            [("applied", SanctionKinds.Deletion), ("rejected", "review_post")],
+            (await JournalAsync(id)).Select(e => (e.GetProperty("action").GetString(), e.GetProperty("kind").GetString())));
+    }
+
+    [Fact]
+    public async Task AFlaggedPostThatAListToReviewMatchesLaterLeavesTheFeeds()
+    {
+        (await SetActionAsync(SpamLists.StopWord, SpamActions.Flag, _admin)).Dispose();
+        (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+        var id = await DraftAsync(_author, "Новое казино", "Заходите.");
+        (await PublishAsync(id, _author)).Dispose();
+        Assert.Contains(id, await FreshFeedAsync());
+
+        var edit = $$"""{"title": "Новое казино", "body": {{PostFactory.Body("Скидки: bit.ly/x")}}}""";
+        using (var edited = await SendAsync(HttpMethod.Put, $"/api/v1/posts/{id}", _author, edit))
+        {
+            Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        }
+
+        Assert.DoesNotContain(id, await FreshFeedAsync());
+        Assert.True(Assert.Single(await QueueAsync()).GetProperty("held").GetBoolean());
+    }
+
+    [Fact]
+    public async Task AFlaggedCommentStaysVisibleIsDeletedOnRejectionAndIsNeverHidden()
+    {
+        (await SetActionAsync(SpamLists.Shortener, SpamActions.Flag, _admin)).Dispose();
+        var post = await DraftAsync(_author, "Пост", "Текст.");
+        (await PublishAsync(post, _author)).Dispose();
+        using var lone = await CommentAsync(post, _user, "Скидки тут: https://bit.ly/abc");
+        Assert.Equal(HttpStatusCode.Created, lone.StatusCode);
+        var loneId = (await lone.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        using var parent = await CommentAsync(post, _user, "Ещё: vk.cc/xyz");
+        var parentId = (await parent.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        (await SendAsync(
+            HttpMethod.Post, $"/api/v1/posts/{post}/comments", _author,
+            JsonSerializer.Serialize(new { text = "Ответ.", parentId }))).Dispose();
+        using var kept = await CommentAsync(post, _user, "И тут: clck.ru/1");
+        var keptId = (await kept.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+
+        // Visible meanwhile; an edit of a flagged comment with replies is not refused, as nothing is hidden.
+        var tree = await TreeAsync(post);
+        Assert.Contains(loneId, tree);
+        Assert.Contains(parentId, tree);
+        Assert.Contains(keptId, tree);
+        using (var edited = await SendAsync(
+            HttpMethod.Patch, $"/api/v1/comments/{parentId}", _user, JsonSerializer.Serialize(new { text = "Сюда: clck.ru/2" })))
+        {
+            Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        }
+
+        var queue = (await QueueAsync()).ToDictionary(i => i.GetProperty("contentId").GetGuid());
+        Assert.Equal(new[] { loneId, parentId, keptId }.Order(), queue.Keys.Order());
+        Assert.All(queue.Values, i => Assert.False(i.GetProperty("held").GetBoolean()));
+
+        using (var hidden = await DecideAsync(queue[loneId], "hide", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, hidden.StatusCode);
+            Assert.Equal(AntispamEndpoints.ReviewNotApplicableCode, await CodeOf(hidden));
+        }
+
+        foreach (var (id, decision) in new[] { (loneId, "reject"), (parentId, "reject"), (keptId, "approve") })
+        {
+            using var decided = await DecideAsync(queue[id], decision, _moderator);
+            Assert.Equal(HttpStatusCode.NoContent, decided.StatusCode);
+        }
+
+        // The lone one is gone, the one with a reply stays as its stub without its text, the approved one as it was.
+        var comments = (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/posts/{post}/comments", Ct))
+            .GetProperty("comments").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetGuid());
+        Assert.DoesNotContain(loneId, comments.Keys);
+        Assert.True(comments[parentId].GetProperty("deleted").GetBoolean());
+        Assert.Equal("И тут: clck.ru/1", comments[keptId].GetProperty("text").GetString());
+        Assert.Empty(await QueueAsync());
+    }
+
+    [Fact]
     public async Task ObsceneWordsAreRefusedAndInsultsGoToReviewByDefault()
     {
         var post = await DraftAsync(_author, "Пост", "Текст.");

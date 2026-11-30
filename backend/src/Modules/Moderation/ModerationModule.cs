@@ -103,19 +103,22 @@ internal sealed class ModerationFeedExclusions(ModerationDbContext db) : IFeedEx
             .Where(s => s.Kind == SanctionKinds.FeedExclusion && s.LiftedAt == null)
             .Select(s => s.PostId)
             .Union(db.ReviewItems.AsNoTracking()
-                .Where(i => i.ContentKind == SpamContentKinds.Post && i.Status == ReviewStatuses.Pending)
+                .Where(i => i.ContentKind == SpamContentKinds.Post && i.Status == ReviewStatuses.Pending && i.Held)
                 .Select(i => i.ContentId))
             .ToListAsync(ct);
         return posts.Count == 0 ? FeedExclusions.None : new FeedExclusions(posts, [], []);
     }
 }
 
-/// <summary>The posts the antispam holds for a moderator (E15-23, ADR-0179): the pending items of the review queue.</summary>
+/// <summary>
+/// The posts the antispam holds for a moderator (E15-23, ADR-0179): the pending items of the review queue that hide
+/// their content, not those only flagged (#540, ADR-0181).
+/// </summary>
 internal sealed class HeldContent(ModerationDbContext db) : IHeldContent
 {
     public async Task<IReadOnlyCollection<Guid>> HeldPostsAsync(CancellationToken cancellationToken) =>
         await db.ReviewItems.AsNoTracking()
-            .Where(i => i.ContentKind == SpamContentKinds.Post && i.Status == ReviewStatuses.Pending)
+            .Where(i => i.ContentKind == SpamContentKinds.Post && i.Status == ReviewStatuses.Pending && i.Held)
             .Select(i => i.ContentId)
             .Distinct()
             .ToListAsync(cancellationToken);

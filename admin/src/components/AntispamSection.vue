@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // «Антиспам» (#537, ADR-0175): the lists of the antispam and of the vocabulary filter (antispam.manage, an admin's;
-// ADR-0172, ADR-0173), a tab each: what a match does (reject or send to review; the exceptions have no action), the
-// entries with adding (checked roughly here, finally by the API) and removing (asked once more), and the built-in
-// values, read-only. The lists are moderation data: obscene words appear in them by necessity.
+// ADR-0172, ADR-0173), a tab each: what a match does (reject, send to review hidden, or flag — publish and send to
+// review, #540; the exceptions have no action), the entries with adding (checked roughly here, finally by the API) and
+// removing (asked once more), and the built-in values, read-only. The lists are moderation data: obscene words appear in them by necessity.
 import { computed, onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
 import {
@@ -34,8 +34,14 @@ const removing = ref<string | null>(null)
 const meta = computed(() => spamLists.find((l) => l.list === tab.value) ?? spamLists[0])
 const current = computed(() => lists.value?.find((l) => l.list === tab.value))
 const invalid = computed(() => (touched.value ? entryProblem(tab.value, value.value) : null))
+const said: Record<SpamAction, string> = {
+  reject: 'Совпадения теперь отклоняются.',
+  review: 'Совпадения теперь уходят на проверку.',
+  flag: 'Совпадения теперь публикуются и уходят на проверку.',
+}
 const actions: { action: SpamAction; title: string }[] = [
   { action: 'review', title: 'На проверку' },
+  { action: 'flag', title: 'Помечать' },
   { action: 'reject', title: 'Отклонять' },
 ]
 
@@ -112,7 +118,7 @@ async function choosePolicy(action: SpamAction) {
     return
   }
   list.action = action
-  say(action === 'reject' ? 'Совпадения теперь отклоняются.' : 'Совпадения теперь уходят на проверку.')
+  say(said[action])
 }
 
 onMounted(load)

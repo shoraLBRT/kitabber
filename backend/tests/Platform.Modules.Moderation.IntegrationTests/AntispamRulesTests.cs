@@ -151,12 +151,16 @@ public sealed class AntispamRulesTests
     public void AnItemKeepsTheWholeTextAndAnExcerptOfIt()
     {
         var text = new string('б', ReviewItem.ExcerptMaxLength * 2);
-        var item = ReviewItem.Pending("post", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), $"  {text} ", ["x"], DateTimeOffset.UnixEpoch);
+        var item = ReviewItem.Pending("post", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), $"  {text} ", ["x"], held: false, DateTimeOffset.UnixEpoch);
 
         Assert.Equal(text, item.Text);
         Assert.Equal(ReviewItem.ExcerptMaxLength, item.Excerpt.Length);
-        item.Refresh("новый", ["y"]);
-        Assert.Equal(("новый", "новый"), (item.Text, item.Excerpt));
+        Assert.False(item.Held);
+        // A flagged item is hidden by a newer verdict to review, and a hidden one stays hidden (#540, ADR-0181).
+        item.Refresh("новый", ["y"], held: true);
+        Assert.Equal(("новый", "новый", true), (item.Text, item.Excerpt, item.Held));
+        item.Refresh("другой", ["z"], held: false);
+        Assert.True(item.Held);
     }
 
     private static IConfiguration Configuration(params (string Key, string Value)[] values) =>
