@@ -243,6 +243,11 @@ public sealed class OpenSearchIndex : ISearchIndex, IDisposable
                 });
         }
 
+        if (posts && query.ExcludedPosts is { Count: > 0 } excludedPosts)
+        {
+            mustNot.Add(new JsonObject { ["ids"] = new JsonObject { ["values"] = Ids(excludedPosts) } });
+        }
+
         var request = new JsonObject
         {
             ["from"] = query.From,

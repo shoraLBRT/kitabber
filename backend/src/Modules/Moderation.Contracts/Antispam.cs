@@ -99,3 +99,14 @@ public interface ISpamCheck
 {
     Task<SpamVerdict> CheckAsync(SpamCheckRequest request, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The content the antispam holds for a moderator (E15-23, ADR-0179): the Search module leaves a held post out of the
+/// search until a moderator approves it, as the feeds do (ADR-0172). The Moderation module implements it over its
+/// review queue.
+/// </summary>
+public interface IHeldContent
+{
+    /// <summary>The posts waiting in the review queue.</summary>
+    Task<IReadOnlyCollection<Guid>> HeldPostsAsync(CancellationToken cancellationToken);
+}

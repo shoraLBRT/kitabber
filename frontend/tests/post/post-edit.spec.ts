@@ -102,6 +102,13 @@ describe('savePostEdit', () => {
     ).toEqual({ status: 'invalid', errors: { title: 'Слишком длинный.' } })
     expect(await savePostEdit(clientAnswering([401, {}]).client, input)).toEqual({ status: 'unauthorized' })
     expect(await savePostEdit(clientAnswering([500, {}]).client, input)).toEqual({ status: 'error' })
+    // The antispam's refusal of the edit (ADR-0179): the server's neutral message.
+    expect(
+      await savePostEdit(
+        clientAnswering([422, { code: 'moderation.spam_rejected', detail: 'Публикация отклонена.' }]).client,
+        input,
+      ),
+    ).toEqual({ status: 'refused', message: 'Публикация отклонена.' })
   })
 
   it('leads to the editor of a published post by its own address', () => {

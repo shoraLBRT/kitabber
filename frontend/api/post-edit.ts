@@ -3,6 +3,7 @@
 // naming the revision the text was written from. The server holds the edit to the checks of publishing and keeps it as
 // a version (ADR-0156); a post that moved on since (another tab or device saved it) is refused with 409 and nothing is
 // overwritten.
+import { antispamRefusal } from './antispam'
 import type { ApiClient } from './client'
 import { editableOf, type Draft } from './drafts'
 import { lookUpPost, postPath, type CommentPolicy } from './posts'
@@ -34,6 +35,8 @@ export type PostEditOutcome =
   /** The post changed since the text was written from it, or is not published any more: nothing was saved. */
   | { status: 'conflict' }
   | { status: 'invalid'; errors: Record<string, string> }
+  /** The antispam turned the text down (ADR-0172): the server's neutral message. */
+  | { status: 'refused'; message: string }
   | { status: 'unauthorized' }
   | { status: 'error' }
 
@@ -87,6 +90,8 @@ export async function savePostEdit(client: ApiClient, input: PostEditInput): Pro
       if (status === 401) return { status: 'unauthorized' }
       if (status === 409 || status === 404) return { status: 'conflict' }
       if (status === 400) return { status: 'invalid', errors: fieldErrors(saved.error) }
+      const spam = antispamRefusal(status, saved.error)
+      if (spam) return { status: 'refused', message: spam }
       return { status: 'error' }
     }
     // Taken off in another tab meanwhile, the post was saved as a draft: it stays one, the editor says so.

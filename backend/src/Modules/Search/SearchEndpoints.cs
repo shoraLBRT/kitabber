@@ -9,6 +9,7 @@ using Platform.Http.Problems;
 using Platform.Http.RateLimiting;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Preferences.Contracts;
 
 namespace Platform.Modules.Search;
@@ -123,6 +124,7 @@ public sealed partial class SearchEndpoints : IApiEndpoints
         ISearchIndex index,
         IBlogDirectory blogs,
         IBlockList blocks,
+        IHeldContent held,
         HttpContext context,
         ILogger<SearchEndpoints> logger,
         CancellationToken ct)
@@ -139,13 +141,15 @@ public sealed partial class SearchEndpoints : IApiEndpoints
             ? await blocks.BlockedByAsync(reader, ct)
             : new HashSet<Guid>();
         var hiddenAuthors = await PostAuthorsHiddenAsync(user, blocked, blogs, ct);
+        // The posts the antispam holds stay out of the search until a moderator approves them (ADR-0179).
+        var heldPosts = (await held.HeldPostsAsync(ct)).ToHashSet();
         IReadOnlyList<IndexedDocument> foundBlogs;
         IReadOnlyList<IndexedDocument> foundPosts;
         try
         {
             // More than shown by the blocked ones, so leaving them out rarely makes the list short.
             foundBlogs = await index.SuggestAsync(SearchIndexKind.Blogs, query, MaxBlogs + blocked.Count, ct);
-            foundPosts = await index.SuggestAsync(SearchIndexKind.Posts, query, MaxPosts + hiddenAuthors.Count, ct);
+            foundPosts = await index.SuggestAsync(SearchIndexKind.Posts, query, MaxPosts + hiddenAuthors.Count + heldPosts.Count, ct);
         }
         catch (HttpRequestException exception)
             when (exception.StatusCode is null or >= HttpStatusCode.InternalServerError)
@@ -173,7 +177,7 @@ public sealed partial class SearchEndpoints : IApiEndpoints
         List<SuggestedPostView> postViews =
         [
             .. foundPosts.OfType<IndexedPost>()
-                .Where(p => !hiddenAuthors.Contains(p.AuthorAccountId))
+                .Where(p => !hiddenAuthors.Contains(p.AuthorAccountId) && !heldPosts.Contains(p.Id))
                 .Take(MaxPosts)
                 .Select(p => new SuggestedPostView(
                     p.Id, p.BlogId, string.IsNullOrWhiteSpace(p.Title) ? null : p.Title, Excerpt(p.Text), p.PublishedAt)),

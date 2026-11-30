@@ -190,3 +190,24 @@ export async function setAction(api: ApiClient, list: string, action: SpamAction
   })
   return response.ok ? { ok: true, value: undefined } : failure(response, error)
 }
+
+/** The actions of the lists in words. */
+const actionTitles: Record<string, string> = { reject: 'отклонять', review: 'на проверку' }
+
+/**
+ * A line of the moderators' journal that records an edit of the lists (E15-23, ADR-0179) in words: «Стоп-фразы:
+ * добавлено «казино»», «… удалено …» or «… действие — на проверку»; `null` for any other line. The list is the line's
+ * reason, the entry or the action its note.
+ */
+export function spamListLine(line: {
+  kind: string
+  action: string
+  reason?: string | null
+  note?: string | null
+}): string | null {
+  if (line.kind !== 'antispam_entry' && line.kind !== 'antispam_action') return null
+  const list = spamLists.find((l) => l.list === line.reason)?.title ?? line.reason ?? '—'
+  const note = line.note ?? ''
+  if (line.kind === 'antispam_action') return `${list}: действие — ${actionTitles[note] ?? note}`
+  return `${list}: ${line.action === 'lifted' ? 'удалено' : 'добавлено'} «${note}»`
+}

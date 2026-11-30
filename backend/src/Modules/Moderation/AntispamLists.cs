@@ -98,6 +98,9 @@ public sealed class AntispamLists(ModerationDbContext db, IDistributedCache cach
 
         var entry = SpamListEntry.Add(list, trimmed, normalized, admin, time.GetUtcNow());
         db.SpamListEntries.Add(entry);
+        // The edit and its line of the journal are one change (ADR-0179).
+        db.Journal.Add(JournalEntry.OfSpamList(
+            JournalEntry.SpamListEntryKind, JournalAction.Applied, list, entry.Value, entry.Id, admin, entry.AddedAt));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -115,17 +118,36 @@ public sealed class AntispamLists(ModerationDbContext db, IDistributedCache cach
     }
 
     /// <summary>Removes the entry <paramref name="id"/> of <paramref name="list"/>; <c>false</c> when there is none.</summary>
-    public async Task<bool> RemoveAsync(string list, Guid id, CancellationToken ct)
+    public async Task<bool> RemoveAsync(string list, Guid id, Guid admin, CancellationToken ct)
     {
-        var removed = await db.SpamListEntries.Where(e => e.Id == id && e.List == list).ExecuteDeleteAsync(ct);
+        if (await db.SpamListEntries.SingleOrDefaultAsync(e => e.Id == id && e.List == list, ct) is not { } entry)
+        {
+            return false;
+        }
+
+        db.SpamListEntries.Remove(entry);
+        db.Journal.Add(JournalEntry.OfSpamList(
+            JournalEntry.SpamListEntryKind, JournalAction.Lifted, list, entry.Value, entry.Id, admin, time.GetUtcNow()));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another admin removed it at the same moment; their line is the one kept.
+            return false;
+        }
+
         await cache.RemoveAsync(CacheKey, ct);
-        return removed > 0;
+        return true;
     }
 
     /// <summary>Sets the action of <paramref name="list"/>.</summary>
     public async Task SetActionAsync(string list, string action, Guid admin, CancellationToken ct)
     {
         var now = time.GetUtcNow();
+        db.Journal.Add(JournalEntry.OfSpamList(
+            JournalEntry.SpamListActionKind, JournalAction.Applied, list, action, null, admin, now));
         if (await db.SpamListSettings.SingleOrDefaultAsync(s => s.List == list, ct) is { } setting)
         {
             setting.Change(action, admin, now);
@@ -148,6 +170,8 @@ public sealed class AntispamLists(ModerationDbContext db, IDistributedCache cach
             db.ChangeTracker.Clear();
             var row = await db.SpamListSettings.SingleAsync(s => s.List == list, ct);
             row.Change(action, admin, now);
+            db.Journal.Add(JournalEntry.OfSpamList(
+                JournalEntry.SpamListActionKind, JournalAction.Applied, list, action, null, admin, now));
             await db.SaveChangesAsync(ct);
         }
 

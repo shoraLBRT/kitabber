@@ -67,10 +67,11 @@ public sealed class InMemorySearchIndex : ISearchIndex
     {
         ArgumentNullException.ThrowIfNull(query);
         var excluded = query.ExcludedAccounts ?? [];
+        var excludedPosts = query.ExcludedPosts ?? [];
         var found = Matching(index, query.Text, d => query.TitlesOnly && d is IndexedPost post ? [post.Title] : d.SearchableText())
             .Where(d => d switch
             {
-                IndexedPost post => !excluded.Contains(post.AuthorAccountId)
+                IndexedPost post => !excluded.Contains(post.AuthorAccountId) && !excludedPosts.Contains(post.Id)
                     && (query.PublishedSince is not { } since || post.PublishedAt >= since),
                 IndexedBlog blog => (query.BlogKind is null || blog.Kind == query.BlogKind)
                     && (blog.Kind == IndexedBlog.TopicKind || blog.OwnerAccountId is not { } owner

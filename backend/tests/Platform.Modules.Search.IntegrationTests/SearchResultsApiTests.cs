@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Blogs;
 using Platform.Modules.Blogs.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Testing.Api;
 
 namespace Platform.Modules.Search.IntegrationTests;
@@ -89,6 +90,29 @@ public sealed class SearchResultsApiTests(SearchApi api) : IClassFixture<SearchA
         Assert.Equal(2, second.GetProperty("items").GetArrayLength());
         Assert.False(second.GetProperty("hasMore").GetBoolean());
         Assert.Empty(Ids(first).Intersect(Ids(second)));
+    }
+
+    [Fact]
+    public async Task APostTheAntispamHoldsIsNotFoundUntilApproved()
+    {
+        var now = api.Time.GetUtcNow();
+        var blog = await NamedBlogAsync(_boris, "Борис о мёде");
+        var held = new IndexedPost(Guid.CreateVersion7(), blog, _boris, "Мёд оптом", "Текст", now.AddHours(-2));
+        var clean = new IndexedPost(Guid.CreateVersion7(), blog, _boris, "Мёд с пасеки", "Текст", now.AddHours(-1));
+        await api.Index.PutAsync(held, Ct);
+        await api.Index.PutAsync(clean, Ct);
+        await api.SaveAsync<Moderation.ModerationDbContext>(Moderation.ReviewItem.Pending(
+            SpamContentKinds.Post, held.Id, held.Id, _boris, "Мёд оптом", ["stop_word: оптом"], now));
+        using var client = api.CreateClient();
+
+        var forGuest = await ReadAsync(client, "/api/v1/search/posts?q=мёд", null);
+        var forAuthor = await ReadAsync(client, "/api/v1/search/posts?q=мёд", _boris);
+        var suggested = await ReadAsync(client, "/api/v1/search/suggestions?q=мёд", null);
+
+        Assert.Equal([clean.Id], Ids(forGuest));
+        Assert.Equal([clean.Id], Ids(forAuthor));
+        Assert.Equal(
+            [clean.Id], suggested.GetProperty("posts").EnumerateArray().Select(p => p.GetProperty("id").GetGuid()));
     }
 
     [Fact]

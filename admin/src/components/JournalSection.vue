@@ -4,6 +4,7 @@
 import { onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
 import { moderationJournal, roleAudit, type ModerationJournalLine, type RoleAuditLine } from '../api/admin'
+import { spamListLine } from '../api/antispam'
 
 const props = defineProps<{ api: ApiClient }>()
 
@@ -50,7 +51,8 @@ onMounted(async () => {
     <ul v-else class="journal__list" data-testid="moderation-journal">
       <li v-for="line in moderation" :key="line.id" class="journal__line">
         <time :datetime="line.at">{{ at(line.at) }}</time>
-        <span>
+        <span v-if="spamListLine(line)">{{ spamListLine(line) }}</span>
+        <span v-else>
           <template v-if="line.topicId">
             {{ line.kind }}, тема <code>{{ short(line.topicId) }}</code>
             <template v-if="line.note"> · {{ line.note }}</template>

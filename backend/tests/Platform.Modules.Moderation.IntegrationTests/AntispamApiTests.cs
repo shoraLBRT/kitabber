@@ -116,6 +116,25 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         }
 
         Assert.Empty((await ListsAsync())[0].GetProperty("entries").EnumerateArray());
+        using (var again = await SendAsync(HttpMethod.Delete, $"/api/v1/moderation/antispam/stop_word/entries/{id}", _admin))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        }
+
+        // Every edit of the lists leaves a line in the journal (ADR-0179); the refused ones leave none.
+        Assert.Equal(
+            [
+                ("lifted", "antispam_entry", "stop_word", "КАЗИИНО", (Guid?)id),
+                ("applied", "antispam_action", "stop_word", SpamActions.Reject, null),
+                ("applied", "antispam_entry", "stop_word", "КАЗИИНО", id),
+            ],
+            (await JournalAsync(null)).Select(l => (
+                l.GetProperty("action").GetString(),
+                l.GetProperty("kind").GetString(),
+                l.GetProperty("reason").GetString(),
+                l.GetProperty("note").GetString(),
+                l.GetProperty("sanctionId").ValueKind == JsonValueKind.Null ? null : (Guid?)l.GetProperty("sanctionId").GetGuid())));
+        Assert.All(await JournalAsync(null), l => Assert.Equal(_admin, l.GetProperty("actorAccountId").GetGuid()));
     }
 
     [Fact]
@@ -643,9 +662,10 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
     }
 
-    private async Task<List<JsonElement>> JournalAsync(Guid post)
+    private async Task<List<JsonElement>> JournalAsync(Guid? post)
     {
-        using var response = await SendAsync(HttpMethod.Get, $"/api/v1/moderation/journal?postId={post}", _admin);
+        using var response = await SendAsync(
+            HttpMethod.Get, post is { } id ? $"/api/v1/moderation/journal?postId={id}" : "/api/v1/moderation/journal", _admin);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray()];
     }
