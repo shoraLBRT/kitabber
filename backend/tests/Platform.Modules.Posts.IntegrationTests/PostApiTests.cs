@@ -388,6 +388,32 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
     }
 
     [Fact]
+    public async Task PostWithAnAnimatedGifGivesItsLoopingVideoOnceReady()
+    {
+        // Two frames of one pixel: the upload queues the looping video (ADR-0164); the workers are stood in for below.
+        byte[] frame = [0x21, 0xF9, 0x04, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0x02, 0x02, 0x44, 0x01, 0x00];
+        byte[] gif = [.. "GIF89a"u8, 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, .. frame, .. frame, 0x3B];
+        var image = await UploadAsync(_author, "loop.gif", gif);
+        using var created = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(body: ImageBody(image)), _author);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        using var pending = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{id}", null, _author);
+        Assert.Empty((await pending.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("imageLoops").EnumerateObject());
+
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var updated = await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Database.ExecuteSqlAsync(
+                $"UPDATE media.media_loops SET status = 'Ready', output_key = 'loops/x', mp4size = 10, webm_size = 8 WHERE file_id = {image}",
+                Ct);
+            Assert.Equal(1, updated);
+        }
+
+        using var ready = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{id}", null, _author);
+        var loop = (await ready.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("imageLoops").GetProperty(image.ToString("D"));
+        Assert.Equal($"/api/v1/media/{image}/loop/loop.mp4", loop.GetProperty("mp4Url").GetString());
+        Assert.Equal($"/api/v1/media/{image}/loop/loop.webm", loop.GetProperty("webmUrl").GetString());
+    }
+
+    [Fact]
     public async Task PostWithAnotherAccountsOrAMissingImageIsAValidationError()
     {
         var theirs = await UploadAsync(_stranger, "theirs.png");

@@ -16,13 +16,15 @@ public sealed record CommentAttachmentInput(Guid Media, int? Width = null, int? 
 /// <param name="Height">The picture's height in pixels; <c>null</c> for a video.</param>
 /// <param name="Sources">The signed sources of a picture, narrowest first (ADR-0040); empty for a video.</param>
 /// <param name="Preview">What stands in place of a picture until it loads (ADR-0067); <c>null</c> for a video.</param>
+/// <param name="Loop">The looping video of an animated GIF (E06-08, ADR-0164); <c>null</c> without a ready one and for a video.</param>
 public sealed record CommentAttachmentView(
     Guid Media,
     string Kind,
     int? Width,
     int? Height,
     IReadOnlyList<ImageSource> Sources,
-    ImagePreview? Preview);
+    ImagePreview? Preview,
+    ImageLoop? Loop = null);
 
 /// <summary>
 /// The limits and the checks of a comment's attachments (E09-10, ADR-0139): up to <see cref="MaxImages"/> images or one
@@ -192,17 +194,22 @@ public static class CommentAttachments
         var previews = images.Count == 0
             ? new Dictionary<Guid, ImagePreview>()
             : await media.ImagePreviewsAsync(images, cancellationToken);
+        var loops = images.Count == 0
+            ? new Dictionary<Guid, ImageLoop>()
+            : await media.ImageLoopsAsync(images, cancellationToken);
         return rows
             .GroupBy(a => a.CommentId)
             .ToDictionary(
                 g => g.Key,
-                g => (IReadOnlyList<CommentAttachmentView>)[.. g.OrderBy(a => a.Position).Select(a => View(a, sources, previews))]);
+                g => (IReadOnlyList<CommentAttachmentView>)[
+                    .. g.OrderBy(a => a.Position).Select(a => View(a, sources, previews, loops))]);
     }
 
     private static CommentAttachmentView View(
         CommentAttachment attachment,
         IReadOnlyDictionary<Guid, IReadOnlyList<ImageSource>> sources,
-        IReadOnlyDictionary<Guid, ImagePreview> previews) =>
+        IReadOnlyDictionary<Guid, ImagePreview> previews,
+        IReadOnlyDictionary<Guid, ImageLoop> loops) =>
         attachment.Kind == CommentAttachmentKind.Image
             ? new CommentAttachmentView(
                 attachment.MediaId,
@@ -210,6 +217,7 @@ public static class CommentAttachments
                 attachment.Width,
                 attachment.Height,
                 sources.TryGetValue(attachment.MediaId, out var found) ? found : [],
-                previews.GetValueOrDefault(attachment.MediaId))
+                previews.GetValueOrDefault(attachment.MediaId),
+                loops.GetValueOrDefault(attachment.MediaId))
             : new CommentAttachmentView(attachment.MediaId, "video", null, null, [], null);
 }

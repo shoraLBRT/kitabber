@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Identity;
 using Platform.Modules.Media;
+using Platform.Modules.Media.Loops;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
 using Platform.Modules.Posts;
@@ -57,6 +58,28 @@ public sealed class CommentAttachmentApiTests(CommentsApi api) : IClassFixture<C
         AssertImages(tree.RootElement.GetProperty("comments")[0], first, second);
         using var branch = await GetAsync($"/api/v1/comments/{comment.GetProperty("id").GetGuid()}/branch");
         AssertImages(branch.RootElement.GetProperty("comments")[0], first, second);
+    }
+
+    [Fact]
+    public async Task AnAnimatedGifComesWithItsLoopingVideo()
+    {
+        var post = await SavePostAsync();
+        var gif = await SaveFileAsync(_reader, FileFormats.Gif);
+        var still = await SaveFileAsync(_reader, FileFormats.Gif);
+        var loop = MediaLoop.Queue(gif, api.Time.GetUtcNow());
+        loop.Start(api.Time.GetUtcNow());
+        loop.Complete(StorageKeys.NewLoop(), 100, null, api.Time.GetUtcNow());
+        await api.SaveAsync<MediaDbContext>(loop);
+
+        using var created = await CommentAsync(
+            post, "", [new { media = gif, width = 320, height = 240 }, new { media = still, width = 320, height = 240 }]);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var attachments = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("attachments");
+        var shown = attachments[0].GetProperty("loop");
+        Assert.Equal($"/api/v1/media/{gif}/loop/loop.mp4", shown.GetProperty("mp4Url").GetString());
+        Assert.Equal(JsonValueKind.Null, shown.GetProperty("webmUrl").ValueKind);
+        Assert.Equal(JsonValueKind.Null, attachments[1].GetProperty("loop").ValueKind);
     }
 
     [Fact]

@@ -347,6 +347,7 @@ async function goFromSheet(id: string) {
       :document="found.post.body"
       :images="found.post.images"
       :previews="found.post.imagePreviews"
+      :loops="found.post.imageLoops"
       :mentions="found.post.mentions"
       :embedded-posts="found.post.embeddedPosts"
     />

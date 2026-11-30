@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Platform.Messaging;
 using Platform.Modules.Media.Images;
+using Platform.Modules.Media.Loops;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Videos;
 
@@ -52,6 +53,12 @@ public sealed partial class MediaUploads(
             db.Videos.Add(video);
             await outbox.Publish(new TranscodeVideo(file.Id), cancellationToken);
         }
+        else if (file.ContentType == FileFormats.Gif.ContentType && IsAnimated(content))
+        {
+            // An animated GIF gets its looping video the same way (ADR-0164); a single frame stays an image.
+            db.Loops.Add(MediaLoop.Queue(file.Id, file.CreatedAt));
+            await outbox.Publish(new ConvertGifToVideo(file.Id), cancellationToken);
+        }
 
         try
         {
@@ -64,6 +71,13 @@ public sealed partial class MediaUploads(
         }
 
         return new UploadResult(file, check, video);
+    }
+
+    // Two frames tell an animation; the worker reads the whole GIF for its limits (ADR-0164).
+    private static bool IsAnimated(Stream content)
+    {
+        content.Position = 0;
+        return GifAnimation.Read(content, stopAfterFrames: 2)?.IsAnimated == true;
     }
 
     // The blurred preview and the dominant colour (ADR-0067); an image Skia cannot read is kept without them.

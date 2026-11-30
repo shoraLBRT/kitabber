@@ -4,6 +4,7 @@ using Platform.Messaging;
 using Platform.Modules.Media.Gifs;
 using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.LinkPreviews;
+using Platform.Modules.Media.Loops;
 using Platform.Modules.Media.Videos;
 using Platform.Persistence;
 
@@ -31,6 +32,9 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
 
     /// <summary>The processing of uploaded videos (E06-06, ADR-0135).</summary>
     public DbSet<MediaVideo> Videos => Set<MediaVideo>();
+
+    /// <summary>The looping videos of animated GIFs (E06-08, ADR-0164).</summary>
+    public DbSet<MediaLoop> Loops => Set<MediaLoop>();
 
     /// <summary>The link cards made for each account (E05-13, ADR-0144).</summary>
     public DbSet<StoredLinkCard> LinkCards => Set<StoredLinkCard>();
@@ -63,6 +67,16 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
             video.Property(v => v.Status).HasConversion<string>().HasMaxLength(16);
             video.Property(v => v.Failure).HasMaxLength(32);
             video.Property(v => v.OutputKey).HasMaxLength(255);
+        });
+        modelBuilder.Entity<MediaLoop>(loop =>
+        {
+            loop.ToTable("media_loops");
+            loop.HasKey(l => l.FileId);
+            loop.Property(l => l.FileId).ValueGeneratedNever();
+            loop.HasOne<MediaFile>().WithOne().HasForeignKey<MediaLoop>(l => l.FileId).OnDelete(DeleteBehavior.Cascade);
+            loop.Property(l => l.Status).HasConversion<string>().HasMaxLength(16);
+            loop.Property(l => l.Failure).HasMaxLength(32);
+            loop.Property(l => l.OutputKey).HasMaxLength(255);
         });
 
         modelBuilder.Entity<StoredLinkCard>(card =>

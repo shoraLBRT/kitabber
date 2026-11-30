@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Media.Images;
+using Platform.Modules.Media.Loops;
 using Platform.Modules.Media.Uploads;
 
 namespace Platform.Modules.Media;
@@ -46,6 +47,27 @@ internal sealed class MediaLibrary(MediaDbContext db, ImgproxyUrls images) : IMe
             .Select(f => new { f.Id, f.PreviewColor, f.PreviewImage })
             .ToListAsync(cancellationToken);
         return previews.ToDictionary(f => f.Id, f => ImagePreview.FromWebP(f.PreviewColor!, f.PreviewImage!));
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, ImageLoop>> ImageLoopsAsync(
+        IReadOnlyCollection<Guid> mediaIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(mediaIds);
+        if (mediaIds.Count == 0)
+        {
+            return new Dictionary<Guid, ImageLoop>();
+        }
+
+        var ids = mediaIds.Distinct().ToList();
+        var loops = await db.Loops.AsNoTracking()
+            .Where(l => ids.Contains(l.FileId) && l.Status == LoopStatus.Ready)
+            .Select(l => new { l.FileId, HasWebm = l.WebmSize != null })
+            .ToListAsync(cancellationToken);
+        return loops.ToDictionary(
+            l => l.FileId,
+            l => new ImageLoop(
+                LoopEndpoints.FileUrl(l.FileId, GifVideoJob.Mp4FileName),
+                l.HasWebm ? LoopEndpoints.FileUrl(l.FileId, GifVideoJob.WebmFileName) : null));
     }
 
     // The storage keys of the images among the identifiers: one query for a whole feed.

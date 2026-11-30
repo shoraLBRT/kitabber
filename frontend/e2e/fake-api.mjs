@@ -1533,6 +1533,28 @@ written.set('0195f3a0-0000-7000-8000-0000000000ca', {
   body: picturesBody,
   images: imagesOf(picturesBody),
 })
+// A post with an animated GIF whose looping video is ready (E06-08, ADR-0164, e2e/gif-loop.spec.ts): the page plays
+// it muted in a loop over the picture. Its files are stand-in bytes: Chromium of the tests plays no H.264 anyway.
+const loopBody = {
+  version: 1,
+  blocks: [
+    { id: 'l1', type: 'paragraph', data: { text: 'Пост с гифкой.' } },
+    { id: 'l2', type: 'image', data: { media: 'loop-gif', width: 480, height: 270, caption: '' } },
+  ],
+}
+written.set('0195f3a0-0000-7000-8000-0000000001a4', {
+  ...arabicPost,
+  id: '0195f3a0-0000-7000-8000-0000000001a4',
+  title: 'Гифка',
+  body: loopBody,
+  images: imagesOf(loopBody),
+  imageLoops: {
+    'loop-gif': {
+      mp4Url: '/api/v1/media/loop-gif/loop/loop.mp4',
+      webmUrl: '/api/v1/media/loop-gif/loop/loop.webm',
+    },
+  },
+})
 // A post with a code block far below the first screen (E05-15, ADR-0145, e2e/code.spec.ts): its highlighter loads
 // only once the reader scrolls to it.
 written.set('0195f3a0-0000-7000-8000-0000000000cb', {
@@ -3969,6 +3991,14 @@ createServer(async (request, response) => {
   const video = /^\/api\/v1\/media\/([^/]+)\/video(?:\/([a-z0-9_]+\.(?:m3u8|ts|jpg)))?$/.exec(url.pathname)
   if (video && request.method === 'GET')
     return video[2] ? videoFile(response, video[1], video[2]) : videoOf(request, response, video[1])
+  const loop = /^\/api\/v1\/media\/([^/]+)\/loop\/loop\.(mp4|webm)$/.exec(url.pathname)
+  if (loop && request.method === 'GET') {
+    response.writeHead(200, {
+      'content-type': loop[2] === 'mp4' ? 'video/mp4' : 'video/webm',
+      'cache-control': 'public, max-age=31536000, immutable',
+    })
+    return response.end('stand-in loop')
+  }
   if (url.pathname === '/__video-progress' && request.method === 'POST')
     return videoProgress(request, response)
   // imgproxy stands in: any delivered image is the same 1×1 WebP.

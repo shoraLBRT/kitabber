@@ -52,7 +52,22 @@ public interface IMediaLibrary
     /// </summary>
     Task<IReadOnlyDictionary<Guid, ImagePreview>> ImagePreviewsAsync(
         IReadOnlyCollection<Guid> mediaIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The looping videos of the animated GIFs among <paramref name="mediaIds"/> (E06-08, ADR-0164); an image without a
+    /// ready video (a still picture, a GIF still converting or left an image) has no entry.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, ImageLoop>> ImageLoopsAsync(
+        IReadOnlyCollection<Guid> mediaIds, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The looping video an animated GIF is shown as (E06-08, ADR-0164): short, muted, played in a loop over the picture's
+/// first frame; the GIF stays the image of every place that cannot play it.
+/// </summary>
+/// <param name="Mp4Url">The H.264 MP4, which every browser plays: a path of this API.</param>
+/// <param name="WebmUrl">The smaller VP9 WebM, offered first; <c>null</c> when it came out no smaller than the GIF.</param>
+public sealed record ImageLoop(string Mp4Url, string? WebmUrl);
 
 /// <summary>
 /// The stand-in of an image until the picture arrives (E06-03, ADR-0067), computed at upload and kept with the file:

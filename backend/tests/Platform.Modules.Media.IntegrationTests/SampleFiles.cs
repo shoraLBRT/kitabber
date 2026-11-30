@@ -55,6 +55,27 @@ public static class SampleFiles
     /// <summary>A web page with a script: never served back as an image.</summary>
     public static byte[] Html(int size = 256) => Pad(Encoding.UTF8.GetBytes("<html><script>alert(1)</script>"), size);
 
+    /// <summary>
+    /// A real GIF of <paramref name="frames"/> frames of 1×1 pixels, each with a graphic control extension of
+    /// <paramref name="delay"/> hundredths of a second, a comment extension before the first, and the trailer.
+    /// </summary>
+    public static byte[] AnimatedGif(int frames, int delay = 10, int width = 1, int height = 1)
+    {
+        var bytes = new List<byte>();
+        bytes.AddRange("GIF89a"u8.ToArray());
+        bytes.AddRange([(byte)width, (byte)(width >> 8), (byte)height, (byte)(height >> 8), 0x80, 0, 0]);
+        bytes.AddRange([0, 0, 0, 0xFF, 0xFF, 0xFF]);
+        bytes.AddRange([0x21, 0xFE, 0x03, (byte)'h', (byte)'i', (byte)'!', 0x00]);
+        for (var i = 0; i < frames; i++)
+        {
+            bytes.AddRange([0x21, 0xF9, 0x04, 0x00, (byte)delay, (byte)(delay >> 8), 0x00, 0x00]);
+            bytes.AddRange([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00]);
+        }
+
+        bytes.Add(0x3B);
+        return [.. bytes];
+    }
+
     private static byte[] Pad(byte[] signature, int size)
     {
         var bytes = new byte[Math.Max(size, signature.Length)];

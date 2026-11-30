@@ -280,6 +280,18 @@
   (`video_unreadable`) и слишком длинное (`video_too_long`) — провал сразу; прочий сбой повторяется, третья неудачная
   попытка — `video_processing_failed` и событие автору. Блок видео в редакторе и плеер — ниже (#487, #128). Не
   сделано: уведомление о провале в ленте уведомлений.
+- GIF в видео (E06-08, #143, [ADR-0164](adr/0164-gif-to-video.md), предложено): модуль Media, `Loops/`. Загрузка GIF
+  больше чем из одного кадра (`GifAnimation` читает кадры и задержки без декодирования) сохраняет строку
+  `media.media_loops` и задание `ConvertGifToVideo`; в воркерах `ConvertGifToVideoConsumer` проверяет пределы
+  (`Media:GifVideo:MaxFrames` 3000, `Media:GifVideo:MaxDurationSeconds` 120), делает через `IGifToVideo` (FFmpeg —
+  `FfmpegGifToVideo`, фейк — `FakeGifToVideo`) MP4 H.264 и WebM VP9 без звука, длинная сторона до 1280, и оставляет
+  каждый, только если он меньше GIF (MP4 не меньше — `gif_not_smaller`, GIF остаётся картинкой). Отказы
+  `gif_unreadable`, `gif_too_long`, после трёх попыток `gif_processing_failed`. Раздача
+  `GET /api/v1/media/{id}/loop/{loop.mp4|loop.webm}` всем, диапазонами, кэш на год. `PostView.imageLoops` и
+  `CommentAttachmentView.loop` несут `mp4Url`/`webmUrl`; `UiImage` с `loop` рисует
+  `<video muted loop playsinline>` с постером-картинкой, играет только на экране и при разрешённом автопроигрывании
+  (настройка и `prefers-reduced-motion`). Не сделано: видео для GIF, загруженных раньше; полноэкранный просмотр,
+  обложка и карточка встроенного поста показывают GIF картинкой.
 - Блок «Видео» (E06-14, #487, [ADR-0136](adr/0136-video-block.md), предложено): тип `video` версии 1 схем —
   `media` и `caption` (до 300 знаков); `PostImages.ProblemsAsync` принимает только видео автора (иначе 400 «Такого
   видео нет среди ваших загрузок.»). Редактор (`frontend/editor/video.ts`): загрузка через `bff/video`, «Обработка

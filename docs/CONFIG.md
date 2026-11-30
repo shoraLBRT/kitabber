@@ -239,6 +239,8 @@ openssl rand -base64 32                                                         
 | `Media:Video:FfmpegPath` | `Media__Video__FfmpegPath` | нет | нет | `ffmpeg` | программа ffmpeg |
 | `Media:Video:FfprobePath` | `Media__Video__FfprobePath` | нет | нет | `ffprobe` | программа ffprobe |
 | `Media:Video:MaxDurationSeconds` | `Media__Video__MaxDurationSeconds` | нет | нет | `600` (10 минут) | предел длительности видео в секундах; более длинное получает отказ `video_too_long` без повторов |
+| `Media:GifVideo:MaxFrames` | `Media__GifVideo__MaxFrames` | нет | нет | `3000` | анимированный GIF с большим числом кадров не превращается в видео и остаётся картинкой (`gif_too_long`, [ADR-0164](adr/0164-gif-to-video.md)); тот же `Media:Video:Transcoder` выбирает FFmpeg или фейк |
+| `Media:GifVideo:MaxDurationSeconds` | `Media__GifVideo__MaxDurationSeconds` | нет | нет | `120` (2 минуты) | предел одного прохода анимации GIF в секундах; более длинный GIF остаётся картинкой |
 | `Media:LinkPreview:Fetcher` | `Media__LinkPreview__Fetcher` | нет | нет | `Http` | кто читает ссылки для превью (E06-10, [ADR-0138](adr/0138-link-previews.md)): `Http` — сервер по сети с защитой от SSRF; `Fake` — фейк для тестов, сеть не трогает (так в тестовых хостах) |
 | `Media:LinkPreview:TimeoutSeconds` | `Media__LinkPreview__TimeoutSeconds` | нет | нет | `5` | предел всего чтения ссылки в секундах, с переадресациями |
 | `Media:LinkPreview:MaxBytes` | `Media__LinkPreview__MaxBytes` | нет | нет | `1048576` (1 МБ) | сколько байт страницы читается самое большее, после распаковки; чтение кончается раньше на `</head>` |

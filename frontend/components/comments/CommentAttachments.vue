@@ -2,12 +2,12 @@
 // The pictures and the video of a comment (E09-10, ADR-0139) under its text. A picture is a button that opens the
 // full-screen viewer (ImageViewer, ADR-0134) at it, paging through the comment's pictures; one picture keeps its
 // proportions, several stand as square tiles in two columns. A GIF is a picture: the media service delivers it as an
-// animated WebP. A video is the player (VideoPlayer, ADR-0137): its poster until it is pressed, never playing by itself.
+// animated WebP, and once its looping video is ready (ADR-0164) a muted loop over it. A video is the player (VideoPlayer, ADR-0137): its poster until it is pressed, never playing by itself.
 import { computed, inject, ref } from 'vue'
 import UiImage from '../ui/UiImage.vue'
 import ImageViewer from '../post/ImageViewer.vue'
 import VideoPlayer from '../post/VideoPlayer.vue'
-import { videoMasterPath, videoPosterPath } from '../../api/media'
+import { imageLoopOf, videoMasterPath, videoPosterPath } from '../../api/media'
 import type { CommentAttachment } from '../../api/comments'
 import { apiBaseKey } from '../../utils/post-blocks'
 import type { ViewerPicture } from '../../types/ui'
@@ -60,6 +60,7 @@ function openViewer(index: number) {
           data-testid="comment-attachment-image"
           :sources="image.sources"
           :preview="image.preview"
+          :loop="imageLoopOf(image.loop, apiBase)"
           sizes="(max-width: 720px) 50vw, 320px"
           :width="image.width ?? 1"
           :height="image.height ?? 1"
