@@ -1,4 +1,5 @@
 using Platform.Modules.Media.Images;
+using Platform.Modules.Media.Scanning;
 using Platform.Modules.Media.Uploads;
 
 namespace Platform.Modules.Media;
@@ -12,6 +13,9 @@ public sealed class MediaFile
 {
     /// <summary>The longest original file name kept; a longer one is cut.</summary>
     public const int FileNameMaxLength = 255;
+
+    /// <summary>The longest name of a threat kept.</summary>
+    public const int ThreatMaxLength = 255;
 
     public Guid Id { get; init; }
 
@@ -39,6 +43,37 @@ public sealed class MediaFile
 
     /// <summary>The tiny WebP an image is shown blurred as until it loads (ADR-0067); <c>null</c> like <see cref="PreviewColor"/>.</summary>
     public byte[]? PreviewImage { get; init; }
+
+    /// <summary>The antivirus check (E06-12, ADR-0182): <see cref="ScanStatus.Pending"/> from the upload until the worker answers.</summary>
+    public ScanStatus Scan { get; private set; }
+
+    /// <summary>What the antivirus found in an infected file; <c>null</c> otherwise.</summary>
+    public string? Threat { get; private set; }
+
+    /// <summary>How many times the worker began the check.</summary>
+    public int ScanAttempts { get; private set; }
+
+    /// <summary>When the check ended, found something or gave up; <c>null</c> while it is pending.</summary>
+    public DateTimeOffset? ScannedAt { get; private set; }
+
+    /// <summary>The worker begins the check once more.</summary>
+    public void StartScan() => ScanAttempts++;
+
+    /// <summary>The check ended with <paramref name="verdict"/> at <paramref name="at"/>.</summary>
+    public void Scanned(ScanVerdict verdict, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+        Scan = verdict.IsInfected ? ScanStatus.Infected : ScanStatus.Clean;
+        Threat = verdict.Threat?[..Math.Min(verdict.Threat.Length, ThreatMaxLength)];
+        ScannedAt = at;
+    }
+
+    /// <summary>The check was given up at <paramref name="at"/>: the scanner could not be reached.</summary>
+    public void ScanGivenUp(DateTimeOffset at)
+    {
+        Scan = ScanStatus.Unchecked;
+        ScannedAt = at;
+    }
 
     /// <summary>
     /// A file of <paramref name="ownerAccountId"/>, saved under <paramref name="storageKey"/> at
@@ -76,6 +111,7 @@ public sealed class MediaFile
             CreatedAt = createdAt,
             PreviewColor = preview?.Color,
             PreviewImage = preview?.Image,
+            Scan = ScanStatus.Pending,
         };
     }
 }

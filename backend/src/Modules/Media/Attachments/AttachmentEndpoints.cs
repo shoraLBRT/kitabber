@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using Platform.Http;
 using Platform.Http.Problems;
+using Platform.Modules.Media.Scanning;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
 
@@ -16,7 +17,7 @@ namespace Platform.Modules.Media.Attachments;
 /// <c>GET /api/v1/media/{id}/file</c> gives an attached file as a download under its original, cleaned name. A
 /// download is never opened by the browser: <c>Content-Disposition: attachment</c>, <c>nosniff</c> and a sandbox
 /// policy keep a document from running anything on the API's origin. A file never changes, so the answers are cached
-/// for a year.
+/// for a year — once the antivirus has answered (ADR-0182); an infected file is not found.
 /// </summary>
 public sealed class AttachmentEndpoints : IApiEndpoints
 {
@@ -63,14 +64,15 @@ public sealed class AttachmentEndpoints : IApiEndpoints
     private static async Task<IResult> ServeAsync(
         Guid id, MediaKind kind, HttpContext http, MediaDbContext db, IObjectStorage storage, bool download, CancellationToken ct)
     {
-        var file = await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == id && f.Kind == kind, ct);
+        var file = await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == id && f.Kind == kind && f.Scan != ScanStatus.Infected, ct);
         if (file is null)
         {
             return ApiProblems.NotFound();
         }
 
         var headers = http.Response.Headers;
-        headers[HeaderNames.CacheControl] = "public, max-age=31536000, immutable";
+        // Until the antivirus has answered (ADR-0182) nothing keeps the file: an infected one must stop being served.
+        headers[HeaderNames.CacheControl] = file.Scan == ScanStatus.Pending ? "no-store" : "public, max-age=31536000, immutable";
         headers[HeaderNames.XContentTypeOptions] = "nosniff";
         var content = new StoredObjectStream(storage, file.StorageKey, file.Size);
         if (!download)

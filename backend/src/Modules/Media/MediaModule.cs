@@ -13,6 +13,7 @@ using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Loops;
+using Platform.Modules.Media.Scanning;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
 using Platform.Modules.Media.UrlImports;
@@ -176,6 +177,18 @@ public static class MediaModule
             services.TryAddSingleton<IGifToVideo, FfmpegGifToVideo>();
         }
 
+        // The antivirus of uploads (ADR-0182): clamd over TCP, or the fake that finds only the EICAR test file.
+        if (MediaSettings.ReadAntivirus(configuration) == MalwareScannerProvider.Fake)
+        {
+            services.TryAddSingleton<FakeMalwareScanner>();
+            services.TryAddSingleton<IMalwareScanner>(sp => sp.GetRequiredService<FakeMalwareScanner>());
+        }
+        else
+        {
+            services.TryAddSingleton(_ => MediaSettings.ReadClamAv(configuration));
+            services.TryAddSingleton<IMalwareScanner, ClamAvScanner>();
+        }
+
         services.AddPlatformRealtimePublisher(configuration);
         return services;
     }
@@ -189,6 +202,7 @@ public static class MediaModule
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<TranscodeVideoConsumer, TranscodeVideoConsumerDefinition>();
         bus.AddConsumer<ConvertGifToVideoConsumer, ConvertGifToVideoConsumerDefinition>();
+        bus.AddConsumer<ScanMediaFileConsumer>();
         bus.AddConsumer<MediaAccountDeletedConsumer, MediaAccountDeletedConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<MediaDbContext>(outbox =>
         {

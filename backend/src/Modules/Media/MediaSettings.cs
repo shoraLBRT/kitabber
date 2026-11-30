@@ -4,6 +4,7 @@ using Platform.Configuration;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Loops;
+using Platform.Modules.Media.Scanning;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
 using Platform.Modules.Media.UrlImports;
@@ -15,6 +16,13 @@ namespace Platform.Modules.Media;
 public enum VideoTranscoderProvider
 {
     Ffmpeg,
+    Fake,
+}
+
+/// <summary>The antivirus of uploads (E06-12, ADR-0182): ClamAV's daemon, or the fake for tests and a machine without it.</summary>
+public enum MalwareScannerProvider
+{
+    ClamAv,
     Fake,
 }
 
@@ -102,7 +110,41 @@ public static class MediaSettings
         {
             Default = GifVideoSettings.DefaultMaxDurationSeconds.ToString(CultureInfo.InvariantCulture),
         },
+        new(AntivirusProviderKey, "antivirus of uploads: ClamAv (clamd over TCP), or Fake for tests and a machine without ClamAV")
+        {
+            Default = nameof(MalwareScannerProvider.ClamAv),
+            AllowedValues = Enum.GetNames<MalwareScannerProvider>(),
+        },
+        new(AntivirusHostKey, "host of clamd, for example clamav in compose") { Default = "localhost" },
+        new(AntivirusPortKey, "TCP port of clamd")
+        {
+            Default = ClamAvOptions.DefaultPort.ToString(CultureInfo.InvariantCulture),
+        },
+        new(AntivirusTimeoutKey, "longest check of one file by clamd in seconds")
+        {
+            Default = ClamAvOptions.DefaultTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
+        },
     ];
+
+    public const string AntivirusProviderKey = "Media:Antivirus:Provider";
+    public const string AntivirusHostKey = "Media:Antivirus:Host";
+    public const string AntivirusPortKey = "Media:Antivirus:Port";
+    public const string AntivirusTimeoutKey = "Media:Antivirus:TimeoutSeconds";
+
+    public static MalwareScannerProvider ReadAntivirus(IConfiguration configuration) =>
+        Enum.TryParse<MalwareScannerProvider>(configuration[AntivirusProviderKey], ignoreCase: true, out var provider)
+            ? provider
+            : MalwareScannerProvider.ClamAv;
+
+    /// <summary>Where clamd listens (ADR-0182); a port or a timeout that is not a positive whole number stops the host.</summary>
+    public static ClamAvOptions ReadClamAv(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return new ClamAvOptions(
+            configuration[AntivirusHostKey] is { Length: > 0 } host ? host : "localhost",
+            ReadPositive(configuration, AntivirusPortKey, ClamAvOptions.DefaultPort),
+            TimeSpan.FromSeconds(ReadPositive(configuration, AntivirusTimeoutKey, ClamAvOptions.DefaultTimeoutSeconds)));
+    }
 
     public const string GifVideoMaxFramesKey = "Media:GifVideo:MaxFrames";
     public const string GifVideoMaxDurationKey = "Media:GifVideo:MaxDurationSeconds";

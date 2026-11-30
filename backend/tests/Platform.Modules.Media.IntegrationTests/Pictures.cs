@@ -64,7 +64,8 @@ public static class Pictures
             : throw new InvalidDataException("Neither a WebP nor an AVIF.");
     }
 
-    private static void Chunk(Stream png, string type, byte[] data)
+    /// <summary>Writes one PNG chunk of <paramref name="type"/> with its length and checksum.</summary>
+    public static void Chunk(Stream png, string type, byte[] data)
     {
         var typeBytes = Encoding.ASCII.GetBytes(type);
         Span<byte> number = stackalloc byte[4];
@@ -76,7 +77,8 @@ public static class Pictures
         png.Write(number);
     }
 
-    private static uint Crc32(byte[] bytes)
+    /// <summary>The CRC-32 of a PNG chunk.</summary>
+    public static uint Crc32(byte[] bytes)
     {
         var crc = 0xFFFFFFFFu;
         foreach (var b in bytes)
