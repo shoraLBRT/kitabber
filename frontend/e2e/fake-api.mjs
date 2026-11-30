@@ -435,6 +435,10 @@ function hiddenRoute(request, response, url) {
 const defaultFeatureFlags = { postReport: false }
 const featureFlags = new Map() // client address -> flags set by a test
 
+// The bans of the signed-in account (E15-05, ADR-0171): GET /api/v1/moderation/me/restrictions, none by default. A
+// test bans its own client address only: POST /__restrictions?client=<address> with the list the API would answer.
+const restrictions = new Map() // client address -> bans set by a test
+
 // The set of reactions (E02-12, ADR-0095): GET /api/v1/reactions/set, the default directory of the Reactions module.
 const reactionSet = [
   { code: 'like', title: 'Нравится' },
@@ -3866,6 +3870,10 @@ createServer(async (request, response) => {
     return send(response, 201, notificationArrival(request))
   if (url.pathname === '/__comment-arrival' && request.method === 'POST')
     return send(response, 201, commentArrival(JSON.parse((await readBody(request)) || '{}')))
+  if (url.pathname === '/__restrictions' && request.method === 'POST') {
+    restrictions.set(client ?? '', JSON.parse((await readBody(request)) || '[]'))
+    return send(response, 204)
+  }
   if (url.pathname === '/__feature-flags' && request.method === 'POST') {
     featureFlags.set(client ?? '', JSON.parse((await readBody(request)) || '{}'))
     return send(response, 204)
@@ -3943,6 +3951,10 @@ createServer(async (request, response) => {
     (url.pathname === '/api/v1/notifications/me/read-all' && request.method === 'POST')
   )
     return notificationsRoute(request, response, url)
+  if (url.pathname === '/api/v1/moderation/me/restrictions' && request.method === 'GET')
+    return bearer(request)
+      ? send(response, 200, restrictions.get(clientOf(request)) ?? [])
+      : send(response, 401, { code: 'unauthorized' })
   if (url.pathname === '/api/v1/feature-flags' && request.method === 'GET')
     return send(response, 200, { flags: { ...defaultFeatureFlags, ...featureFlags.get(clientOf(request)) } })
   if (url.pathname === '/api/v1/reactions/set' && request.method === 'GET')

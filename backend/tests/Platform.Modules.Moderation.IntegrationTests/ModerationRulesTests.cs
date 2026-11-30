@@ -36,4 +36,42 @@ public sealed class ModerationRulesTests
         Assert.Contains("note", ModerationEndpoints.Problems(
             new SanctionRequest("spam", new string('a', ModerationDbContext.NoteMaxLength + 1))).Keys);
     }
+
+    // E15-05, ADR-0171.
+    [Fact]
+    public void EveryKindOfABanHasARightOfAModerator()
+    {
+        Assert.Equal(RestrictionKinds.All.Order(), ModerationEndpoints.BanPermissions.Keys.Order());
+        Assert.All(ModerationEndpoints.BanPermissions.Values, permission =>
+            Assert.Equal(Roles.Moderator, Permissions.All.Single(p => p.Name == permission).MinimumRole));
+        Assert.Equal("ban_messages", RestrictionKinds.JournalKind(RestrictionKinds.Messages));
+    }
+
+    // E15-05, ADR-0171.
+    [Fact]
+    public void ABanNeedsAReasonAndATermInTheFuture()
+    {
+        var now = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+
+        Assert.Empty(ModerationEndpoints.Problems(new BanRequest("spam", null, now.AddDays(1)), now));
+        Assert.Empty(ModerationEndpoints.Problems(new BanRequest("abuse", null, null), now));
+        Assert.Equal(["until"], ModerationEndpoints.Problems(new BanRequest("spam", null, now), now).Keys);
+        Assert.Contains("reason", ModerationEndpoints.Problems(new BanRequest("nonsense", null, null), now).Keys);
+        Assert.Contains("note", ModerationEndpoints.Problems(new BanRequest("other", null, null), now).Keys);
+    }
+
+    // E15-05, ADR-0171: a term ends the ban by itself; a lift ends it at once; a ban for good holds until lifted.
+    [Fact]
+    public void ABanHoldsUntilItsTermOrItsLift()
+    {
+        var now = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+        var termed = Ban.Put(Guid.NewGuid(), RestrictionKinds.General, now.AddHours(1), "spam", null, Guid.NewGuid(), now);
+        var forGood = Ban.Put(Guid.NewGuid(), RestrictionKinds.Messages, null, "spam", null, Guid.NewGuid(), now);
+
+        Assert.True(termed.HoldsAt(now.AddMinutes(59)));
+        Assert.False(termed.HoldsAt(now.AddHours(1)));
+        Assert.True(forGood.HoldsAt(now.AddYears(10)));
+        forGood.Lift(Guid.NewGuid(), now.AddDays(1));
+        Assert.False(forGood.HoldsAt(now.AddDays(1)));
+    }
 }

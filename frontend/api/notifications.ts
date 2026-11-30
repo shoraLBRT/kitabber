@@ -6,6 +6,7 @@ import type { ApiClient } from './client'
 import { outcome, type RegistrationOutcome } from './registration'
 import { commentHash } from './comments'
 import { blogPath } from './profiles'
+import { termText } from './restrictions'
 import type { components } from './schema'
 import { t } from '../i18n'
 
@@ -72,7 +73,15 @@ export function badgeText(count: number): string {
 }
 
 /** The types of a moderator's decision about the reader's post (E15-04, ADR-0169): from «Модерация», not a person. */
-const moderationTypes = new Set(['moderation_sanction', 'moderation_sanction_lifted'])
+const moderationTypes = new Set([
+  'moderation_sanction',
+  'moderation_sanction_lifted',
+  // A ban of the reader's account and its lift (E15-05, ADR-0171).
+  'account_restricted',
+  'account_restriction_lifted',
+])
+
+const restrictionKinds = ['general', 'messages'] as const
 
 const sanctions = ['feed_exclusion', 'topic_removal', 'unpublishing', 'deletion', 'purge'] as const
 
@@ -106,6 +115,12 @@ export function othersText(notification: Partial<Pick<Notification, 'actorCount'
 export function actionText(
   notification: Pick<Notification, 'type'> & Partial<Pick<Notification, 'actorCount' | 'moderation'>>,
 ): string {
+  if (notification.type === 'account_restricted' || notification.type === 'account_restriction_lifted') {
+    const kind = restrictionKinds.find((k) => k === notification.moderation?.sanction) ?? 'general'
+    return notification.type === 'account_restricted'
+      ? t(`notifications.restricted.${kind}`, { term: termText(notification.moderation?.until) })
+      : t(`notifications.restrictionLifted.${kind}`)
+  }
   if (isModeration(notification)) {
     const sanction = sanctions.find((s) => s === notification.moderation?.sanction)
     const lifted = notification.type === 'moderation_sanction_lifted'

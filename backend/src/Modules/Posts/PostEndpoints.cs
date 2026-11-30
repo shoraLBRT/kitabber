@@ -201,6 +201,7 @@ public sealed class PostEndpoints : IApiEndpoints
     {
         var posts = v1.MapGroup("/posts").WithTags("Posts");
         posts.MapPost("/", CreateAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<PostView>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
@@ -216,6 +217,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .WithName("GetPost")
             .WithSummary("A published post, or the signed-in author's own draft");
         posts.MapPut("/{id:guid}", UpdateAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<PostView>()
             .ProducesValidationProblem()
@@ -234,6 +236,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .WithName("DeletePost")
             .WithSummary("Deletes the author's post softly");
         posts.MapPost("/{id:guid}/publish", PublishAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<PostView>()
             .ProducesValidationProblem()

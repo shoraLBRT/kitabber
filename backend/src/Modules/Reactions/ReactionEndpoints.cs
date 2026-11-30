@@ -58,6 +58,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
             .WithName("GetPostReactions")
             .WithSummary("The reactions of a published post and of its comments, and which of them are the account's");
         posts.MapPut("/reaction", PutPostReactionAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<ReactionsView>()
             .ProducesValidationProblem()
@@ -76,6 +77,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
 
         var comments = v1.MapGroup("/comments/{id:guid}").WithTags("Reactions");
         comments.MapPut("/reaction", PutCommentReactionAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<ReactionsView>()
             .ProducesValidationProblem()

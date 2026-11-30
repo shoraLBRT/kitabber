@@ -11,7 +11,7 @@
 // In the phone shell the header hides while the page is scrolled down and comes back when it is scrolled up (E08-14,
 // useHideOnScroll, ADR-0111); `--shell-header-offset` is how much of the screen it covers, so what sticks under it (the
 // «Показать новые» banner, «К следующему новому», «N новых»; each has the class `shell-sticky`) follows it up. A header holding the keyboard's focus stays.
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useHideOnScroll } from '../../composables/useHideOnScroll'
 import type { NavItem } from '../../utils/navigation'
 import ShellAside from './ShellAside.vue'
@@ -20,9 +20,11 @@ import ShellNav from './ShellNav.vue'
 import ShellOfflineBanner from './ShellOfflineBanner.vue'
 import ShellTabBar from './ShellTabBar.vue'
 import ShellWriteButton from './ShellWriteButton.vue'
+import ShellRestrictionBanner from './ShellRestrictionBanner.vue'
+import type { AccountRestriction } from '../../api/restrictions'
 import { t } from '../../i18n'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     currentPath: string
     user?: ShellUser | null
@@ -35,10 +37,24 @@ withDefaults(
     quickPost?: boolean
     /** The browser is offline: «Нет подключения» above the content (E02-07, ADR-0057). */
     offline?: boolean
+    /** The bans that hold on the account (E15-05, ADR-0171): the bar above the content; a general one closes «Написать». */
+    restrictions?: readonly AccountRestriction[]
   }>(),
-  { user: null, topics: () => [], counts: () => ({}), writeButton: true, quickPost: false, offline: false },
+  {
+    user: null,
+    topics: () => [],
+    counts: () => ({}),
+    writeButton: true,
+    quickPost: false,
+    offline: false,
+    restrictions: () => [],
+  },
 )
 const emit = defineEmits<{ search: []; account: [id: string]; write: [] }>()
+
+const writeLocked = computed(() =>
+  props.restrictions.some((r) => r.kind === 'general') ? t('restrictions.writeLocked') : null,
+)
 
 const searchOpen = ref(false)
 const header = useHideOnScroll()
@@ -62,6 +78,7 @@ function closeSearch() {
       class="shell__header"
       :user="user"
       :unread="counts.notifications ?? 0"
+      :write-locked="writeLocked"
       @search="openSearch()"
       @account="emit('account', $event)"
     >
@@ -75,6 +92,7 @@ function closeSearch() {
       </div>
       <main id="content" class="shell__content" tabindex="-1" data-column="feed">
         <ShellOfflineBanner v-if="offline" />
+        <ShellRestrictionBanner v-if="restrictions.length > 0" :restrictions="restrictions" />
         <slot />
       </main>
       <div class="shell__aside" data-column="aside">
@@ -83,7 +101,7 @@ function closeSearch() {
     </div>
     <slot v-if="searchOpen" name="search" :close="closeSearch" />
     <slot name="mobile">
-      <ShellWriteButton v-if="writeButton" :quick="quickPost" @write="emit('write')" />
+      <ShellWriteButton v-if="writeButton" :quick="quickPost" :locked="writeLocked" @write="emit('write')" />
       <ShellTabBar :current-path="currentPath" :counts="counts" />
     </slot>
   </div>

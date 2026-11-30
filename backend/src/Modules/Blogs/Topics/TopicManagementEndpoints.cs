@@ -85,6 +85,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("GetTopicManagement")
             .WithSummary("The rules and moderators of a topic, the reader's role in it and an offer to hand it over");
         topic.MapPut("/settings", UpdateAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesValidationProblem()
@@ -94,6 +95,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("UpdateTopicSettings")
             .WithSummary("Replaces the description and the rules of a topic the signed-in account owns");
         topic.MapPut("/cover", SetCoverAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesValidationProblem()
@@ -111,6 +113,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("RemoveTopicCover")
             .WithSummary("Removes the cover of a topic the signed-in account owns");
         topic.MapPost("/moderators", AppointAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesValidationProblem()
@@ -128,6 +131,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("RemoveTopicModerator")
             .WithSummary("Removes a moderator of a topic the signed-in account owns");
         topic.MapPut("/transfer", OfferAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesValidationProblem()
@@ -145,6 +149,7 @@ public sealed class TopicManagementEndpoints : IApiEndpoints
             .WithName("WithdrawTopicTransfer")
             .WithSummary("Cancels the offer to hand a topic over (its owner) or declines it (the person it is offered to)");
         topic.MapPost("/transfer/accept", AcceptAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<TopicManagementView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

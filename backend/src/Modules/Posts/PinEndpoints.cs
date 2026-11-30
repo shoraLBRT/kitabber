@@ -24,6 +24,7 @@ public sealed class PinEndpoints : IApiEndpoints
     {
         var posts = v1.MapGroup("/posts").WithTags("Posts");
         posts.MapPut("/{id:guid}/pin", PinAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<PostView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

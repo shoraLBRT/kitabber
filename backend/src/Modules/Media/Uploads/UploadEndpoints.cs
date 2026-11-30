@@ -59,6 +59,7 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
     {
         var bodyLimit = limits.Largest + _multipartOverhead;
         v1.MapPost("/media", UploadAsync)
+            .RequiresUnrestrictedAccount()
             .WithTags("Media")
             .RequireAuthorization()
             // The API signs requests in by bearer token (ADR-0018), never by a cookie alone: no CSRF to guard against.

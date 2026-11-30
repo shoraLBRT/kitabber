@@ -83,6 +83,7 @@ public sealed class GifEndpoints : IApiEndpoints
             .WithSummary("The small preview of a GIF, passed on from the provider");
 
         gifs.MapPost("/pick", PickAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .WithRateLimit(UrlImportSettings.Policy)
             .Produces<UploadedMedia>(StatusCodes.Status201Created)

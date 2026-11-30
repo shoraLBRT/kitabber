@@ -45,6 +45,7 @@ builder.Services.AddPlatformRealtime(builder.Configuration);
 
 var app = builder.Build();
 app.UsePlatformApi();
+app.UseAccountRestrictions();
 app.MapIdentityEndpoints();
 app.MapRealtime();
 app.MapApiObservability();

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Identity.Contracts;
 using Platform.Modules.Identity.Email;
@@ -46,12 +47,25 @@ internal sealed class PermissionHandler(AccountRoles roles) : AuthorizationHandl
     }
 }
 
+/// <summary>
+/// The rank of an account for other modules (<see cref="IAccountRanks"/>, E15-05, ADR-0171): a missing account has
+/// none, an account without a platform role is a user.
+/// </summary>
+internal sealed class AccountRanks(IdentityDbContext db, AccountRoles roles) : IAccountRanks
+{
+    public async Task<int?> RankAsync(Guid accountId, CancellationToken cancellationToken) =>
+        await db.Accounts.AnyAsync(a => a.Id == accountId, cancellationToken)
+            ? await roles.RankAsync(accountId, cancellationToken)
+            : null;
+}
+
 internal static class PermissionPolicyRegistration
 {
     /// <summary>A policy for every right of <see cref="Permissions.All"/>, its handler and the role service.</summary>
     public static IServiceCollection AddPermissionPolicies(this IServiceCollection services)
     {
         services.AddScoped<AccountRoles>();
+        services.AddScoped<IAccountRanks, AccountRanks>();
         services.AddScoped<IAuthorizationHandler, PermissionHandler>();
         var builder = services.AddAuthorizationBuilder();
         foreach (var permission in Permissions.All)

@@ -189,6 +189,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .WithName("GetOwnProfile")
             .WithSummary("The signed-in account's personal blog");
         profiles.MapPut("/me", UpdateOwnAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesValidationProblem()
@@ -196,6 +197,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .WithName("UpdateOwnProfile")
             .WithSummary("Replaces the name, the description and the avatar of the signed-in account's personal blog");
         profiles.MapPut("/me/nickname", ChangeOwnNicknameAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesValidationProblem()
@@ -204,6 +206,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .WithName("ChangeOwnNickname")
             .WithSummary("Changes the nickname of the signed-in account's personal blog: free, not reserved, once in 30 days");
         profiles.MapPut("/me/cover", SetOwnCoverAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<Profile>()
             .ProducesValidationProblem()

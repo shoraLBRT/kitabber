@@ -94,6 +94,7 @@ public sealed class PostVersionEndpoints : IApiEndpoints
             .WithName("GetPostVersion")
             .WithSummary("One version of the author's post with its content and the text of its blocks");
         versions.MapPost("/{number:int}/restore", RestoreAsync)
+            .RequiresUnrestrictedAccount()
             .Produces<PostView>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

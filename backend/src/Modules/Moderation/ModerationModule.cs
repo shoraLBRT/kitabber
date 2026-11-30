@@ -27,9 +27,22 @@ public static class ModerationModule
         builder.Services.AddModuleDbContext<ModerationDbContext>(
             builder.Configuration.GetConnectionString(ConnectionStringName)!);
         builder.Services.AddScoped<PostSanctions>();
+        builder.Services.AddScoped<AccountBans>();
+        builder.Services.AddScoped<IAccountRestrictions, AccountRestrictions>();
         builder.Services.AddScoped<IFeedExclusionSource, ModerationFeedExclusions>();
         builder.Services.AddApiEndpoints<ModerationEndpoints>();
         return builder;
+    }
+
+    /// <summary>
+    /// The check of the bans before every write an endpoint marks (E15-05, ADR-0171). It goes after
+    /// <c>UsePlatformApi</c>, so it runs after authentication and authorization and before the endpoint.
+    /// </summary>
+    public static WebApplication UseAccountRestrictions(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        app.UseMiddleware<AccountRestrictionMiddleware>();
+        return app;
     }
 
     /// <summary>The module's outbox in the API host (ADR-0005): the sanction events leave with the sanction.</summary>

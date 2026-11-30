@@ -241,6 +241,64 @@ namespace Platform.Modules.Moderation.Migrations
                     b.ToTable("outbox_state", "moderation");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Moderation.Ban", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<Guid>("AppliedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applied_by");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LiftedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lifted_at");
+
+                    b.Property<Guid?>("LiftedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lifted_by");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("Until")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("until");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bans");
+
+                    b.HasIndex("AccountId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ux_bans_account_id_kind_not_lifted")
+                        .HasFilter("lifted_at IS NULL");
+
+                    b.ToTable("bans", "moderation");
+                });
+
             modelBuilder.Entity("Platform.Modules.Moderation.JournalEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -279,7 +337,7 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("note");
 
-                    b.Property<Guid>("PostId")
+                    b.Property<Guid?>("PostId")
                         .HasColumnType("uuid")
                         .HasColumnName("post_id");
 
@@ -292,8 +350,15 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("sanction_id");
 
+                    b.Property<DateTimeOffset?>("Until")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("until");
+
                     b.HasKey("Id")
                         .HasName("pk_journal");
+
+                    b.HasIndex("AuthorAccountId", "Id")
+                        .HasDatabaseName("ix_journal_author_account_id_id");
 
                     b.HasIndex("PostId", "Id")
                         .HasDatabaseName("ix_journal_post_id_id");

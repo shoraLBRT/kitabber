@@ -31,7 +31,8 @@ public sealed record NotificationDraft(
     string? ReactionKind = null,
     string? Sanction = null,
     string? Reason = null,
-    string? ReasonNote = null);
+    string? ReasonNote = null,
+    DateTimeOffset? Until = null);
 
 /// <summary>
 /// Who is notified about an event, apart from the database (ADR-0092). Nobody is notified about their own action, and
@@ -139,6 +140,44 @@ public static class NotificationRules
                 Sanction: sanctioned.Kind,
                 Reason: sanctioned.Reason,
                 ReasonNote: sanctioned.Note),
+        ];
+    }
+
+    /// <summary>
+    /// The notification of a ban (E15-05, ADR-0171): the banned account, with the kind, the term and the reason, from
+    /// «Модерация». The key is the ban, so a repeated event notifies once.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForRestriction(AccountRestricted restricted)
+    {
+        ArgumentNullException.ThrowIfNull(restricted);
+        return
+        [
+            new NotificationDraft(
+                restricted.AccountId,
+                NotificationType.AccountRestricted,
+                Guid.Empty,
+                $"ban:{restricted.BanId:N}",
+                restricted.OccurredAt,
+                Sanction: restricted.Kind,
+                Reason: restricted.Reason,
+                ReasonNote: restricted.Note,
+                Until: restricted.Until),
+        ];
+    }
+
+    /// <summary>The notification of a ban lifted before its term (E15-05, ADR-0171), from «Модерация».</summary>
+    public static IReadOnlyList<NotificationDraft> ForRestrictionLifted(AccountRestrictionLifted lifted)
+    {
+        ArgumentNullException.ThrowIfNull(lifted);
+        return
+        [
+            new NotificationDraft(
+                lifted.AccountId,
+                NotificationType.AccountRestrictionLifted,
+                Guid.Empty,
+                $"ban-lifted:{lifted.BanId:N}",
+                lifted.OccurredAt,
+                Sanction: lifted.Kind),
         ];
     }
 

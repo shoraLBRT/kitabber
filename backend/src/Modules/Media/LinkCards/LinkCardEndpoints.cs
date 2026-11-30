@@ -42,6 +42,7 @@ public sealed class LinkCardEndpoints : IApiEndpoints
     public void MapV1(IEndpointRouteBuilder v1)
     {
         v1.MapPost("/link-cards", MakeAsync)
+            .RequiresUnrestrictedAccount()
             .WithTags("Media")
             .RequireAuthorization()
             .WithRateLimit(LinkPreviewSettings.Policy)

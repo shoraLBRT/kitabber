@@ -35,6 +35,7 @@ public sealed class SubscriptionEndpoints : IApiEndpoints
     {
         var blog = v1.MapGroup("/blogs/{id:guid}").WithTags("Subscriptions");
         blog.MapPut("/subscription", SubscribeAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .Produces<SubscriptionView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

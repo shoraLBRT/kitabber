@@ -60,6 +60,7 @@ public sealed class PollEndpoints : IApiEndpoints
             .WithName("GetPoll")
             .WithSummary("A poll of a published post: the reader's vote, and the counts once they voted or wrote the post");
         polls.MapPut("/vote", VoteAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization()
             .WithRateLimit(PollsSettings.VotePolicy)
             .Produces<PollView>()

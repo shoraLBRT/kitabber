@@ -19,10 +19,15 @@ export interface ShellUser {
   avatar?: string
 }
 
-const props = withDefaults(defineProps<{ user?: ShellUser | null; unread?: number }>(), {
-  user: null,
-  unread: 0,
-})
+const props = withDefaults(
+  defineProps<{
+    user?: ShellUser | null
+    unread?: number
+    /** A general ban holds (E15-05): «Написать» is closed, with this explanation. */
+    writeLocked?: string | null
+  }>(),
+  { user: null, unread: 0, writeLocked: null },
+)
 const emit = defineEmits<{ search: []; account: [id: string] }>()
 
 // "Коллекция" has no FR yet and donations never appear (docs/ui/README.md); the theme switch lives in the left
@@ -83,7 +88,18 @@ onBeforeUnmount(() => {
         <Search class="shell-header__icon" aria-hidden="true" />
       </button>
       <div class="shell-header__actions">
-        <NuxtLink :to="writePath" class="shell-header__write" data-nav="write">
+        <button
+          v-if="writeLocked"
+          type="button"
+          class="shell-header__write shell-header__write--locked"
+          data-nav="write"
+          disabled
+          :title="writeLocked"
+        >
+          <PenLine class="shell-header__icon" aria-hidden="true" />
+          {{ t('common.write') }}
+        </button>
+        <NuxtLink v-else :to="writePath" class="shell-header__write" data-nav="write">
           <PenLine class="shell-header__icon" aria-hidden="true" />
           {{ t('common.write') }}
         </NuxtLink>
@@ -268,6 +284,19 @@ onBeforeUnmount(() => {
 .shell-header__write:hover {
   background: var(--color-accent-hover);
   color: var(--color-on-accent);
+}
+
+/* A banned account only reads (E15-05): «Написать» stays in its place, closed, with the explanation in its title. */
+.shell-header__write--locked {
+  border: 0;
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.shell-header__write--locked:hover {
+  background: var(--color-accent);
 }
 
 .shell-header__write .shell-header__icon {

@@ -44,6 +44,7 @@ public sealed class TopicEndpoints : IApiEndpoints
             .WithSummary("Every topic a post may be published in, by name");
         v1.MapGroup("/topics").WithTags("Topics")
             .MapPost("/", CreateAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<TopicSummary>(StatusCodes.Status201Created)
             .ProducesValidationProblem()

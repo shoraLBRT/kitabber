@@ -35,6 +35,42 @@ describe('ShellLayout', () => {
     expect(w.get('aside').attributes('aria-label')).toBe('Боковая колонка')
   })
 
+  // E15-05 (#164, ADR-0171): a general ban shows «Аккаунт ограничен до …: причина» and closes «Написать» with an
+  // explanation; a messaging ban alone shows its line and leaves «Написать» open.
+  it('shows a ban above the content and closes «Написать» only for a general one', () => {
+    expect(mountShell().find('[data-testid="restriction-banner"]').exists()).toBe(false)
+    wrapper!.unmount()
+
+    const general = {
+      kind: 'general',
+      until: '2026-12-07T12:00:00Z',
+      reason: 'spam',
+      reasonTitle: 'Спам и обман',
+      note: 'Рассылка',
+    }
+    const w = mountShell({ restrictions: [general] })
+    const banner = w.get('main').get('[data-testid="restriction-banner"]')
+    expect(banner.attributes('role')).toBe('status')
+    expect(banner.text()).toMatch(/^Аккаунт ограничен до 7 декабря 2026.*: Спам и обман\. Рассылка/)
+    expect(banner.text()).toContain('Можно читать')
+    const write = w.get('header [data-nav="write"]')
+    expect(write.element.tagName).toBe('BUTTON')
+    expect(write.attributes('disabled')).toBeDefined()
+    expect(write.attributes('title')).toContain('Аккаунт ограничен')
+    expect(w.get('[data-testid="write-button"]').attributes('disabled')).toBeDefined()
+    wrapper!.unmount()
+
+    const messages = mountShell({
+      restrictions: [
+        { kind: 'messages', until: null, reason: 'abuse', reasonTitle: 'Оскорбления и травля', note: null },
+      ],
+    })
+    expect(messages.get('[data-testid="restriction-banner"]').text()).toBe(
+      'Сообщения закрыты навсегда: Оскорбления и травля',
+    )
+    expect(messages.get('header [data-nav="write"]').element.tagName).toBe('A')
+  })
+
   // «Нет интернета» (E02-07, ADR-0057): the bar above the content, the shell itself stays as it is.
   it('shows «Нет подключения» above the content only while offline', () => {
     expect(mountShell().find('[data-testid="offline-banner"]').exists()).toBe(false)

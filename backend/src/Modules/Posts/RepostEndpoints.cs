@@ -43,6 +43,7 @@ public sealed class RepostEndpoints : IApiEndpoints
     {
         var posts = v1.MapGroup("/posts").WithTags("Posts");
         posts.MapPost("/{id:guid}/reposts", CreateAsync)
+            .RequiresUnrestrictedAccount()
             .RequireAuthorization(AccountPolicies.ConfirmedEmail)
             .Produces<PostView>(StatusCodes.Status201Created)
             .ProducesValidationProblem()

@@ -16,6 +16,9 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
     /// <summary>The index that keeps one sanction of a kind holding on a post.</summary>
     public const string HoldingIndex = "ux_sanctions_post_id_kind_holding";
 
+    /// <summary>The index that keeps one ban of a kind not lifted on an account.</summary>
+    public const string BanIndex = "ux_bans_account_id_kind_not_lifted";
+
     public const int KindMaxLength = 32;
 
     public const int ReasonMaxLength = 64;
@@ -27,6 +30,8 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
     public DbSet<Sanction> Sanctions => Set<Sanction>();
 
     public DbSet<JournalEntry> Journal => Set<JournalEntry>();
+
+    public DbSet<Ban> Bans => Set<Ban>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -58,6 +63,19 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
             entry.Property(e => e.Reason).HasMaxLength(ReasonMaxLength);
             entry.Property(e => e.Note).HasMaxLength(NoteMaxLength);
             entry.HasIndex(e => new { e.PostId, e.Id });
+            entry.HasIndex(e => new { e.AuthorAccountId, e.Id });
+        });
+        modelBuilder.Entity<Ban>(ban =>
+        {
+            ban.HasKey(b => b.Id);
+            ban.Property(b => b.Id).ValueGeneratedNever();
+            ban.Property(b => b.Kind).HasMaxLength(KindMaxLength);
+            ban.Property(b => b.Reason).HasMaxLength(ReasonMaxLength);
+            ban.Property(b => b.Note).HasMaxLength(NoteMaxLength);
+            // One ban of a kind not lifted on an account: a new one replaces it; a parallel second one is refused.
+            ban.HasIndex(b => new { b.AccountId, b.Kind }).IsUnique()
+                .HasDatabaseName(BanIndex)
+                .HasFilter("lifted_at IS NULL");
         });
     }
 }
