@@ -702,6 +702,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{accountId}/private": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answers the personal data of an account to an admin who gives a reason, and journals the view */
+        post: operations["ViewPersonalData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/private-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the newest views of personal data: who looked at whose, when and why */
+        get: operations["ListPersonalDataViews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/editor/documents/validation": {
         parameters: {
             query?: never;
@@ -2591,6 +2625,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finds accounts by nickname, name, id or (with the right to personal data) email, newest first */
+        get: operations["ListAdminAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Answers the user card: profile, roles, bans, the history of sanctions and of roles */
+        get: operations["GetAdminAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2599,11 +2667,25 @@ export interface components {
             roles: string[];
             permissions: string[];
         };
+        AccountDeviceView: {
+            device: null | string;
+            /** Format: date-time */
+            signedInAt: string;
+            /** Format: date-time */
+            lastActiveAt: string;
+        };
         AccountEmailState: {
             email: null | string;
             /** Format: date-time */
             confirmedAt: null | string;
             pendingEmail: null | string;
+        };
+        AccountProfileView: {
+            /** Format: uuid */
+            blogId: string;
+            name: null | string;
+            nickname: null | string;
+            avatarSources: components["schemas"]["ImageSource"][];
         };
         AccountRestriction: {
             kind: string;
@@ -2612,6 +2694,17 @@ export interface components {
             reason: string;
             reasonTitle: string;
             note: null | string;
+        };
+        AccountRoleChange: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            actorAccountId: null | string;
+            role: string;
+            action: string;
+            source: string;
         };
         AccountSessionView: {
             /** Format: uuid */
@@ -2622,6 +2715,28 @@ export interface components {
             /** Format: date-time */
             lastActiveAt: string;
             current: boolean;
+        };
+        AdminAccountCardView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            status: string;
+            roles: string[];
+            profile: null | components["schemas"]["AccountProfileView"];
+            bans: components["schemas"]["BanView"][];
+            sanctions: components["schemas"]["JournalEntryView"][];
+            roleHistory: components["schemas"]["AccountRoleChange"][];
+        };
+        AdminAccountView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            status: string;
+            roles: string[];
+            profile: null | components["schemas"]["AccountProfileView"];
+            bans: string[];
         };
         BanRequest: {
             reason: null | string;
@@ -2842,6 +2957,10 @@ export interface components {
              * @default 50
              */
             position: number;
+        };
+        CursorPageOfAdminAccountView: {
+            items: components["schemas"]["AdminAccountView"][];
+            nextCursor: null | string;
         };
         CursorPageOfBlogCommentView: {
             items: components["schemas"]["BlogCommentView"][];
@@ -3235,6 +3354,30 @@ export interface components {
             email: null | string;
             password: null | string;
             captcha?: null | string;
+        };
+        PersonalDataRequest: {
+            reason: null | string;
+        };
+        PersonalDataResponse: {
+            /** Format: uuid */
+            accountId: string;
+            email: null | string;
+            /** Format: date-time */
+            emailConfirmedAt: null | string;
+            hasPassword: boolean;
+            signInMethods: components["schemas"]["SignInMethodView"][];
+            devices: components["schemas"]["AccountDeviceView"][];
+        };
+        PersonalDataViewLine: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            actorAccountId: string;
+            /** Format: uuid */
+            accountId: string;
+            reason: string;
         };
         PollOptionResult: {
             /** Format: uuid */
@@ -3643,6 +3786,12 @@ export interface components {
             challengeId: string;
             /** Format: int32 */
             resendAfterSeconds: number;
+        };
+        SignInMethodView: {
+            method: string;
+            title: string;
+            /** Format: date-time */
+            since: null | string;
         };
         SpamListActionRequest: {
             action: null | string;
@@ -5526,6 +5675,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoleAuditView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ViewPersonalData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["PersonalDataRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalDataResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListPersonalDataViews: {
+        parameters: {
+            query?: {
+                accountId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalDataViewLine"][];
                 };
             };
             /** @description Unauthorized */
@@ -12024,6 +12276,106 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListAdminAccounts: {
+        parameters: {
+            query?: {
+                q?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfAdminAccountView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAdminAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccountCardView"];
                 };
             };
             /** @description Unauthorized */

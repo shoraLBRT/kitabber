@@ -14,6 +14,7 @@ using Platform.Mail;
 using Platform.Messaging;
 using Platform.Modules.Identity.Access;
 using Platform.Modules.Identity.Captcha;
+using Platform.Modules.Identity.Contracts;
 using Platform.Modules.Identity.Email;
 using Platform.Modules.Identity.External;
 using Platform.Persistence;
@@ -228,6 +229,10 @@ public static class IdentityModule
         // The platform roles and the policies of the permission matrix (ADR-0168).
         services.AddPermissionPolicies();
         services.AddApiEndpoints<RoleEndpoints>();
+        // The admin panel's users (E15-11, ADR-0174): the accounts without personal data, and that data by need.
+        services.AddScoped<IAccountDirectory, AccountDirectory>();
+        services.AddScoped<PersonalData>();
+        services.AddApiEndpoints<PersonalDataEndpoints>();
     }
 
     /// <summary>Maps the authorization and token endpoints; discovery and keys are answered by the provider itself.</summary>

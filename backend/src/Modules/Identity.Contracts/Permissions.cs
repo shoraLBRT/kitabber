@@ -83,6 +83,7 @@ public static class Permissions
     public const string FeedsExclude = "feeds.exclude";
     public const string PostsWarn = "posts.warn";
     public const string ReviewQueue = "review.queue";
+    public const string AccountsView = "accounts.view";
 
     public const string EditorialPublish = "editorial.publish";
     public const string HomePin = "home.pin";
@@ -95,6 +96,7 @@ public static class Permissions
     public const string AchievementsManage = "achievements.manage";
     public const string SettingsManage = "settings.manage";
     public const string AntispamManage = "antispam.manage";
+    public const string AccountsPrivateView = "accounts.private.view";
 
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -117,6 +119,7 @@ public static class Permissions
         new(FeedsExclude, Roles.Moderator, "Убирать посты из лент"),
         new(PostsWarn, Roles.Moderator, "Ставить предупреждение от модерации"),
         new(ReviewQueue, Roles.Moderator, "Работать с очередью проверки контента"),
+        new(AccountsView, Roles.Moderator, "Искать пользователей и открывать их карточку: профиль, роли, баны, история санкций"),
         new(EditorialPublish, Roles.Editor, "Публиковать «материалы редакции» и новости (попадают в виджет новостей)"),
         new(HomePin, Roles.Editor, "Закреплять посты на главной"),
         new(RolesManage, Roles.Admin, "Управлять ролями"),
@@ -127,6 +130,8 @@ public static class Permissions
         new(AchievementsManage, Roles.Admin, "Управлять ачивками"),
         new(SettingsManage, Roles.Admin, "Управлять настройками платформы"),
         new(AntispamManage, Roles.Admin, "Вести списки антиспама: стоп-слова, спам-домены, сокращатели ссылок"),
+        new(AccountsPrivateView, Roles.Admin,
+            "Смотреть персональные данные пользователя по необходимости: с причиной, каждый просмотр пишется в журнал"),
     ];
 
     /// <summary>The policy that requires <paramref name="permission"/>.</summary>

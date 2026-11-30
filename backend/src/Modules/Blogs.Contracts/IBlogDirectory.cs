@@ -93,6 +93,14 @@ public interface IBlogDirectory
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The personal blogs whose nickname starts with <paramref name="query"/> (an <c>@</c> before it is ignored) or whose
+    /// name contains it, in any case, for the admin panel's search of users (E15-11, ADR-0174): newest first, older than
+    /// the blog <paramref name="before"/> when it is given, at most <paramref name="size"/>.
+    /// </summary>
+    Task<IReadOnlyList<BlogCard>> SearchPersonalAsync(
+        string query, Guid? before, int size, CancellationToken cancellationToken);
+
+    /// <summary>
     /// What guests do not see (E04-10, ADR-0128), from the shared cache: a cached feed page reads no database.
     /// </summary>
     Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken);

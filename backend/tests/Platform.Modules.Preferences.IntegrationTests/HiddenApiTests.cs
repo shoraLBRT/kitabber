@@ -56,6 +56,10 @@ public sealed class FakeBlogDirectory : IBlogDirectory
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<BlogCard>>([.. blogIds.Where(_blogs.ContainsKey).Select(id => _blogs[id])]);
 
+    public Task<IReadOnlyList<BlogCard>> SearchPersonalAsync(
+        string query, Guid? before, int size, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<BlogCard>>([]);
+
     public Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken) =>
         Task.FromResult(GuestPrivacy.None);
 }

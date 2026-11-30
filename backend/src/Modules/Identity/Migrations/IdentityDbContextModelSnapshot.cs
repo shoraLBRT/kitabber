@@ -527,6 +527,42 @@ namespace Platform.Modules.Identity.Migrations
                     b.ToTable("account_roles", "identity");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Identity.Access.PersonalDataView", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_account_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_personal_data_views");
+
+                    b.HasIndex("AccountId", "Id")
+                        .HasDatabaseName("ix_personal_data_views_account_id_id");
+
+                    b.ToTable("personal_data_views", "identity");
+                });
+
             modelBuilder.Entity("Platform.Modules.Identity.Access.RoleAuditEntry", b =>
                 {
                     b.Property<long>("Id")

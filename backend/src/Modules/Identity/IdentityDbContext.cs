@@ -45,6 +45,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 
     public DbSet<Access.RoleAuditEntry> RoleAudit => Set<Access.RoleAuditEntry>();
 
+    public DbSet<Access.PersonalDataView> PersonalDataViews => Set<Access.PersonalDataView>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -147,6 +149,16 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entry.Property(e => e.Action).HasConversion<string>().HasMaxLength(16);
             entry.Property(e => e.Source).HasConversion<string>().HasMaxLength(16);
             entry.HasIndex(e => new { e.AccountId, e.Id });
+        });
+        // The journal of the views of personal data (ADR-0174): append-only like the role journal, without foreign
+        // keys, so its lines outlive both accounts; they hold identifiers and the admin's reason only.
+        modelBuilder.Entity<Access.PersonalDataView>(view =>
+        {
+            view.ToTable("personal_data_views");
+            view.HasKey(v => v.Id);
+            view.Property(v => v.Id).UseIdentityAlwaysColumn();
+            view.Property(v => v.Reason).HasMaxLength(Access.PersonalDataView.ReasonMaxLength);
+            view.HasIndex(v => new { v.AccountId, v.Id });
         });
     }
 }

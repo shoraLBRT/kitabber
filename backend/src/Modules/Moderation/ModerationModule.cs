@@ -35,6 +35,7 @@ public static class ModerationModule
         builder.Services.AddScoped<ISpamCheck, SpamCheck>();
         builder.Services.AddScoped<AntispamReview>();
         builder.Services.AddApiEndpoints<ModerationEndpoints>();
+        builder.Services.AddApiEndpoints<AdminAccountEndpoints>();
         return builder;
     }
 
