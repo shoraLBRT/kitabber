@@ -94,6 +94,7 @@ public static class Permissions
     public const string DictionariesManage = "dictionaries.manage";
     public const string AchievementsManage = "achievements.manage";
     public const string SettingsManage = "settings.manage";
+    public const string AntispamManage = "antispam.manage";
 
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -125,6 +126,7 @@ public static class Permissions
         new(DictionariesManage, Roles.Admin, "Управлять справочниками"),
         new(AchievementsManage, Roles.Admin, "Управлять ачивками"),
         new(SettingsManage, Roles.Admin, "Управлять настройками платформы"),
+        new(AntispamManage, Roles.Admin, "Вести списки антиспама: стоп-слова, спам-домены, сокращатели ссылок"),
     ];
 
     /// <summary>The policy that requires <paramref name="permission"/>.</summary>

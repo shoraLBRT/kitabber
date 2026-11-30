@@ -277,6 +277,10 @@ namespace Platform.Modules.Comments.Migrations
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("guest_url");
 
+                    b.Property<DateTimeOffset?>("HeldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("held_at");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)

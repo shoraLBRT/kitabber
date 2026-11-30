@@ -1,0 +1,437 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Npgsql;
+using Platform.Modules.Identity;
+using Platform.Modules.Identity.Contracts;
+using Platform.Modules.Moderation.Contracts;
+using Platform.Modules.Posts;
+using Platform.Testing.Api;
+using Platform.Testing.Containers;
+
+namespace Platform.Modules.Moderation.IntegrationTests;
+
+/// <summary>The API host with the check of repeated texts on, as on a stand (the test default turns it off).</summary>
+public sealed class AntispamApi : IntegrationApiFactory
+{
+    public AntispamApi(PostgresFixture postgres, RedisFixture redis)
+        : base(postgres, redis)
+    {
+        WithModule(services => services.AddTestAuthentication());
+        WithSetting(AntispamSettings.DuplicateMinLengthKey, "30");
+    }
+}
+
+/// <summary>
+/// E15-08 (ADR-0172): the lists of the antispam edited by an admin, their actions at publishing and editing posts and
+/// writing comments, the repeated texts, and the review queue with its decisions in the journal.
+/// </summary>
+public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamApi>, IAsyncLifetime
+{
+    private const string _longText = "Купите наш чудесный товар по самой низкой цене прямо сейчас";
+
+    private HttpClient _client = null!;
+    private Guid _author;
+    private Guid _moderator;
+    private Guid _admin;
+    private Guid _user;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await api.ResetAsync();
+        _client = api.CreateClient();
+        _author = await SaveConfirmedAccountAsync(1, "antispam-author@example.com");
+        _moderator = await SaveConfirmedAccountAsync(2, "antispam-moderator@example.com");
+        _admin = await SaveConfirmedAccountAsync(3, "antispam-admin@example.com");
+        _user = await SaveConfirmedAccountAsync(4, "antispam-user@example.com");
+        await GrantAsync(_moderator, Roles.Moderator);
+        await GrantAsync(_admin, Roles.Admin);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _client.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task AnAdminKeepsTheListsAndNoOneElseDoes()
+    {
+        using (var refused = await SendAsync(HttpMethod.Get, "/api/v1/moderation/antispam", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+
+        using (var refused = await AddAsync(SpamLists.StopWord, "казино", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+
+        using var added = await AddAsync(SpamLists.StopWord, "  КАЗИИНО ", _admin);
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        var entry = await added.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(("КАЗИИНО", "казино"), (entry.GetProperty("value").GetString(), entry.GetProperty("normalized").GetString()));
+        using (var again = await AddAsync(SpamLists.StopWord, "kaзинo", _admin))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+            Assert.Equal(AntispamEndpoints.EntryExistsCode, await CodeOf(again));
+        }
+
+        using (var invalid = await AddAsync(SpamLists.SpamDomain, "не домен", _admin))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+
+        using (var unknown = await AddAsync("nonsense", "x", _admin))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        }
+
+        using (var action = await SetActionAsync(SpamLists.StopWord, "delete", _admin))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, action.StatusCode);
+        }
+
+        using (var action = await SetActionAsync(SpamLists.StopWord, SpamActions.Reject, _admin))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, action.StatusCode);
+        }
+
+        var lists = await ListsAsync();
+        Assert.Equal(SpamLists.All, lists.Select(l => l.GetProperty("list").GetString()));
+        Assert.Equal(
+            [SpamActions.Reject, SpamActions.Reject, SpamActions.Review],
+            lists.Select(l => l.GetProperty("action").GetString()));
+        Assert.Single(lists[0].GetProperty("entries").EnumerateArray());
+        Assert.Contains("bit.ly", lists[2].GetProperty("builtIn").EnumerateArray().Select(v => v.GetString()));
+
+        var id = entry.GetProperty("id").GetGuid();
+        using (var removed = await SendAsync(HttpMethod.Delete, $"/api/v1/moderation/antispam/stop_word/entries/{id}", _admin))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        }
+
+        Assert.Empty((await ListsAsync())[0].GetProperty("entries").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task AStopWordToReviewPublishesThePostOutOfTheFeedsUntilApproved()
+    {
+        (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+        var id = await DraftAsync(_author, "Новое Kазино", "Заходите.");
+
+        using (var published = await PublishAsync(id, _author))
+        {
+            Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        }
+
+        Assert.DoesNotContain(id, await FreshFeedAsync());
+        using (var read = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{id}", _user))
+        {
+            Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        }
+
+        var item = Assert.Single(await QueueAsync());
+        Assert.Equal(("post", id), (item.GetProperty("contentKind").GetString(), item.GetProperty("contentId").GetGuid()));
+        Assert.Equal(["stop_word: казино"], item.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()));
+
+        using (var refused = await DecideAsync(item, "approve", _user))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+
+        using (var approved = await DecideAsync(item, "approve", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
+        }
+
+        using (var twice = await DecideAsync(item, "reject", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, twice.StatusCode);
+            Assert.Equal(AntispamEndpoints.ReviewDecidedCode, await CodeOf(twice));
+        }
+
+        Assert.Contains(id, await FreshFeedAsync());
+        Assert.Empty(await QueueAsync());
+        var line = Assert.Single(await JournalAsync(id));
+        Assert.Equal(
+            ("approved", "review_post", _moderator),
+            (line.GetProperty("action").GetString(), line.GetProperty("kind").GetString(),
+                line.GetProperty("actorAccountId").GetGuid()));
+    }
+
+    [Fact]
+    public async Task ARejectedItemDeletesThePostForSpamAndTellsTheAuthor()
+    {
+        (await AddAsync(SpamLists.StopWord, "ставк*", _admin)).Dispose();
+        var id = await DraftAsync(_author, "Пост", "Лучшие СТАВКИ тут.");
+        (await PublishAsync(id, _author)).Dispose();
+        var item = Assert.Single(await QueueAsync());
+
+        using (var rejected = await DecideAsync(item, "reject", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, rejected.StatusCode);
+        }
+
+        using (var gone = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{id}", _user))
+        {
+            Assert.NotEqual(HttpStatusCode.OK, gone.StatusCode);
+        }
+
+        var journal = await JournalAsync(id);
+        Assert.Equal(
+            [("applied", SanctionKinds.Deletion), ("rejected", "review_post")],
+            journal.Select(e => (e.GetProperty("action").GetString(), e.GetProperty("kind").GetString())));
+        Assert.Equal("spam", journal[0].GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task ASpamDomainRefusesThePostNeutrallyAtPublishingAndAtEditing()
+    {
+        (await AddAsync(SpamLists.SpamDomain, "https://spam.example/", _admin)).Dispose();
+        var draft = await DraftAsync(_author, "Пост", "Смотрите <a href=\"https://promo.spam.example/a\">тут</a>.");
+
+        using (var refused = await PublishAsync(draft, _author))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            Assert.Equal(SpamVerdict.SpamRejectedCode, problem.GetProperty("code").GetString());
+            Assert.DoesNotContain("spam.example", problem.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        }
+
+        var published = await DraftAsync(_author, "Другой", "Чистый текст.");
+        (await PublishAsync(published, _author)).Dispose();
+        var edit = $$"""{"title": "Другой", "body": {{PostFactory.Body("Пишите на spam.example/x.")}}}""";
+        using (var refused = await SendAsync(HttpMethod.Put, $"/api/v1/posts/{published}", _author, edit))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        }
+
+        // Moderators are checked as everyone.
+        var own = await DraftAsync(_moderator, "Пост", "Тут bit.ly/x и spam.example.");
+        using (var refused = await PublishAsync(own, _moderator))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        }
+
+        Assert.Empty(await QueueAsync());
+    }
+
+    [Fact]
+    public async Task RestoringAVersionIsCheckedAsAnEdit()
+    {
+        var id = await DraftAsync(_author, "Пост", "Лучшее казино города.");
+        (await PublishAsync(id, _author)).Dispose();
+        var edit = $$"""{"title": "Пост", "body": {{PostFactory.Body("Чистый текст.")}}}""";
+        (await SendAsync(HttpMethod.Put, $"/api/v1/posts/{id}", _author, edit)).Dispose();
+        (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+        (await SetActionAsync(SpamLists.StopWord, SpamActions.Reject, _admin)).Dispose();
+
+        using var restored = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/versions/1/restore", _author, "{}");
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, restored.StatusCode);
+    }
+
+    [Fact]
+    public async Task TheSameTextTwiceIsRefusedAndFromManyAuthorsGoesToReview()
+    {
+        var first = await DraftAsync(_author, "Пост", _longText);
+        var second = await DraftAsync(_author, "Пост", _longText);
+        (await PublishAsync(first, _author)).Dispose();
+
+        using (var refused = await PublishAsync(second, _author))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            Assert.Equal(SpamVerdict.DuplicateCode, await CodeOf(refused));
+        }
+
+        // The same post edited keeps its own fingerprint: it is not a repeat of itself.
+        var same = $$"""{"title": "Пост", "body": {{PostFactory.Body(_longText)}}}""";
+        using (var edited = await SendAsync(HttpMethod.Put, $"/api/v1/posts/{first}", _author, same))
+        {
+            Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        }
+
+        // A short text is never a repeat; a long one from three authors waits for a moderator.
+        Assert.Equal(HttpStatusCode.Created, await CommentStatusAsync(first, _user, "Спасибо!"));
+        Assert.Equal(HttpStatusCode.Created, await CommentStatusAsync(first, _user, "Спасибо!"));
+        var text = "Подпишитесь на мой канал, там всё самое интересное";
+        Assert.Equal(HttpStatusCode.Created, await CommentStatusAsync(first, _user, text));
+        Assert.Equal(HttpStatusCode.Created, await CommentStatusAsync(first, _moderator, text));
+        Assert.Equal(HttpStatusCode.Created, await CommentStatusAsync(first, _admin, text));
+
+        var item = Assert.Single(await QueueAsync());
+        Assert.Equal((SpamContentKinds.Comment, _admin), (
+            item.GetProperty("contentKind").GetString(), item.GetProperty("authorAccountId").GetGuid()));
+        Assert.Equal(4, (await TreeAsync(first)).Count);
+    }
+
+    [Fact]
+    public async Task AHeldCommentIsHiddenUntilApprovedAndARejectedOneStaysHidden()
+    {
+        var post = await DraftAsync(_author, "Пост", "Текст.");
+        (await PublishAsync(post, _author)).Dispose();
+
+        using var held = await CommentAsync(post, _user, "Скидки тут: https://bit.ly/abc");
+        Assert.Equal(HttpStatusCode.Created, held.StatusCode);
+        var heldId = (await held.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        using var other = await CommentAsync(post, _user, "Ещё: vk.cc/xyz");
+        var otherId = (await other.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        using var shown = await CommentAsync(post, _user, "Обычный комментарий.");
+
+        Assert.Single(await TreeAsync(post));
+        var queue = (await QueueAsync()).ToDictionary(i => i.GetProperty("contentId").GetGuid());
+        Assert.Equal([heldId, otherId], queue.Keys.Order());
+        Assert.Equal(post, queue[heldId].GetProperty("postId").GetGuid());
+
+        (await DecideAsync(queue[heldId], "approve", _moderator)).Dispose();
+        (await DecideAsync(queue[otherId], "reject", _moderator)).Dispose();
+
+        var tree = await TreeAsync(post);
+        Assert.Equal(2, tree.Count);
+        Assert.Contains(heldId, tree);
+        Assert.DoesNotContain(otherId, tree);
+        using var decided = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review?status=rejected", _moderator);
+        Assert.Equal(otherId, Assert.Single((await decided.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray())
+            .GetProperty("contentId").GetGuid());
+        var journal = await JournalAsync(post);
+        Assert.Equal(
+            [("rejected", "review_comment"), ("approved", "review_comment")],
+            journal.Select(e => (e.GetProperty("action").GetString(), e.GetProperty("kind").GetString())));
+    }
+
+    [Fact]
+    public async Task AnEditOfACommentToReviewIsHeldUnlessItHasReplies()
+    {
+        var post = await DraftAsync(_author, "Пост", "Текст.");
+        (await PublishAsync(post, _author)).Dispose();
+        using var lone = await CommentAsync(post, _user, "Первый.");
+        var loneId = (await lone.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        using var parent = await CommentAsync(post, _user, "Второй.");
+        var parentId = (await parent.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        (await SendAsync(
+            HttpMethod.Post, $"/api/v1/posts/{post}/comments", _author,
+            JsonSerializer.Serialize(new { text = "Ответ.", parentId }))).Dispose();
+
+        using (var edited = await SendAsync(
+            HttpMethod.Patch, $"/api/v1/comments/{loneId}", _user, JsonSerializer.Serialize(new { text = "Сюда: clck.ru/1" })))
+        {
+            Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        }
+
+        using (var refused = await SendAsync(
+            HttpMethod.Patch, $"/api/v1/comments/{parentId}", _user, JsonSerializer.Serialize(new { text = "Сюда: clck.ru/2" })))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            Assert.Equal(SpamVerdict.SpamRejectedCode, await CodeOf(refused));
+        }
+
+        var tree = await TreeAsync(post);
+        Assert.DoesNotContain(loneId, tree);
+        Assert.Contains(parentId, tree);
+        Assert.Equal(loneId, Assert.Single(await QueueAsync()).GetProperty("contentId").GetGuid());
+    }
+
+    private async Task<Guid> SaveConfirmedAccountAsync(int number, string email)
+    {
+        var account = new Account
+        {
+            Id = Guid.CreateVersion7(api.Time.GetUtcNow().AddSeconds(number)),
+            CreatedAt = api.Time.GetUtcNow(),
+        };
+        account.ConfirmEmail(email, email, api.Time.GetUtcNow());
+        await api.SaveAsync<IdentityDbContext>(account);
+        return account.Id;
+    }
+
+    private async Task GrantAsync(Guid account, string role)
+    {
+        await using var connection = new NpgsqlConnection(api.DatabaseConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var insert = new NpgsqlCommand(
+            "INSERT INTO identity.account_roles (account_id, role, granted_at) VALUES (@a, @r, now())", connection);
+        insert.Parameters.AddWithValue("a", account);
+        insert.Parameters.AddWithValue("r", role);
+        await insert.ExecuteNonQueryAsync(Ct);
+    }
+
+    private async Task<HttpStatusCode> CommentStatusAsync(Guid post, Guid author, string text)
+    {
+        using var response = await CommentAsync(post, author, text);
+        return response.StatusCode;
+    }
+
+    private async Task<Guid> DraftAsync(Guid author, string title, string text)
+    {
+        var input = JsonSerializer.Serialize(new { title, body = JsonDocument.Parse(PostFactory.Body(text)).RootElement });
+        using var created = await SendAsync(HttpMethod.Post, "/api/v1/posts", author, input);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        return (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+    }
+
+    private Task<HttpResponseMessage> PublishAsync(Guid post, Guid author) =>
+        SendAsync(HttpMethod.Post, $"/api/v1/posts/{post}/publish", author);
+
+    private Task<HttpResponseMessage> CommentAsync(Guid post, Guid author, string text) =>
+        SendAsync(HttpMethod.Post, $"/api/v1/posts/{post}/comments", author, JsonSerializer.Serialize(new { text }));
+
+    private Task<HttpResponseMessage> AddAsync(string list, string value, Guid by) =>
+        SendAsync(HttpMethod.Post, $"/api/v1/moderation/antispam/{list}/entries", by, JsonSerializer.Serialize(new { value }));
+
+    private Task<HttpResponseMessage> SetActionAsync(string list, string action, Guid by) =>
+        SendAsync(HttpMethod.Put, $"/api/v1/moderation/antispam/settings/{list}", by, JsonSerializer.Serialize(new { action }));
+
+    private Task<HttpResponseMessage> DecideAsync(JsonElement item, string decision, Guid by) =>
+        SendAsync(HttpMethod.Post, $"/api/v1/moderation/review/{item.GetProperty("id").GetGuid()}/{decision}", by);
+
+    private async Task<List<JsonElement>> ListsAsync()
+    {
+        using var response = await SendAsync(HttpMethod.Get, "/api/v1/moderation/antispam", _admin);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray()];
+    }
+
+    private async Task<List<JsonElement>> QueueAsync()
+    {
+        using var response = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review", _moderator);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray()];
+    }
+
+    private async Task<List<JsonElement>> JournalAsync(Guid post)
+    {
+        using var response = await SendAsync(HttpMethod.Get, $"/api/v1/moderation/journal?postId={post}", _admin);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray()];
+    }
+
+    private async Task<List<Guid>> TreeAsync(Guid post) =>
+        [.. (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/posts/{post}/comments", Ct)).GetProperty("comments")
+            .EnumerateArray().Select(c => c.GetProperty("id").GetGuid())];
+
+    private async Task<List<Guid>> FreshFeedAsync() =>
+        [.. (await _client.GetFromJsonAsync<JsonElement>("/api/v1/feeds/fresh?limit=50", Ct)).GetProperty("items")
+            .EnumerateArray().Select(i => i.GetProperty("post").GetProperty("id").GetGuid())];
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, Guid? account, string? content = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (content is not null)
+        {
+            request.Content = new StringContent(content, Encoding.UTF8, "application/json");
+        }
+
+        if (account is { } id)
+        {
+            request.As(id.ToString("D"));
+        }
+
+        return await _client.SendAsync(request, Ct);
+    }
+
+    private static async Task<string?> CodeOf(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString();
+}

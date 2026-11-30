@@ -11,6 +11,7 @@ using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Preferences.Contracts;
 using Platform.Modules.Reactions.Contracts;
@@ -163,6 +164,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("CreateComment")
             .WithSummary("Replies to a published post or to one of its comments");
         underPost.MapGet("/mine", GetOwnAsync)
@@ -193,6 +195,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("EditComment")
             .WithSummary("Changes the text of the author's own comment while the time to change it lasts");
         comments.MapDelete("/{id:guid}", DeleteAsync)
@@ -345,6 +348,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         IBlogDirectory blogs,
         IBlockList blocks,
         IModuleOutbox<CommentsDbContext> outbox,
+        ISpamCheck spam,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
@@ -376,21 +380,43 @@ public sealed class CommentEndpoints : IApiEndpoints
 
         var mentionedBefore = CommentMentions.Notified(comment.Text);
         comment.Edit(text ?? string.Empty, now, attached: rows.Count > 0);
-        // Only the people the edit mentions anew are told (ADR-0165), in the same change as the text.
+        var under = comment.Path + CommentPath.Separator;
+        var replies = await db.Comments.CountAsync(c => c.PostId == comment.PostId && c.Path.StartsWith(under), ct);
+        // The antispam goes last (ADR-0172). A comment with replies is not held: a hidden node in the middle of a branch
+        // breaks the tree, so a verdict «to review» refuses the edit.
+        var verdict = await spam.CheckAsync(
+            new SpamCheckRequest(
+                SpamContentKinds.Comment, comment.Id, comment.PostId, account, comment.Text, [], MayHold: replies == 0),
+            ct);
+        if (verdict.IsRejected)
+        {
+            return SpamRefusal(verdict);
+        }
+
+        if (verdict.IsHeld)
+        {
+            comment.Hold(now);
+        }
+
+        // Only the people the edit mentions anew are told (ADR-0165), in the same change as the text; a held edit tells
+        // no one.
         var added = CommentMentions.Notified(comment.Text).Except(mentionedBefore).ToList();
-        if (await CommentMentions.RecipientsAsync(blogs, blocks, account, added, ct) is { Count: > 0 } recipients)
+        if (!verdict.IsHeld
+            && await CommentMentions.RecipientsAsync(blogs, blocks, account, added, ct) is { Count: > 0 } recipients)
         {
             await outbox.Publish(new CommentMentionsAdded(comment.Id, comment.PostId, account, recipients, now), ct);
         }
 
         await db.SaveChangesAsync(ct);
-        var under = comment.Path + CommentPath.Separator;
-        var replies = await db.Comments.CountAsync(c => c.PostId == comment.PostId && c.Path.StartsWith(under), ct);
         var attachments = await CommentAttachments.ViewsAsync(rows, media, ct);
         var mentions = await CommentMentions.ViewsAsync(blogs, [comment.Text], ct);
         return TypedResults.Ok(View(
             comment, replies, limits, attachments: attachments.GetValueOrDefault(comment.Id), mentions: mentions));
     }
+
+    // The refusal of a comment the antispam rejected (ADR-0172): 422 with a neutral message.
+    private static IResult SpamRefusal(SpamVerdict verdict) =>
+        ApiProblems.Unprocessable(verdict.Code ?? SpamVerdict.SpamRejectedCode, verdict.Message);
 
     // A comment with replies stays as their stub; one without them goes, and so does every stub above it that is left
     // with no replies (ADR-0059): a stub holds the place of replies only while there are some.
@@ -452,6 +478,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         IMediaLibrary media,
         IBlogDirectory blogs,
         IBlogSubscriptions subscriptions,
+        ISpamCheck spam,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
@@ -510,6 +537,20 @@ public sealed class CommentEndpoints : IApiEndpoints
         }
 
         var comment = Comment.CreateNative(account, postId, parent, text ?? string.Empty, time.GetUtcNow(), attached);
+        // The antispam goes last (ADR-0172): a rejected comment is not written; a held one is written hidden and
+        // announced only when a moderator approves it.
+        var verdict = await spam.CheckAsync(
+            new SpamCheckRequest(SpamContentKinds.Comment, comment.Id, postId, account, comment.Text, []), ct);
+        if (verdict.IsRejected)
+        {
+            return SpamRefusal(verdict);
+        }
+
+        if (verdict.IsHeld)
+        {
+            comment.Hold(comment.CreatedAt);
+        }
+
         db.Comments.Add(comment);
         var rows = CommentAttachments.Rows(comment.Id, kept).ToList();
         db.Attachments.AddRange(rows);
@@ -518,20 +559,27 @@ public sealed class CommentEndpoints : IApiEndpoints
         var mentioned = await CommentMentions.RecipientsAsync(
             blogs, blocks, account, CommentMentions.Notified(comment.Text), ct);
         // The comment and its event are one change (ADR-0092): the notifications of the people it concerns follow it.
-        await outbox.Publish(
-            new CommentPosted(
-                comment.Id,
-                postId,
-                post.AuthorAccountId,
-                account,
-                parent?.Id,
-                parent?.AuthorAccountId,
-                mentioned,
-                comment.CreatedAt),
-            ct);
+        if (!verdict.IsHeld)
+        {
+            await outbox.Publish(
+                new CommentPosted(
+                    comment.Id,
+                    postId,
+                    post.AuthorAccountId,
+                    account,
+                    parent?.Id,
+                    parent?.AuthorAccountId,
+                    mentioned,
+                    comment.CreatedAt),
+                ct);
+        }
+
         await db.SaveChangesAsync(ct);
-        // Those reading the post learn of it once it is kept (ADR-0112).
-        await CommentEvents.PublishPostedAsync(realtime, logger, comment, ct);
+        // Those reading the post learn of it once it is kept (ADR-0112); of a held one, not before it is approved.
+        if (!verdict.IsHeld)
+        {
+            await CommentEvents.PublishPostedAsync(realtime, logger, comment, ct);
+        }
         var attachments = await CommentAttachments.ViewsAsync(rows, media, ct);
         var mentions = await CommentMentions.ViewsAsync(blogs, [comment.Text], ct);
         return TypedResults.Created(

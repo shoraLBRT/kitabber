@@ -37,16 +37,18 @@ public sealed record SanctionView(
 /// <param name="Id">The number of the line in the order of writing.</param>
 /// <param name="At">When the action happened.</param>
 /// <param name="ActorAccountId">The moderator or admin who acted.</param>
-/// <param name="Action"><c>applied</c> or <c>lifted</c>.</param>
+/// <param name="Action">
+/// <c>applied</c> or <c>lifted</c>; for a decision of the review queue, <c>approved</c> or <c>rejected</c>.
+/// </param>
 /// <param name="Kind">
 /// The sanction: one of the kinds of a sanction, <c>purge</c>, or a ban of an account — <c>ban_general</c> or
-/// <c>ban_messages</c>.
+/// <c>ban_messages</c>; or a decision of the review queue — <c>review_post</c> or <c>review_comment</c>.
 /// </param>
 /// <param name="PostId">The post; <c>null</c> for a ban.</param>
 /// <param name="AuthorAccountId">The post's author, or the banned account.</param>
 /// <param name="Reason">The reason's code; <c>null</c> for a lift.</param>
 /// <param name="Note">The moderator's words; <c>null</c> without any.</param>
-/// <param name="SanctionId">The sanction or the ban; <c>null</c> for a purge.</param>
+/// <param name="SanctionId">The sanction, the ban or the item of the review queue; <c>null</c> for a purge.</param>
 /// <param name="Until">The term of a ban put; <c>null</c> for a ban for good and for everything else.</param>
 public sealed record JournalEntryView(
     long Id,
@@ -186,6 +188,7 @@ public sealed class ModerationEndpoints : IApiEndpoints
             .WithName("ListModerationJournal")
             .WithSummary("Lists the newest lines of the journal of the moderators' actions, of a post, an account or all");
         MapBans(moderation);
+        AntispamEndpoints.Map(moderation);
     }
 
     /// <summary>
@@ -355,7 +358,7 @@ public sealed class ModerationEndpoints : IApiEndpoints
             e.Id,
             e.At,
             e.ActorAccountId,
-            e.Action == JournalAction.Applied ? "applied" : "lifted",
+            e.Action.ToString().ToLowerInvariant(),
             e.Kind,
             e.PostId,
             e.AuthorAccountId,

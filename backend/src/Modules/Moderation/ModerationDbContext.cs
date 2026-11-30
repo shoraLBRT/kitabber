@@ -19,6 +19,9 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
     /// <summary>The index that keeps one ban of a kind not lifted on an account.</summary>
     public const string BanIndex = "ux_bans_account_id_kind_not_lifted";
 
+    /// <summary>The index that keeps one pending item of the review queue on a content (E15-08, ADR-0172).</summary>
+    public const string PendingReviewIndex = "ux_review_items_content_pending";
+
     public const int KindMaxLength = 32;
 
     public const int ReasonMaxLength = 64;
@@ -32,6 +35,14 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
     public DbSet<JournalEntry> Journal => Set<JournalEntry>();
 
     public DbSet<Ban> Bans => Set<Ban>();
+
+    public DbSet<SpamListEntry> SpamListEntries => Set<SpamListEntry>();
+
+    public DbSet<SpamListSetting> SpamListSettings => Set<SpamListSetting>();
+
+    public DbSet<SpamFingerprint> SpamFingerprints => Set<SpamFingerprint>();
+
+    public DbSet<ReviewItem> ReviewItems => Set<ReviewItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -76,6 +87,57 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
             ban.HasIndex(b => new { b.AccountId, b.Kind }).IsUnique()
                 .HasDatabaseName(BanIndex)
                 .HasFilter("lifted_at IS NULL");
+        });
+        OnAntispamCreating(modelBuilder);
+    }
+
+    // The lists, the fingerprints and the review queue of the antispam (E15-08, ADR-0172).
+    private static void OnAntispamCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<SpamListEntry>(entry =>
+        {
+            entry.ToTable("spam_list_entries");
+            entry.HasKey(e => e.Id);
+            entry.Property(e => e.Id).ValueGeneratedNever();
+            entry.Property(e => e.List).HasMaxLength(16);
+            entry.Property(e => e.Value).HasMaxLength(SpamText.EntryMaxLength);
+            entry.Property(e => e.Normalized).HasMaxLength(SpamText.EntryMaxLength + 64);
+            entry.HasIndex(e => new { e.List, e.Normalized }).IsUnique();
+        });
+        modelBuilder.Entity<SpamListSetting>(setting =>
+        {
+            setting.ToTable("spam_list_settings");
+            setting.HasKey(s => s.List);
+            setting.Property(s => s.List).HasMaxLength(16);
+            setting.Property(s => s.Action).HasMaxLength(16);
+        });
+        modelBuilder.Entity<SpamFingerprint>(fingerprint =>
+        {
+            fingerprint.ToTable("spam_fingerprints");
+            fingerprint.HasKey(f => f.Id);
+            fingerprint.Property(f => f.Id).UseIdentityAlwaysColumn();
+            fingerprint.Property(f => f.Hash).HasMaxLength(64);
+            fingerprint.Property(f => f.ContentKind).HasMaxLength(16);
+            // A check reads the same text within the window; a write deletes what is older and the content's own.
+            fingerprint.HasIndex(f => new { f.Hash, f.At });
+            fingerprint.HasIndex(f => f.At);
+            fingerprint.HasIndex(f => new { f.ContentKind, f.ContentId });
+        });
+        modelBuilder.Entity<ReviewItem>(item =>
+        {
+            item.ToTable("review_items");
+            item.HasKey(i => i.Id);
+            item.Property(i => i.Id).ValueGeneratedNever();
+            item.Property(i => i.ContentKind).HasMaxLength(16);
+            item.Property(i => i.Excerpt).HasMaxLength(ReviewItem.ExcerptMaxLength);
+            item.Property(i => i.Status).HasMaxLength(16);
+            // One pending item on a content: a newer verdict refreshes it.
+            item.HasIndex(i => new { i.ContentKind, i.ContentId }).IsUnique()
+                .HasDatabaseName(PendingReviewIndex)
+                .HasFilter("status = 'pending'");
+            // The queue in its order, and the pending posts every feed leaves out.
+            item.HasIndex(i => new { i.Status, i.CreatedAt });
+            item.HasIndex(i => new { i.ContentKind, i.Status, i.ContentId });
         });
     }
 }

@@ -30,6 +30,10 @@ public static class ModerationModule
         builder.Services.AddScoped<AccountBans>();
         builder.Services.AddScoped<IAccountRestrictions, AccountRestrictions>();
         builder.Services.AddScoped<IFeedExclusionSource, ModerationFeedExclusions>();
+        builder.Services.AddSingleton(AntispamSettings.ReadLimits(builder.Configuration));
+        builder.Services.AddScoped<AntispamLists>();
+        builder.Services.AddScoped<ISpamCheck, SpamCheck>();
+        builder.Services.AddScoped<AntispamReview>();
         builder.Services.AddApiEndpoints<ModerationEndpoints>();
         return builder;
     }
@@ -55,7 +59,8 @@ public static class ModerationModule
 
 /// <summary>
 /// What every feed leaves out by moderation (E15-04, ADR-0089, ADR-0169): the posts with a <c>feed_exclusion</c> that
-/// holds, for every reader and every guest. They stay reachable by their link.
+/// holds and the posts waiting in the review queue of the antispam (E15-08, ADR-0172), for every reader and every
+/// guest. They stay reachable by their link.
 /// </summary>
 internal sealed class ModerationFeedExclusions(ModerationDbContext db) : IFeedExclusionSource
 {
@@ -69,6 +74,9 @@ internal sealed class ModerationFeedExclusions(ModerationDbContext db) : IFeedEx
         var posts = await db.Sanctions.AsNoTracking()
             .Where(s => s.Kind == SanctionKinds.FeedExclusion && s.LiftedAt == null)
             .Select(s => s.PostId)
+            .Union(db.ReviewItems.AsNoTracking()
+                .Where(i => i.ContentKind == SpamContentKinds.Post && i.Status == ReviewStatuses.Pending)
+                .Select(i => i.ContentId))
             .ToListAsync(ct);
         return posts.Count == 0 ? FeedExclusions.None : new FeedExclusions(posts, [], []);
     }

@@ -71,6 +71,12 @@ public enum JournalAction
 
     /// <summary>A sanction was lifted.</summary>
     Lifted = 2,
+
+    /// <summary>An item of the review queue was approved (E15-08, ADR-0172).</summary>
+    Approved = 3,
+
+    /// <summary>An item of the review queue was rejected (E15-08, ADR-0172).</summary>
+    Rejected = 4,
 }
 
 /// <summary>
@@ -95,7 +101,8 @@ public sealed class JournalEntry
     public JournalAction Action { get; private set; }
 
     /// <summary>
-    /// One of <see cref="Contracts.SanctionKinds"/>, or a ban of an account (<see cref="Contracts.RestrictionKinds.JournalKind"/>).
+    /// One of <see cref="Contracts.SanctionKinds"/>, a ban of an account (<see cref="Contracts.RestrictionKinds.JournalKind"/>)
+    /// or a decision of the review queue (<see cref="ReviewKind"/>).
     /// </summary>
     public string Kind { get; private set; } = string.Empty;
 
@@ -113,7 +120,10 @@ public sealed class JournalEntry
 
     public string? Note { get; private set; }
 
-    /// <summary>The sanction put or lifted; <c>null</c> for a purge, which leaves no sanction.</summary>
+    /// <summary>
+    /// The sanction put or lifted, the ban, or the item of the review queue; <c>null</c> for a purge, which leaves no
+    /// sanction.
+    /// </summary>
     public Guid? SanctionId { get; private set; }
 
     public static JournalEntry Of(Sanction sanction, JournalAction action, Guid actor, DateTimeOffset at)
@@ -149,6 +159,26 @@ public sealed class JournalEntry
             Note = applied ? ban.Note : null,
             Until = applied ? ban.Until : null,
             SanctionId = ban.Id,
+        };
+    }
+
+    /// <summary>The kind a decision of the review queue is journaled as: <c>review_post</c> or <c>review_comment</c>.</summary>
+    public static string ReviewKind(string contentKind) => "review_" + contentKind;
+
+    /// <summary>The line of a decision of the review queue (E15-08, ADR-0172); the sanction id is the item's.</summary>
+    public static JournalEntry OfReview(ReviewItem item, JournalAction action, Guid actor, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return new()
+        {
+            At = at,
+            ActorAccountId = actor,
+            Action = action,
+            Kind = ReviewKind(item.ContentKind),
+            PostId = item.PostId,
+            AuthorAccountId = item.AuthorAccountId,
+            Reason = action == JournalAction.Rejected ? "spam" : null,
+            SanctionId = item.Id,
         };
     }
 

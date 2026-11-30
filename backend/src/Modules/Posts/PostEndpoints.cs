@@ -12,6 +12,7 @@ using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Editor.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Polls.Contracts;
 using Platform.Modules.Posts.Contracts;
 
@@ -225,6 +226,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("UpdatePost")
             .WithSummary("Replaces the blog, the title and the body of the author's post");
         posts.MapDelete("/{id:guid}", DeleteAsync)
@@ -245,6 +247,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("PublishPost")
             .WithSummary("Publishes the author's draft once it passes the checks; a published post stays as it is");
         posts.MapPost("/{id:guid}/unpublish", UnpublishAsync)
@@ -382,6 +385,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IPostPolls polls,
         IMediaLibrary media,
         FeedPageCache feed,
+        ISpamCheck spam,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -403,7 +407,7 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         return await SaveEditAsync(
-            post, input, account, new EditServices(db, outbox, blogs, validator, cards, polls, media, feed, time), null, ct);
+            post, input, account, new EditServices(db, outbox, blogs, validator, cards, polls, media, feed, spam, time), null, ct);
     }
 
     /// <summary>What saving an edit of a post needs (ADR-0029, ADR-0156).</summary>
@@ -416,6 +420,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IPostPolls Polls,
         IMediaLibrary Media,
         FeedPageCache Feed,
+        ISpamCheck Spam,
         TimeProvider Time);
 
     /// <summary>
@@ -426,7 +431,7 @@ public sealed class PostEndpoints : IApiEndpoints
     internal static async Task<IResult> SaveEditAsync(
         Post post, PostInput input, Guid account, EditServices services, int? restoredFrom, CancellationToken ct)
     {
-        var (db, outbox, blogs, validator, cards, polls, media, feed, time) = services;
+        var (db, outbox, blogs, validator, cards, polls, media, feed, spam, time) = services;
 
         // The post changed since the editor read it, e.g. in another tab (ADR-0131): nothing is overwritten.
         if (input.ExpectedRevision is { } expected && expected != post.Revision)
@@ -475,6 +480,15 @@ public sealed class PostEndpoints : IApiEndpoints
         var baseline = await PostVersions.BaselineAsync(db, post, ct);
         post.Configure(input.Cover, commentPolicy);
         post.Edit(input.BlogId ?? post.BlogId, input.Title, body, time.GetUtcNow());
+        // An edit of a published post (a rollback too) passes the antispam (ADR-0172); a draft does when published.
+        var verdict = post.Status == PostStatus.Published
+            ? await spam.CheckAsync(PostSpam.Request(post), ct)
+            : SpamVerdict.Clean;
+        if (verdict.IsRejected)
+        {
+            return PostSpam.Refusal(verdict);
+        }
+
         if (post.Status == PostStatus.Published)
         {
             // A saved edit of the published post is a version; a draft's autosaves are not (ADR-0156).
@@ -490,8 +504,9 @@ public sealed class PostEndpoints : IApiEndpoints
             // What readers find the post by changed (ADR-0094); a draft is not in search.
             await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
 
-            // Only the blogs the edit mentions anew are told (ADR-0148); a draft tells no one until it is published.
-            if (PostMentions.Notified(post.Body).Except(mentionedBefore).ToList() is { Count: > 0 } added)
+            // Only the blogs the edit mentions anew are told (ADR-0148); a draft tells no one until it is published, nor
+            // an edit that waits for a moderator (ADR-0172).
+            if (!verdict.IsHeld && PostMentions.Notified(post.Body).Except(mentionedBefore).ToList() is { Count: > 0 } added)
             {
                 await outbox.Publish(new PostMentioned(post.Id, post.AuthorAccountId, added, post.UpdatedAt), ct);
             }
@@ -529,6 +544,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IMediaLibrary media,
         IBlogDirectory blogs,
         FeedPageCache feed,
+        ISpamCheck spam,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -559,8 +575,17 @@ public sealed class PostEndpoints : IApiEndpoints
             return ApiProblems.Validation(problems, "The post does not pass the checks of publishing.");
         }
 
+        // The antispam goes last (ADR-0172): a rejected draft stays a draft; one held for a moderator is published, out
+        // of the feeds until approved, and its first publication tells no one.
+        var verdict = await spam.CheckAsync(PostSpam.Request(post), ct);
+        if (verdict.IsRejected)
+        {
+            return PostSpam.Refusal(verdict);
+        }
+
         // A post taken off and published again (ADR-0155) was announced the first time: no one is notified twice.
         var first = post.PublishedAt is null;
+        var announced = first && !verdict.IsHeld;
         post.Publish(time.GetUtcNow());
         // What readers are shown from now on is a version (ADR-0156); publishing again after taking off is one too.
         await PostVersions.RecordAsync(
@@ -568,18 +593,18 @@ public sealed class PostEndpoints : IApiEndpoints
         // The post and its events are one change (ADR-0094): search finds it from then on, and the subscribers who
         // asked for it are notified (ADR-0118).
         await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
-        if (first)
+        if (announced)
         {
             await outbox.Publish(new PostPublished(post.Id, post.BlogId, post.AuthorAccountId, post.PublishedAt!.Value), ct);
         }
 
-        if (first && await PostReplies.RepliedAsync(post, db, ct) is { } replied)
+        if (announced && await PostReplies.RepliedAsync(post, db, ct) is { } replied)
         {
             // The original's author is told of a reply once, at its first publication (ADR-0163).
             await outbox.Publish(replied, ct);
         }
 
-        if (first && PostMentions.Notified(post.Body) is { Count: > 0 } mentioned)
+        if (announced && PostMentions.Notified(post.Body) is { Count: > 0 } mentioned)
         {
             // The blogs the post mentions are told (ADR-0148).
             await outbox.Publish(new PostMentioned(post.Id, post.AuthorAccountId, mentioned, post.PublishedAt!.Value), ct);

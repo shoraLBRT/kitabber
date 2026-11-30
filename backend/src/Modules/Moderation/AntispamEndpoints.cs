@@ -1,0 +1,244 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Platform.Http.Problems;
+using Platform.Modules.Identity.Contracts;
+
+namespace Platform.Modules.Moderation;
+
+/// <summary>An item of the review queue.</summary>
+/// <param name="Id">The item.</param>
+/// <param name="ContentKind"><c>post</c> or <c>comment</c>.</param>
+/// <param name="ContentId">The post or the comment.</param>
+/// <param name="PostId">The post itself, or the one the comment is under.</param>
+/// <param name="AuthorAccountId">The author.</param>
+/// <param name="Excerpt">The beginning of the text, up to 1000 characters.</param>
+/// <param name="Reasons">What the antispam matched, such as <c>stop_word: казино</c>.</param>
+/// <param name="Status"><c>pending</c>, <c>approved</c> or <c>rejected</c>.</param>
+/// <param name="CreatedAt">When it was queued.</param>
+/// <param name="DecidedBy">The moderator who decided; <c>null</c> while pending.</param>
+/// <param name="DecidedAt">When it was decided; <c>null</c> while pending.</param>
+public sealed record ReviewItemView(
+    Guid Id,
+    string ContentKind,
+    Guid ContentId,
+    Guid PostId,
+    Guid AuthorAccountId,
+    string Excerpt,
+    IReadOnlyList<string> Reasons,
+    string Status,
+    DateTimeOffset CreatedAt,
+    Guid? DecidedBy,
+    DateTimeOffset? DecidedAt);
+
+/// <summary>An entry of a list of the antispam.</summary>
+/// <param name="Id">The entry.</param>
+/// <param name="List"><c>stop_word</c>, <c>spam_domain</c> or <c>shortener</c>.</param>
+/// <param name="Value">The value as it was typed.</param>
+/// <param name="Normalized">The value the content is matched against.</param>
+/// <param name="AddedBy">The admin who added it.</param>
+/// <param name="AddedAt">When it was added.</param>
+public sealed record SpamListEntryView(
+    Guid Id, string List, string Value, string Normalized, Guid AddedBy, DateTimeOffset AddedAt);
+
+/// <summary>A list of the antispam with its action and entries.</summary>
+/// <param name="List"><c>stop_word</c>, <c>spam_domain</c> or <c>shortener</c>.</param>
+/// <param name="Action"><c>reject</c> or <c>review</c>.</param>
+/// <param name="Entries">The entries, newest first.</param>
+/// <param name="BuiltIn">The values known without an entry: the built-in shorteners; empty for the other lists.</param>
+public sealed record SpamListView(
+    string List, string Action, IReadOnlyList<SpamListEntryView> Entries, IReadOnlyList<string> BuiltIn);
+
+/// <summary>A value to add to a list.</summary>
+/// <param name="Value">
+/// A word or a phrase (a final <c>*</c> matches the start of the last word), or a domain, up to 200 characters.
+/// </param>
+public sealed record SpamListEntryRequest(string? Value);
+
+/// <summary>The action of a list.</summary>
+/// <param name="Action"><c>reject</c> or <c>review</c>.</param>
+public sealed record SpamListActionRequest(string? Action);
+
+/// <summary>
+/// The API of the antispam (E15-08, ADR-0172), in the group of the moderation API. The review queue
+/// (<c>GET /api/v1/moderation/review</c>, <c>POST …/review/{id}/approve</c> and <c>…/reject</c>) is behind
+/// <c>review.queue</c>; the lists (<c>GET /api/v1/moderation/antispam</c>, <c>POST</c> and <c>DELETE</c> of
+/// <c>…/antispam/{list}/entries</c>, <c>PUT …/antispam/settings/{list}</c>) behind <c>antispam.manage</c>, an admin's.
+/// </summary>
+public static class AntispamEndpoints
+{
+    public const string ReviewNotFoundCode = "moderation.review_not_found";
+    public const string ReviewDecidedCode = "moderation.review_decided";
+    public const string UnknownListCode = "moderation.unknown_list";
+    public const string EntryExistsCode = "moderation.spam_entry_exists";
+    public const string EntryNotFoundCode = "moderation.spam_entry_not_found";
+
+    public static void Map(RouteGroupBuilder moderation)
+    {
+        ArgumentNullException.ThrowIfNull(moderation);
+        moderation.MapGet("/review", ListReviewAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
+            .Produces<ReviewItemView[]>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithName("ListReviewItems")
+            .WithSummary("Lists the review queue of the antispam: the pending items oldest first, or the decided ones");
+        moderation.MapPost("/review/{id:guid}/approve", (
+                Guid id, ClaimsPrincipal user, AntispamReview queue, CancellationToken ct) =>
+                DecideAsync(queue.ApproveAsync(id, AccountOf(user), ct)))
+            .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("ApproveReviewItem")
+            .WithSummary("Approves an item of the review queue: the post returns to the feeds, the comment is shown");
+        moderation.MapPost("/review/{id:guid}/reject", (
+                Guid id, ClaimsPrincipal user, AntispamReview queue, CancellationToken ct) =>
+                DecideAsync(queue.RejectAsync(id, AccountOf(user), ct)))
+            .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("RejectReviewItem")
+            .WithSummary("Rejects an item of the review queue: the post is deleted for spam, the comment deleted");
+        moderation.MapGet("/antispam", ListsAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.AntispamManage))
+            .Produces<SpamListView[]>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithName("ListSpamLists")
+            .WithSummary("Lists the lists of the antispam with their actions and entries");
+        moderation.MapPost("/antispam/{list}/entries", AddAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.AntispamManage))
+            .Produces<SpamListEntryView>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("AddSpamListEntry")
+            .WithSummary("Adds a stop word or phrase, a spam domain or a link shortener to its list");
+        moderation.MapDelete("/antispam/{list}/entries/{id:guid}", RemoveAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.AntispamManage))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("RemoveSpamListEntry")
+            .WithSummary("Removes an entry from a list of the antispam");
+        moderation.MapPut("/antispam/settings/{list}", SetActionAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.AntispamManage))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("SetSpamListAction")
+            .WithSummary("Sets what a match of a list does: reject the content or send it to review");
+    }
+
+    private static async Task<IResult> ListReviewAsync(
+        string? status, int? limit, AntispamReview queue, CancellationToken ct)
+    {
+        var wanted = status ?? ReviewStatuses.Pending;
+        if (wanted is not (ReviewStatuses.Pending or ReviewStatuses.Approved or ReviewStatuses.Rejected))
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["status"] = ["pending, approved или rejected."],
+            });
+        }
+
+        return TypedResults.Ok((await queue.ListAsync(wanted, limit ?? 50, ct)).Select(i => new ReviewItemView(
+            i.Id, i.ContentKind, i.ContentId, i.PostId, i.AuthorAccountId, i.Excerpt, i.Reasons, i.Status, i.CreatedAt,
+            i.DecidedBy, i.DecidedAt)).ToList());
+    }
+
+    private static async Task<IResult> DecideAsync(Task<ReviewOutcome> decision) => await decision switch
+    {
+        ReviewOutcome.Done => TypedResults.NoContent(),
+        ReviewOutcome.NotFound => ApiProblems.NotFound(ReviewNotFoundCode, "There is no such item in the review queue."),
+        _ => ApiProblems.Conflict(ReviewDecidedCode, "The item was decided already."),
+    };
+
+    private static async Task<IResult> ListsAsync(AntispamLists lists, CancellationToken ct)
+    {
+        var entries = await lists.EntriesAsync(ct);
+        var actions = await lists.ActionsAsync(ct);
+        return TypedResults.Ok(SpamLists.All.Select(list => new SpamListView(
+            list,
+            actions[list],
+            [.. entries.Where(e => e.List == list).Select(View)],
+            list == SpamLists.Shortener ? SpamText.BuiltInShorteners : [])).ToList());
+    }
+
+    private static async Task<IResult> AddAsync(
+        string list, SpamListEntryRequest request, ClaimsPrincipal user, AntispamLists lists, CancellationToken ct)
+    {
+        if (!SpamLists.All.Contains(list))
+        {
+            return UnknownList();
+        }
+
+        var (outcome, entry) = await lists.AddAsync(list, request.Value ?? string.Empty, AccountOf(user), ct);
+        return outcome switch
+        {
+            SpamEntryOutcome.Done => TypedResults.Created($"/api/v1/moderation/antispam/{list}/entries", View(entry!)),
+            SpamEntryOutcome.AlreadyListed => ApiProblems.Conflict(EntryExistsCode, "The value is in the list already."),
+            _ => ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["value"] = [list == SpamLists.StopWord
+                    ? $"Слово или фраза до {SpamText.EntryMaxLength} символов."
+                    : "Домен, например spam.example."],
+            }),
+        };
+    }
+
+    private static async Task<IResult> RemoveAsync(string list, Guid id, AntispamLists lists, CancellationToken ct)
+    {
+        if (!SpamLists.All.Contains(list))
+        {
+            return UnknownList();
+        }
+
+        return await lists.RemoveAsync(list, id, ct)
+            ? TypedResults.NoContent()
+            : ApiProblems.NotFound(EntryNotFoundCode, "There is no such entry in the list.");
+    }
+
+    private static async Task<IResult> SetActionAsync(
+        string list, SpamListActionRequest request, ClaimsPrincipal user, AntispamLists lists, CancellationToken ct)
+    {
+        if (!SpamLists.All.Contains(list))
+        {
+            return UnknownList();
+        }
+
+        if (request.Action is not { } action || !SpamActions.All.Contains(action))
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["action"] = ["reject или review."],
+            });
+        }
+
+        await lists.SetActionAsync(list, action, AccountOf(user), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static IResult UnknownList() =>
+        ApiProblems.NotFound(UnknownListCode, "There is no such list: stop_word, spam_domain or shortener.");
+
+    private static SpamListEntryView View(SpamListEntry e) =>
+        new(e.Id, e.List, e.Value, e.Normalized, e.AddedBy, e.AddedAt);
+
+    // The policy let only a signed-in account with the right through.
+    private static Guid AccountOf(ClaimsPrincipal user) =>
+        Guid.Parse((user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier))!.Value);
+}

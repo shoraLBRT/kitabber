@@ -38,6 +38,7 @@ public sealed class PermissionMatrixTests
     [
         .. _editor, Permissions.RolesManage, Permissions.AuditRead, Permissions.PostsPurge, Permissions.TopicsManage,
         Permissions.DictionariesManage, Permissions.AchievementsManage, Permissions.SettingsManage,
+        Permissions.AntispamManage,
     ];
 
     public static TheoryData<string, string[]> RoleRights => new()

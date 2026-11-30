@@ -27,6 +27,10 @@ public static class ApiProblems
     public static IResult Forbidden(string code = ApiErrorCodes.Forbidden, string? detail = null) =>
         Problem(StatusCodes.Status403Forbidden, code, "Forbidden", detail);
 
+    /// <summary>A request that is well formed but refused as it is, such as content the antispam rejected.</summary>
+    public static IResult Unprocessable(string code, string? detail = null) =>
+        Problem(StatusCodes.Status422UnprocessableEntity, code, "Unprocessable content", detail);
+
     /// <summary>A validation failure: <paramref name="errors"/> maps a field (camelCase) to its messages.</summary>
     public static IResult Validation(IDictionary<string, string[]> errors, string? detail = null) =>
         TypedResults.ValidationProblem(
