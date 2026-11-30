@@ -57,5 +57,6 @@ internal sealed class BlogDirectory(
         blog.Type == SubsiteType.Personal ? BlogKind.Personal : BlogKind.Topic,
         blog.OwnerAccountId,
         blog.HiddenProfile,
-        blog.PostsHiddenFromGuests);
+        blog.PostsHiddenFromGuests,
+        blog.CommentDefault);
 }

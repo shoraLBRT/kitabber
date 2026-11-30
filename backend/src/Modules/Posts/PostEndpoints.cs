@@ -270,7 +270,12 @@ public sealed class PostEndpoints : IApiEndpoints
             return invalid;
         }
 
-        var (commentPolicy, unset) = await SettingsAsync(input, PostCommentPolicy.Everyone, account, media, ct);
+        // A new post without its own choice takes the default of the author's personal blog, also in a topic: the
+        // choice is the author's (ADR-0150, ADR-0166).
+        var initial = input.Comments is null
+            ? PostRules.CommentPolicyOf((await blogs.EnsurePersonalBlogAsync(account, ct)).CommentDefault)
+            : PostCommentPolicy.Everyone;
+        var (commentPolicy, unset) = await SettingsAsync(input, initial, account, media, ct);
         if (unset is not null)
         {
             return unset;

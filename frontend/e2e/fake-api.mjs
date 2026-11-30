@@ -1870,7 +1870,7 @@ async function writePost(request, response, url) {
     mentions: mentionsOf(input.body),
     // The settings of publishing (E05-24, ADR-0150): the cover is the author's upload, missing keeps who may comment.
     cover: coverOf(uploads.some((file) => file.id === input.cover) ? input.cover : null),
-    comments: input.comments ?? existing?.comments ?? 'everyone',
+    comments: input.comments ?? existing?.comments ?? commentDefaultOf(request),
     updatedAt: now,
     // An edit after the first publication marks the post «изменено» (E07-09, ADR-0156).
     editedAt: existing?.publishedAt ? now : (existing?.editedAt ?? null),
@@ -3282,6 +3282,22 @@ async function saveFeeds(request, response) {
   return send(response, 200, preferencesOf(request))
 }
 
+// «Кто может комментировать по умолчанию» of the own blog (E09-14, ADR-0166): GET and PUT /api/v1/profiles/me/comments,
+// kept per client address; a new post without its own choice takes it.
+const commentDefaults = new Map() // client address -> 'everyone' | 'subscribers' | 'nobody'
+const commentDefaultOf = (request) => commentDefaults.get(clientOf(request)) ?? 'everyone'
+
+async function commentDefaultRoute(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  if (request.method === 'PUT') {
+    const input = JSON.parse((await readBody(request)) || '{}')
+    if (!['everyone', 'subscribers', 'nobody'].includes(input.comments))
+      return send(response, 400, { status: 400, code: 'validation_failed', errors: { comments: ['?'] } })
+    commentDefaults.set(clientOf(request), input.comments)
+  }
+  return send(response, 200, { comments: commentDefaultOf(request) })
+}
+
 // The privacy of the own blog (E04-10, ADR-0128): GET and PUT /api/v1/profiles/me/privacy, kept per client address like
 // the edits. A hidden own blog answers a guest of the same address with its name, nickname and avatar only.
 const privacy = new Map() // client address -> { hiddenProfile, showPostsToEveryone }
@@ -3903,6 +3919,8 @@ createServer(async (request, response) => {
     return editProfile(request, response)
   if (url.pathname === '/api/v1/profiles/me/privacy' && ['GET', 'PUT'].includes(request.method))
     return privacyRoute(request, response)
+  if (url.pathname === '/api/v1/profiles/me/comments' && ['GET', 'PUT'].includes(request.method))
+    return commentDefaultRoute(request, response)
   if (url.pathname === '/api/v1/profiles/me/onboarding' && request.method === 'POST')
     return finishOnboarding(request, response)
   if (url.pathname === '/__newcomer' && request.method === 'POST') {

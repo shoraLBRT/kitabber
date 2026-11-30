@@ -6,6 +6,8 @@
 // signs in first and comes back here.
 import BlogSettingsForm from '~/components/settings/BlogSettingsForm.vue'
 import NicknameForm from '~/components/settings/NicknameForm.vue'
+import CommentDefaultForm from '~/components/settings/CommentDefaultForm.vue'
+import { commentDefaultApi } from '~/api/comment-default'
 import UiButton from '~/components/ui/UiButton.vue'
 import type { MediaUpload } from '~/api/media'
 import {
@@ -32,6 +34,8 @@ const { data, pending, refresh } = await useAsyncData(
     import.meta.server ? ownProfile($api) : $fetch<Profile>('/bff/own-profile').catch(() => null),
   { lazy: true },
 )
+
+const commentDefault = commentDefaultApi()
 
 const save = (input: ProfileInput) =>
   $fetch<ProfileSave>('/bff/own-profile', { method: 'PUT', body: input }).catch((): ProfileSave => ({
@@ -115,6 +119,10 @@ function onUnauthorized() {
         @saved="onSaved"
         @unauthorized="onUnauthorized"
       />
+    </div>
+
+    <div v-if="!pending && data" class="settings__card">
+      <CommentDefaultForm :api="commentDefault" />
     </div>
   </section>
 </template>

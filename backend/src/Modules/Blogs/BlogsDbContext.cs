@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Messaging;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Blogs.Subscriptions;
 using Platform.Modules.Blogs.Topics;
 using Platform.Persistence;
@@ -60,6 +61,9 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
             subsite.Property(s => s.Nickname).HasMaxLength(SubsiteRules.NicknameMaxLength);
             // Every blog that existed before E04-10 shows its posts to everyone (ADR-0128).
             subsite.Property(s => s.ShowPostsToEveryone).HasDefaultValue(true).HasSentinel(true);
+            // Every blog that existed before E09-14 lets everyone comment on its new posts (ADR-0166).
+            subsite.Property(s => s.CommentDefault).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(BlogCommentPolicy.Everyone);
             subsite.HasIndex(s => s.Nickname).IsUnique().HasDatabaseName(NicknameIndex);
             subsite.HasIndex(s => s.OwnerAccountId).IsUnique().HasDatabaseName(PersonalBlogIndex)
                 .HasFilter("type = 'Personal'");

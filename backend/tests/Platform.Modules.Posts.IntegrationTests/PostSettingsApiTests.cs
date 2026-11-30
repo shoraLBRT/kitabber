@@ -115,6 +115,23 @@ public sealed class PostSettingsApiTests(PostsApi api) : IClassFixture<PostsApi>
         Assert.Equal(cover, card.GetProperty("post").GetProperty("cover").GetProperty("media").GetGuid());
     }
 
+    [Fact]
+    public async Task ANewPostWithoutItsOwnChoiceTakesTheDefaultOfTheAuthorsBlog()
+    {
+        using var set = await SendAsync(
+            HttpMethod.Put, "/api/v1/profiles/me/comments", JsonSerializer.Serialize(new { comments = "nobody" }), _author);
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+
+        using var plain = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(), _author);
+        using var chosen = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(comments: "everyone"), _author);
+        using var stranger = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(), _stranger);
+
+        Assert.Equal(HttpStatusCode.Created, plain.StatusCode);
+        Assert.Equal("nobody", (await plain.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("comments").GetString());
+        Assert.Equal("everyone", (await chosen.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("comments").GetString());
+        Assert.Equal("everyone", (await stranger.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("comments").GetString());
+    }
+
     private static string Input(Guid? cover = null, string? comments = null) =>
         JsonSerializer.Serialize(new { title = "Заголовок", body = JsonDocument.Parse(_body).RootElement, cover, comments });
 

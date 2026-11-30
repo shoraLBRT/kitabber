@@ -29,13 +29,16 @@ export type CommentsState =
 
 /**
  * Why the reader may not write under the post (E05-24, ADR-0150), as the server tells with the tree: the author closed
- * the comments (`nobody`) or keeps them for the subscribers of their blog (`subscribers`). The comments written stay.
+ * the comments (`nobody`) or keeps them for the subscribers of their blog (`subscribers`). The person's own answer
+ * (`/comments/mine`) may also say `blocked`: the author blocked them (ADR-0091, ADR-0166). The comments written stay.
  */
-export type CommentsClosed = 'nobody' | 'subscribers'
+export type CommentsClosed = 'nobody' | 'subscribers' | 'blocked'
+
+const closedForms: readonly CommentsClosed[] = ['nobody', 'subscribers', 'blocked']
 
 /** The closed form the tree names; `null` when the reader may write. */
 export function commentsClosedOf(value: string | null | undefined): CommentsClosed | null {
-  return value === 'nobody' || value === 'subscribers' ? value : null
+  return closedForms.find((form) => form === value) ?? null
 }
 
 /**

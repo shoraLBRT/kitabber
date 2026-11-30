@@ -47,6 +47,15 @@ describe('closed comments', () => {
     )
   })
 
+  it('tells a reader the author blocked that they cannot comment, with no form and no reply', () => {
+    const view = mountTree('blocked')
+    expect(view.get('[data-testid="comments-closed"]').text()).toBe(
+      'Вы не можете комментировать посты этого автора: он вас заблокировал.',
+    )
+    expect(view.find('[data-testid="comment-form-open"]').exists()).toBe(false)
+    expect(view.find('[data-testid="comment-reply"]').exists()).toBe(false)
+  })
+
   it('shows the form and «Ответить» when the reader may write', () => {
     const view = mountTree(null)
     expect(view.find('[data-testid="comments-closed"]').exists()).toBe(false)
@@ -57,6 +66,7 @@ describe('closed comments', () => {
   it('reads only the names the server gives', () => {
     expect(commentsClosedOf('nobody')).toBe('nobody')
     expect(commentsClosedOf('subscribers')).toBe('subscribers')
+    expect(commentsClosedOf('blocked')).toBe('blocked')
     expect(commentsClosedOf('friends')).toBeNull()
     expect(commentsClosedOf(null)).toBeNull()
   })

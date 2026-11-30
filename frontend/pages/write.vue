@@ -11,6 +11,8 @@
 import PostEditor from '~/components/editor/PostEditor.vue'
 import { loadDraft, type DraftLookup } from '~/api/drafts'
 import { loadPostForEdit, type PostEditLookup } from '~/api/post-edit'
+import { commentDefaultApi, ownCommentDefault } from '~/api/comment-default'
+import type { CommentPolicy } from '~/api/posts'
 import { t } from '../i18n'
 
 const router = useRouter()
@@ -47,6 +49,15 @@ const { data: editLookup } = await useAsyncData(`post-edit:${postKey}`, (): Prom
         })),
 )
 const edited = computed(() => (editLookup.value?.status === 'found' ? editLookup.value.post : null))
+// A new post starts with «Кто может комментировать по умолчанию» of the author's blog (E09-14, ADR-0166); a draft and a
+// published post keep their own. Without it the editor starts with «все».
+const { data: defaultComments } = await useAsyncData('comment-default', (): Promise<CommentPolicy | null> =>
+  draftKey || postKey || !account.value.signedIn
+    ? Promise.resolve(null)
+    : import.meta.server
+      ? ownCommentDefault($api)
+      : commentDefaultApi().load(),
+)
 
 // The quick post's hand-off is taken once: coming back to /write later starts empty.
 const { handoff } = useQuickPost()
@@ -99,6 +110,7 @@ onBeforeRouteLeave(() => !editor.value?.unsaved || window.confirm(t('editor.edit
     :attachment="attachment"
     :initial="initial"
     :topic-id="topicId"
+    :default-comments="defaultComments"
     :reply-to-id="postKey || draftKey ? null : replyKey"
     @close="close"
     @draft="onDraft"

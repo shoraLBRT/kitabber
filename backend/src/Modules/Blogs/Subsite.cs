@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Platform.Modules.Blogs.Contracts;
 
 namespace Platform.Modules.Blogs;
 
@@ -291,6 +292,28 @@ public sealed class Subsite
 
         HiddenProfile = hiddenProfile;
         ShowPostsToEveryone = showPostsToEveryone;
+    }
+
+    /// <summary>
+    /// «Кто может комментировать по умолчанию» (E09-14, FR-PROFILE, ADR-0166): what a new post of the owner starts with.
+    /// The posts already written keep their own choice (ADR-0150).
+    /// </summary>
+    public BlogCommentPolicy CommentDefault { get; private set; } = BlogCommentPolicy.Everyone;
+
+    /// <summary>Sets <see cref="CommentDefault"/>. Throws for a topic: in a topic every author chooses for their post.</summary>
+    public void SetCommentDefault(BlogCommentPolicy policy)
+    {
+        if (Type != SubsiteType.Personal)
+        {
+            throw new InvalidOperationException("Only a personal blog has a default for comments.");
+        }
+
+        if (!Enum.IsDefined(policy))
+        {
+            throw new ArgumentOutOfRangeException(nameof(policy), policy, "Unknown comment policy.");
+        }
+
+        CommentDefault = policy;
     }
 
     /// <summary>

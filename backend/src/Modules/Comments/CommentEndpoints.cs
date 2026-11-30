@@ -39,6 +39,8 @@ public sealed record CommentEditInput(string? Text);
 /// <param name="Closed">
 /// Why the account may not write under the post (E05-24, ADR-0150), as <see cref="CommentTreeView.Closed"/> tells it
 /// for this account: the site reads the tree without the person's token, so the person's own answer comes here.
+/// Besides <c>nobody</c> and <c>subscribers</c> it may say <c>blocked</c>: the post's author blocked the account
+/// (ADR-0091, ADR-0166).
 /// </param>
 public sealed record OwnCommentsView(Guid PostId, IReadOnlyList<Guid> Ids, string? Closed = null);
 
@@ -296,6 +298,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         IPostDirectory posts,
         IBlogDirectory blogs,
         IBlogSubscriptions subscriptions,
+        IBlockList blocks,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
@@ -308,7 +311,9 @@ public sealed class CommentEndpoints : IApiEndpoints
             return ApiProblems.NotFound(PostNotFoundCode);
         }
 
-        var closed = await CommentPermissions.ClosedAsync(post, account, blogs, subscriptions, ct);
+        // The author's choice first; else a reader the author blocked is told so before writing (ADR-0091, ADR-0166).
+        var closed = await CommentPermissions.ClosedAsync(post, account, blogs, subscriptions, ct)
+            ?? (await blocks.IsBlockedAsync(post.AuthorAccountId, account, ct) ? CommentPermissions.Blocked : null);
         var ids = await db.Comments.AsNoTracking()
             .Where(c => c.PostId == postId && c.AuthorAccountId == account && c.DeletedAt == null)
             .OrderBy(c => c.Path)

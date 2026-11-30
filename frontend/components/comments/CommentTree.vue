@@ -153,6 +153,12 @@ provide(commentTreeKey, {
 const comments = computed(() => (props.state.status === 'found' ? props.state.comments : []))
 // Why the reader may not write (E05-24, ADR-0150): the form gives way to the reason, the comments stay.
 const closed = computed(() => (props.state.status === 'found' ? (props.state.closed ?? null) : null))
+// Each reason in its own words (ADR-0166): the author's choice for the post, or the author's black list.
+const closedText = {
+  nobody: t('comments.closedNobody'),
+  subscribers: t('comments.closedSubscribers'),
+  blocked: t('comments.closedBlocked'),
+} as const
 const roots = computed(() => nestComments(comments.value))
 // The heading counts the comments that came meanwhile too, before they are shown (E09-09).
 const count = computed(() => commentCount(comments.value) + props.arrived)
@@ -225,7 +231,7 @@ const sortable = computed(() => props.state.status !== 'found' || roots.value.le
         :data-closed="closed"
         data-testid="comments-closed"
       >
-        {{ closed === 'nobody' ? t('comments.closedNobody') : t('comments.closedSubscribers') }}
+        {{ closedText[closed] }}
       </p>
       <CommentForm v-else-if="!branch" :inviting="roots.length === 0" />
       <div

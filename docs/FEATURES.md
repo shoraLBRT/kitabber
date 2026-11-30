@@ -456,6 +456,15 @@
   `<code>` с пометкой. Исходник не идёт в поиск. Тесты: `FormulaBlockTests`, `PostTextTests`,
   `tests/editor/formula.spec.ts`, `tests/post/formula-security.spec.ts`, `e2e/formula.spec.ts`. Не сделано: формулы в
   строке абзаца.
+- «Кто может комментировать по умолчанию» блога (E09-14, #149, [ADR-0166](adr/0166-blog-comment-default.md),
+  предложено, FR-PROFILE, FR-COMMENT): в `/settings/blog` — `components/settings/CommentDefaultForm.vue`
+  (`GET`/`PUT /profiles/me/comments`, `bff/comment-default.*.ts`, `Subsite.CommentDefault`, миграция
+  `AddBlogCommentDefault`). Новый пост в редакторе открывается с этим выбором, `POST /posts` без `comments` берёт его;
+  это только значение по умолчанию, не верхняя граница. Заблокированному автором читателю `/comments/mine` отдаёт
+  `closed: "blocked"`, и вместо формы — плашка со своей причиной. Тесты: `BlogCommentSettingsApiTests`,
+  `SubsiteRulesTests`, `PostSettingsApiTests`, `PostSettingsRulesTests`, `CommentPermissionApiTests`,
+  `tests/settings/CommentDefaultForm.spec.ts`, `tests/editor/PostEditor.spec.ts`, `tests/comments/comments-closed.spec.ts`,
+  `e2e/post-settings.spec.ts`. Не сделано: ограничение комментирования в теме (ТЗ не требует).
 - Своя обложка и «кто может комментировать» (E05-24, #139, [ADR-0150](adr/0150-post-cover-and-comment-permission.md),
   предложено, FR-EDITOR): над заголовком в редакторе — `components/editor/PostSettings.vue`: «Добавить обложку»
   (загрузка как у «Фото», миниатюра, «Заменить», «Убрать обложку») и меню «Комментарии: все / подписчики / никто»;

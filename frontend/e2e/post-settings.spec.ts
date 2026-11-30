@@ -83,4 +83,27 @@ test.describe('параметры публикации', () => {
     await expect(reader.getByTestId('comment-form-open')).toHaveCount(0)
     await reader.context().close()
   })
+
+  // E09-14 (ADR-0166): the blog's default is what a new post starts with; the post may still choose its own.
+  test('новый пост открывается с выбором комментирования из настроек блога', async ({ page }) => {
+    // Its own client address: the fake API keeps the default per address, apart from the tests running alongside.
+    const octet = () => Math.floor(Math.random() * 254) + 1
+    await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
+    await signIn(page)
+    await page.goto('/settings/blog')
+    await waitForHydration(page)
+    const select = page.getByTestId('comment-default-select')
+    await expect(select).toHaveValue('everyone')
+    await select.selectOption('subscribers')
+    await expect(page.getByText('Изменения сохранены')).toBeVisible()
+
+    await page.goto('/write')
+    await waitForHydration(page)
+    await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')
+    const comments = page.getByTestId('editor-comments').getByRole('button')
+    await expect(comments).toHaveAttribute('aria-label', 'Кто может комментировать: подписчики')
+    await press(comments)
+    await press(page.getByRole('menuitem', { name: 'все' }))
+    await expect(comments).toHaveAttribute('aria-label', 'Кто может комментировать: все')
+  })
 })
