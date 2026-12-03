@@ -7,6 +7,7 @@ using Platform.Http;
 using Platform.Http.Problems;
 using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
+using Platform.Modules.Reactions.Contracts;
 
 namespace Platform.Modules.Blogs.Topics;
 
@@ -61,12 +62,19 @@ public sealed class TopicEndpoints : IApiEndpoints
         BlogsDbContext db,
         IModuleOutbox<BlogsDbContext> outbox,
         TopicLimits limits,
+        IAccountKarma karma,
         TimeProvider time,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } accountId)
         {
             return TypedResults.Unauthorized();
+        }
+
+        // A negative karma keeps an account from creating topics (spec section 3, ADR-0185).
+        if (!await karma.AllowsAsync(accountId, KarmaAction.CreateTopic, ct))
+        {
+            return ApiProblems.Forbidden(KarmaProblems.TooLowCode, KarmaProblems.TooLowDetail);
         }
 
         var owned = await db.Subsites.CountAsync(s => s.Type == SubsiteType.Topic && s.OwnerAccountId == accountId && s.MergedIntoId == null, ct);

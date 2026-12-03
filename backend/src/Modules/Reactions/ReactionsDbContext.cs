@@ -26,6 +26,12 @@ public sealed class ReactionsDbContext(DbContextOptions<ReactionsDbContext> opti
     /// <summary>The kept ratings of posts and comments (ADR-0081).</summary>
     public DbSet<Rating> Ratings => Set<Rating>();
 
+    /// <summary>The index of the ratings by author: the karma pass sums them by it (ADR-0185).</summary>
+    public const string RatingAuthorIndex = "ix_ratings_author";
+
+    /// <summary>The karma of the accounts, counted by the karma pass (E10-06, ADR-0185).</summary>
+    public DbSet<AccountKarmaRow> Karma => Set<AccountKarmaRow>();
+
     /// <summary>The table of <see cref="ReactionSet"/>: reference data the migration seeds.</summary>
     public const string ReactionSetTable = "reaction_set";
 
@@ -57,6 +63,12 @@ public sealed class ReactionsDbContext(DbContextOptions<ReactionsDbContext> opti
             rating.HasKey(r => new { r.TargetKind, r.TargetId });
             rating.Property(r => r.TargetKind).HasConversion<string>().HasMaxLength(16);
             rating.HasIndex(r => r.PostId).HasDatabaseName(RatingPostIndex);
+            rating.HasIndex(r => r.AuthorAccountId).HasDatabaseName(RatingAuthorIndex);
+        });
+        modelBuilder.Entity<AccountKarmaRow>(karma =>
+        {
+            karma.ToTable("karma");
+            karma.HasKey(k => k.AccountId);
         });
         modelBuilder.Entity<Bookmark>(bookmark =>
         {

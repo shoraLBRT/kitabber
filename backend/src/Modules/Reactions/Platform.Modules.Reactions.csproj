@@ -4,7 +4,8 @@
       The Reactions module (FR-REACT, ADR-0061): likes on posts and comments, and later the set of reactions, the list
       of those who reacted and the rating. Its tables live in the schema `reactions`; it knows the person only by the
       account_id (FR-ID-1), asks about a post or a comment through Posts.Contracts and Comments.Contracts, and shows
-      the people who reacted by their personal blogs through Blogs.Contracts (ADR-0129).
+      the people who reacted by their personal blogs through Blogs.Contracts (ADR-0129). It counts the karma of authors
+      from the ratings of their content (ADR-0185).
     -->
     <PropertyGroup>
         <RootNamespace>Platform.Modules.Reactions</RootNamespace>
@@ -15,6 +16,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="../../Configuration/Platform.Configuration.csproj" />
         <ProjectReference Include="../../Http/Platform.Http.csproj" />
         <ProjectReference Include="../../Messaging/Platform.Messaging.csproj" />
         <ProjectReference Include="../../Persistence/Platform.Persistence.csproj" />

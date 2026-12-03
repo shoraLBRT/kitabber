@@ -34,4 +34,19 @@ internal sealed class PostDirectory(PostsDbContext db) : IPostDirectory
             .Where(p => p.BlogId == blogId && p.Status == PostStatus.Published)
             .Select(p => p.Id)
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, Guid>> AuthorsAsync(
+        IReadOnlyCollection<Guid> postIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(postIds);
+        var ids = postIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, Guid>();
+        }
+
+        return await db.Posts.AsNoTracking()
+            .Where(p => ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.AuthorAccountId, cancellationToken);
+    }
 }

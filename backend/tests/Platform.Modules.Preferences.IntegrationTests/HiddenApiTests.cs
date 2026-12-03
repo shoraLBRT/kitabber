@@ -32,6 +32,10 @@ public sealed class FakePostDirectory : IPostDirectory
 
     public Task<IReadOnlyList<Guid>> PublishedPostIdsAsync(Guid blogId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Guid>>([]);
+
+    public Task<IReadOnlyDictionary<Guid, Guid>> AuthorsAsync(
+        IReadOnlyCollection<Guid> postIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, Guid>>(new Dictionary<Guid, Guid>());
 }
 
 /// <summary>The blogs and topics the Preferences module may see, without the Blogs module.</summary>

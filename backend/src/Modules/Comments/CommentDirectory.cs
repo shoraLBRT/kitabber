@@ -97,4 +97,19 @@ internal sealed class CommentDirectory(
             .Select(g => new { PostId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.PostId, g => g.Count, cancellationToken);
     }
+
+    public async Task<IReadOnlyDictionary<Guid, Guid>> AuthorsAsync(
+        IReadOnlyCollection<Guid> commentIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(commentIds);
+        var ids = commentIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, Guid>();
+        }
+
+        return await db.Comments.AsNoTracking()
+            .Where(c => ids.Contains(c.Id) && c.Kind == CommentKind.Native && c.AuthorAccountId != null)
+            .ToDictionaryAsync(c => c.Id, c => c.AuthorAccountId!.Value, cancellationToken);
+    }
 }
