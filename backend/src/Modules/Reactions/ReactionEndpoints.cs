@@ -139,6 +139,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
         ReactionsDbContext db,
         IModuleOutbox<ReactionsDbContext> outbox,
         IPostDirectory posts,
+        IAccountKarma karma,
         TimeProvider time,
         IRealtimePublisher realtime,
         ILogger<ReactionEndpoints> logger,
@@ -147,6 +148,11 @@ public sealed class ReactionEndpoints : IApiEndpoints
         if (AccountOf(user) is not { } account)
         {
             return TypedResults.Unauthorized();
+        }
+
+        if (!await karma.AllowsAsync(account, KarmaAction.React, ct))
+        {
+            return ApiProblems.Forbidden(KarmaProblems.TooLowCode, KarmaProblems.TooLowDetail);
         }
 
         if (await OfferedAsync(db, request?.Kind, ct) is not { } kind)
@@ -184,9 +190,10 @@ public sealed class ReactionEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        return await posts.FindPublishedAsync(postId, ct) is null
+        return await posts.FindPublishedAsync(postId, ct) is not { } post
             ? ApiProblems.NotFound(PostNotFoundCode)
-            : await TakeAsync(db, ReactionTarget.Post, postId, postId, account, realtime, logger, ct);
+            : await TakeAsync(
+                db, ReactionTarget.Post, postId, postId, post.AuthorAccountId, account, realtime, logger, ct);
     }
 
     private static async Task<IResult> PutCommentReactionAsync(
@@ -196,6 +203,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
         ReactionsDbContext db,
         IModuleOutbox<ReactionsDbContext> outbox,
         ICommentDirectory comments,
+        IAccountKarma karma,
         TimeProvider time,
         IRealtimePublisher realtime,
         ILogger<ReactionEndpoints> logger,
@@ -204,6 +212,11 @@ public sealed class ReactionEndpoints : IApiEndpoints
         if (AccountOf(user) is not { } account)
         {
             return TypedResults.Unauthorized();
+        }
+
+        if (!await karma.AllowsAsync(account, KarmaAction.React, ct))
+        {
+            return ApiProblems.Forbidden(KarmaProblems.TooLowCode, KarmaProblems.TooLowDetail);
         }
 
         if (await OfferedAsync(db, request?.Kind, ct) is not { } kind)
@@ -243,7 +256,8 @@ public sealed class ReactionEndpoints : IApiEndpoints
 
         return await comments.FindShownAsync(id, ct) is not { } comment
             ? ApiProblems.NotFound(CommentNotFoundCode)
-            : await TakeAsync(db, ReactionTarget.Comment, id, comment.PostId, account, realtime, logger, ct);
+            : await TakeAsync(
+                db, ReactionTarget.Comment, id, comment.PostId, comment.AuthorAccountId, account, realtime, logger, ct);
     }
 
     // A kind the platform knows, has a picture for and the directory offers now (ADR-0095, ADR-0101); a reaction no
@@ -303,7 +317,8 @@ public sealed class ReactionEndpoints : IApiEndpoints
             if (changed)
             {
                 await db.SaveChangesAsync(ct);
-                await Ratings.RecountAsync(db, reaction.TargetKind, reaction.TargetId, reaction.PostId, ct);
+                await Ratings.RecountAsync(
+                    db, reaction.TargetKind, reaction.TargetId, reaction.PostId, targetAuthor, ct);
                 await transaction.CommitAsync(ct);
             }
         }
@@ -331,6 +346,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
         ReactionTarget target,
         Guid targetId,
         Guid postId,
+        Guid? targetAuthor,
         Guid account,
         IRealtimePublisher realtime,
         ILogger logger,
@@ -345,7 +361,7 @@ public sealed class ReactionEndpoints : IApiEndpoints
                 .ExecuteDeleteAsync(ct);
             if (removed > 0)
             {
-                await Ratings.RecountAsync(db, target, targetId, postId, ct);
+                await Ratings.RecountAsync(db, target, targetId, postId, targetAuthor, ct);
             }
 
             await transaction.CommitAsync(ct);

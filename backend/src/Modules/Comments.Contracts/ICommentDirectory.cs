@@ -62,4 +62,12 @@ public interface ICommentDirectory
     /// </summary>
     Task<IReadOnlyDictionary<Guid, int>> ShownCountsAsync(
         IReadOnlyCollection<Guid> postIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The author account of each native comment of <paramref name="commentIds"/>, deleted ones among them, by the
+    /// comment's id, read with one query (E10-06, ADR-0185). A guest comment has no account and is missing in the
+    /// result, as is a comment erased for good.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, Guid>> AuthorsAsync(
+        IReadOnlyCollection<Guid> commentIds, CancellationToken cancellationToken);
 }

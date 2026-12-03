@@ -19,7 +19,7 @@ internal static class Ratings
 
     /// <summary>Counts the rating of the target again from its reactions and keeps it.</summary>
     public static async Task RecountAsync(
-        ReactionsDbContext db, ReactionTarget target, Guid targetId, Guid postId, CancellationToken ct)
+        ReactionsDbContext db, ReactionTarget target, Guid targetId, Guid postId, Guid? author, CancellationToken ct)
     {
         var counts = await db.Reactions.AsNoTracking()
             .Where(r => r.TargetKind == target && r.TargetId == targetId)
@@ -31,7 +31,14 @@ internal static class Ratings
         var kept = await db.Ratings.SingleOrDefaultAsync(r => r.TargetKind == target && r.TargetId == targetId, ct);
         if (kept is null && value != 0)
         {
-            db.Ratings.Add(new Rating { TargetKind = target, TargetId = targetId, PostId = postId, Value = value });
+            db.Ratings.Add(new Rating
+            {
+                TargetKind = target,
+                TargetId = targetId,
+                PostId = postId,
+                Value = value,
+                AuthorAccountId = author,
+            });
         }
         else if (kept is not null && value == 0)
         {
@@ -40,6 +47,8 @@ internal static class Ratings
         else if (kept is not null)
         {
             kept.Value = value;
+            // A rating kept before karma learns its author here, or from the karma pass (ADR-0185).
+            kept.AuthorAccountId ??= author;
         }
 
         await db.SaveChangesAsync(ct);

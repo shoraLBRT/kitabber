@@ -241,6 +241,27 @@ namespace Platform.Modules.Reactions.Migrations
                     b.ToTable("outbox_state", "reactions");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Reactions.AccountKarmaRow", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("integer")
+                        .HasColumnName("value");
+
+                    b.HasKey("AccountId")
+                        .HasName("pk_karma");
+
+                    b.ToTable("karma", "reactions");
+                });
+
             modelBuilder.Entity("Platform.Modules.Reactions.Bookmark", b =>
                 {
                     b.Property<string>("TargetKind")
@@ -291,6 +312,10 @@ namespace Platform.Modules.Reactions.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("target_id");
 
+                    b.Property<Guid?>("AuthorAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("author_account_id");
+
                     b.Property<Guid>("PostId")
                         .HasColumnType("uuid")
                         .HasColumnName("post_id");
@@ -301,6 +326,9 @@ namespace Platform.Modules.Reactions.Migrations
 
                     b.HasKey("TargetKind", "TargetId")
                         .HasName("pk_ratings");
+
+                    b.HasIndex("AuthorAccountId")
+                        .HasDatabaseName("ix_ratings_author");
 
                     b.HasIndex("PostId")
                         .HasDatabaseName("ix_ratings_post");

@@ -145,6 +145,9 @@ describe('createTopic', () => {
     })
     expect(await createTopic(answer(401, {}), input)).toEqual({ status: 'unauthorized' })
     expect(await createTopic(answer(403, {}), input)).toEqual({ status: 'unconfirmed' })
+    expect(
+      await createTopic(answer(403, { code: 'karma.too_low', detail: 'Слишком маленькая карма.' }), input),
+    ).toEqual({ status: 'limit', message: 'Слишком маленькая карма.' })
     expect(await createTopic(answer(409, { detail: 'Не больше 5 тем.' }), input)).toEqual({
       status: 'limit',
       message: 'Не больше 5 тем.',

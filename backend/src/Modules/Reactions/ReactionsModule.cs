@@ -29,6 +29,9 @@ public static class ReactionsModule
         builder.Services.AddScoped<ILikeCounts, LikeCounts>();
         builder.Services.AddScoped<IReactionRatings, ReactionRatings>();
         builder.Services.AddScoped<IBookmarkList, BookmarkList>();
+        builder.Services.AddScoped<IAccountKarma, AccountKarma>();
+        builder.Services.AddScoped<KarmaCalculator>();
+        builder.Services.AddHostedService<KarmaService>();
         builder.Services.AddApiEndpoints<ReactionEndpoints>();
         builder.Services.AddApiEndpoints<ReactionSetEndpoints>();
         builder.Services.AddApiEndpoints<AdminReactionSetEndpoints>();

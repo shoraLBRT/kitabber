@@ -17,6 +17,12 @@ public sealed class Rating
     public Guid PostId { get; init; }
 
     public int Value { get; set; }
+
+    /// <summary>
+    /// The account that wrote the target, whose karma the rating adds to (E10-06, ADR-0185); <c>null</c> on a rating
+    /// kept before karma, until the karma pass finds its author.
+    /// </summary>
+    public Guid? AuthorAccountId { get; set; }
 }
 
 /// <summary>

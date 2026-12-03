@@ -73,7 +73,13 @@ export async function createTopic(client: ApiClient, input: TopicInput): Promise
     if (data) return { status: 'created', topic: data }
     if (response.status === 400) return { status: 'invalid', errors: fieldErrors(error) }
     if (response.status === 401) return { status: 'unauthorized' }
-    if (response.status === 403) return { status: 'unconfirmed' }
+    if (response.status === 403) {
+      // Karma below the threshold (ADR-0185) is a limit in the server's words; any other 403 is the email.
+      const { code, detail } = (error ?? {}) as { code?: string; detail?: string }
+      return code === 'karma.too_low' && detail
+        ? { status: 'limit', message: detail }
+        : { status: 'unconfirmed' }
+    }
     if (response.status === 409) {
       const detail = (error as { detail?: string } | undefined)?.detail
       return { status: 'limit', message: detail ?? t('topicCreate.limit') }

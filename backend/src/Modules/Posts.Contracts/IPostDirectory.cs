@@ -56,6 +56,14 @@ public interface IPostDirectory
     /// blog without published posts or one that does not exist.
     /// </summary>
     Task<IReadOnlyList<Guid>> PublishedPostIdsAsync(Guid blogId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The author of each post of <paramref name="postIds"/> that exists in any state — published, a draft or deleted —
+    /// by the post's id, read with one query (E10-06, ADR-0185): the karma of an author counts the rating of their
+    /// content whatever became of it. A post erased for good is missing in the result.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, Guid>> AuthorsAsync(
+        IReadOnlyCollection<Guid> postIds, CancellationToken cancellationToken);
 }
 
 /// <summary>What other modules' demo data may rely on (ADR-0009): the demo posts the Posts seeder writes.</summary>

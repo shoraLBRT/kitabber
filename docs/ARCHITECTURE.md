@@ -78,6 +78,12 @@ Chromium) — в `e2e/` и `playwright.config.ts` каждого пакета; �
 и число комментариев через `Comments.Contracts.ICommentDirectory`, а просмотры — из своей таблицы, и пишет счета в
 `posts.post_hotness`; лента `GET /api/v1/feeds/popular` читает их оттуда. Коэффициенты — настройки `Posts:Hotness:*`.
 
+Карма (E10-06, ADR-0185): фоновая служба `KarmaService` в API раз в минуту запускает `KarmaCalculator` модуля Reactions
+под advisory-блокировкой PostgreSQL. Он суммирует `reactions.ratings` по автору цели в `reactions.karma`; авторов
+рейтингов, сохранённых до кармы, спрашивает у Posts и Comments через `IPostDirectory.AuthorsAsync` и
+`ICommentDirectory.AuthorsAsync`. Пороги действий другие модули проверяют через `Reactions.Contracts.IAccountKarma`
+(Blogs — создание темы).
+
 «Моя лента» (E08-04, ADR-0089): `GET /api/v1/feeds/my` берёт подписки читателя через `Blogs.Contracts.IBlogSubscriptions`
 и отбрасывает то, что называют источники `Posts.Contracts.IFeedExclusionSource` (чёрный список, скрытое) — их реализуют
 и регистрируют модули, которые ведут эти списки. Лента у каждого своя и в общий кэш лент (ADR-0080) не попадает.
