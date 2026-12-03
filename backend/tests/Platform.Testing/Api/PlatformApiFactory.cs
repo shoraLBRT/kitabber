@@ -100,6 +100,8 @@ public class PlatformApiFactory : WebApplicationFactory<Program>
         builder.UseSetting(
             Platform.Modules.Moderation.AntispamSettings.DuplicateMinLengthKey,
             Platform.Modules.Moderation.AntispamSettings.MinLengthLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // Every test account is new: premoderation of the first posts (ADR-0188) is off unless a test of it sets it.
+        builder.UseSetting(Platform.Modules.Moderation.AntispamSettings.PremoderatedPostsKey, "0");
         foreach (var (key, value) in _settings)
         {
             builder.UseSetting(key, value);

@@ -243,13 +243,19 @@ public sealed class ReviewItem
 
     /// <summary>
     /// A new verdict of the same content: the newer text and reasons; a verdict to hide hides a flagged item, and a
-    /// hidden one stays hidden until a moderator decides.
+    /// hidden one stays hidden until a moderator decides. A premoderated post (ADR-0188) stays premoderated.
     /// </summary>
     public void Refresh(string text, IEnumerable<string> reasons, bool held)
     {
+        var premoderated = Reasons.Contains(Contracts.SpamCheckRequest.PremoderationReason);
         Excerpt = ExcerptOf(text);
         Text = text.Trim();
         Reasons = [.. reasons];
+        if (premoderated && !Reasons.Contains(Contracts.SpamCheckRequest.PremoderationReason))
+        {
+            Reasons.Add(Contracts.SpamCheckRequest.PremoderationReason);
+        }
+
         Held |= held;
     }
 

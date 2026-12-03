@@ -468,8 +468,9 @@ const staticPages = {
 const restrictions = new Map() // client address -> bans set by a test
 
 // The antispam's holds (E15-23a, ADR-0183): none by default. A test holds for its own client address only — POST
-// /__held?client=<address> with `{ posts: [ids], comments: [comment views] }` — and the API marks them «на проверке»
-// for their author alone: GET /api/v1/posts/{id} with `underReview`, GET …/comments/mine with the comments in `held`.
+// /__held?client=<address> with `{ posts: [ids], comments: [comment views], premoderated: [post ids] }` — and the API
+// marks them «на проверке» for their author alone (a premoderated post, ADR-0188, is not found by anyone else):
+// GET /api/v1/posts/{id} with `underReview` (and `premoderated`), GET …/comments/mine with the comments in `held`.
 // Which posts and comments are held, and for whom, is tested by the backend (AntispamApiTests). A comment written with
 // «bit.ly» in its text is answered held, as the default list of shorteners would.
 const holds = new Map() // client address -> { posts, comments } set by a test
@@ -988,6 +989,11 @@ const arabicPost = {
 function post(request, response, url) {
   const [, id] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)$/) ?? []
   const found = posts.find((item) => item.id === id) ?? written.get(id)
+  const hold = holds.get(clientOf(request))
+  const own = found?.authorAccountId === subject(request)
+  // A premoderated post (E15-09, ADR-0188) is its author's alone until approved.
+  const premoderated = (hold?.premoderated ?? []).includes(found?.id)
+  if (premoderated && !own) return send(response, 404, { status: 404, code: 'posts.post_not_found' })
   // A post its author took off (E07-08, ADR-0155) is gone for everyone else.
   if (found?.status === 'draft' && found.publishedAt && found.authorAccountId !== subject(request))
     return send(response, 410, { status: 410, code: 'posts.post_unpublished' })
@@ -995,9 +1001,8 @@ function post(request, response, url) {
     ? send(response, 200, {
         ...pinnedView(request, found),
         embeddedPosts: embeddedOf(found.body, found.replyToPostId),
-        underReview:
-          found.authorAccountId === subject(request) &&
-          (holds.get(clientOf(request))?.posts ?? []).includes(found.id),
+        underReview: own && ((hold?.posts ?? []).includes(found.id) || premoderated),
+        premoderated: own && premoderated,
       })
     : send(response, 404, { status: 404, code: 'posts.post_not_found' })
 }

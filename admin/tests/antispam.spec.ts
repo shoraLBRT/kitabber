@@ -73,6 +73,7 @@ describe('entry checks', () => {
 
   it('name the reasons of the queue in Russian', () => {
     expect(reasonTitle('stop_word: казино')).toBe('Стоп-фраза: казино')
+    expect(reasonTitle('premoderation')).toBe('Первые посты нового автора')
     expect(reasonTitle('spam_domain: spam.example')).toBe('Спам-домен: spam.example')
     expect(reasonTitle('duplicate: 3 authors')).toBe('Повтор текста у 3 авторов')
     expect(reasonTitle('something_new: x')).toBe('something_new: x')

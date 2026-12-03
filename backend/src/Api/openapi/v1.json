@@ -16163,6 +16163,10 @@
           "underReview": {
             "type": "boolean",
             "default": false
+          },
+          "premoderated": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

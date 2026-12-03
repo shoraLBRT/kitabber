@@ -118,3 +118,38 @@ test('после одобрения пометка пропадает', async ({
   await expect(page.getByTestId('post-under-review')).toHaveCount(0)
   await expect(page.getByTestId('comment-under-review')).toHaveCount(0)
 })
+
+// Premoderation of the first posts of a new account (E15-09, ADR-0188): the author reads the post with the note, anyone
+// else does not find it until a moderator approves it.
+test.describe('премодерация', () => {
+  // A guest does not find the post: the page loads with 404.
+  test.use({ missingResources: [short] })
+
+  test('пост на премодерации виден только автору с пояснением', async ({ page, request }) => {
+    const client = newClient()
+    await request.post(`${api}/__held?client=${client}`, {
+      data: { posts: [], comments: [], premoderated: [postId] },
+    })
+    await signIn(page, client)
+    await page.goto(short)
+    await waitForHydration(page)
+    await expect(page.getByTestId('post-under-review')).toHaveText('на проверке')
+    await expect(page.getByTestId('post-premoderation')).toContainText(
+      'Первые посты новых авторов выходят после проверки модератором',
+    )
+    await expect(page.getByTestId('post-date')).toBeVisible()
+    await expectNoHorizontalScroll(page)
+
+    await page.context().clearCookies()
+    await page.reload()
+    await expect(page.getByTestId('post-not-found')).toContainText('Пост не найден')
+
+    // Approved: everyone reads it, with no note.
+    await request.post(`${api}/__held?client=${client}`, { data: { posts: [], comments: [] } })
+    await page.reload()
+    await waitForHydration(page)
+    await expect(page.getByTestId('post-date')).toBeVisible()
+    await expect(page.getByTestId('post-premoderation')).toHaveCount(0)
+    await expect(page.getByTestId('post-under-review')).toHaveCount(0)
+  })
+})

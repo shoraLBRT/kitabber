@@ -50,6 +50,7 @@ function bookmarkedPost(id: string, title: string | null, gone = false): Bookmar
     comments: 'everyone',
     readingMinutes: 0,
     underReview: false,
+    premoderated: false,
   }
   return {
     postId: id,

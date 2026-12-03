@@ -117,7 +117,17 @@ function freshQueue() {
       authorAccountId: '00000000-0000-0000-0000-000000000000',
       held: false,
     }),
-    ...Array.from({ length: 19 }, (_, n) => item(n + 2)),
+    // The first post of a new account (E15-09, ADR-0188) waits premoderated among the others.
+    ...Array.from({ length: 19 }, (_, n) =>
+      n === 3
+        ? item(5, {
+            contentKind: 'post',
+            contentId: post,
+            excerpt: 'Первый пост нового автора',
+            reasons: ['premoderation'],
+          })
+        : item(n + 2),
+    ),
     // An image the classifier held (E15-19): it belongs to no post, and it is approved or deleted, never hidden.
     item(21, {
       contentKind: 'image',

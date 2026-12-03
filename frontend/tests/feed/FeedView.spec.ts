@@ -38,6 +38,7 @@ function postView(id: string, title: string | null, text: string): Post {
     comments: 'everyone',
     readingMinutes: 0,
     underReview: false,
+    premoderated: false,
   }
 }
 
