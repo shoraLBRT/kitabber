@@ -33,7 +33,11 @@ internal static class Ratings
         {
             db.Ratings.Add(new Rating
             {
-                TargetKind = target, TargetId = targetId, PostId = postId, Value = value, AuthorAccountId = author,
+                TargetKind = target,
+                TargetId = targetId,
+                PostId = postId,
+                Value = value,
+                AuthorAccountId = author,
             });
         }
         else if (kept is not null && value == 0)
