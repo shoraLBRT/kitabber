@@ -245,6 +245,58 @@ describe('PostMenu', () => {
     expect(wrapper.emitted('action')).toBeUndefined()
   })
 
+  it('gives the topic’s staff «Закрепить в теме» and «Убрать из темы», and nobody else (E11-09)', async () => {
+    expect(postMenuItems(false, noPostMenuFeatures).map((item) => item.id)).toEqual(['copy-link'])
+    expect(
+      postMenuItems(
+        false,
+        noPostMenuFeatures,
+        false,
+        false,
+        null,
+        false,
+        false,
+        false,
+        false,
+        'unpinned',
+      ).map((item) => item.id),
+    ).toEqual(['copy-link', 'topic-pin', 'topic-remove'])
+    expect(
+      postMenuItems(true, noPostMenuFeatures, false, false, null, false, false, false, false, 'pinned').map(
+        (item) => item.id,
+      ),
+    ).toEqual(['topic-unpin', 'topic-remove', 'delete'])
+
+    phone(false)
+    const topicPin = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    const topicRemove = vi.fn().mockResolvedValue(true)
+    // Without the calls the menu offers no topic tools, whatever the state says.
+    mountMenu({ own: false, path, topicPinState: 'unpinned' })
+    await open()
+    expect(labels()).toEqual(['Скопировать ссылку'])
+    wrapper.unmount()
+
+    mountMenu({ own: false, path, topicPinState: 'unpinned', topicPin, topicRemove })
+    await open()
+    expect(labels()).toEqual(['Скопировать ссылку', 'Закрепить в теме', 'Убрать из темы'])
+    await choose('topic-pin')
+    expect(topicPin).toHaveBeenCalledWith(true)
+    expect(useToast().toasts.map((toast) => toast.message)).toContain('Пост закреплён в теме')
+
+    await wrapper.setProps({ topicPinState: 'pinned' })
+    await open()
+    await choose('topic-unpin')
+    expect(topicPin).toHaveBeenLastCalledWith(false)
+    expect(useToast().toasts.map((toast) => toast.message)).toContain(
+      'Не получилось: проверьте, что вы модератор этой темы',
+    )
+
+    await open()
+    await choose('topic-remove')
+    expect(dialog().text()).toContain('Убрать пост из темы?')
+    expect(wrapper.emitted('action')).toBeUndefined()
+  })
+
   it('hides the post from the reader’s feeds and says so, or says that it failed', async () => {
     phone(false)
     const hide = vi.fn().mockResolvedValueOnce({ status: 204 }).mockResolvedValueOnce({ status: 500 })

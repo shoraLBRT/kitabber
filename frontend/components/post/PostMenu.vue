@@ -10,9 +10,12 @@
 // «Снять с публикации» (E07-08, ADR-0155), for the author's published post, asks first in a dialog and calls `unpublish`.
 // «История версий» (E07-09, ADR-0156), for the author's post published once, is passed on (`action`) to the page;
 // so is «Редактировать» (E07-16, ADR-0157) when `edit` offers it: the page opens the post in the editor.
+// «Закрепить в теме», «Открепить в теме» and «Убрать из темы» (E11-09, ADR-0186), for the owner and the moderators of
+// the post's topic (`topicPinState`), call `topicPin`; removing asks for a reason first in TopicRemoveDialog.
 import { Ellipsis } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
 import BlockDialog from '../blocks/BlockDialog.vue'
+import TopicRemoveDialog from './TopicRemoveDialog.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiMenu from '../ui/UiMenu.vue'
 import UiModal from '../ui/UiModal.vue'
@@ -20,6 +23,7 @@ import UiSheet from '../ui/UiSheet.vue'
 import { phoneQuery, useMediaQuery } from '../../composables/useMediaQuery'
 import { useToast } from '../../composables/useToast'
 import { hiddenApi, type HiddenApi } from '../../api/hidden'
+import type { SanctionReason } from '../../api/topic-moderation'
 import {
   copyPostLink,
   noPostMenuFeatures,
@@ -55,6 +59,14 @@ const props = withDefaults(
     edit?: boolean
     /** Offers «Ответить постом» (E07-10, ADR-0163): passed on as the `reply` action. */
     reply?: boolean
+    /** Whether the reader runs the post's topic and it is pinned there (E11-09); `null` offers no topic tools. */
+    topicPinState?: PostPinState
+    /** Pins the post at the top of its topic (`true`) or takes the pin off; `true` once done. */
+    topicPin?: (pinned: boolean) => Promise<boolean>
+    /** Removes the post from its topic with a reason; `true` once done. */
+    topicRemove?: (reason: string, note: string | null) => Promise<boolean>
+    /** The reasons a moderator gives; `null` when they could not be read. */
+    loadReasons?: () => Promise<SanctionReason[] | null>
   }>(),
   {
     features: () => noPostMenuFeatures,
@@ -65,6 +77,10 @@ const props = withDefaults(
     pinState: null,
     pin: undefined,
     unpublish: undefined,
+    topicPinState: null,
+    topicPin: undefined,
+    topicRemove: undefined,
+    loadReasons: async () => null,
   },
 )
 
@@ -72,7 +88,16 @@ const emit = defineEmits<{
   action: [
     action: Exclude<
       PostMenuAction,
-      'delete' | 'copy-link' | 'block' | 'hide' | 'pin' | 'unpin' | 'unpublish'
+      | 'delete'
+      | 'copy-link'
+      | 'block'
+      | 'hide'
+      | 'pin'
+      | 'unpin'
+      | 'unpublish'
+      | 'topic-pin'
+      | 'topic-unpin'
+      | 'topic-remove'
     >,
   ]
 }>()
@@ -91,6 +116,7 @@ const items = computed(() =>
     props.history,
     props.edit,
     props.reply,
+    props.topicPin && props.topicRemove ? props.topicPinState : null,
   ),
 )
 
@@ -109,7 +135,18 @@ async function togglePin(pinned: boolean) {
     toast.show(pinned ? t('post.pinDone') : t('post.unpinDone'), { tone: 'success' })
   else toast.show(pinned ? t('post.pinFailed') : t('post.unpinFailed'), { tone: 'error' })
 }
+// «Закрепить в теме» (E11-09, ADR-0186): the page pins the post at the top of its topic or takes the pin off.
+async function toggleTopicPin(pinned: boolean) {
+  if (!props.topicPin) return
+  if (await props.topicPin(pinned))
+    toast.show(pinned ? t('post.topicPinDone') : t('post.topicUnpinDone'), { tone: 'success' })
+  else toast.show(t('post.topicActionFailed'), { tone: 'error' })
+}
+async function removeFromTopic(reason: string, note: string | null): Promise<boolean> {
+  return props.topicRemove ? props.topicRemove(reason, note) : false
+}
 const sheetOpen = ref(false)
+const topicRemoveOpen = ref(false)
 const confirmOpen = ref(false)
 const blockOpen = ref(false)
 const deleting = ref(false)
@@ -128,6 +165,8 @@ async function choose(id: string) {
   else if (action === 'block') blockOpen.value = true
   else if (action === 'hide') await hide()
   else if (action === 'pin' || action === 'unpin') await togglePin(action === 'pin')
+  else if (action === 'topic-pin' || action === 'topic-unpin') await toggleTopicPin(action === 'topic-pin')
+  else if (action === 'topic-remove') topicRemoveOpen.value = true
   else if (action !== 'copy-link') emit('action', action)
 }
 
@@ -219,6 +258,12 @@ async function confirmUnpublish() {
         </UiButton>
       </template>
     </UiModal>
+    <TopicRemoveDialog
+      v-if="topicRemove"
+      v-model:open="topicRemoveOpen"
+      :load-reasons="loadReasons"
+      :remove="removeFromTopic"
+    />
     <BlockDialog v-if="author" v-model:open="blockOpen" :account-id="author.accountId" :name="author.name" />
   </div>
 </template>

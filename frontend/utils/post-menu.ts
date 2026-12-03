@@ -4,7 +4,20 @@
 // the author (E11-06). The author opens their post in the editor (E07-16, ADR-0157). An item
 // whose feature is not built yet stays hidden behind its flag (E01-14, ADR-0125: composables/useFeatureFlags.ts)
 // until its own task turns it on.
-import { Ban, EyeOff, Flag, History, Link, Pencil, Pin, PinOff, Reply, Trash2, Undo2 } from 'lucide-vue-next'
+import {
+  Ban,
+  EyeOff,
+  Flag,
+  FolderMinus,
+  History,
+  Link,
+  Pencil,
+  Pin,
+  PinOff,
+  Reply,
+  Trash2,
+  Undo2,
+} from 'lucide-vue-next'
 import type { useToast } from '../composables/useToast'
 import type { MenuItem } from '../types/ui'
 import { canonicalUrl } from './share'
@@ -23,6 +36,9 @@ export type PostMenuAction =
   | 'history'
   | 'pin'
   | 'unpin'
+  | 'topic-pin'
+  | 'topic-unpin'
+  | 'topic-remove'
   | 'unpublish'
   | 'delete'
   | 'report'
@@ -49,7 +65,9 @@ export interface PostMenuItem extends MenuItem {
  * The author opens the history of versions (E07-09, ADR-0156) when `canViewHistory` says so (published once, not a repost),
  * and opens the post in the editor (E07-16, ADR-0157) when `canEdit` says so (not a repost). «Ответить постом» (E07-10,
  * ADR-0163) opens the editor with someone else's post as a reply's target when `canReply` says so (published, not a
- * repost); the author replies from the list of replies.
+ * repost); the author replies from the list of replies. A moderator or the owner of the post's topic (E11-09, ADR-0186)
+ * pins it at the top of the topic or takes the pin off and removes it from the topic, whoever wrote it, when `topic`
+ * says the reader runs the topic (the post published in it).
  */
 export function postMenuItems(
   own: boolean,
@@ -61,7 +79,13 @@ export function postMenuItems(
   canViewHistory = false,
   canEdit = false,
   canReply = false,
+  topic: PostPinState = null,
 ): PostMenuItem[] {
+  const moderation: (PostMenuItem | false)[] = [
+    topic === 'unpinned' && { id: 'topic-pin', label: t('post.topicPin'), icon: Pin },
+    topic === 'pinned' && { id: 'topic-unpin', label: t('post.topicUnpin'), icon: PinOff },
+    topic !== null && { id: 'topic-remove', label: t('post.topicRemove'), icon: FolderMinus, danger: true },
+  ]
   const items: (PostMenuItem | false)[] = own
     ? [
         canEdit && { id: 'edit', label: t('actions.edit'), icon: Pencil },
@@ -69,6 +93,7 @@ export function postMenuItems(
         pin === 'pinned' && { id: 'unpin', label: t('post.unpin'), icon: PinOff },
         canViewHistory && { id: 'history', label: t('versions.open'), icon: History },
         canUnpublish && { id: 'unpublish', label: t('post.unpublish'), icon: Undo2 },
+        ...moderation,
         { id: 'delete', label: t('actions.delete'), icon: Trash2, danger: true },
       ]
     : [
@@ -76,6 +101,7 @@ export function postMenuItems(
         features.postReport && { id: 'report', label: t('actions.report'), icon: Flag },
         canHide && { id: 'hide', label: t('actions.hide'), icon: EyeOff },
         { id: 'copy-link', label: t('actions.copyLink'), icon: Link },
+        ...moderation,
         canBlock && { id: 'block', label: t('blocks.blockAuthor'), icon: Ban, danger: true },
       ]
   return items.filter((item): item is PostMenuItem => Boolean(item))

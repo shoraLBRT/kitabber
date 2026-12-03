@@ -885,6 +885,20 @@
   `own-subscriptions.get.ts` и `unsubscribe-many.post.ts`. Тесты: `OwnSubscriptionApiTests`, `OwnSubscriptionRulesTests`,
   `tests/subscriptions/OwnSubscriptionList.spec.ts`, `e2e/own-subscriptions.spec.ts`. Нет здесь: колокольчика в строке
   раздела, сортировки по имени, подтверждения перед отпиской.
+- Права модератора темы (E11-09, #174, FR-TOPIC, [ADR-0186](adr/0186-topic-moderator-tools.md)): владелец и
+  назначенные модераторы темы (контракт `ITopicStaff` в Blogs.Contracts, `TopicStaffDirectory`) убирают пост из своей
+  темы санкцией `topic_removal` (`POST`/`DELETE /api/v1/moderation/posts/{id}/sanctions/topic_removal`, причина
+  обязательна, автор получает уведомление) и закрепляют пост в теме (`PUT`/`DELETE …/topic-pin`, 204; один на тему,
+  `IPostModeration.PinAsync`, лента темы показывает его первым). `TopicAccess` в Moderation: модератор платформы —
+  во всех темах по политике права, модератор темы — в теме поста (при отмене — в теме, из которой убрали) и без общего
+  бана; иначе 403 `moderation.not_topic_staff`. Журнал `moderation.journal`: `topic_removal` с `topic_id`,
+  `topic_pin` (`applied`/`lifted`) с темой. `GET /moderation/reasons` — любому вошедшему. Автор не снимает
+  закрепление в теме (`DELETE /posts/{id}/pin` → 403 `posts.pin_not_own_blog`). Клиент: страница поста спрашивает
+  роль в теме (`/bff/topic-management`), пункты «Закрепить в теме»/«Открепить в теме» и «Убрать из темы» в
+  `PostMenu`, `TopicRemoveDialog` (причина, слова автору), `api/topic-moderation.ts`, BFF `topic-moderation.post.ts`,
+  `moderation-reasons.get.ts`. Тесты: `TopicModerationApiTests`, `PostMenu.spec.ts`, `TopicRemoveDialog.spec.ts`,
+  `e2e/topic-moderation.spec.ts`. Не сделано: удаление комментариев модератором темы (#532), баны в теме, экран
+  журнала (#177).
 - Управление темой (E11-12, #114, FR-TOPIC, [ADR-0121](adr/0121-topic-management.md)): столбец `blogs.subsites.rules`
   (до 2000 графем), таблицы `blogs.topic_moderators` и `blogs.topic_transfer_offers` (миграция `AddTopicManagement`).
   `TopicManagementEndpoints`: `GET /api/v1/topics/{id}/management` всем (правила, владелец, модераторы, роль читателя
