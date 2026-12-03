@@ -7,8 +7,9 @@ namespace Platform.Modules.Posts.Contracts;
 /// <param name="Published">Whether it is published.</param>
 /// <param name="Deleted">Whether it is deleted (by its author or a moderator).</param>
 /// <param name="IsRepost">Whether it is a repost, which is only deleted.</param>
+/// <param name="Pinned">Whether it is pinned at the top of its blog (ADR-0126, ADR-0186).</param>
 public sealed record ModeratedPost(
-    Guid Id, Guid BlogId, Guid AuthorAccountId, bool Published, bool Deleted, bool IsRepost);
+    Guid Id, Guid BlogId, Guid AuthorAccountId, bool Published, bool Deleted, bool IsRepost, bool Pinned = false);
 
 /// <summary>
 /// What the Moderation module does to a post (E15-04, ADR-0169): the Posts module implements it over its own tables,
@@ -41,6 +42,13 @@ public interface IPostModeration
     /// move it back into (the topic it was removed from), <c>null</c> to lift the bar.
     /// </summary>
     Task<bool> MoveAsync(Guid postId, Guid blogId, Guid? barredBlogId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Pins the published post at the top of its blog, taking the pin off the one pinned there before
+    /// (<paramref name="pinned"/> <c>true</c>), or takes its pin off (E11-09, ADR-0186). <c>false</c> for a deleted post
+    /// and, to pin, for one not published.
+    /// </summary>
+    Task<bool> PinAsync(Guid postId, bool pinned, CancellationToken cancellationToken);
 
     /// <summary>Erases the post for good: deleted, with its title, text, cover and versions gone.</summary>
     Task<bool> PurgeAsync(Guid postId, CancellationToken cancellationToken);

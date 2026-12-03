@@ -96,6 +96,7 @@ public static class BlogsModule
         services.AddScoped<PersonalBlogs>();
         services.AddScoped<IBlogDirectory, BlogDirectory>();
         services.AddScoped<IBlogOwners, BlogOwners>();
+        services.AddScoped<ITopicStaff, Topics.TopicStaffDirectory>();
         services.AddScoped<Profiles.GuestPrivacyCache>();
         services.AddScoped<IBlogSubscriptions, BlogSubscriptions>();
         services.AddScoped<IBlogSearchSource, BlogSearchSource>();

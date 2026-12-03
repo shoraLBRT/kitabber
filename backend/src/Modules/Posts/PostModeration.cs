@@ -21,7 +21,8 @@ internal sealed class PostModeration(
                 p.AuthorAccountId,
                 p.Status == PostStatus.Published,
                 p.DeletedAt != null,
-                p.RepostOfPostId != null))
+                p.RepostOfPostId != null,
+                p.PinnedAt != null))
             .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<bool> HoldAsync(Guid postId, CancellationToken cancellationToken)
@@ -89,6 +90,34 @@ internal sealed class PostModeration(
 
         post.MoveByModeration(blogId, barredBlogId, time.GetUtcNow());
         return await SaveAsync(post, cancellationToken);
+    }
+
+    public async Task<bool> PinAsync(Guid postId, bool pinned, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null || (pinned && post.Status != PostStatus.Published))
+        {
+            return false;
+        }
+
+        if (pinned && post.PinnedAt is null)
+        {
+            // One pinned post per blog (ADR-0126): the previous one loses its pin in the same change.
+            var previous = await db.Posts
+                .Where(p => p.BlogId == post.BlogId && p.Id != post.Id && p.PinnedAt != null)
+                .ToListAsync(cancellationToken);
+            previous.ForEach(p => p.Unpin());
+            post.Pin(time.GetUtcNow());
+        }
+        else if (!pinned)
+        {
+            post.Unpin();
+        }
+
+        // Search does not follow a pin: only the blog's feed shows it, so only the cached pages go.
+        await db.SaveChangesAsync(cancellationToken);
+        await feed.InvalidateAsync(cancellationToken);
+        return true;
     }
 
     public async Task<bool> PurgeAsync(Guid postId, CancellationToken cancellationToken)
