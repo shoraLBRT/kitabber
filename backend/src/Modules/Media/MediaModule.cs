@@ -9,6 +9,7 @@ using Platform.Messaging;
 using Platform.Modules.Media.Attachments;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Media.Gifs;
+using Platform.Modules.Media.ImageChecks;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.LinkPreviews;
@@ -42,6 +43,7 @@ public static class MediaModule
         services.TryAddSingleton(_ => new ImgproxyUrls(MediaSettings.ReadImages(configuration)));
         services.AddScoped<MediaUploads>();
         services.AddScoped<IMediaLibrary, MediaLibrary>();
+        services.AddScoped<IMediaModeration, MediaModeration>();
         services.AddApiEndpoints<UploadEndpoints>();
         services.AddApiEndpoints<VideoEndpoints>();
         services.AddApiEndpoints<LoopEndpoints>();
@@ -189,6 +191,19 @@ public static class MediaModule
             services.TryAddSingleton<IMalwareScanner, ClamAvScanner>();
         }
 
+        // The check of images for explicit content (ADR-0187): off until a real classifier is connected, or the fake.
+        var imageCheck = MediaSettings.ReadImageCheck(configuration);
+        services.TryAddSingleton(imageCheck);
+        if (imageCheck.Provider == ImageClassifierProvider.Fake)
+        {
+            services.TryAddSingleton<FakeImageClassifier>();
+            services.TryAddSingleton<IImageClassifier>(sp => sp.GetRequiredService<FakeImageClassifier>());
+        }
+        else
+        {
+            services.TryAddSingleton<IImageClassifier, OffImageClassifier>();
+        }
+
         services.AddPlatformRealtimePublisher(configuration);
         return services;
     }
@@ -203,6 +218,7 @@ public static class MediaModule
         bus.AddConsumer<TranscodeVideoConsumer, TranscodeVideoConsumerDefinition>();
         bus.AddConsumer<ConvertGifToVideoConsumer, ConvertGifToVideoConsumerDefinition>();
         bus.AddConsumer<ScanMediaFileConsumer>();
+        bus.AddConsumer<CheckImageConsumer, CheckImageConsumerDefinition>();
         bus.AddConsumer<MediaAccountDeletedConsumer, MediaAccountDeletedConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<MediaDbContext>(outbox =>
         {

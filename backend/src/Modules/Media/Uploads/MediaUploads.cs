@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Platform.Messaging;
+using Platform.Modules.Media.ImageChecks;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.Loops;
 using Platform.Modules.Media.Scanning;
@@ -57,6 +58,12 @@ public sealed partial class MediaUploads(
 
         // The antivirus checks every upload in the workers (ADR-0182): the request does not wait for it.
         await outbox.Publish(new ScanMediaFile(file.Id), cancellationToken);
+        if (file.ImageCheck == ImageCheckStatus.Pending)
+        {
+            // An image is also checked for explicit content (ADR-0187); it is shown meanwhile.
+            await outbox.Publish(new CheckImage(file.Id), cancellationToken);
+        }
+
         MediaVideo? video = null;
         if (file.Kind == MediaKind.Video)
         {

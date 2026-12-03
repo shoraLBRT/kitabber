@@ -1,3 +1,4 @@
+using Platform.Modules.Media.ImageChecks;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.Scanning;
 using Platform.Modules.Media.Uploads;
@@ -56,6 +57,56 @@ public sealed class MediaFile
     /// <summary>When the check ended, found something or gave up; <c>null</c> while it is pending.</summary>
     public DateTimeOffset? ScannedAt { get; private set; }
 
+    /// <summary>
+    /// The check of an image for explicit content (E15-19, ADR-0187): <see cref="ImageCheckStatus.Pending"/> from the
+    /// upload of an image until the worker answers, <see cref="ImageCheckStatus.None"/> for other files.
+    /// </summary>
+    public ImageCheckStatus ImageCheck { get; private set; }
+
+    /// <summary>The risk the classifier gave the image, from 0 to 1; <c>null</c> until it answers.</summary>
+    public double? RiskScore { get; private set; }
+
+    /// <summary>When the check of the image or the moderator's decision last changed <see cref="ImageCheck"/>.</summary>
+    public DateTimeOffset? ImageCheckedAt { get; private set; }
+
+    /// <summary>Whether readers do not see the image: held for a moderator or rejected by one.</summary>
+    public bool IsImageHidden => ImageCheck is ImageCheckStatus.Held or ImageCheckStatus.Rejected;
+
+    /// <summary>
+    /// The classifier scored the image <paramref name="score"/>: at or above <paramref name="threshold"/> it is held.
+    /// Returns whether it was held.
+    /// </summary>
+    public bool ImageChecked(double score, double threshold, DateTimeOffset at)
+    {
+        RiskScore = Math.Clamp(score, 0, 1);
+        ImageCheck = RiskScore >= threshold ? ImageCheckStatus.Held : ImageCheckStatus.Passed;
+        ImageCheckedAt = at;
+        return ImageCheck == ImageCheckStatus.Held;
+    }
+
+    /// <summary>The image is left unchecked: the check is off, or the original is gone.</summary>
+    public void ImageCheckSkipped(DateTimeOffset at)
+    {
+        ImageCheck = ImageCheckStatus.Unchecked;
+        ImageCheckedAt = at;
+    }
+
+    /// <summary>
+    /// A moderator decided about a held image: approved, it is shown again; rejected, never again. Returns whether the
+    /// image was held: anything else is left as it is.
+    /// </summary>
+    public bool ImageReviewed(bool approved, DateTimeOffset at)
+    {
+        if (ImageCheck != ImageCheckStatus.Held)
+        {
+            return false;
+        }
+
+        ImageCheck = approved ? ImageCheckStatus.Approved : ImageCheckStatus.Rejected;
+        ImageCheckedAt = at;
+        return true;
+    }
+
     /// <summary>The worker begins the check once more.</summary>
     public void StartScan() => ScanAttempts++;
 
@@ -112,6 +163,7 @@ public sealed class MediaFile
             PreviewColor = preview?.Color,
             PreviewImage = preview?.Image,
             Scan = ScanStatus.Pending,
+            ImageCheck = format.Kind == MediaKind.Image ? ImageCheckStatus.Pending : ImageCheckStatus.None,
         };
     }
 }

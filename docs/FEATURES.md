@@ -1866,8 +1866,21 @@
   телефоне), карточка с полным текстом и контекстом автора, «Одобрить»/«Скрыть»/«Удалить» с подтверждением, клавиши
   J/K и стрелки, A/H/D, Enter, Esc (`decisionOfKey` по `KeyboardEvent.code`), после решения открывается следующий
   элемент. Тесты: `AntispamApiTests` (карточка, «Скрыть», темп), `AntispamRulesTests`, `tests/antispam.spec.ts`,
-  `e2e/antispam.spec.ts`. Не сделано: источники очереди «премодерация» (#176) и «изображения» (#175) — свои задачи;
+  `e2e/antispam.spec.ts`. Не сделано: источник очереди «премодерация» (#176; «изображения» — #175, ниже);
   копия текста в очереди не стирается окончательным удалением поста; вернуть скрытый комментарий — #532.
+- Проверка изображений на откровенный контент (E15-19, #175, [ADR-0187](adr/0187-image-classifier.md), FR-MOD,
+  предложено): модуль Media — `IImageClassifier` (`Media:ImageCheck:Provider`: `Off` по умолчанию, `Fake` —
+  `FakeImageClassifier` с меткой `KITABBER-RISK=NN`), порог `Media:ImageCheck:Threshold` (0,8), столбцы
+  `media_files.image_check`/`risk_score`/`image_checked_at` (миграция `AddImageCheck`); загрузка изображения
+  публикует `CheckImage`, `CheckImageConsumer` в воркерах (inbox и outbox `media`) задерживает изображение с оценкой
+  не ниже порога и публикует `ImageHeld` (Media.Contracts); задержанное и отклонённое скрыты в `IMediaLibrary` (ссылки,
+  источники, превью, петли) и `/media/{id}/loop/*`. Moderation — `ImageReviewConsumer` ставит элемент очереди вида
+  `image` (причина `image_risk`), «Одобрить»/«Удалить» вызывают `IMediaModeration` (Media.Contracts), «Скрыть» — 409,
+  журнал `review_image` с причиной `explicit`; карточка несёт `image` — перекодированную копию `data:image/webp`
+  (`ImagePreviews.Render`, до 800 px). Админка: `ReviewSection.vue` показывает изображение, «Скрыть» нет. Тесты:
+  `ImageCheckRulesTests`, `ImageCheckApiTests`, `ImageCheckProcessingTests`, `ImageReviewApiTests`,
+  `e2e/antispam.spec.ts` админки. Не сделано: настоящий классификатор (нужен выбор владельца), уведомление и пометка
+  «На проверке» автору, проверка видео.
 - Админ-панель: «Проверка» и «Антиспам» (E15-22, #537, [ADR-0175](adr/0175-admin-antispam.md), FR-MOD,
   предложено): `admin/src/api/antispam.ts`, `ReviewSection.vue` (право `review.queue`: очередь по 20 с «Показать
   ещё», отрывок только интерполяцией, причины по-русски, автор — ссылка `#users/<id>` с `accounts.view`, гость —

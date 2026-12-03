@@ -6,6 +6,9 @@ public static class SpamContentKinds
     public const string Post = "post";
 
     public const string Comment = "comment";
+
+    /// <summary>An uploaded image the classifier held (E15-19, ADR-0187); it is not checked by the antispam itself.</summary>
+    public const string Image = "image";
 }
 
 /// <summary>What the antispam answers about a piece of content (E15-08, ADR-0172).</summary>

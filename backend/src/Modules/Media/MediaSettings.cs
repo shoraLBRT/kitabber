@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Platform.Configuration;
+using Platform.Modules.Media.ImageChecks;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Loops;
@@ -124,7 +125,40 @@ public static class MediaSettings
         {
             Default = ClamAvOptions.DefaultTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
         },
+        new(ImageCheckProviderKey, "classifier of images for explicit content: Off (no check, every image is shown), or Fake for tests and a developer's machine")
+        {
+            Default = nameof(ImageClassifierProvider.Off),
+            AllowedValues = Enum.GetNames<ImageClassifierProvider>(),
+        },
+        new(ImageCheckThresholdKey, "score from 0 to 1 from which an image is hidden until a moderator decides, for example 0.8")
+        {
+            Default = ImageCheckSettings.DefaultThreshold.ToString(CultureInfo.InvariantCulture),
+        },
     ];
+
+    public const string ImageCheckProviderKey = "Media:ImageCheck:Provider";
+    public const string ImageCheckThresholdKey = "Media:ImageCheck:Threshold";
+
+    /// <summary>
+    /// The check of images (ADR-0187); a threshold that is not a number above 0 and at most 1 stops the host.
+    /// </summary>
+    public static ImageCheckSettings ReadImageCheck(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var provider = Enum.TryParse<ImageClassifierProvider>(configuration[ImageCheckProviderKey], ignoreCase: true, out var p)
+            ? p
+            : ImageClassifierProvider.Off;
+        var value = configuration[ImageCheckThresholdKey];
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return new ImageCheckSettings(provider, ImageCheckSettings.DefaultThreshold);
+        }
+
+        return double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var threshold)
+            && threshold > 0 && threshold <= 1
+            ? new ImageCheckSettings(provider, threshold)
+            : throw new InvalidOperationException($"{ImageCheckThresholdKey}: '{value}' is not a number above 0 and at most 1.");
+    }
 
     public const string AntivirusProviderKey = "Media:Antivirus:Provider";
     public const string AntivirusHostKey = "Media:Antivirus:Host";
