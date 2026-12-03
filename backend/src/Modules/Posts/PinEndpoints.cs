@@ -117,6 +117,12 @@ public sealed class PinEndpoints : IApiEndpoints
             return ApiProblems.Forbidden(PostEndpoints.NotAuthorCode, "Only the author unpins a post.");
         }
 
+        if ((await blogs.FindAsync(post.BlogId, ct))?.Kind == BlogKind.Topic)
+        {
+            // A pin at the top of a topic is the topic moderators' (E11-09, ADR-0186): /moderation/posts/{id}/topic-pin.
+            return ApiProblems.Forbidden(NotOwnBlogCode, "A post pinned in a topic is unpinned by its moderators.");
+        }
+
         if (post.PinnedAt is not null)
         {
             post.Unpin();

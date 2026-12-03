@@ -43,6 +43,7 @@ import {
 } from '../../utils/post-toc'
 import type { PostMenuFeatures, PostPinState } from '../../utils/post-menu'
 import { blogPath, blogTitle } from '../../api/profiles'
+import type { SanctionReason } from '../../api/topic-moderation'
 import { isUnpublished, subsitePath, type Post, type PostLookup } from '../../api/posts'
 import type { Likes } from '../../composables/useLikes'
 import type { Bookmarks } from '../../composables/useBookmarks'
@@ -62,6 +63,14 @@ const props = defineProps<{
   pin?: (pinned: boolean) => Promise<boolean>
   /** Takes the author's published post off (E07-08); see PostMenu. */
   unpublish?: () => Promise<boolean>
+  /** Whether the reader owns or moderates the post's topic (E11-09, ADR-0186): the menu offers the topic tools. */
+  topicStaff?: boolean
+  /** Pins the post at the top of its topic or takes the pin off (E11-09); see PostMenu. */
+  topicPin?: (pinned: boolean) => Promise<boolean>
+  /** Removes the post from its topic with a reason (E11-09); see PostMenu. */
+  topicRemove?: (reason: string, note: string | null) => Promise<boolean>
+  /** The reasons a moderator gives (E11-09); see PostMenu. */
+  loadReasons?: () => Promise<SanctionReason[] | null>
   /**
    * The likes of the published post and of its comments (E10-01), read once by the page for the action panel and the
    * tree; without them «Нравится» is shown and disabled.
@@ -121,6 +130,15 @@ const hideable = computed(() =>
 // The author's published post in their personal blog is pinned at its top from the menu (E04-07, ADR-0126).
 const pinState = computed<PostPinState>(() =>
   found.value?.own && publishedId.value && found.value.blog.type === 'personal'
+    ? found.value.post.pinnedAt
+      ? 'pinned'
+      : 'unpinned'
+    : null,
+)
+
+// The owner and the moderators of the topic pin its published post at its top and remove it (E11-09, ADR-0186).
+const topicPinState = computed<PostPinState>(() =>
+  props.topicStaff && publishedId.value && found.value?.blog.type === 'topic'
     ? found.value.post.pinnedAt
       ? 'pinned'
       : 'unpinned'
@@ -324,6 +342,10 @@ async function goFromSheet(id: string) {
         :history="withHistory"
         :edit="editable"
         :reply="Boolean(publishedId && !repostOf)"
+        :topic-pin-state="topicPinState"
+        :topic-pin="topicPin"
+        :topic-remove="topicRemove"
+        :load-reasons="loadReasons"
         @action="onMenuAction"
       />
       <PostVersions

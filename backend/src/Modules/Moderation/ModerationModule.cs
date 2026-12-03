@@ -29,6 +29,7 @@ public static class ModerationModule
         builder.Services.AddModuleDbContext<ModerationDbContext>(
             builder.Configuration.GetConnectionString(ConnectionStringName)!);
         builder.Services.AddScoped<PostSanctions>();
+        builder.Services.AddScoped<TopicAccess>();
         builder.Services.AddScoped<AccountBans>();
         builder.Services.AddScoped<IAccountRestrictions, AccountRestrictions>();
         builder.Services.AddScoped<IFeedExclusionSource, ModerationFeedExclusions>();

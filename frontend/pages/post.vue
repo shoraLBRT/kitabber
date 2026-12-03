@@ -7,6 +7,8 @@
 // go through server/routes/bff/post.get.ts.
 import PostView from '~/components/post/PostView.vue'
 import { lookUpPost, subsitePath, type Post, type PostLookup } from '~/api/posts'
+import type { SanctionReason } from '~/api/topic-moderation'
+import type { ManagementLookup } from '~/api/topic-management'
 import { bookmarksKey } from '~/composables/useBookmarks'
 import { t } from '../i18n'
 import { postJsonLd } from '../utils/post-json-ld'
@@ -114,6 +116,47 @@ async function pin(pinned: boolean): Promise<boolean> {
   return true
 }
 
+// The tools of the topic's owner and moderators (E11-09, ADR-0186): in the browser, the page reads the reader's role in
+// the topic of a published post (server/routes/bff/topic-management.get.ts) and offers «Закрепить в теме» and «Убрать
+// из темы»; the site's server does them (server/routes/bff/topic-moderation.post.ts). The server checks the role again.
+const topicStaff = ref(false)
+onMounted(() => {
+  watch(
+    () =>
+      account.value.signedIn && state.value.status === 'found' && state.value.blog.type === 'topic'
+        ? state.value.blog.id
+        : null,
+    async (topicId) => {
+      topicStaff.value = false
+      if (topicId === null) return
+      const found = await $fetch<ManagementLookup>('/bff/topic-management', { query: { id: topicId } }).catch(
+        () => null,
+      )
+      topicStaff.value =
+        found?.status === 'found' &&
+        (found.management.role === 'owner' || found.management.role === 'moderator')
+    },
+    { immediate: true },
+  )
+})
+
+async function moderateTopic(body: Record<string, unknown>): Promise<boolean> {
+  const found = data.value
+  if (found?.status !== 'found') return false
+  try {
+    await $fetch('/bff/topic-moderation', { method: 'POST', body: { ...body, id: found.post.id } })
+  } catch {
+    return false
+  }
+  await refresh()
+  clearNuxtData((key) => key.startsWith('feed:'))
+  return true
+}
+
+const topicPin = (pinned: boolean) => moderateTopic({ action: pinned ? 'pin' : 'unpin' })
+const topicRemove = (reason: string, note: string | null) => moderateTopic({ action: 'remove', reason, note })
+const loadReasons = () => $fetch<SanctionReason[]>('/bff/moderation-reasons').catch(() => null)
+
 // «Снять с публикации» (E07-08, ADR-0155): the site's server takes the author's post off
 // (server/routes/bff/post-unpublish.post.ts); the page stays at its address and shows the draft it answers with. The
 // feeds' pages in the browser are read again without it.
@@ -200,6 +243,10 @@ useHead(() => {
     :remove="remove"
     :pin="pin"
     :unpublish="unpublish"
+    :topic-staff="topicStaff"
+    :topic-pin="topicPin"
+    :topic-remove="topicRemove"
+    :load-reasons="loadReasons"
     :likes="likes"
     :bookmarks="bookmarks"
     :signed-in="account.signedIn"

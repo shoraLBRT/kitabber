@@ -145,9 +145,31 @@ public sealed class JournalEntry
             AuthorAccountId = sanction.AuthorAccountId,
             Reason = action == JournalAction.Applied ? sanction.Reason : null,
             Note = action == JournalAction.Applied ? sanction.Note : null,
+            // The topic a post was removed from (ADR-0186), so the topic's journal shows the removal and its lift.
+            TopicId = sanction.FromBlogId,
             SanctionId = sanction.Id,
         };
     }
+
+    /// <summary>The kind of a post pinned at the top of a topic or unpinned by a topic moderator (E11-09, ADR-0186).</summary>
+    public const string TopicPinKind = "topic_pin";
+
+    /// <summary>
+    /// The line of a post pinned in its topic (<see cref="JournalAction.Applied"/>) or unpinned
+    /// (<see cref="JournalAction.Lifted"/>) by a moderator of the topic or of the platform (E11-09, ADR-0186).
+    /// </summary>
+    public static JournalEntry OfTopicPin(
+        Guid postId, Guid author, Guid topicId, bool pinned, Guid actor, DateTimeOffset at) =>
+        new()
+        {
+            At = at,
+            ActorAccountId = actor,
+            Action = pinned ? JournalAction.Applied : JournalAction.Lifted,
+            Kind = TopicPinKind,
+            PostId = postId,
+            AuthorAccountId = author,
+            TopicId = topicId,
+        };
 
     /// <summary>The line of a ban put or lifted (E15-05, ADR-0171); the sanction id is the ban's.</summary>
     public static JournalEntry Of(Ban ban, JournalAction action, Guid actor, DateTimeOffset at)

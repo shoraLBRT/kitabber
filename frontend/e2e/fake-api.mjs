@@ -1093,7 +1093,61 @@ function pinOf(request, blogId) {
 
 function pinnedView(request, found) {
   const pin = pinOf(request, found.blogId)
-  return { ...found, pinnedAt: pin?.postId === found.id ? pin.at : null }
+  // A post a topic moderator removed from the topic (E11-09) is in its author's personal blog for that client.
+  const removed = removedFromTopics.get(clientOf(request))?.has(found.id)
+  const personal = removed
+    ? blogs.find((blog) => blog.type === 'personal' && blog.owner === found.authorAccountId)
+    : null
+  return {
+    ...found,
+    blogId: personal?.id ?? found.blogId,
+    pinnedAt: !removed && pin?.postId === found.id ? pin.at : null,
+  }
+}
+
+// The tools of a topic's owner and moderators (E11-09, ADR-0186): PUT and DELETE
+// /api/v1/moderation/posts/{id}/topic-pin and POST /api/v1/moderation/posts/{id}/sanctions/topic_removal, for the
+// owner and the moderators of the post's topic as the fake's management keeps them per client; GET
+// /api/v1/moderation/reasons. The pin shares the per-client pins above. The real rules are the backend's
+// (TopicModerationApiTests).
+const removedFromTopics = new Map() // client address -> Set(post id)
+const sanctionReasons = [
+  { code: 'explicit', title: 'Пошлость и откровенный контент' },
+  { code: 'abuse', title: 'Оскорбления и травля' },
+  { code: 'illegal', title: 'Запрещённое законом' },
+  { code: 'spam', title: 'Спам и обман' },
+  { code: 'forbidden_promotion', title: 'Пропаганда запретного' },
+  { code: 'other', title: 'Другое' },
+]
+
+async function moderateTopicPost(request, response, url) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const [, id, what] =
+    url.pathname.match(/^\/api\/v1\/moderation\/posts\/([^/]+)\/(topic-pin|sanctions\/topic_removal)$/) ?? []
+  const found = posts.find((item) => item.id === id) ?? written.get(id)
+  if (!found) return send(response, 404, { status: 404, code: 'moderation.post_not_found' })
+  const topic = [...blogs, ...createdTopics].find((blog) => blog.type === 'topic' && blog.id === found.blogId)
+  const state = topic ? topicStateOf(request, topic) : null
+  if (!state || (state.owner !== account && !state.moderators.includes(account)))
+    return send(response, 403, { status: 403, code: 'moderation.not_topic_staff' })
+  const client = clientOf(request)
+  if (what === 'topic-pin') {
+    const own = pins.get(client) ?? new Map()
+    if (request.method === 'DELETE') {
+      if (own.get(found.blogId)?.postId === found.id) own.delete(found.blogId)
+    } else if (own.get(found.blogId)?.postId !== found.id)
+      own.set(found.blogId, { postId: found.id, at: new Date().toISOString() })
+    pins.set(client, own)
+    return send(response, 204)
+  }
+  const input = JSON.parse((await readBody(request)) || '{}')
+  if (!sanctionReasons.some((reason) => reason.code === input.reason))
+    return send(response, 400, invalid({ reason: ['Выберите причину из справочника.'] }))
+  const removed = removedFromTopics.get(client) ?? new Set()
+  removed.add(found.id)
+  removedFromTopics.set(client, removed)
+  return send(response, 201, { id: found.id, postId: found.id, kind: 'topic_removal', reason: input.reason })
 }
 
 function pinPost(request, response, url) {
@@ -4046,6 +4100,17 @@ createServer(async (request, response) => {
     (url.pathname === '/api/v1/notifications/me/read-all' && request.method === 'POST')
   )
     return notificationsRoute(request, response, url)
+  if (url.pathname === '/api/v1/moderation/reasons' && request.method === 'GET')
+    return bearer(request)
+      ? send(response, 200, sanctionReasons)
+      : send(response, 401, { code: 'unauthorized' })
+  if (
+    (/^\/api\/v1\/moderation\/posts\/[^/]+\/topic-pin$/.test(url.pathname) &&
+      ['PUT', 'DELETE'].includes(request.method)) ||
+    (/^\/api\/v1\/moderation\/posts\/[^/]+\/sanctions\/topic_removal$/.test(url.pathname) &&
+      request.method === 'POST')
+  )
+    return moderateTopicPost(request, response, url)
   if (url.pathname === '/api/v1/moderation/me/restrictions' && request.method === 'GET')
     return bearer(request)
       ? send(response, 200, restrictions.get(clientOf(request)) ?? [])

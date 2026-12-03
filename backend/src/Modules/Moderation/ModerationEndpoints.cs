@@ -113,6 +113,7 @@ public sealed class ModerationEndpoints : IApiEndpoints
     public const string AccountNotFoundCode = "moderation.account_not_found";
     public const string OutrankedCode = "moderation.outranked";
     public const string BanNotAppliedCode = "moderation.ban_not_applied";
+    public const string NotTopicStaffCode = "moderation.not_topic_staff";
 
     /// <summary>The right each kind of a ban needs, to put it and to lift it (E15-05, ADR-0171).</summary>
     public static IReadOnlyDictionary<string, string> BanPermissions { get; } = new Dictionary<string, string>
@@ -137,8 +138,9 @@ public sealed class ModerationEndpoints : IApiEndpoints
     {
         var moderation = v1.MapGroup("/moderation").WithTags("Moderation")
             .AllowedWhileRestricted("Moderation is a moderator's act: a ban does not take moderation rights away.");
+        // A topic moderator gives a reason too (E11-09, ADR-0186): the list is open to any signed-in account.
         moderation.MapGet("/reasons", () => TypedResults.Ok(SanctionReasons.All))
-            .RequireAuthorization(Permissions.Policy(Permissions.ReportsHandle))
+            .RequireAuthorization()
             .Produces<SanctionReason[]>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -154,10 +156,16 @@ public sealed class ModerationEndpoints : IApiEndpoints
         foreach (var (kind, permission) in KindPermissions)
         {
             var name = string.Concat(kind.Split('_').Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
-            moderation.MapPost($"/posts/{{postId:guid}}/sanctions/{kind}", (
+            // A right of a topic moderator (E11-09, ADR-0186) is checked by TopicAccess against the post's topic.
+            var topicScoped = Permissions.All.Single(p => p.Name == permission).TopicScoped;
+            string[] policies = topicScoped ? [] : [Permissions.Policy(permission)];
+            moderation.MapPost($"/posts/{{postId:guid}}/sanctions/{kind}", async (
                     Guid postId, SanctionRequest request, ClaimsPrincipal user, PostSanctions sanctions,
-                    CancellationToken ct) => PutAsync(postId, kind, request, user, sanctions, ct))
-                .RequireAuthorization(Permissions.Policy(permission))
+                    TopicAccess access, CancellationToken ct) =>
+                    topicScoped && !await access.AllowsAsync(user, permission, postId, lifting: false, ct)
+                        ? NotTopicStaff()
+                        : await PutAsync(postId, kind, request, user, sanctions, ct))
+                .RequireAuthorization(policies)
                 .Produces<SanctionView>(StatusCodes.Status201Created)
                 .ProducesValidationProblem()
                 .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -166,10 +174,13 @@ public sealed class ModerationEndpoints : IApiEndpoints
                 .ProducesProblem(StatusCodes.Status409Conflict)
                 .WithName($"Put{name}Sanction")
                 .WithSummary($"Puts the sanction {kind} on a post with a reason and tells the author");
-            moderation.MapDelete($"/posts/{{postId:guid}}/sanctions/{kind}", (
-                    Guid postId, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
-                    LiftAsync(postId, kind, user, sanctions, ct))
-                .RequireAuthorization(Permissions.Policy(permission))
+            moderation.MapDelete($"/posts/{{postId:guid}}/sanctions/{kind}", async (
+                    Guid postId, ClaimsPrincipal user, PostSanctions sanctions, TopicAccess access,
+                    CancellationToken ct) =>
+                    topicScoped && !await access.AllowsAsync(user, permission, postId, lifting: true, ct)
+                        ? NotTopicStaff()
+                        : await LiftAsync(postId, kind, user, sanctions, ct))
+                .RequireAuthorization(policies)
                 .Produces(StatusCodes.Status204NoContent)
                 .ProducesProblem(StatusCodes.Status401Unauthorized)
                 .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -178,6 +189,28 @@ public sealed class ModerationEndpoints : IApiEndpoints
                 .WithSummary($"Lifts the sanction {kind} of a post, undoes it and tells the author");
         }
 
+        moderation.MapPut("/posts/{postId:guid}/topic-pin", (
+                Guid postId, ClaimsPrincipal user, PostSanctions sanctions, TopicAccess access, CancellationToken ct) =>
+                PinAsync(postId, true, user, sanctions, access, ct))
+            .RequireAuthorization()
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("PinTopicPost")
+            .WithSummary("Pins a published post at the top of its topic, unpinning the previous one, and journals it");
+        moderation.MapDelete("/posts/{postId:guid}/topic-pin", (
+                Guid postId, ClaimsPrincipal user, PostSanctions sanctions, TopicAccess access, CancellationToken ct) =>
+                PinAsync(postId, false, user, sanctions, access, ct))
+            .RequireAuthorization()
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("UnpinTopicPost")
+            .WithSummary("Takes the pin off a post at the top of its topic and journals it");
         moderation.MapPost("/posts/{postId:guid}/purge", PurgeAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.PostsPurge))
             .Produces(StatusCodes.Status204NoContent)
@@ -347,6 +380,17 @@ public sealed class ModerationEndpoints : IApiEndpoints
     private static async Task<IResult> LiftAsync(
         Guid postId, string kind, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
         Answer(await sanctions.LiftAsync(postId, kind, AccountOf(user), ct));
+
+    // A topic moderator pins a post in their topic (E11-09, ADR-0186); a platform moderator in any topic.
+    private static async Task<IResult> PinAsync(
+        Guid postId, bool pinned, ClaimsPrincipal user, PostSanctions sanctions, TopicAccess access,
+        CancellationToken ct) =>
+        await access.AllowsAsync(user, Permissions.TopicPostsPin, postId, lifting: false, ct)
+            ? Answer(await sanctions.PinInTopicAsync(postId, pinned, AccountOf(user), ct))
+            : NotTopicStaff();
+
+    private static IResult NotTopicStaff() => ApiProblems.Forbidden(
+        NotTopicStaffCode, "Only a moderator of the post's topic, or of the platform, does this.");
 
     private static async Task<IResult> PurgeAsync(
         Guid postId, SanctionRequest request, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct)

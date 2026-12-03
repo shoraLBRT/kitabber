@@ -154,6 +154,52 @@ public sealed class PostSanctions(
     }
 
     /// <summary>
+    /// Pins the published post at the top of its topic (<paramref name="pinned"/> <c>true</c>), taking the pin off the
+    /// one pinned there before, or takes its pin off (E11-09, ADR-0186). The journal line and the change of the post are
+    /// saved in one transaction, as a sanction is; a post already as asked is left alone and journaled once.
+    /// </summary>
+    public async Task<SanctionOutcome> PinInTopicAsync(Guid postId, bool pinned, Guid moderator, CancellationToken ct)
+    {
+        var post = await posts.FindAsync(postId, ct);
+        if (post is null)
+        {
+            return SanctionOutcome.PostNotFound;
+        }
+
+        if (post.Deleted)
+        {
+            return SanctionOutcome.PostDeleted;
+        }
+
+        if ((await blogs.FindAsync(post.BlogId, ct))?.Kind != BlogKind.Topic)
+        {
+            return SanctionOutcome.NotInTopic;
+        }
+
+        if (pinned && !post.Published)
+        {
+            return SanctionOutcome.NotApplicable;
+        }
+
+        if (post.Pinned == pinned)
+        {
+            return SanctionOutcome.Done;
+        }
+
+        var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        db.Journal.Add(JournalEntry.OfTopicPin(post.Id, post.AuthorAccountId, post.BlogId, pinned, moderator, now));
+        await db.SaveChangesAsync(ct);
+        if (!await posts.PinAsync(postId, pinned, ct))
+        {
+            return SanctionOutcome.NotApplicable;
+        }
+
+        await transaction.CommitAsync(ct);
+        return SanctionOutcome.Done;
+    }
+
+    /// <summary>
     /// Erases the post for good (an admin's right): the sanctions that hold on it end with it, the journal keeps the
     /// purge, and the author is told.
     /// </summary>
