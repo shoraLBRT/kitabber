@@ -203,9 +203,12 @@ public sealed class JournalEntry
             ActorAccountId = actor,
             Action = action,
             Kind = ReviewKind(item.ContentKind),
-            PostId = item.PostId,
+            // An image (E15-19, ADR-0187) belongs to no post; its rejection is for explicit content, not spam.
+            PostId = item.PostId == Guid.Empty ? null : item.PostId,
             AuthorAccountId = item.AuthorAccountId,
-            Reason = action is JournalAction.Rejected or JournalAction.Hidden ? "spam" : null,
+            Reason = action is JournalAction.Rejected or JournalAction.Hidden
+                ? item.ContentKind == Contracts.SpamContentKinds.Image ? "explicit" : "spam"
+                : null,
             SanctionId = item.Id,
         };
     }

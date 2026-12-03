@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using Platform.Http;
 using Platform.Http.Problems;
+using Platform.Modules.Media.ImageChecks;
 using Platform.Modules.Media.Storage;
 
 namespace Platform.Modules.Media.Loops;
@@ -43,6 +44,8 @@ public sealed class LoopEndpoints : IApiEndpoints
 
         var loop = await db.Loops.AsNoTracking()
             .Where(l => l.FileId == id && l.Status == LoopStatus.Ready)
+            // The loop of an image held or rejected after the check for explicit content (ADR-0187) is not served.
+            .Where(l => !db.Files.Any(f => f.Id == l.FileId && (f.ImageCheck == ImageCheckStatus.Held || f.ImageCheck == ImageCheckStatus.Rejected)))
             .Select(l => new { l.OutputKey, l.Mp4Size, l.WebmSize, l.UpdatedAt })
             .SingleOrDefaultAsync(ct);
         var size = name == GifVideoJob.WebmFileName ? loop?.WebmSize : loop?.Mp4Size;

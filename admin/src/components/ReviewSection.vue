@@ -6,6 +6,8 @@
 // queue, and the next item opens. Everything works from the keyboard: J/K or the arrows move, A/H/D ask, Enter
 // confirms, Esc cancels. On a phone the item takes the list's place. Flagged content (#540, ADR-0181) is visible
 // meanwhile: «Одобрить» just closes the item, and a flagged comment is deleted or approved, never hidden.
+// An image the classifier held (E15-19, ADR-0187) shows the API's re-encoded copy; it is approved or deleted, never
+// hidden.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
 import {
@@ -41,6 +43,7 @@ const confirmButton = ref<HTMLButtonElement | null>(null)
 
 const item = computed(() => items.value?.find((i) => i.id === selected.value))
 const text = computed(() => (card.value?.item.id === selected.value ? card.value.text : item.value?.excerpt))
+const image = computed(() => (card.value?.item.id === selected.value ? card.value.image : null))
 const author = computed(() => (card.value?.item.id === selected.value ? card.value.author : null))
 const pace = computed(() => {
   const s = stats.value
@@ -55,7 +58,7 @@ const pace = computed(() => {
     .join(' · ')
 })
 const canSeeUsers = computed(() => props.permissions.includes('accounts.view'))
-const kinds: Record<string, string> = { post: 'Пост', comment: 'Комментарий' }
+const kinds: Record<string, string> = { post: 'Пост', comment: 'Комментарий', image: 'Изображение' }
 const kindOf = (i: ReviewItem) => kinds[i.contentKind] ?? i.contentKind
 const short = (value: string) => (value.length > 140 ? `${value.slice(0, 140).trimEnd()}…` : value)
 const banTitle = (kind: string) => banKinds.find((k) => k.kind === kind)?.title ?? kind
@@ -68,9 +71,18 @@ const decisions: { decision: Decision; title: string; key: string }[] = [
 const decisionTitle = (d: Decision) => decisions.find((x) => x.decision === d)!.title
 const flagged = (i: ReviewItem) => i.held === false
 const available = (i: ReviewItem) =>
-  decisions.filter((d) => !(d.decision === 'hide' && flagged(i) && i.contentKind === 'comment'))
+  decisions.filter(
+    (d) =>
+      !(d.decision === 'hide' && ((flagged(i) && i.contentKind === 'comment') || i.contentKind === 'image')),
+  )
 
 function question(current: ReviewItem, decision: Decision): string {
+  // An image the classifier held (E15-19, ADR-0187) is hidden already: it is shown again or removed.
+  if (current.contentKind === 'image') {
+    return decision === 'approve'
+      ? 'Одобрить: изображение снова увидят читатели?'
+      : 'Удалить: изображение будет удалено как откровенный контент?'
+  }
   const post = current.contentKind === 'post'
   if (decision === 'approve') {
     return flagged(current)
@@ -88,6 +100,8 @@ function question(current: ReviewItem, decision: Decision): string {
 }
 
 const done: Record<Decision, string> = { approve: 'одобрен и опубликован', hide: 'скрыт', reject: 'удалён' }
+// The image is neuter in Russian, and approving it shows it again rather than publishes it.
+const doneImage: Record<Decision, string> = { approve: 'одобрено', hide: 'скрыто', reject: 'удалено' }
 
 async function load(more = false) {
   busy.value = true
@@ -157,7 +171,9 @@ async function confirm(decision: Decision) {
   const following = items.value?.[Math.min(at, (items.value?.length ?? 0) - 1)]
   selected.value = null
   message.value = result.ok
-    ? `${kindOf(current)} ${decision === 'approve' && flagged(current) ? 'одобрен' : done[decision]}.`
+    ? current.contentKind === 'image'
+      ? `${kindOf(current)} ${doneImage[decision]}.`
+      : `${kindOf(current)} ${decision === 'approve' && flagged(current) ? 'одобрен' : done[decision]}.`
     : 'Этот элемент уже проверил другой модератор.'
   void loadStats()
   if (following) await open(following.id)
@@ -292,11 +308,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <li v-for="r in item.reasons" :key="r">{{ reasonTitle(r) }}</li>
             </ul>
           </dd>
-          <dt>Пост</dt>
-          <dd>
-            <code>{{ item.postId }}</code>
-          </dd>
+          <template v-if="item.contentKind !== 'image'">
+            <dt>Пост</dt>
+            <dd>
+              <code>{{ item.postId }}</code>
+            </dd>
+          </template>
         </dl>
+        <template v-if="item.contentKind === 'image'">
+          <h3 class="review__subtitle">Изображение</h3>
+          <!-- A copy re-encoded by the API as a data: address: the panel's policy allows no other image origin. -->
+          <img
+            v-if="image"
+            class="review__image"
+            data-testid="review-image"
+            :src="image"
+            alt="Изображение на проверке"
+          />
+          <p v-else class="review__muted">Изображение недоступно.</p>
+        </template>
         <h3 class="review__subtitle">Текст</h3>
         <!-- Text interpolation only: the text is escaped, never parsed as HTML. -->
         <p class="review__text" data-testid="review-text">{{ text }}</p>
@@ -468,6 +498,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .review__subtitle {
   margin: 0 0 var(--space-2);
   font-size: var(--font-size-md);
+}
+
+.review__image {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0 0 var(--space-5);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 .review__text {

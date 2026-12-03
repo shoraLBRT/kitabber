@@ -4131,6 +4131,7 @@ export interface components {
             item: components["schemas"]["ReviewItemView"];
             text: string;
             author: null | components["schemas"]["ReviewAuthorView"];
+            image?: null | string;
         };
         ReviewItemView: {
             /** Format: uuid */

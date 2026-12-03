@@ -426,6 +426,16 @@ namespace Platform.Modules.Media.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("file_name");
 
+                    b.Property<string>("ImageCheck")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("image_check");
+
+                    b.Property<DateTimeOffset?>("ImageCheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("image_checked_at");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -444,6 +454,10 @@ namespace Platform.Modules.Media.Migrations
                     b.Property<byte[]>("PreviewImage")
                         .HasColumnType("bytea")
                         .HasColumnName("preview_image");
+
+                    b.Property<double?>("RiskScore")
+                        .HasColumnType("double precision")
+                        .HasColumnName("risk_score");
 
                     b.Property<string>("Scan")
                         .IsRequired()

@@ -70,6 +70,42 @@ public static class ImagePreviews
     }
 
     /// <summary>
+    /// The image in <paramref name="content"/> (read from its current position) upright and scaled down to at most
+    /// <paramref name="side"/> pixels on its longer side, as a WebP of <paramref name="quality"/>; <c>null</c> when Skia
+    /// cannot decode it. The moderator sees a held image so (E15-19, ADR-0187): re-encoded, never the uploaded bytes.
+    /// </summary>
+    public static byte[]? Render(Stream content, int side, int quality)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentOutOfRangeException.ThrowIfLessThan(side, 1);
+        using var stream = new SKManagedStream(content, disposeManagedStream: false);
+        using var codec = SKCodec.Create(stream);
+        if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0)
+        {
+            return null;
+        }
+
+        using var decoded = Decode(codec, side);
+        if (decoded is null)
+        {
+            return null;
+        }
+
+        using var upright = Upright(decoded, codec.EncodedOrigin);
+        var bitmap = upright ?? decoded;
+        var scale = Math.Min(1.0, (double)side / Math.Max(bitmap.Width, bitmap.Height));
+        var info = new SKImageInfo(
+            Math.Max(1, (int)Math.Round(bitmap.Width * scale)),
+            Math.Max(1, (int)Math.Round(bitmap.Height * scale)),
+            SKColorType.Rgba8888,
+            SKAlphaType.Premul);
+        using var small = scale < 1 ? bitmap.Resize(info, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)) : null;
+        using var image = SKImage.FromBitmap(small ?? bitmap);
+        using var webp = image.Encode(SKEncodedImageFormat.Webp, quality);
+        return webp?.ToArray();
+    }
+
+    /// <summary>
     /// The average of <paramref name="pixels"/> (RGBA premultiplied by opacity, as Skia keeps them), weighted by
     /// opacity, as <c>#rrggbb</c>; a fully transparent picture is white.
     /// </summary>
@@ -94,11 +130,11 @@ public static class ImagePreviews
 
     private static int Channel(long sum, long weight) => Math.Clamp((int)Math.Round((double)sum / weight), 0, 255);
 
-    // The picture at about _decodeSide pixels where the codec can scale while decoding, else at full size.
-    private static SKBitmap? Decode(SKCodec codec)
+    // The picture at about side pixels where the codec can scale while decoding, else at full size.
+    private static SKBitmap? Decode(SKCodec codec, int side = _decodeSide)
     {
         var size = codec.Info.Size;
-        var scaled = codec.GetScaledDimensions(Math.Min(1f, (float)_decodeSide / Math.Max(size.Width, size.Height)));
+        var scaled = codec.GetScaledDimensions(Math.Min(1f, (float)side / Math.Max(size.Width, size.Height)));
         foreach (var dimensions in new[] { scaled, size }.Distinct())
         {
             if ((long)dimensions.Width * dimensions.Height > MaxDecodedPixels)

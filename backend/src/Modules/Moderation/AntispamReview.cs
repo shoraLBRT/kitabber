@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Platform.Modules.Comments.Contracts;
+using Platform.Modules.Media.Contracts;
 using Platform.Modules.Moderation.Contracts;
 
 namespace Platform.Modules.Moderation;
@@ -13,7 +14,7 @@ public enum ReviewOutcome
 
     /// <summary>
     /// The decision does not apply to the item: «Скрыть» of a comment only flagged (#540, ADR-0181), which is visible
-    /// and may have replies, so it is deleted instead.
+    /// and may have replies, so it is deleted instead; «Скрыть» of an image (E15-19, ADR-0187), which is already hidden.
     /// </summary>
     NotApplicable,
 }
@@ -50,7 +51,11 @@ public sealed record ReviewStats(
 /// </para>
 /// </summary>
 public sealed class AntispamReview(
-    ModerationDbContext db, PostSanctions sanctions, ICommentModeration comments, TimeProvider time)
+    ModerationDbContext db,
+    PostSanctions sanctions,
+    ICommentModeration comments,
+    IMediaModeration media,
+    TimeProvider time)
 {
     /// <summary>
     /// The items of <paramref name="status"/> after <paramref name="after"/> (the moment and the id of the last item of
@@ -147,7 +152,8 @@ public sealed class AntispamReview(
             return ReviewOutcome.NotFound;
         }
 
-        if (status == ReviewStatuses.Hidden && item.ContentKind == SpamContentKinds.Comment && !item.Held)
+        if (status == ReviewStatuses.Hidden
+            && ((item.ContentKind == SpamContentKinds.Comment && !item.Held) || item.ContentKind == SpamContentKinds.Image))
         {
             return item.Status == ReviewStatuses.Pending ? ReviewOutcome.NotApplicable : ReviewOutcome.AlreadyDecided;
         }
@@ -193,6 +199,12 @@ public sealed class AntispamReview(
                 break;
             case (SpamContentKinds.Post, ReviewStatuses.Rejected):
                 await sanctions.PutAsync(item.ContentId, SanctionKinds.Deletion, "spam", null, moderator, ct);
+                break;
+            case (SpamContentKinds.Image, ReviewStatuses.Approved):
+                await media.ApproveImageAsync(item.ContentId, ct);
+                break;
+            case (SpamContentKinds.Image, ReviewStatuses.Rejected):
+                await media.RejectImageAsync(item.ContentId, ct);
                 break;
             case (SpamContentKinds.Post, ReviewStatuses.Hidden):
                 await sanctions.PutAsync(item.ContentId, SanctionKinds.Unpublishing, "spam", null, moderator, ct);

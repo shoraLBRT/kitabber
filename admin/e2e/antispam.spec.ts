@@ -98,6 +98,34 @@ test('модератор одобряет, скрывает и удаляет э
   expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined()
 })
 
+// E15-19 (ADR-0187): an image the classifier held shows the API's copy as a data: address under the panel's policy;
+// it has no post and is approved or deleted, never hidden.
+test('модератор видит изображение, скрытое классификатором, и одобряет его', async ({ page }) => {
+  const errors = await signInAs(page, 'moderator')
+
+  await nav(page).getByRole('link', { name: 'Проверка' }).click()
+  await page.getByRole('button', { name: 'Показать ещё' }).click()
+  await page
+    .getByTestId('review-list')
+    .getByRole('button', { name: /Изображение, оценка риска 0,93/ })
+    .click()
+  const item = page.getByTestId('review-item')
+  await expect(item.getByRole('heading', { name: 'Изображение на проверке' })).toBeVisible()
+  await expect(item).toContainText('Классификатор изображений')
+  await expect(item.getByTestId('review-image')).toHaveAttribute('src', /^data:image\//)
+  expect(await item.getByTestId('review-image').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
+  await expect(item.getByText('Пост', { exact: true })).toHaveCount(0)
+  await expect(item.getByRole('button', { name: 'Скрыть' })).toHaveCount(0)
+  await page.keyboard.press('KeyH')
+  await expect(item.getByRole('group', { name: 'Подтверждение' })).toHaveCount(0)
+  await item.getByRole('button', { name: 'Одобрить' }).click()
+  await expect(item).toContainText('Одобрить: изображение снова увидят читатели?')
+  await item.getByRole('button', { name: 'Да, одобрить' }).click()
+  await expect(page.getByRole('status')).toHaveText('Изображение одобрено.')
+  await noSideScroll(page)
+  expect(errors).toEqual([])
+})
+
 test('модератор переходит из очереди в карточку автора', async ({ page }) => {
   const errors = await signInAs(page, 'moderator')
 

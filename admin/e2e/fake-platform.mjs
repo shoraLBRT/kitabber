@@ -84,6 +84,9 @@ const memberCard = {
 // The review queue of a fresh sign-in (#537): a post and a comment held by the antispam, the post's text with markup
 // that must stay text, and enough items of filler for a second page (the panel asks for 20 a page).
 const post = '0195f3a0-0000-7000-8000-00000000b010'
+// The re-encoded copy of a held image the API sends (E15-19): a data: address, the only image origin besides the panel.
+const pixel =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
 function freshQueue() {
   const at = (minute) => `2026-11-30T08:${String(minute).padStart(2, '0')}:00Z`
   const item = (n, fields) => ({
@@ -114,7 +117,14 @@ function freshQueue() {
       authorAccountId: '00000000-0000-0000-0000-000000000000',
       held: false,
     }),
-    ...Array.from({ length: 20 }, (_, n) => item(n + 2)),
+    ...Array.from({ length: 19 }, (_, n) => item(n + 2)),
+    // An image the classifier held (E15-19): it belongs to no post, and it is approved or deleted, never hidden.
+    item(21, {
+      contentKind: 'image',
+      postId: '00000000-0000-0000-0000-000000000000',
+      excerpt: 'Изображение, оценка риска 0,93',
+      reasons: ['image_risk'],
+    }),
   ]
 }
 
@@ -427,6 +437,7 @@ function antispam(request, url, response, who) {
     return reply(200, {
       item,
       text: item.contentKind === 'post' ? `${item.excerpt}\n\nПолный текст поста до конца.` : item.excerpt,
+      image: item.contentKind === 'image' ? pixel : null,
       author: guest
         ? null
         : {
@@ -452,7 +463,10 @@ function antispam(request, url, response, who) {
     if (item.status !== 'pending') {
       return reply(409, { title: 'Conflict', status: 409, code: 'moderation.review_decided' })
     }
-    if (decision[2] === 'hide' && item.contentKind === 'comment' && !item.held) {
+    if (
+      decision[2] === 'hide' &&
+      ((item.contentKind === 'comment' && !item.held) || item.contentKind === 'image')
+    ) {
       return reply(409, { title: 'Conflict', status: 409, code: 'moderation.review_not_applicable' })
     }
     item.status = { approve: 'approved', hide: 'hidden', reject: 'rejected' }[decision[2]]

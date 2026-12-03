@@ -6,6 +6,7 @@ using Platform.Http.Pagination;
 using Platform.Http.Problems;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Identity.Contracts;
+using Platform.Modules.Media.Contracts;
 using Platform.Modules.Moderation.Contracts;
 
 namespace Platform.Modules.Moderation;
@@ -65,7 +66,12 @@ public sealed record ReviewAuthorView(
 /// markup to render.
 /// </param>
 /// <param name="Author">The author's context; <c>null</c> for a guest comment, which has no account.</param>
-public sealed record ReviewItemCardView(ReviewItemView Item, string Text, ReviewAuthorView? Author);
+/// <param name="Image">
+/// The image of an item of the kind <c>image</c> (E15-19, ADR-0187), held or not, for the moderator only: a
+/// <c>data:image/webp</c> address of a scaled-down copy. <c>null</c> for other items and for an image that is
+/// gone or cannot be decoded.
+/// </param>
+public sealed record ReviewItemCardView(ReviewItemView Item, string Text, ReviewAuthorView? Author, string? Image = null);
 
 /// <summary>An entry of a list of the antispam.</summary>
 /// <param name="Id">The entry.</param>
@@ -260,6 +266,7 @@ public static class AntispamEndpoints
         IBlogDirectory blogs,
         AccountBans bans,
         PostSanctions sanctions,
+        IMediaModeration media,
         CancellationToken ct)
     {
         if (await queue.FindAsync(id, ct) is not { } item)
@@ -273,6 +280,7 @@ public static class AntispamEndpoints
             return TypedResults.Ok(new ReviewItemCardView(View(item), text, null));
         }
 
+        var image = item.ContentKind == SpamContentKinds.Image ? await media.ReviewImageAsync(item.ContentId, ct) : null;
         var author = item.AuthorAccountId;
         var account = (await directory.FindAsync([author], ct)).SingleOrDefault();
         var cards = await blogs.CardsAsync([], [author], ct);
@@ -289,7 +297,8 @@ public static class AntispamEndpoints
                 card is null ? null : new AccountProfileView(card.Id, card.Name, card.Nickname, card.AvatarSources),
                 [.. holding.Select(b => b.Kind).Distinct().Order(StringComparer.Ordinal)],
                 [.. journal.Select(ModerationEndpoints.View)],
-                tally)));
+                tally),
+            image));
     }
 
     private static async Task<IResult> StatsAsync(int? days, AntispamReview queue, CancellationToken ct)
@@ -315,7 +324,7 @@ public static class AntispamEndpoints
         ReviewOutcome.Done => TypedResults.NoContent(),
         ReviewOutcome.NotFound => ApiProblems.NotFound(ReviewNotFoundCode, "There is no such item in the review queue."),
         ReviewOutcome.NotApplicable => ApiProblems.Conflict(
-            ReviewNotApplicableCode, "A flagged comment is visible: it is deleted, not hidden."),
+            ReviewNotApplicableCode, "The item cannot be hidden: a flagged comment is deleted, an image is approved or rejected."),
         _ => ApiProblems.Conflict(ReviewDecidedCode, "The item was decided already."),
     };
 
