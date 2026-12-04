@@ -7,6 +7,7 @@ using Platform.Http;
 using Platform.Http.RateLimiting;
 using Platform.Messaging;
 using Platform.Modules.Media.Attachments;
+using Platform.Modules.Media.Cleanup;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Media.Gifs;
 using Platform.Modules.Media.ImageChecks;
@@ -203,6 +204,11 @@ public static class MediaModule
         {
             services.TryAddSingleton<IImageClassifier, OffImageClassifier>();
         }
+
+        // The cleanup of unused files (ADR-0193): the modules that name files register their IMediaReferences.
+        services.TryAddSingleton(_ => MediaCleanupSettings.Read(configuration));
+        services.AddScoped<MediaCleanup>();
+        services.AddHostedService<MediaCleanupService>();
 
         services.AddPlatformRealtimePublisher(configuration);
         return services;

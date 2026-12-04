@@ -35,6 +35,29 @@ public sealed class S3ObjectStorageTests(MinioFixture minio)
     }
 
     [Fact]
+    public async Task AFolderIsRemovedWholeAndTheRestStays()
+    {
+        using var storage = Create($"media-{Guid.NewGuid():N}");
+        var folder = StorageKeys.NewVideo();
+        var keys = new[] { folder + "/master.m3u8", folder + "/720/index.m3u8", folder + "/720/0.ts" };
+        var other = folder + "x/master.m3u8";
+        foreach (var key in keys.Append(other))
+        {
+            await storage.PutAsync(key, new MemoryStream([1, 2, 3]), "application/octet-stream", Ct);
+        }
+
+        await storage.DeleteFolderAsync(folder, Ct);
+        await storage.DeleteFolderAsync(folder, Ct);
+
+        foreach (var key in keys)
+        {
+            Assert.Null(await storage.FindAsync(key, Ct));
+        }
+
+        Assert.NotNull(await storage.FindAsync(other, Ct));
+    }
+
+    [Fact]
     public async Task SecondStorageOnTheSameBucketFindsItReady()
     {
         var bucket = $"media-{Guid.NewGuid():N}";

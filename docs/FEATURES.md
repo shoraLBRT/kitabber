@@ -1929,6 +1929,15 @@
   `tests/appeals/appeals.spec.ts`, `NotificationList.spec.ts`, `e2e/appeals.spec.ts`, админка `tests/appeals.spec.ts`,
   `tests/access.spec.ts`, `tests/journal.spec.ts`, `e2e/appeals.spec.ts`. Не сделано: обжалование решений очереди
   проверки по комментариям и изображениям.
+- Очистка неиспользуемых файлов (E06-13, #182, [ADR-0193](adr/0193-unused-media-cleanup.md), FR-MEDIA, предложено):
+  контракт `IMediaReferences` в Media.Contracts — реализации в хосте воркеров: `PostMediaReferences` (обложки постов и
+  версий, любые строки документов и версий через `jsonb_path_query`), `CommentMediaReferences` (вложения),
+  `BlogMediaReferences` (аватары, обложки); картинки карточек ссылок Media проверяет сам. `MediaCleanup` (пачки по 500,
+  сессионная advisory-блокировка) удаляет файлы старше `Media:Cleanup:RetentionDays` (30) без ссылок, кроме `Held` и
+  `Rejected`: оригинал, папки видео и петли (`IObjectStorage.DeleteFolderAsync`), затем строку; `MediaCleanupService`
+  раз в `Media:Cleanup:IntervalHours` (24, `0` — выкл.); сухой прогон — `Media:Cleanup:DryRun=true`. Тесты:
+  `MediaCleanupTests`, `S3ObjectStorageTests`. Не сделано: индекс ссылок вместо просмотра документов постов (по росту
+  объёма).
 - Журнал действий модераторов (E15-13, #177, [ADR-0189](adr/0189-moderation-journal.md), FR-MOD, предложено):
   `GET /api/v1/moderation/journal` (`audit.read`) фильтрует по `actorId`, `action`, `kind`, периоду `from`/`to` и
   читает страницами старше строки `before` (`JournalSearch` в Moderation); неверный фильтр — `400` по параметру.

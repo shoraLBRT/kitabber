@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Platform.Configuration;
+using Platform.Modules.Media.Cleanup;
 using Platform.Modules.Media.ImageChecks;
 using Platform.Modules.Media.Images;
 using Platform.Modules.Media.LinkPreviews;
@@ -133,6 +134,19 @@ public static class MediaSettings
         new(ImageCheckThresholdKey, "score from 0 to 1 from which an image is hidden until a moderator decides, for example 0.8")
         {
             Default = ImageCheckSettings.DefaultThreshold.ToString(CultureInfo.InvariantCulture),
+        },
+        new(MediaCleanupSettings.IntervalHoursKey, $"hours between cleanups of unused files, 0 to {MediaCleanupSettings.MaxIntervalHours}; 0 turns them off on this instance")
+        {
+            Default = MediaCleanupSettings.DefaultIntervalHours.ToString(CultureInfo.InvariantCulture),
+        },
+        new(MediaCleanupSettings.RetentionDaysKey, $"days an unused file is kept before the cleanup removes it, 1 to {MediaCleanupSettings.MaxRetentionDays}")
+        {
+            Default = MediaCleanupSettings.DefaultRetentionDays.ToString(CultureInfo.InvariantCulture),
+        },
+        new(MediaCleanupSettings.DryRunKey, "true: the cleanup of unused files only logs what it would remove")
+        {
+            Default = "false",
+            AllowedValues = ["true", "false"],
         },
     ];
 
