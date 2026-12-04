@@ -232,7 +232,7 @@ public sealed class ModerationEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("UnpinTopicPost")
             .WithSummary("Takes the pin off a post at the top of its topic and journals it");
-        // The editorial staff (E07-14, ADR-0194): the mark В«РјР°С‚РµСЂРёР°Р» СЂРµРґР°РєС†РёРёВ» and the pin on the main feeds.
+        // The editorial staff (E07-14, ADR-0194): the mark «материал редакции» and the pin on the main feeds.
         foreach (var (path, permission, on, name, summary) in _editorialRoutes)
         {
             var route = on

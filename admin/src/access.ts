@@ -12,6 +12,7 @@ export type SectionId =
   | 'dictionaries'
   | 'pages'
   | 'legal'
+  | 'editorial'
   | 'journal'
 
 export interface Section {
@@ -52,6 +53,8 @@ export const sections: readonly Section[] = [
   { id: 'pages', title: 'Страницы', permissions: ['settings.manage'] },
   // Posts blocked on a request of an authority, with the ground (#179, ADR-0191): an admin's.
   { id: 'legal', title: 'Требования закона', permissions: ['posts.legal.block'] },
+  // The materials of the platform and the pin on the main feeds (#183, ADR-0194): the editorial staff's.
+  { id: 'editorial', title: 'Редакция', permissions: ['editorial.publish', 'home.pin'] },
   { id: 'journal', title: 'Журнал', permissions: ['audit.read'] },
 ]
 

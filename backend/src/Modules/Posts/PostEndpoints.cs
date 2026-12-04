@@ -152,7 +152,7 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// <paramref name="UnderReview"/>, for its author alone.
 /// </param>
 /// <param name="Editorial">
-/// The post is a material of the platform, В«РјР°С‚РµСЂРёР°Р» СЂРµРґР°РєС†РёРёВ» (E07-14, ADR-0194): its card and page say so.
+/// The post is a material of the platform, «материал редакции» (E07-14, ADR-0194): its card and page say so.
 /// </param>
 /// <param name="HomePinned">
 /// The editorial staff pinned the post at the top of the main feeds (E07-14, ADR-0194); those feeds show it first.

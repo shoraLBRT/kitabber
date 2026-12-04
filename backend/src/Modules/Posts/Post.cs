@@ -115,13 +115,13 @@ public sealed class Post
     public DateTimeOffset? PinnedAt { get; private set; }
 
     /// <summary>
-    /// When the editorial staff marked the post a material of the platform, В«РјР°С‚РµСЂРёР°Р» СЂРµРґР°РєС†РёРёВ» (E07-14, ADR-0194);
+    /// When the editorial staff marked the post a material of the platform, «материал редакции» (E07-14, ADR-0194);
     /// <c>null</c> for an ordinary post. The mark stays while the post is taken off and back.
     /// </summary>
     public DateTimeOffset? EditorialAt { get; private set; }
 
     /// <summary>
-    /// When the editorial staff pinned the post at the top of the main feeds, В«РЎРІРµР¶РµРµВ» and В«РџРѕРїСѓР»СЏСЂРЅРѕРµВ» (E07-14,
+    /// When the editorial staff pinned the post at the top of the main feeds, «Свежее» and «Популярное» (E07-14,
     /// ADR-0194); <c>null</c> when it is not. One post is pinned there at a time; taking the post off or deleting it takes
     /// the pin off.
     /// </summary>

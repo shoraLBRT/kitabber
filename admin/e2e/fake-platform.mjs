@@ -35,6 +35,12 @@ const accounts = {
     roles: ['moderator'],
     permissions: moderatorRights,
   },
+  // The editorial staff (#183, ADR-0194): a moderator's rights and the editor's own.
+  editor: {
+    id: '0195f3a0-0000-7000-8000-0000000000a4',
+    roles: ['moderator', 'editor'],
+    permissions: [...moderatorRights, 'editorial.publish', 'home.pin'],
+  },
   admin: {
     id: '0195f3a0-0000-7000-8000-0000000000a3',
     roles: ['admin'],
@@ -423,6 +429,65 @@ function legalBlocks(request, url, response, who) {
   return true
 }
 
+// The materials of the platform and the pin on the main feeds (#183, ADR-0194), as the real API answers them: every
+// change is a line of the journal; a new pin replaces the previous one; the list gives the pinned post first.
+function editorial(request, url, response, who) {
+  const path = url.pathname
+  const one = path.match(/^\/api\/v1\/moderation\/posts\/([^/]+)\/(editorial|home-pin)$/)
+  if (path !== '/api/v1/moderation/editorial' && !one) return false
+  const right = one?.[2] === 'home-pin' ? 'home.pin' : 'editorial.publish'
+  if (!who.permissions.includes(right)) {
+    json(response, 403, { title: 'Forbidden', status: 403 })
+    return true
+  }
+  const { editorial: posts, journal: lines } = who.state
+  if (!one) {
+    const pinned = posts.filter((p) => p.homePinnedAt)
+    const marked = posts.filter((p) => p.editorialAt && !p.homePinnedAt)
+    json(response, 200, [...pinned, ...marked])
+    return true
+  }
+  const [, postId, what] = one
+  const on = request.method === 'PUT'
+  const field = what === 'home-pin' ? 'homePinnedAt' : 'editorialAt'
+  let post = posts.find((p) => p.id === postId)
+  if (!post) {
+    post = {
+      id: postId,
+      blogId: '0195f3a0-0000-7000-8000-00000000d001',
+      authorAccountId: accounts.user.id,
+      title: `Пост ${posts.length + 1}`,
+      published: true,
+      editorialAt: null,
+      homePinnedAt: null,
+    }
+    posts.push(post)
+  }
+  if (Boolean(post[field]) !== on) {
+    if (on && field === 'homePinnedAt') posts.forEach((p) => (p.homePinnedAt = null))
+    post[field] = on ? '2026-12-04T09:15:00Z' : null
+    lines.unshift({
+      id: 1000 + lines.length,
+      at: '2026-12-04T09:15:00Z',
+      actorAccountId: who.id,
+      action: on ? 'applied' : 'lifted',
+      kind: what === 'home-pin' ? 'home_pin' : 'editorial',
+      postId,
+      authorAccountId: accounts.user.id,
+      reason: null,
+      note: null,
+      sanctionId: null,
+      until: null,
+      topicId: null,
+      authority: null,
+      document: null,
+    })
+  }
+  response.writeHead(204)
+  response.end()
+  return true
+}
+
 function freshLists() {
   const list = (name, action, entries = [], builtIn = []) => ({ list: name, action, entries, builtIn })
   return [
@@ -506,6 +571,7 @@ function authorize(request, url, response) {
       reactions: freshReactions(),
       pages: freshPages(),
       legalBlocks: [],
+      editorial: [],
       appeals: freshAppeals(),
       journal: [],
     },
@@ -867,6 +933,7 @@ function api(request, url, response) {
   if (topicsAndDictionaries(request, url, response, who)) return
   if (staticPages(request, url, response, who)) return
   if (legalBlocks(request, url, response, who)) return
+  if (editorial(request, url, response, who)) return
   if (appeals(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'

@@ -12,6 +12,7 @@ import {
   Scale,
   ScrollText,
   ShieldAlert,
+  Newspaper,
   ShieldBan,
   Users,
 } from 'lucide-vue-next'
@@ -22,6 +23,7 @@ import PagesSection from './PagesSection.vue'
 import TopicsSection from './TopicsSection.vue'
 import JournalSection from './JournalSection.vue'
 import LegalBlocksSection from './LegalBlocksSection.vue'
+import EditorialSection from './EditorialSection.vue'
 import ReviewSection from './ReviewSection.vue'
 import AppealsSection from './AppealsSection.vue'
 import UsersSection from './UsersSection.vue'
@@ -46,6 +48,7 @@ const icons = {
   dictionaries: BookOpen,
   pages: FileText,
   legal: Landmark,
+  editorial: Newspaper,
   journal: ScrollText,
 } satisfies Record<SectionId, unknown>
 const nav = computed(() => visibleSections(props.permissions))
@@ -97,6 +100,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
       <DictionariesSection v-else-if="current.id === 'dictionaries'" :api="api" />
       <PagesSection v-else-if="current.id === 'pages'" :api="api" />
       <LegalBlocksSection v-else-if="current.id === 'legal'" :api="api" />
+      <EditorialSection v-else-if="current.id === 'editorial'" :api="api" />
       <p v-else class="shell__placeholder" :data-issue="current.issue">
         Раздел появится в следующих версиях панели.
       </p>

@@ -42,7 +42,7 @@ describe('access to the panel', () => {
   it('shows each section only to the rights that open it', () => {
     expect(ids(visibleSections(user))).toEqual([])
     expect(ids(visibleSections(moderator))).toEqual(['moderation', 'review', 'appeals', 'users'])
-    expect(ids(visibleSections(editor))).toEqual(['moderation', 'review', 'appeals', 'users'])
+    expect(ids(visibleSections(editor))).toEqual(['moderation', 'review', 'appeals', 'users', 'editorial'])
     expect(ids(visibleSections(admin))).toEqual([
       'moderation',
       'review',
@@ -53,12 +53,14 @@ describe('access to the panel', () => {
       'dictionaries',
       'pages',
       'legal',
+      'editorial',
       'journal',
     ])
     expect(ids(visibleSections(['review.queue']))).toEqual(['review'])
     expect(ids(visibleSections(['audit.read']))).toEqual(['journal'])
     expect(ids(visibleSections(['settings.manage']))).toEqual(['pages'])
     expect(ids(visibleSections(['posts.legal.block']))).toEqual(['legal'])
+    expect(ids(visibleSections(['home.pin']))).toEqual(['editorial'])
     expect(ids(visibleSections(['reports.handle']))).toEqual(['moderation', 'appeals'])
   })
 
@@ -125,6 +127,7 @@ describe('AppShell', () => {
       'Справочники',
       'Страницы',
       'Требования закона',
+      'Редакция',
       'Журнал',
     ])
     expect(wrapper.find('nav a[aria-current="page"]').text()).toBe('Журнал')
