@@ -1904,6 +1904,17 @@
   `ModerationApiTests`, `AntispamApiTests`, `NotificationRulesTests`, `NotificationGenerationTests`,
   `NotificationViewRulesTests`, `NotificationList.spec.ts`. Не сделано: уведомление заявителя жалобы (ждёт #159,
   #161); номера пунктов — по рамке content-policy.md до правил сообщества (#158).
+- Скрытие по требованию закона (E15-07, #179, [ADR-0191](adr/0191-legal-block.md), FR-MOD, предложено): санкция
+  `legal_block` (право `posts.legal.block`, только админ) с основанием — `authority` (кто потребовал) и `document`
+  (номер, дата, ссылка) в `moderation.sanctions` и строке журнала (миграция `AddLegalBlockGround`); причина всегда
+  `illegal`. API: `POST`/`DELETE /api/v1/moderation/posts/{postId}/legal-block`, `GET /moderation/legal-blocks`.
+  Контракт `ILegalBlocks`: `GET /posts/{id}` отвечает всем, и автору, `451 posts.legal_block` с `authority` и `since`;
+  ленты (`ModerationFeedExclusions`) и поиск (`IHeldContent.HeldPostsAsync`) исключают пост. Автору — `PostSanctioned`
+  с «Требование: кто, документ.». Сайт: SSR 451 и заглушка «Материал недоступен», строки уведомлений. Админка: раздел
+  «Требования закона» (форма по ссылке или id, список с «Снять»), основание в «Журнале». Тесты: `LegalBlockApiTests`,
+  `ModerationRulesTests`, `tests/post/posts.spec.ts`, `e2e/legal-block.spec.ts`, админка `tests/legal-blocks.spec.ts`,
+  `e2e/legal-blocks.spec.ts`. Не сделано: комментарии к заблокированному посту и его карточка в чужом посте по прямому
+  адресу API не скрыты (#563); блокировка комментария, блога, изображения.
 - Журнал действий модераторов (E15-13, #177, [ADR-0189](adr/0189-moderation-journal.md), FR-MOD, предложено):
   `GET /api/v1/moderation/journal` (`audit.read`) фильтрует по `actorId`, `action`, `kind`, периоду `from`/`to` и
   читает страницами старше строки `before` (`JournalSearch` в Moderation); неверный фильтр — `400` по параметру.

@@ -23,8 +23,8 @@ namespace Platform.Modules.Moderation.IntegrationTests;
 /// </summary>
 public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<ModerationApi>, IAsyncLifetime
 {
-    private const string Authority = "Роскомнадзор";
-    private const string Document = "Требование № 123-45 от 01.12.2026";
+    private const string _authority = "Роскомнадзор";
+    private const string _document = "Требование № 123-45 от 01.12.2026";
 
     private HttpClient _client = null!;
     private Guid _author;
@@ -58,11 +58,11 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
     {
         var id = await PublishedAsync();
 
-        using (var put = await BlockAsync(id, _admin, Authority, Document, "  Решение суда  "))
+        using (var put = await BlockAsync(id, _admin, _authority, _document, "  Решение суда  "))
         {
             Assert.Equal(HttpStatusCode.Created, put.StatusCode);
             var sanction = await put.Content.ReadFromJsonAsync<JsonElement>(Ct);
-            Assert.Equal(("legal_block", "illegal", Authority, Document, "Решение суда"), (
+            Assert.Equal(("legal_block", "illegal", _authority, _document, "Решение суда"), (
                 sanction.GetProperty("kind").GetString(),
                 sanction.GetProperty("reason").GetString(),
                 sanction.GetProperty("authority").GetString(),
@@ -75,7 +75,7 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
             using var read = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{id}", reader);
             Assert.Equal(HttpStatusCode.UnavailableForLegalReasons, read.StatusCode);
             var problem = await read.Content.ReadFromJsonAsync<JsonElement>(Ct);
-            Assert.Equal((PostEndpoints.LegalBlockCode, Authority), (
+            Assert.Equal((PostEndpoints.LegalBlockCode, _authority), (
                 problem.GetProperty("code").GetString(), problem.GetProperty("authority").GetString()));
             // The placeholder names who asked, not the document: that stays in the journal.
             Assert.DoesNotContain("123-45", await read.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
@@ -89,7 +89,7 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
                 .GetProperty("postId").GetGuid());
         }
 
-        using (var again = await BlockAsync(id, _admin, Authority, Document))
+        using (var again = await BlockAsync(id, _admin, _authority, _document))
         {
             Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         }
@@ -116,7 +116,7 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
     public async Task TheGroundIsWrittenToTheJournal()
     {
         var id = await PublishedAsync();
-        (await BlockAsync(id, _admin, Authority, Document)).Dispose();
+        (await BlockAsync(id, _admin, _authority, _document)).Dispose();
         (await SendAsync(HttpMethod.Delete, BlockPath(id), _admin)).Dispose();
 
         using var response = await SendAsync(
@@ -126,7 +126,7 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
         var journal = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray().ToList();
         Assert.Equal(["lifted", "applied"], journal.Select(e => e.GetProperty("action").GetString()));
         var applied = journal[1];
-        Assert.Equal((_admin, _author, "illegal", Authority, Document), (
+        Assert.Equal((_admin, _author, "illegal", _authority, _document), (
             applied.GetProperty("actorAccountId").GetGuid(),
             applied.GetProperty("authorAccountId").GetGuid(),
             applied.GetProperty("reason").GetString(),
@@ -145,7 +145,7 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
             (_moderator, HttpStatusCode.Forbidden),
         })
         {
-            using var put = await BlockAsync(id, account, Authority, Document);
+            using var put = await BlockAsync(id, account, _authority, _document);
             Assert.Equal(status, put.StatusCode);
             using var lift = await SendAsync(HttpMethod.Delete, BlockPath(id), account);
             Assert.Equal(status, lift.StatusCode);
@@ -157,7 +157,7 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
         using var missing = await SendAsync(HttpMethod.Delete, BlockPath(id), _admin);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        using var none = await BlockAsync(Guid.CreateVersion7(), _admin, Authority, Document);
+        using var none = await BlockAsync(Guid.CreateVersion7(), _admin, _authority, _document);
         Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
     }
 
@@ -191,7 +191,7 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
         try
         {
             var id = await PublishedAsync();
-            (await BlockAsync(id, _admin, Authority, Document)).Dispose();
+            (await BlockAsync(id, _admin, _authority, _document)).Dispose();
 
             var deadline = DateTime.UtcNow.AddSeconds(30);
             while (sanctioned.IsEmpty && DateTime.UtcNow < deadline)
@@ -201,7 +201,7 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
 
             var put = Assert.Single(sanctioned);
             Assert.Equal(
-                (id, _author, "legal_block", "Запрещённое законом", $"Требование: {Authority}, {Document}.", "3"),
+                (id, _author, "legal_block", "Запрещённое законом", $"Требование: {_authority}, {_document}.", "3"),
                 (put.PostId, put.AuthorAccountId, put.Kind, put.Reason, put.Note, put.Rule));
         }
         finally

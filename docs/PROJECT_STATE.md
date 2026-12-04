@@ -1,6 +1,6 @@
 # Состояние проекта
 
-Обновляется в каждом PR. Последнее обновление: 4 декабря 2026 (#178, частично: нарушитель получает причину и пункт правил — пункт у причины санкции и бана, уведомление о комментарии и изображении, снятых в очереди проверки, ADR-0190; уведомление заявителя ждёт жалоб #159/#161).
+Обновляется в каждом PR. Последнее обновление: 4 декабря 2026 (#179: скрытие поста по требованию закона — санкция `legal_block` с основанием (кто потребовал, документ) в журнале, пост отвечает всем 451 с заглушкой, раздел «Требования закона» в админке, ADR-0191).
 
 ## Текущая веха
 
@@ -176,6 +176,7 @@
   - [ADR-0182](adr/0182-antivirus-and-photo-location.md): Антивирус и геоданные (#171): `IMalwareScanner` (`ClamAvScanner` — clamd `INSTREAM`, `FakeMalwareScanner` — EICAR), `ScanMediaFile` через outbox Media при каждой загрузке, `ScanMediaFileConsumer` в воркерах (3 попытки, затем `Unchecked`); `media_files.scan` (`Pending`/`Clean`/`Infected`/`Unchecked`, старые файлы — `Unchecked`); заражённый — оригинал удалён, `IMediaLibrary` его не находит, скачивание 404, событие `media.scan`; пока проверка идёт — `Cache-Control: no-store`; `LocationScrubber` обнуляет каталог GPS в EXIF и выбрасывает XMP у JPEG, PNG, WebP до сохранения; ClamAV — сервис `clamav` в `deploy/compose.stage.yaml` — предложено
   - [ADR-0186](adr/0186-topic-moderator-tools.md): Права модератора темы (#174): владелец и назначенные модераторы темы (`ITopicStaff` в Blogs.Contracts) убирают пост из своей темы санкцией `topic_removal` и закрепляют пост в теме `PUT`/`DELETE /api/v1/moderation/posts/{id}/topic-pin` (один на тему, через `IPostModeration.PinAsync`); проверка `TopicAccess` в Moderation: модератор платформы — везде, модератор темы — в своей и без общего бана, иначе 403 `moderation.not_topic_staff`; строки журнала `topic_removal` и `topic_pin` с `topic_id`; `GET /moderation/reasons` открыт вошедшим; автор не снимает закрепление в теме; клиент — пункты меню поста и `TopicRemoveDialog` — предложено
   - [ADR-0185](adr/0185-karma-and-thresholds.md): Карма и пороги действий (#173): карма — сумма рейтингов постов и комментариев автора в `reactions.karma`, пересчёт фоновым проходом `KarmaCalculator` в API раз в `Reactions:Karma:IntervalSeconds`; автор цели — в `reactions.ratings.author_account_id`; пороги `Reactions:Karma:Thresholds:*` через `IAccountKarma`, отказ 403 `karma.too_low` — принято
+  - [ADR-0191](adr/0191-legal-block.md): Скрытие по требованию закона (#179): санкция `legal_block` (право `posts.legal.block`, админ) с основанием `authority`/`document` в санкции и строке журнала; `ILegalBlocks` — `GET /posts/{id}` отвечает всем, и автору, `451 posts.legal_block` с `authority`; ленты и поиск исключают пост; автору — основание в уведомлении; админка «Требования закона» — предложено
   - [ADR-0190](adr/0190-moderation-notices.md): Уведомление нарушителя (#178, частично): у причины санкции пункт правил (`SanctionReason.Rule` — номер категории «Что запрещено» content-policy.md, у «Другое» нет), он едет в `PostSanctioned`/`AccountRestricted` и в `notifications.rule`; решение очереди по комментарию и изображению публикует `ContentRejected`, тип уведомления `moderation_content_rejected` от «Модерации»; модератор и источник очереди не раскрываются — предложено
   - [ADR-0189](adr/0189-moderation-journal.md): Журнал действий модераторов (#177): `GET /api/v1/moderation/journal` с `actorId`, `action`, `kind`, `from`/`to`, курсором `before` (номер строки) и `400` на неверный фильтр; правки справочника реакций — событие `ReactionSetEdited` (Reactions.Contracts) и строка `dictionary_entry`; роли, просмотры персональных данных и правки страниц остаются в своих неизменяемых журналах; «Журнал» админки — фильтры, «Ещё», фильтр по действовавшему — предложено
   - [ADR-0188](adr/0188-premoderation-of-new-accounts.md): Премодерация новичков (#176): Posts при первой публикации передаёт в `SpamCheckRequest.AuthorPostsBefore` число опубликованных постов автора; `SpamCheck` задерживает пост с причиной `premoderation`, пока прошедших (опубликованных минус ждущих в очереди) меньше `Moderation:Premoderation:FirstPosts` (3, 0 — выкл.); `IHeldContent.PostHoldAsync` (`None`/`Held`/`Premoderated`) — другим читателям 404, автору `PostView.premoderated` и заметка на сайте; одобрение оставляет `published_at`; чистая правка ждущего поста обновляет текст элемента очереди.
@@ -219,12 +220,12 @@
 
 | Набор | Число тестов |
 | --- | --- |
-| Сервер, модульные | 616 |
-| Сервер, интеграционные | 1799 |
-| Клиент, компонентные | 1749 |
-| Сквозные (в каждом из двух профилей) | 538 прогонов |
-| Админка, модульные и компонентные | 71 |
-| Админка, сквозные (в каждом из двух профилей) | 18 прогонов |
+| Сервер, модульные | 617 |
+| Сервер, интеграционные | 1804 |
+| Клиент, компонентные | 1750 |
+| Сквозные (в каждом из двух профилей) | 539 прогонов |
+| Админка, модульные и компонентные | 76 |
+| Админка, сквозные (в каждом из двух профилей) | 20 прогонов |
 
 Число не должно уменьшаться; уменьшение объясняется в PR. Раскладка по файлам и пояснения — в [TEST_BASELINE.md](TEST_BASELINE.md).
 
