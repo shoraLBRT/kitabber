@@ -467,6 +467,54 @@ const staticPages = {
 // test bans its own client address only: POST /__restrictions?client=<address> with the list the API would answer.
 const restrictions = new Map() // client address -> bans set by a test
 
+// The appeals of the signed-in account (E15-21, ADR-0192): GET /api/v1/moderation/appeals/mine answers one sanction
+// that holds on a post of the account, unpublished for spam, and POST /api/v1/moderation/appeals files its appeal once
+// per client address (a second one is 409). Who decides and what the outcome does is tested by the backend
+// (AppealApiTests) and the admin panel's e2e.
+const appealSanction = {
+  subject: 'sanction',
+  subjectId: 'a99ea100-0000-7000-8000-000000000001',
+  kind: 'unpublishing',
+  postId: 'a99ea100-0000-7000-8000-0000000000c1',
+  reason: 'spam',
+  reasonTitle: 'Спам и обман',
+  rule: '4',
+  note: 'Реклама',
+  until: null,
+  appliedAt: '2026-12-01T10:00:00Z',
+}
+const appeals = new Map() // client address -> the appeal filed
+
+function appealsRoute(request, response, body) {
+  if (!bearer(request)) return send(response, 401, { code: 'unauthorized' })
+  const client = clientOf(request)
+  if (request.method === 'GET')
+    return send(response, 200, [{ ...appealSanction, appeal: appeals.get(client) ?? null }])
+  const input = JSON.parse(body || '{}')
+  if (input.subjectId !== appealSanction.subjectId)
+    return send(response, 404, { status: 404, code: 'moderation.appeal_subject_not_found' })
+  if (appeals.has(client))
+    return send(response, 409, { status: 409, code: 'moderation.appeal_already_filed' })
+  const appeal = {
+    id: 'a99ea100-0000-7000-8000-0000000000d1',
+    subject: input.subject,
+    subjectId: input.subjectId,
+    kind: appealSanction.kind,
+    postId: appealSanction.postId,
+    reason: appealSanction.reason,
+    authorAccountId: owner,
+    text: String(input.text ?? '').trim(),
+    filedAt: new Date().toISOString(),
+    outcome: null,
+    answer: null,
+    decidedAt: null,
+    note: null,
+    until: null,
+  }
+  appeals.set(client, appeal)
+  return send(response, 201, appeal)
+}
+
 // The antispam's holds (E15-23a, ADR-0183): none by default. A test holds for its own client address only — POST
 // /__held?client=<address> with `{ posts: [ids], comments: [comment views], premoderated: [post ids] }` — and the API
 // marks them «на проверке» for their author alone (a premoderated post, ADR-0188, is not found by anyone else):
@@ -4121,6 +4169,10 @@ createServer(async (request, response) => {
       request.method === 'POST')
   )
     return moderateTopicPost(request, response, url)
+  if (url.pathname === '/api/v1/moderation/appeals/mine' && request.method === 'GET')
+    return appealsRoute(request, response, '')
+  if (url.pathname === '/api/v1/moderation/appeals' && request.method === 'POST')
+    return appealsRoute(request, response, await readBody(request))
   if (url.pathname === '/api/v1/moderation/me/restrictions' && request.method === 'GET')
     return bearer(request)
       ? send(response, 200, restrictions.get(clientOf(request)) ?? [])

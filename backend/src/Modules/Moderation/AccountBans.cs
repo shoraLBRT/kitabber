@@ -102,8 +102,12 @@ public sealed class AccountBans(
         return (BanOutcome.Done, ban);
     }
 
-    /// <summary>Lifts the ban <paramref name="kind"/> that holds on the account before its term.</summary>
-    public async Task<BanOutcome> LiftAsync(Guid accountId, string kind, Guid moderator, CancellationToken ct)
+    /// <summary>
+    /// Lifts the ban <paramref name="kind"/> that holds on the account before its term; <paramref name="notify"/>
+    /// <c>false</c> leaves the account's notification to the caller (an appeal overturned, ADR-0192).
+    /// </summary>
+    public async Task<BanOutcome> LiftAsync(
+        Guid accountId, string kind, Guid moderator, CancellationToken ct, bool notify = true)
     {
         if (await OutrankedAsync(accountId, moderator, ct) is { } refused)
         {
@@ -119,7 +123,11 @@ public sealed class AccountBans(
 
         ban.Lift(moderator, now);
         db.Journal.Add(JournalEntry.Of(ban, JournalAction.Lifted, moderator, now));
-        await outbox.Publish(new AccountRestrictionLifted(ban.Id, accountId, kind, now), ct);
+        if (notify)
+        {
+            await outbox.Publish(new AccountRestrictionLifted(ban.Id, accountId, kind, now), ct);
+        }
+
         await db.SaveChangesAsync(ct);
         await AccountRestrictions.ForgetAsync(cache, accountId, ct);
         return BanOutcome.Done;

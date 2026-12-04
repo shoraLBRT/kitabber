@@ -283,6 +283,82 @@ function staticPages(request, url, response, who) {
   return true
 }
 
+// The appeals that wait for the signed-in moderator (#180, ADR-0192): one of a post unpublished for spam, one of a ban.
+// A decision takes the appeal off the list and is a line of the journal; that the moderator who decided does not see
+// the appeal, and what the outcome lifts, is the backend's (AppealApiTests).
+const freshAppeals = () => [
+  {
+    id: '0195f3a0-0000-7000-8000-00000000ae01',
+    subject: 'sanction',
+    subjectId: '0195f3a0-0000-7000-8000-00000000ac01',
+    kind: 'unpublishing',
+    postId: '0195f3a0-0000-7000-8000-00000000ab01',
+    reason: 'spam',
+    authorAccountId: accounts.user.id,
+    text: 'Это обзор, а не реклама',
+    filedAt: '2026-12-04T08:00:00Z',
+    outcome: null,
+    answer: null,
+    decidedAt: null,
+    note: 'Реклама',
+    until: null,
+  },
+  {
+    id: '0195f3a0-0000-7000-8000-00000000ae02',
+    subject: 'ban',
+    subjectId: '0195f3a0-0000-7000-8000-00000000ac02',
+    kind: 'general',
+    postId: null,
+    reason: 'abuse',
+    authorAccountId: accounts.user.id,
+    text: 'Я никого не оскорблял',
+    filedAt: '2026-12-04T08:30:00Z',
+    outcome: null,
+    answer: null,
+    decidedAt: null,
+    note: null,
+    until: null,
+  },
+]
+
+function appeals(request, url, response, who) {
+  const path = url.pathname
+  const one = path.match(/^\/api\/v1\/moderation\/appeals\/([^/]+)\/decision$/)
+  if (path !== '/api/v1/moderation/appeals' && !one) return false
+  if (!who.permissions.includes('reports.handle')) {
+    json(response, 403, { title: 'Forbidden', status: 403 })
+    return true
+  }
+  const { appeals: waiting, journal: lines } = who.state
+  if (!one) {
+    json(response, 200, waiting)
+    return true
+  }
+  body(request, ({ outcome, answer }) => {
+    const index = waiting.findIndex((a) => a.id === one[1])
+    if (index < 0) return json(response, 409, { status: 409, code: 'moderation.appeal_already_decided' })
+    const [appeal] = waiting.splice(index, 1)
+    lines.unshift({
+      id: 1000 + lines.length,
+      at: '2026-12-04T09:15:00Z',
+      actorAccountId: who.id,
+      action: outcome === 'overturned' ? 'approved' : 'rejected',
+      kind: 'appeal',
+      postId: appeal.postId,
+      authorAccountId: appeal.authorAccountId,
+      reason: appeal.reason,
+      note: answer ?? null,
+      sanctionId: appeal.subjectId,
+      until: null,
+      topicId: null,
+      authority: null,
+      document: null,
+    })
+    json(response, 200, { ...appeal, outcome, answer: answer ?? null, decidedAt: '2026-12-04T09:15:00Z' })
+  })
+  return true
+}
+
 // The posts blocked on a request of an authority (#179, ADR-0191): each block and lift is a line of the journal.
 function legalBlocks(request, url, response, who) {
   const path = url.pathname
@@ -430,6 +506,7 @@ function authorize(request, url, response) {
       reactions: freshReactions(),
       pages: freshPages(),
       legalBlocks: [],
+      appeals: freshAppeals(),
       journal: [],
     },
   })
@@ -790,6 +867,7 @@ function api(request, url, response) {
   if (topicsAndDictionaries(request, url, response, who)) return
   if (staticPages(request, url, response, who)) return
   if (legalBlocks(request, url, response, who)) return
+  if (appeals(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'
   if (url.pathname === '/api/v1/admin/roles/audit') {

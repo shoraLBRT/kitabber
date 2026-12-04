@@ -363,6 +363,28 @@ describe('notification helpers', () => {
 
   // E15-05 (#164, ADR-0171): a ban of the reader's account names its term and reason, from «Модерация», and leads
   // nowhere.
+  // E15-21, ADR-0192: the final outcome of an appeal, from «Модерация», with the moderator's answer.
+  it('tells the outcome of an appeal with the answer', () => {
+    const upheld = notification('0195f3a0-0000-7000-8000-0000000000f1', {
+      type: 'moderation_appeal_upheld',
+      commentId: null,
+      moderation: { sanction: 'unpublishing', reason: null, note: 'Реклама осталась' },
+    })
+    expect(actorName(upheld)).toBe('Модерация')
+    expect(actionText(upheld)).toBe('рассмотрела ваше обжалование и оставила решение в силе')
+    expect(reasonText(upheld)).toBe('Ответ: Реклама осталась')
+    expect(notificationLink(upheld)).toBe('/appeals')
+    const overturned = {
+      ...upheld,
+      type: 'moderation_appeal_overturned',
+      moderation: { ...upheld.moderation!, note: null },
+    }
+    expect(actionText(overturned)).toBe('рассмотрела ваше обжалование и отменила решение')
+    expect(reasonText(overturned)).toBeNull()
+    expect(notificationLink(overturned)).toBe(`/u/-/${upheld.postId}`)
+    expect(notificationLink({ ...overturned, postId: null })).toBeNull()
+  })
+
   it('tells a ban from «Модерация» with its term and reason and its lift', () => {
     const ban = notification('n11', {
       type: 'account_restricted',

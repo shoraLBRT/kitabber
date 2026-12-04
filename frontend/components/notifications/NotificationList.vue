@@ -18,6 +18,7 @@ import {
   actionText,
   actorName,
   appendNotifications,
+  isAppealable,
   notificationLink,
   reasonText,
   othersText,
@@ -186,6 +187,14 @@ const link = resolveComponent('NuxtLink')
               }}</time>
             </span>
           </component>
+          <NuxtLink
+            v-if="isAppealable(item)"
+            to="/appeals"
+            class="notifications__appeal"
+            data-testid="notification-appeal"
+            @click="emit('open')"
+            >{{ t('notifications.appeal') }}</NuxtLink
+          >
         </li>
       </ul>
       <div v-if="hasMore || moreFailed" class="notifications__more">
@@ -270,6 +279,14 @@ const link = resolveComponent('NuxtLink')
 .notifications__text {
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
+}
+
+.notifications__appeal {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-touch);
+  padding: 0 var(--space-5);
+  font-size: var(--font-size-sm);
 }
 
 .notifications__reason {

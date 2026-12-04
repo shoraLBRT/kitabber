@@ -42,6 +42,7 @@ export const journalKinds: { code: string; title: string }[] = [
   { code: 'review_post', title: 'Проверка поста' },
   { code: 'review_comment', title: 'Проверка комментария' },
   { code: 'review_image', title: 'Проверка картинки' },
+  { code: 'appeal', title: 'Обжалование' },
   { code: 'antispam_entry', title: 'Списки антиспама' },
   { code: 'antispam_action', title: 'Действие списка антиспама' },
   { code: 'topic_hide', title: 'Тема скрыта' },
@@ -123,6 +124,11 @@ export function journalLineText(line: ModerationJournalLine): string {
   if (spam) return spam
   if (line.kind === 'dictionary_entry')
     return `Справочник «${dictionaries[line.reason ?? ''] ?? line.reason}» изменён`
+  // A decided appeal (#180, ADR-0192): approved overturns the decision, rejected upholds it.
+  if (line.kind === 'appeal')
+    return line.action === 'approved'
+      ? 'Обжалование · решение отменено'
+      : 'Обжалование · решение оставлено в силе'
   const kind = title(journalKinds, line.kind)
   return line.kind.startsWith('topic_') && line.kind !== 'topic_pin' && line.kind !== 'topic_removal'
     ? kind

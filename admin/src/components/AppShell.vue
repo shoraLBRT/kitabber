@@ -9,6 +9,7 @@ import {
   Hash,
   Landmark,
   LogOut,
+  Scale,
   ScrollText,
   ShieldAlert,
   ShieldBan,
@@ -22,6 +23,7 @@ import TopicsSection from './TopicsSection.vue'
 import JournalSection from './JournalSection.vue'
 import LegalBlocksSection from './LegalBlocksSection.vue'
 import ReviewSection from './ReviewSection.vue'
+import AppealsSection from './AppealsSection.vue'
 import UsersSection from './UsersSection.vue'
 import type { ApiClient } from '../api/client'
 import { accountFor, roleTitle, sectionFor, visibleSections, type SectionId } from '../access'
@@ -37,6 +39,7 @@ defineEmits<{ 'sign-out': [] }>()
 const icons = {
   moderation: ShieldAlert,
   review: ClipboardCheck,
+  appeals: Scale,
   antispam: ShieldBan,
   users: Users,
   topics: Hash,
@@ -88,6 +91,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
         :account-id="account"
       />
       <ReviewSection v-else-if="current.id === 'review'" :api="api" :permissions="permissions" />
+      <AppealsSection v-else-if="current.id === 'appeals'" :api="api" />
       <AntispamSection v-else-if="current.id === 'antispam'" :api="api" />
       <TopicsSection v-else-if="current.id === 'topics'" :api="api" />
       <DictionariesSection v-else-if="current.id === 'dictionaries'" :api="api" />

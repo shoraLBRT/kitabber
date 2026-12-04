@@ -200,6 +200,28 @@ public sealed class NotificationRulesTests
         Assert.NotEqual(draft.SourceKey, image.SourceKey);
     }
 
+    // E15-21, ADR-0192.
+    [Fact]
+    public void ADecidedAppealTellsWhoAppealedTheFinalOutcomeFromModeration()
+    {
+        var appeal = Guid.CreateVersion7(_at);
+        var post = Guid.CreateVersion7(_at.AddDays(-1));
+        var decided = new Moderation.Contracts.AppealDecided(
+            appeal, _postAuthor, "sanction", "unpublishing", post, Overturned: true, "Ошиблись, простите", _at);
+
+        var draft = Assert.Single(NotificationRules.ForAppealDecided(decided));
+
+        Assert.Equal((_postAuthor, NotificationType.ModerationAppealOverturned, Guid.Empty, (Guid?)post),
+            (draft.RecipientAccountId, draft.Type, draft.ActorAccountId, draft.PostId));
+        Assert.Equal(("unpublishing", "Ошиблись, простите", (string?)null), (draft.Sanction, draft.ReasonNote, draft.Reason));
+        var upheld = Assert.Single(NotificationRules.ForAppealDecided(
+            decided with { Subject = "ban", Kind = "general", PostId = null, Overturned = false, Answer = null }));
+        Assert.Equal((NotificationType.ModerationAppealUpheld, "general", (Guid?)null),
+            (upheld.Type, upheld.Sanction, upheld.PostId));
+        // One appeal notifies once, whatever its outcome.
+        Assert.Equal(draft.SourceKey, upheld.SourceKey);
+    }
+
     // E10-08, ADR-0117.
     [Fact]
     public void RepostNotifiesTheOriginalsAuthorOncePerReposter()

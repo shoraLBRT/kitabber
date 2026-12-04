@@ -247,6 +247,18 @@ public sealed class AccountRestrictedNotificationsConsumer(NotificationWriter wr
 public sealed class AccountRestrictedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<AccountRestrictedNotificationsConsumer, NotificationsDbContext>;
 
+/// <summary>A decided appeal notifies who appealed of the final outcome (E15-21, ADR-0192).</summary>
+public sealed class AppealDecidedNotificationsConsumer(NotificationWriter writer)
+    : IConsumer<Moderation.Contracts.AppealDecided>
+{
+    public async Task Consume(ConsumeContext<Moderation.Contracts.AppealDecided> context) =>
+        await writer.AddAndAnnounceAsync(context, NotificationRules.ForAppealDecided(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="AppealDecidedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class AppealDecidedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<AppealDecidedNotificationsConsumer, NotificationsDbContext>;
+
 /// <summary>A ban lifted before its term notifies the account (E15-05, ADR-0171).</summary>
 public sealed class AccountRestrictionLiftedNotificationsConsumer(NotificationWriter writer)
     : IConsumer<Moderation.Contracts.AccountRestrictionLifted>

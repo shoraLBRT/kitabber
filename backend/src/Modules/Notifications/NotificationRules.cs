@@ -194,6 +194,28 @@ public static class NotificationRules
         ];
     }
 
+    /// <summary>
+    /// The notification of a decided appeal (E15-21, ADR-0192): who appealed, with the kind of the sanction or the ban,
+    /// the post of a sanction and the moderator's answer, from «Модерация». The key is the appeal, so a repeated event
+    /// notifies once; an overturned decision tells of the lift itself, without a second row of a lift.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForAppealDecided(AppealDecided decided)
+    {
+        ArgumentNullException.ThrowIfNull(decided);
+        return
+        [
+            new NotificationDraft(
+                decided.AuthorAccountId,
+                decided.Overturned ? NotificationType.ModerationAppealOverturned : NotificationType.ModerationAppealUpheld,
+                Guid.Empty,
+                $"appeal:{decided.AppealId:N}",
+                decided.OccurredAt,
+                PostId: decided.PostId,
+                Sanction: decided.Kind,
+                ReasonNote: decided.Answer),
+        ];
+    }
+
     /// <summary>The notification of a ban lifted before its term (E15-05, ADR-0171), from «Модерация».</summary>
     public static IReadOnlyList<NotificationDraft> ForRestrictionLifted(AccountRestrictionLifted lifted)
     {
