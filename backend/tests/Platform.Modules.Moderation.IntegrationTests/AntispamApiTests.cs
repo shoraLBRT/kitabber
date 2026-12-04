@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Platform.Modules.Identity;
@@ -468,6 +470,54 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         Assert.Equal(
             [("rejected", "review_comment"), ("approved", "review_comment")],
             journal.Select(e => (e.GetProperty("action").GetString(), e.GetProperty("kind").GetString())));
+    }
+
+    // E15-16, ADR-0190: the author of a comment taken off hears the reason and the rule, not who or what queued it.
+    [Fact]
+    public async Task TheAuthorOfACommentTakenOffIsToldTheReasonAndTheRule()
+    {
+        var rejected = new ConcurrentQueue<ContentRejected>();
+        var endpoint = api.Services.GetRequiredService<IReceiveEndpointConnector>().ConnectReceiveEndpoint(
+            $"antispam-tests-{Guid.NewGuid():N}",
+            (_, e) => e.Handler<ContentRejected>(c =>
+            {
+                rejected.Enqueue(c.Message);
+                return Task.CompletedTask;
+            }));
+        await endpoint.Ready;
+        try
+        {
+            var post = await DraftAsync(_author, "Пост", "Текст.");
+            (await PublishAsync(post, _author)).Dispose();
+            using var kept = await CommentAsync(post, _user, "Скидки тут: https://bit.ly/abc");
+            using var taken = await CommentAsync(post, _user, "Ещё: vk.cc/xyz");
+            var takenId = (await taken.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+            var queue = (await QueueAsync()).ToDictionary(i => i.GetProperty("contentId").GetGuid());
+            var item = queue[takenId];
+
+            (await DecideAsync(queue.Single(i => i.Key != takenId).Value, "approve", _moderator)).Dispose();
+            using (var decided = await DecideAsync(item, "reject", _moderator))
+            {
+                Assert.Equal(HttpStatusCode.NoContent, decided.StatusCode);
+            }
+
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (rejected.IsEmpty && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(100, Ct);
+            }
+
+            await Task.Delay(300, Ct);
+            var told = Assert.Single(rejected);
+            Assert.Equal(
+                (item.GetProperty("id").GetGuid(), _user, SpamContentKinds.Comment, (Guid?)post, (Guid?)takenId),
+                (told.ItemId, told.AuthorAccountId, told.ContentKind, told.PostId, told.CommentId));
+            Assert.Equal(("Спам и обман", "4"), (told.Reason, told.Rule));
+        }
+        finally
+        {
+            await endpoint.StopAsync(Ct);
+        }
     }
 
     [Fact]

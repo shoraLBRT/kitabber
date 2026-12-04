@@ -1892,6 +1892,18 @@
   `AntispamRulesTests`, `e2e/under-review.spec.ts`, админка `e2e/antispam.spec.ts` и `tests/antispam.spec.ts`.
   Не сделано: карточка такого поста, встроенная в чужой пост, и комментарии к нему по прямому адресу API не скрыты;
   одобрение не рассылает оповещения подписчикам.
+- Уведомление нарушителя о решении (E15-16, #178, [ADR-0190](adr/0190-moderation-notices.md), FR-MOD, предложено,
+  частично): у причины санкции пункт правил `SanctionReason.Rule` — номер категории «Что запрещено» в
+  content-policy.md (`explicit` 1 … `forbidden_promotion` 5, у «Другое» нет), `GET /moderation/reasons` отдаёт `rule`.
+  `PostSanctioned` и `AccountRestricted` несут `Rule`, Notifications хранит его в `notifications.rule` (миграция
+  `AddNotificationRule`) и отдаёт в `moderation.rule`. Отклонение комментария или изображения и скрытие задержанного
+  комментария в очереди проверки публикуют `ContentRejected` (outbox, в транзакции строки журнала; причина как в
+  журнале — `AntispamReview.ReasonOf`); тип уведомления `moderation_content_rejected` от «Модерации», ключ
+  `review:{id}`. Сайт: «Модерация скрыла ваш комментарий» / «удалила ваше изображение», «Причина: Спам и обман (пункт
+  4 правил).»; строка о комментарии ведёт к посту, об изображении — никуда. Тесты: `ModerationRulesTests`,
+  `ModerationApiTests`, `AntispamApiTests`, `NotificationRulesTests`, `NotificationGenerationTests`,
+  `NotificationViewRulesTests`, `NotificationList.spec.ts`. Не сделано: уведомление заявителя жалобы (ждёт #159,
+  #161); номера пунктов — по рамке content-policy.md до правил сообщества (#158).
 - Журнал действий модераторов (E15-13, #177, [ADR-0189](adr/0189-moderation-journal.md), FR-MOD, предложено):
   `GET /api/v1/moderation/journal` (`audit.read`) фильтрует по `actorId`, `action`, `kind`, периоду `from`/`to` и
   читает страницами старше строки `before` (`JournalSearch` в Moderation); неверный фильтр — `400` по параметру.

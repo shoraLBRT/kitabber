@@ -3692,6 +3692,7 @@ export interface components {
             note: null | string;
             /** Format: date-time */
             until?: null | string;
+            rule?: null | string;
         };
         NotificationView: {
             /** Format: uuid */
@@ -4191,6 +4192,7 @@ export interface components {
         SanctionReason: {
             code: string;
             title: string;
+            rule?: null | string;
         };
         SanctionRequest: {
             reason: null | string;

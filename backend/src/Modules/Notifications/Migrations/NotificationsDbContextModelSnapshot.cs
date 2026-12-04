@@ -298,6 +298,11 @@ namespace Platform.Modules.Notifications.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("recipient_account_id");
 
+                    b.Property<string>("Rule")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("rule");
+
                     b.Property<string>("Sanction")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")

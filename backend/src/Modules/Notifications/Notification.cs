@@ -72,6 +72,12 @@ public enum NotificationType
     /// actor is the post's author, the post is named, the deleted comment is not.
     /// </summary>
     CommentThreadDeleted = 18,
+
+    /// <summary>
+    /// A moderator took the recipient's comment or image off in the review queue (E15-16, ADR-0190): the content kind in
+    /// <see cref="Notification.Sanction"/>, the reason and the point of the rules; no actor is named.
+    /// </summary>
+    ModerationContentRejected = 19,
 }
 
 /// <summary>
@@ -115,6 +121,12 @@ public sealed class Notification
 
     /// <summary>The moderator's words to the author; <c>null</c> without any.</summary>
     public string? ReasonNote { get; init; }
+
+    /// <summary>
+    /// The point of the rules the reason stands on (E15-16, ADR-0190); <c>null</c> for «Другое», for a notification
+    /// written before it and for the other types.
+    /// </summary>
+    public string? Rule { get; init; }
 
     /// <summary>The term of a ban (E15-05, ADR-0171); <c>null</c> for a ban for good and the other types.</summary>
     public DateTimeOffset? Until { get; init; }

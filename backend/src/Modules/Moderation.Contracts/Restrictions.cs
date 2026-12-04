@@ -56,6 +56,7 @@ public interface IAccountRestrictions
 /// <param name="Reason">The name of the reason (<see cref="SanctionReason.Title"/>).</param>
 /// <param name="Note">The moderator's words; <c>null</c> without any.</param>
 /// <param name="OccurredAt">When the ban was put.</param>
+/// <param name="Rule">The point of the rules (<see cref="SanctionReason.Rule"/>); <c>null</c> for «Другое».</param>
 public sealed record AccountRestricted(
     Guid BanId,
     Guid AccountId,
@@ -63,7 +64,8 @@ public sealed record AccountRestricted(
     DateTimeOffset? Until,
     string Reason,
     string? Note,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt,
+    string? Rule = null);
 
 /// <summary>A moderator lifted a ban of an account before its term (E15-05, ADR-0171); the account is told.</summary>
 /// <param name="BanId">The ban lifted.</param>

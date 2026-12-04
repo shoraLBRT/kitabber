@@ -191,7 +191,7 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         var post = Guid.CreateVersion7(_at);
         var sanction = Guid.CreateVersion7(_at);
         var sanctioned = new Moderation.Contracts.PostSanctioned(
-            sanction, post, author, "feed_exclusion", "Спам и обман", "Ссылки на казино", _at);
+            sanction, post, author, "feed_exclusion", "Спам и обман", "Ссылки на казино", _at, "4");
 
         await PublishAsync(sanctioned);
         await PublishAsync(sanctioned);
@@ -200,9 +200,28 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         var notifications = await NotificationsOfAsync(author);
         Assert.Equal(2, notifications.Count);
         var put = Assert.Single(notifications, n => n.Type == NotificationType.ModerationSanction);
-        Assert.Equal((Guid.Empty, post, "feed_exclusion", "Спам и обман", "Ссылки на казино"),
-            (put.ActorAccountId, put.PostId, put.Sanction, put.Reason, put.ReasonNote));
+        Assert.Equal((Guid.Empty, post, "feed_exclusion", "Спам и обман", "Ссылки на казино", "4"),
+            (put.ActorAccountId, put.PostId, put.Sanction, put.Reason, put.ReasonNote, put.Rule));
         Assert.Contains(notifications, n => n.Type == NotificationType.ModerationSanctionLifted);
+    }
+
+    // E15-16, ADR-0190.
+    [Fact]
+    public async Task ContentTakenOffInTheQueueNotifiesItsAuthorOnceWithTheRule()
+    {
+        var author = NewAccount();
+        var post = Guid.CreateVersion7(_at);
+        var comment = Guid.CreateVersion7(_at);
+        var rejected = new Moderation.Contracts.ContentRejected(
+            Guid.CreateVersion7(_at), author, "comment", post, comment, "Спам и обман", "4", _at);
+
+        await PublishAsync(rejected);
+        await PublishAsync(rejected);
+
+        var notification = Assert.Single(await NotificationsOfAsync(author));
+        Assert.Equal((NotificationType.ModerationContentRejected, Guid.Empty, (Guid?)post, (Guid?)comment),
+            (notification.Type, notification.ActorAccountId, notification.PostId, notification.CommentId));
+        Assert.Equal(("comment", "Спам и обман", "4"), (notification.Sanction, notification.Reason, notification.Rule));
     }
 
     private static Blogs.Subscriptions.Subscription Bell(Guid account, Guid blog, bool on)

@@ -82,7 +82,7 @@ public sealed class AccountBans(
             db.Bans.Add(ban);
             db.Journal.Add(JournalEntry.Of(ban, JournalAction.Applied, moderator, now));
             await outbox.Publish(
-                new AccountRestricted(ban.Id, accountId, kind, until, TitleOf(reason), note, now), ct);
+                new AccountRestricted(ban.Id, accountId, kind, until, TitleOf(reason), note, now, RuleOf(reason)), ct);
             try
             {
                 await db.SaveChangesAsync(ct);
@@ -126,6 +126,8 @@ public sealed class AccountBans(
     }
 
     private static string TitleOf(string reason) => SanctionReasons.Find(reason)?.Title ?? reason;
+
+    private static string? RuleOf(string reason) => SanctionReasons.Find(reason)?.Rule;
 
     // Only an account below the moderator on the ladder is banned or unbanned by them.
     private async Task<BanOutcome?> OutrankedAsync(Guid accountId, Guid moderator, CancellationToken ct)

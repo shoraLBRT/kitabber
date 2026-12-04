@@ -62,6 +62,7 @@ public static class NotificationsModule
         bus.AddConsumer<PostMentionedNotificationsConsumer, PostMentionedNotificationsConsumerDefinition>();
         bus.AddConsumer<PostRepliedNotificationsConsumer, PostRepliedNotificationsConsumerDefinition>();
         bus.AddConsumer<PostSanctionedNotificationsConsumer, PostSanctionedNotificationsConsumerDefinition>();
+        bus.AddConsumer<ContentRejectedNotificationsConsumer, ContentRejectedNotificationsConsumerDefinition>();
         bus.AddConsumer<PostSanctionLiftedNotificationsConsumer, PostSanctionLiftedNotificationsConsumerDefinition>();
         bus.AddConsumer<AccountRestrictedNotificationsConsumer, AccountRestrictedNotificationsConsumerDefinition>();
         bus.AddConsumer<AccountRestrictionLiftedNotificationsConsumer, AccountRestrictionLiftedNotificationsConsumerDefinition>();

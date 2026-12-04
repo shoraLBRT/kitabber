@@ -79,6 +79,8 @@ const moderationTypes = new Set([
   // A ban of the reader's account and its lift (E15-05, ADR-0171).
   'account_restricted',
   'account_restriction_lifted',
+  // A comment or an image of the reader's taken off in the review queue (E15-16, ADR-0190).
+  'moderation_content_rejected',
 ])
 
 /**
@@ -89,6 +91,8 @@ const administrationTypes = new Set(['topic_merged', 'topic_owner_assigned', 'to
 const restrictionKinds = ['general', 'messages'] as const
 
 const sanctions = ['feed_exclusion', 'topic_removal', 'unpublishing', 'deletion', 'purge'] as const
+
+const rejectedKinds = ['comment', 'image'] as const
 
 /** Whether the row is a moderator's decision (E15-04): it names no person. */
 export function isModeration(notification: Partial<Pick<Notification, 'type'>>): boolean {
@@ -126,6 +130,10 @@ export function actionText(
     return notification.type === 'account_restricted'
       ? t(`notifications.restricted.${kind}`, { term: termText(notification.moderation?.until) })
       : t(`notifications.restrictionLifted.${kind}`)
+  }
+  if (notification.type === 'moderation_content_rejected') {
+    const kind = rejectedKinds.find((k) => k === notification.moderation?.sanction)
+    return kind ? t(`notifications.rejected.${kind}`) : t('notifications.sanctionChanged')
   }
   if (isModeration(notification)) {
     const sanction = sanctions.find((s) => s === notification.moderation?.sanction)
@@ -182,13 +190,16 @@ export function actionText(
 }
 
 /**
- * The reason of a moderator's sanction and their words (E15-04): «Причина: Спам и обман. Ссылки на казино»; `null` for
- * the other rows and a sanction lifted.
+ * The reason of a moderator's sanction, the point of the rules it stands on (E15-16, ADR-0190) and the moderator's
+ * words (E15-04): «Причина: Спам и обман (пункт 4 правил). Ссылки на казино»; `null` for the other rows and a sanction
+ * lifted. «Другое» and a notification written before E15-16 have no point.
  */
 export function reasonText(notification: Partial<Pick<Notification, 'moderation'>>): string | null {
   const moderation = notification.moderation
   if (!moderation?.reason) return null
-  const reason = t('notifications.reason', { reason: moderation.reason })
+  const reason = moderation.rule
+    ? t('notifications.reasonWithRule', { reason: moderation.reason, rule: moderation.rule })
+    : t('notifications.reason', { reason: moderation.reason })
   return moderation.note ? `${reason} ${moderation.note}` : reason
 }
 
@@ -204,6 +215,9 @@ export function notificationLink(notification: Notification): string | null {
     ['deletion', 'purge'].includes(notification.moderation?.sanction ?? '')
   )
     return null
+  // A comment taken off is not shown: the row leads to its post; an image belongs to no post (E15-16).
+  if (notification.type === 'moderation_content_rejected')
+    return notification.postId ? `/u/-/${notification.postId}` : null
   if (
     (notification.type === 'topic_transfer_offer' || notification.type === 'topic_owner_assigned') &&
     notification.blogId

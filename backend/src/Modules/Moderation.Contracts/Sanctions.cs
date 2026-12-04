@@ -25,10 +25,18 @@ public static class SanctionKinds
     public static IReadOnlyList<string> Reversible { get; } = [FeedExclusion, TopicRemoval, Unpublishing, Deletion];
 }
 
-/// <summary>A reason of a sanction: its code in the API and the journal, and its name for the author.</summary>
+/// <summary>
+/// A reason of a sanction: its code in the API and the journal, its name for the author and the point of the rules it
+/// stands on (E15-16, ADR-0190).
+/// </summary>
 /// <param name="Code">The code, such as <c>spam</c>.</param>
 /// <param name="Title">The name in Russian, shown to the author in the notification.</param>
-public sealed record SanctionReason(string Code, string Title);
+/// <param name="Rule">
+/// The point of the rules, shown to the author with the reason: the number of the category in «Что запрещено» of
+/// docs/content-policy.md until the rules of the community (E15-17, #158) number their own; <c>null</c> for
+/// <see cref="SanctionReasons.Other"/>, which stands on no one point.
+/// </param>
+public sealed record SanctionReason(string Code, string Title, string? Rule = null);
 
 /// <summary>
 /// The reasons of a sanction (ADR-0169): the categories of docs/content-policy.md. The reference list the owner edits
@@ -42,11 +50,11 @@ public static class SanctionReasons
 
     public static IReadOnlyList<SanctionReason> All { get; } =
     [
-        new("explicit", "Пошлость и откровенный контент"),
-        new("abuse", "Оскорбления и травля"),
-        new("illegal", "Запрещённое законом"),
-        new("spam", "Спам и обман"),
-        new("forbidden_promotion", "Пропаганда запретного"),
+        new("explicit", "Пошлость и откровенный контент", "1"),
+        new("abuse", "Оскорбления и травля", "2"),
+        new("illegal", "Запрещённое законом", "3"),
+        new("spam", "Спам и обман", "4"),
+        new("forbidden_promotion", "Пропаганда запретного", "5"),
         new(Other, "Другое"),
     ];
 
@@ -66,6 +74,7 @@ public static class SanctionReasons
 /// <param name="Reason">The name of the reason (<see cref="SanctionReason.Title"/>).</param>
 /// <param name="Note">The moderator's words to the author; <c>null</c> without any.</param>
 /// <param name="OccurredAt">When the sanction was put.</param>
+/// <param name="Rule">The point of the rules (<see cref="SanctionReason.Rule"/>); <c>null</c> for «Другое».</param>
 public sealed record PostSanctioned(
     Guid SanctionId,
     Guid PostId,
@@ -73,7 +82,8 @@ public sealed record PostSanctioned(
     string Kind,
     string Reason,
     string? Note,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt,
+    string? Rule = null);
 
 /// <summary>A moderator lifted a sanction of a post (E15-04, ADR-0169); the author is told.</summary>
 /// <param name="SanctionId">The sanction lifted.</param>
@@ -86,4 +96,27 @@ public sealed record PostSanctionLifted(
     Guid PostId,
     Guid AuthorAccountId,
     string Kind,
+    DateTimeOffset OccurredAt);
+
+/// <summary>
+/// A moderator took a comment or an image off in the review queue (E15-16, ADR-0190): rejected it, or hid a held
+/// comment. A post is taken off by a sanction and told by <see cref="PostSanctioned"/>; this tells the author of the
+/// rest, with the reason and the point of the rules, and names neither the moderator nor what put it in the queue.
+/// </summary>
+/// <param name="ItemId">The item of the review queue; one item notifies once.</param>
+/// <param name="AuthorAccountId">The author of the content, who is notified.</param>
+/// <param name="ContentKind"><see cref="SpamContentKinds.Comment"/> or <see cref="SpamContentKinds.Image"/>.</param>
+/// <param name="PostId">The post of the comment; <c>null</c> for an image.</param>
+/// <param name="CommentId">The comment; <c>null</c> for an image.</param>
+/// <param name="Reason">The name of the reason (<see cref="SanctionReason.Title"/>).</param>
+/// <param name="Rule">The point of the rules (<see cref="SanctionReason.Rule"/>).</param>
+/// <param name="OccurredAt">When the moderator decided.</param>
+public sealed record ContentRejected(
+    Guid ItemId,
+    Guid AuthorAccountId,
+    string ContentKind,
+    Guid? PostId,
+    Guid? CommentId,
+    string Reason,
+    string? Rule,
     DateTimeOffset OccurredAt);

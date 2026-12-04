@@ -19,6 +19,8 @@ namespace Platform.Modules.Notifications;
 /// <param name="Sanction">The sanction, for a moderation notification.</param>
 /// <param name="Reason">The reason's name, for a sanction put.</param>
 /// <param name="ReasonNote">The moderator's words, for a sanction put.</param>
+/// <param name="Until">The term of a ban.</param>
+/// <param name="Rule">The point of the rules of the reason, for a sanction put (E15-16, ADR-0190).</param>
 public sealed record NotificationDraft(
     Guid RecipientAccountId,
     NotificationType Type,
@@ -32,7 +34,8 @@ public sealed record NotificationDraft(
     string? Sanction = null,
     string? Reason = null,
     string? ReasonNote = null,
-    DateTimeOffset? Until = null);
+    DateTimeOffset? Until = null,
+    string? Rule = null);
 
 /// <summary>
 /// Who is notified about an event, apart from the database (ADR-0092). Nobody is notified about their own action, and
@@ -139,7 +142,8 @@ public static class NotificationRules
                 PostId: sanctioned.PostId,
                 Sanction: sanctioned.Kind,
                 Reason: sanctioned.Reason,
-                ReasonNote: sanctioned.Note),
+                ReasonNote: sanctioned.Note,
+                Rule: sanctioned.Rule),
         ];
     }
 
@@ -161,7 +165,32 @@ public static class NotificationRules
                 Sanction: restricted.Kind,
                 Reason: restricted.Reason,
                 ReasonNote: restricted.Note,
-                Until: restricted.Until),
+                Until: restricted.Until,
+                Rule: restricted.Rule),
+        ];
+    }
+
+    /// <summary>
+    /// The notification of a comment or an image the review queue took off (E15-16, ADR-0190): its author, with the
+    /// content kind, the reason and the point of the rules, from «Модерация». The key is the item of the queue, so a
+    /// repeated event notifies once; what put the content in the queue is not told.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForContentRejected(ContentRejected rejected)
+    {
+        ArgumentNullException.ThrowIfNull(rejected);
+        return
+        [
+            new NotificationDraft(
+                rejected.AuthorAccountId,
+                NotificationType.ModerationContentRejected,
+                Guid.Empty,
+                $"review:{rejected.ItemId:N}",
+                rejected.OccurredAt,
+                PostId: rejected.PostId,
+                CommentId: rejected.CommentId,
+                Sanction: rejected.ContentKind,
+                Reason: rejected.Reason,
+                Rule: rejected.Rule),
         ];
     }
 

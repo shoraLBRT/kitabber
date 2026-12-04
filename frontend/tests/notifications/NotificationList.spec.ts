@@ -316,6 +316,41 @@ describe('notification helpers', () => {
     expect(reasonText(first)).toBeNull()
   })
 
+  // E15-16, ADR-0190: the reason comes with the point of the rules; content taken off in the queue is told from
+  // «Модерация» without the moderator, and a comment's row leads to its post.
+  it('tells the point of the rules with the reason and content taken off in the queue', () => {
+    const sanction = notification('n12', {
+      type: 'moderation_sanction',
+      commentId: null,
+      actor: { ...boris, accountId: '00000000-0000-0000-0000-000000000000', name: null, nickname: null },
+      moderation: { sanction: 'deletion', reason: 'Спам и обман', note: 'Ссылки на казино', rule: '4' },
+    })
+    expect(reasonText(sanction)).toBe('Причина: Спам и обман (пункт 4 правил). Ссылки на казино')
+    expect(
+      reasonText({ moderation: { sanction: 'deletion', reason: 'Другое', note: 'Повтор', rule: null } }),
+    ).toBe('Причина: Другое. Повтор')
+
+    const comment = notification('n13', {
+      type: 'moderation_content_rejected',
+      actor: { ...boris, accountId: '00000000-0000-0000-0000-000000000000', name: null, nickname: null },
+      moderation: { sanction: 'comment', reason: 'Спам и обман', note: null, rule: '4' },
+    })
+    expect(actorName(comment)).toBe('Модерация')
+    expect(actionText(comment)).toBe('скрыла ваш комментарий')
+    expect(reasonText(comment)).toBe('Причина: Спам и обман (пункт 4 правил).')
+    expect(notificationLink(comment)).toBe(`/u/-/${comment.postId}`)
+
+    const image = {
+      ...comment,
+      postId: null,
+      commentId: null,
+      moderation: { sanction: 'image', reason: 'Пошлость и откровенный контент', note: null, rule: '1' },
+    }
+    expect(actionText(image)).toBe('удалила ваше изображение')
+    expect(reasonText(image)).toBe('Причина: Пошлость и откровенный контент (пункт 1 правил).')
+    expect(notificationLink(image)).toBeNull()
+  })
+
   // E15-05 (#164, ADR-0171): a ban of the reader's account names its term and reason, from «Модерация», and leads
   // nowhere.
   it('tells a ban from «Модерация» with its term and reason and its lift', () => {
