@@ -78,6 +78,19 @@ public enum NotificationType
     /// <see cref="Notification.Sanction"/>, the reason and the point of the rules; no actor is named.
     /// </summary>
     ModerationContentRejected = 19,
+
+    /// <summary>
+    /// Another moderator upheld the decision the recipient appealed (E15-21, ADR-0192): the kind of the sanction or the
+    /// ban in <see cref="Notification.Sanction"/>, the moderator's answer in <see cref="Notification.ReasonNote"/>; no
+    /// actor is named. The outcome is final.
+    /// </summary>
+    ModerationAppealUpheld = 20,
+
+    /// <summary>
+    /// Another moderator overturned the decision the recipient appealed and lifted it (E15-21, ADR-0192); as
+    /// <see cref="ModerationAppealUpheld"/> otherwise.
+    /// </summary>
+    ModerationAppealOverturned = 21,
 }
 
 /// <summary>

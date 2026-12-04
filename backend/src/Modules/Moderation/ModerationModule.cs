@@ -31,6 +31,7 @@ public static class ModerationModule
         builder.Services.AddScoped<PostSanctions>();
         builder.Services.AddScoped<TopicAccess>();
         builder.Services.AddScoped<AccountBans>();
+        builder.Services.AddScoped<Appeals>();
         builder.Services.AddScoped<IAccountRestrictions, AccountRestrictions>();
         builder.Services.AddScoped<IFeedExclusionSource, ModerationFeedExclusions>();
         builder.Services.AddScoped<IHeldContent, HeldContent>();
@@ -41,6 +42,7 @@ public static class ModerationModule
         builder.Services.AddScoped<AntispamReview>();
         builder.Services.AddApiEndpoints<ModerationEndpoints>();
         builder.Services.AddApiEndpoints<AdminAccountEndpoints>();
+        builder.Services.AddApiEndpoints<AppealEndpoints>();
         return builder;
     }
 

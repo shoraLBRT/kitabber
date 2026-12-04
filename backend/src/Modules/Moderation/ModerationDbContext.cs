@@ -24,6 +24,9 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
 
     public const int KindMaxLength = 32;
 
+    /// <summary>The one appeal of a sanction or a ban (E15-21, ADR-0192): a second one is refused.</summary>
+    public const string AppealSubjectIndex = "ux_appeals_subject_id";
+
     public const int ReasonMaxLength = 64;
 
     public const int NoteMaxLength = 1000;
@@ -41,6 +44,8 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
     public DbSet<JournalEntry> Journal => Set<JournalEntry>();
 
     public DbSet<Ban> Bans => Set<Ban>();
+
+    public DbSet<Appeal> Appeals => Set<Appeal>();
 
     public DbSet<SpamListEntry> SpamListEntries => Set<SpamListEntry>();
 
@@ -98,6 +103,20 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
             ban.HasIndex(b => new { b.AccountId, b.Kind }).IsUnique()
                 .HasDatabaseName(BanIndex)
                 .HasFilter("lifted_at IS NULL");
+        });
+        modelBuilder.Entity<Appeal>(appeal =>
+        {
+            appeal.HasKey(a => a.Id);
+            appeal.Property(a => a.Id).ValueGeneratedNever();
+            appeal.Property(a => a.Subject).HasMaxLength(16);
+            appeal.Property(a => a.Kind).HasMaxLength(KindMaxLength);
+            appeal.Property(a => a.Reason).HasMaxLength(ReasonMaxLength);
+            appeal.Property(a => a.Text).HasMaxLength(NoteMaxLength);
+            appeal.Property(a => a.Outcome).HasMaxLength(16);
+            appeal.Property(a => a.Answer).HasMaxLength(NoteMaxLength);
+            appeal.HasIndex(a => a.SubjectId).IsUnique().HasDatabaseName(AppealSubjectIndex);
+            // The queue of the appeals that wait, oldest first.
+            appeal.HasIndex(a => a.FiledAt).HasFilter("decided_at IS NULL");
         });
         OnAntispamCreating(modelBuilder);
     }

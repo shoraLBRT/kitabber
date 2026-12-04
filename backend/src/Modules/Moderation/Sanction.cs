@@ -98,10 +98,10 @@ public enum JournalAction
     /// <summary>A sanction was lifted.</summary>
     Lifted = 2,
 
-    /// <summary>An item of the review queue was approved (E15-08, ADR-0172).</summary>
+    /// <summary>An item of the review queue was approved (E15-08, ADR-0172); an appeal granted (ADR-0192).</summary>
     Approved = 3,
 
-    /// <summary>An item of the review queue was rejected (E15-08, ADR-0172).</summary>
+    /// <summary>An item of the review queue was rejected (E15-08, ADR-0172); an appeal refused (ADR-0192).</summary>
     Rejected = 4,
 
     /// <summary>An item of the review queue was hidden (#162, ADR-0177).</summary>
@@ -343,6 +343,28 @@ public sealed class JournalEntry
             AuthorAccountId = Guid.Empty,
             Reason = ReactionsDictionary,
             Note = note.Length > ModerationDbContext.NoteMaxLength ? note[..ModerationDbContext.NoteMaxLength] : note,
+        };
+    }
+
+    /// <summary>
+    /// The line of a decided appeal (E15-21, ADR-0192): the actor is the deciding moderator, the action approved for an
+    /// overturned decision and rejected for one upheld, the kind <see cref="Appeals.JournalKind"/>, the reason that of the
+    /// sanction or the ban, the note the moderator's answer, the sanction id the sanction or the ban appealed.
+    /// </summary>
+    public static JournalEntry OfAppeal(Appeal appeal)
+    {
+        ArgumentNullException.ThrowIfNull(appeal);
+        return new()
+        {
+            At = appeal.DecidedAt!.Value,
+            ActorAccountId = appeal.DecidedBy!.Value,
+            Action = appeal.Outcome == Contracts.AppealOutcomes.Overturned ? JournalAction.Approved : JournalAction.Rejected,
+            Kind = Appeals.JournalKind,
+            PostId = appeal.PostId,
+            AuthorAccountId = appeal.AuthorAccountId,
+            Reason = appeal.Reason,
+            Note = appeal.Answer,
+            SanctionId = appeal.SubjectId,
         };
     }
 

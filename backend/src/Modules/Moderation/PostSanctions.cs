@@ -129,8 +129,13 @@ public sealed class PostSanctions(
         return (SanctionOutcome.Done, sanction);
     }
 
-    /// <summary>Lifts the sanction <paramref name="kind"/> that holds on the post and undoes what it did.</summary>
-    public async Task<SanctionOutcome> LiftAsync(Guid postId, string kind, Guid moderator, CancellationToken ct)
+    /// <summary>
+    /// Lifts the sanction <paramref name="kind"/> that holds on the post and undoes what it did. Inside a transaction
+    /// already begun (an appeal overturned, ADR-0192) it joins it and does not commit; <paramref name="notify"/>
+    /// <c>false</c> leaves the author's notification to the caller.
+    /// </summary>
+    public async Task<SanctionOutcome> LiftAsync(
+        Guid postId, string kind, Guid moderator, CancellationToken ct, bool notify = true)
     {
         var sanction = await db.Sanctions
             .SingleOrDefaultAsync(s => s.PostId == postId && s.Kind == kind && s.LiftedAt == null, ct);
@@ -140,10 +145,16 @@ public sealed class PostSanctions(
         }
 
         var now = time.GetUtcNow();
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
         sanction.Lift(moderator, now);
         db.Journal.Add(JournalEntry.Of(sanction, JournalAction.Lifted, moderator, now));
-        await outbox.Publish(new PostSanctionLifted(sanction.Id, postId, sanction.AuthorAccountId, kind, now), ct);
+        if (notify)
+        {
+            await outbox.Publish(new PostSanctionLifted(sanction.Id, postId, sanction.AuthorAccountId, kind, now), ct);
+        }
+
         await db.SaveChangesAsync(ct);
         switch (kind)
         {
@@ -158,7 +169,11 @@ public sealed class PostSanctions(
                 break;
         }
 
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         return SanctionOutcome.Done;
     }
 

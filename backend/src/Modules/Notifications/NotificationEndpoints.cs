@@ -29,7 +29,7 @@ public sealed record NotificationActorView(
 /// </summary>
 /// <param name="Id">The newest notification of the row; the client marks the row read by it.</param>
 /// <param name="Type">
-/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c>, <c>post_mention</c>, <c>post_reply</c>, <c>moderation_sanction</c>, <c>moderation_sanction_lifted</c>, <c>account_restricted</c>, <c>account_restriction_lifted</c> or <c>moderation_content_rejected</c>; the set grows
+/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c>, <c>post_mention</c>, <c>post_reply</c>, <c>moderation_sanction</c>, <c>moderation_sanction_lifted</c>, <c>account_restricted</c>, <c>account_restriction_lifted</c>, <c>moderation_content_rejected</c>, <c>moderation_appeal_upheld</c> or <c>moderation_appeal_overturned</c>; the set grows
 /// with the events of the spec, so a client shows an unknown type as a plain row.
 /// </param>
 /// <param name="Actor">Who acted last.</param>
@@ -46,7 +46,7 @@ public sealed record NotificationActorView(
 /// <param name="ActorCount">How many people the row stands for, 1 or more: «Имя и ещё 9» for 10.</param>
 /// <param name="Moderation">
 /// For <c>moderation_sanction</c>, <c>moderation_sanction_lifted</c>, <c>account_restricted</c>,
-/// <c>account_restriction_lifted</c> and <c>moderation_content_rejected</c>, the sanction, the ban or the content taken
+/// <c>account_restriction_lifted</c>, <c>moderation_content_rejected</c> and the two of a decided appeal (ADR-0192), the sanction, the ban or the content taken
 /// off, and its reason; <c>null</c> for
 /// the other types. Such a row names no actor: it is from «Модерация».
 /// </param>
@@ -156,6 +156,8 @@ public sealed class NotificationEndpoints : IApiEndpoints
         NotificationType.TopicOwnerRemoved => "topic_owner_removed",
         NotificationType.CommentThreadDeleted => "comment_thread_deleted",
         NotificationType.ModerationContentRejected => "moderation_content_rejected",
+        NotificationType.ModerationAppealUpheld => "moderation_appeal_upheld",
+        NotificationType.ModerationAppealOverturned => "moderation_appeal_overturned",
         _ => type.ToString().ToLowerInvariant(),
     };
 
