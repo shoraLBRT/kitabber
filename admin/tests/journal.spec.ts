@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createApiClient } from '../src/api/client'
 import {
   filterProblem,
+  groundText,
   hasNote,
   hasReason,
   journalLineText,
@@ -99,6 +100,19 @@ describe('a line of the journal', () => {
     )
     expect(journalObject(line(1, { postId: null }))).toBe('аккаунт 0195f3a0')
     expect(journalObject(line(1, { postId: null, authorAccountId: empty }))).toBeNull()
+  })
+
+  // #179, ADR-0191: a block on a request of an authority shows its ground.
+  it('shows the ground of a legal block', () => {
+    const blocked = line(1, {
+      kind: 'legal_block',
+      reason: 'illegal',
+      authority: 'Суд',
+      document: 'Решение № 2-1',
+    })
+    expect(journalLineText(blocked)).toBe('Скрытие по требованию закона · применено')
+    expect(groundText(blocked)).toBe('Суд · Решение № 2-1')
+    expect(groundText(line(1))).toBeNull()
   })
 })
 

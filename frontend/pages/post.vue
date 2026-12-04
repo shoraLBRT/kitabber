@@ -47,7 +47,8 @@ const canonical = (found: PostLookup | null | undefined) =>
     : undefined
 
 if (import.meta.server) {
-  // 404 for a missing post, 410 for one taken off (ADR-0155), 500 when the API failed (E02-07, ADR-0057).
+  // 404 for a missing post, 410 for one taken off (ADR-0155), 451 for one blocked on a request of an authority
+  // (ADR-0191), 500 when the API failed (E02-07, ADR-0057).
   const code = responseStatus(data.value)
   if (code) setResponseStatus(useRequestEvent()!, code)
   await canonical(data.value)
@@ -192,7 +193,9 @@ useHead(() => ({
           ? t('post.signInRequired')
           : state.value.status === 'gone'
             ? t('post.gone')
-            : t('post.post'),
+            : state.value.status === 'blocked'
+              ? t('post.blocked')
+              : t('post.post'),
 }))
 
 // The preview of a link to the post (E05-24, ADR-0150): rendered on the server, where link readers look. The cover

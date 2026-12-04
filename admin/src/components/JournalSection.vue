@@ -7,6 +7,7 @@ import { roleAudit, type ModerationJournalLine, type RoleAuditLine } from '../ap
 import {
   filterProblem,
   hasNote,
+  groundText,
   hasReason,
   journalActions,
   journalKinds,
@@ -134,6 +135,7 @@ onMounted(async () => {
           <span class="journal__what">{{ journalLineText(line) }}</span>
           <span v-if="journalObject(line)" class="journal__object">{{ journalObject(line) }}</span>
           <span v-if="hasReason(line)" class="journal__reason"> причина: {{ line.reason }} </span>
+          <span v-if="groundText(line)" class="journal__ground">основание: {{ groundText(line) }}</span>
           <span v-if="hasNote(line)" class="journal__note">{{ line.note }}</span>
           <button
             type="button"
@@ -214,6 +216,7 @@ onMounted(async () => {
   font-weight: var(--font-weight-medium);
 }
 
+.journal__ground,
 .journal__note {
   flex-basis: 100%;
 }

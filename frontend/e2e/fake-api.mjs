@@ -986,8 +986,13 @@ const arabicPost = {
   viewCount: 0,
 }
 
+// A post blocked on a request of an authority (E15-07, ADR-0191): 451 for everyone, naming who asked.
+const legalBlockedPostId = '45145145-1451-4451-8451-451451451451'
+
 function post(request, response, url) {
   const [, id] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)$/) ?? []
+  if (id === legalBlockedPostId)
+    return send(response, 451, { status: 451, code: 'posts.legal_block', authority: 'Роскомнадзор' })
   const found = posts.find((item) => item.id === id) ?? written.get(id)
   const hold = holds.get(clientOf(request))
   const own = found?.authorAccountId === subject(request)
