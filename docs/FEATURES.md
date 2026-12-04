@@ -1929,6 +1929,17 @@
   `tests/appeals/appeals.spec.ts`, `NotificationList.spec.ts`, `e2e/appeals.spec.ts`, админка `tests/appeals.spec.ts`,
   `tests/access.spec.ts`, `tests/journal.spec.ts`, `e2e/appeals.spec.ts`. Не сделано: обжалование решений очереди
   проверки по комментариям и изображениям.
+- Предупреждение от модерации на посте (E15-06, #187, [ADR-0198](adr/0198-moderation-warning.md), FR-MOD,
+  предложено): поля `posts.moderation_warning` (до 500 символов) и `posts.moderation_warned_at` (миграция
+  `AddModerationWarnings`, частичный индекс), `Post.Warn`, `IPostModeration.WarnAsync`/`WarnedAsync`.
+  `PUT`/`DELETE /api/v1/moderation/posts/{id}/warning` (`posts.warn`, `WarningRequest { text }`) через
+  `PostSanctions.WarnAsync` со строкой журнала `warning` (`JournalEntry.OfWarning`, текст в `note`) в той же транзакции;
+  `GET /api/v1/moderation/warnings` — посты с предупреждением, новые выше, до 200. `PostView.moderationWarning`; сайт —
+  `components/post/ModerationWarning.vue` над постом в `PostView.vue` и в `FeedCard.vue`. Админка: раздел
+  «Предупреждения» (`WarningsSection.vue`, `api/warnings.ts`), вид журнала «Предупреждение от модерации». Автора не
+  уведомляют, не обжалуется. Тесты: `WarningApiTests`, `ModerationWarningRulesTests`, `tests/feed/FeedCard.spec.ts`,
+  `tests/post/posts.spec.ts`, `e2e/moderation-warning.spec.ts`, админка `tests/warnings.spec.ts`,
+  `tests/access.spec.ts`, `e2e/warnings.spec.ts`, `e2e/sign-in.spec.ts`.
 - Правила темы на странице и в редакторе (E11-10, #186, [ADR-0197](adr/0197-topic-rules-display.md), FR-TOPIC,
   предложено): `Profile.rules` — правила темы (ADR-0121) или `null`, у личного блога `null`. `TopicView.vue`
   показывает их в шапке свёрнутым `<details>` «Правила темы» с переносами строк. `PostEditor.vue` (проп
