@@ -133,6 +133,7 @@ public interface IHeldContent
 {
     /// <summary>
     /// The posts waiting hidden in the review queue; a post only flagged (#540, ADR-0181) waits visible and is not one.
+    /// A post blocked on a request of an authority (E15-07, ADR-0191) is among them too: the search leaves it out.
     /// </summary>
     Task<IReadOnlyCollection<Guid>> HeldPostsAsync(CancellationToken cancellationToken);
 

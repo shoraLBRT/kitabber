@@ -204,6 +204,9 @@ public sealed class PostEndpoints : IApiEndpoints
     /// <summary>The author took the post off (E07-08, ADR-0155): its address answers 410 to everyone else.</summary>
     public const string PostUnpublishedCode = "posts.post_unpublished";
 
+    /// <summary>The post is blocked on a request of an authority (E15-07, ADR-0191): 451 with who asked.</summary>
+    public const string LegalBlockCode = "posts.legal_block";
+
     /// <summary>Only a published post is taken off (E07-08, ADR-0155).</summary>
     public const string NotPublishedCode = "posts.not_published";
 
@@ -230,6 +233,7 @@ public sealed class PostEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status410Gone)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetPost")
             .WithSummary("A published post, or the signed-in author's own draft");
         posts.MapPut("/{id:guid}", UpdateAsync)
@@ -357,6 +361,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IBlogDirectory blogs,
         IEnumerable<IFeedExclusionSource> exclusionSources,
         IHeldContent held,
+        ILegalBlocks legalBlocks,
         CancellationToken ct)
     {
         var post = await db.Posts.AsNoTracking().Where(p => p.Id == id).WithShownOriginals(db).SingleOrDefaultAsync(ct);
@@ -370,6 +375,21 @@ public sealed class PostEndpoints : IApiEndpoints
         if (post is null || !PostRules.MaySee(post, AccountOf(user)))
         {
             return ApiProblems.NotFound(PostNotFoundCode);
+        }
+
+        // Blocked on a request of an authority (ADR-0191): unavailable to everyone, the author too, with who asked.
+        if (await legalBlocks.FindAsync(post.Id, ct) is { } block)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status451UnavailableForLegalReasons,
+                title: "Unavailable For Legal Reasons",
+                detail: "Доступ к материалу ограничен по требованию закона.",
+                extensions: new Dictionary<string, object?>
+                {
+                    [ApiProblems.CodeKey] = LegalBlockCode,
+                    ["authority"] = block.Authority,
+                    ["since"] = block.Since,
+                });
         }
 
         // The first posts of a new account wait for a moderator seen by their author alone (ADR-0188).

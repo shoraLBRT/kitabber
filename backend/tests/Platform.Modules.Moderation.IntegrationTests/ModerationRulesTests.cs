@@ -17,6 +17,24 @@ public sealed class ModerationRulesTests
     }
 
     [Fact]
+    public void ALegalBlockIsAnAdminsAndNeedsWhoAskedAndTheDocument()
+    {
+        Assert.Equal(Roles.Admin, Permissions.All.Single(p => p.Name == Permissions.PostsLegalBlock).MinimumRole);
+        Assert.DoesNotContain(SanctionKinds.LegalBlock, SanctionKinds.Reversible);
+        Assert.Equal("3", SanctionReasons.Find(ModerationEndpoints.LegalBlockReason)?.Rule);
+        Assert.Empty(ModerationEndpoints.LegalBlockProblems(new LegalBlockRequest("Суд", "Решение № 2-1", null)));
+        Assert.Equal(
+            ["authority", "document"],
+            ModerationEndpoints.LegalBlockProblems(new LegalBlockRequest(" ", null, null)).Keys.Order());
+        Assert.Equal(
+            ["authority", "document", "note"],
+            ModerationEndpoints.LegalBlockProblems(new LegalBlockRequest(
+                new string('а', ModerationDbContext.AuthorityMaxLength + 1),
+                new string('б', ModerationDbContext.DocumentMaxLength + 1),
+                new string('в', ModerationDbContext.NoteMaxLength + 1))).Keys.Order());
+    }
+
+    [Fact]
     public void ReasonsAreTheCategoriesOfTheContentPolicyWithUniqueCodes()
     {
         Assert.Equal(SanctionReasons.All.Count, SanctionReasons.All.Select(r => r.Code).Distinct().Count());

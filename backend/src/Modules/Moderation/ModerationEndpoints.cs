@@ -14,6 +14,15 @@ namespace Platform.Modules.Moderation;
 /// <param name="Note">Up to 1000 characters; required with the reason <c>other</c>.</param>
 public sealed record SanctionRequest(string? Reason, string? Note);
 
+/// <summary>
+/// The ground of a block on a request of an authority (E15-07, ADR-0191): who asked, the document and, if the admin
+/// likes, words to the author. The reason is always «Запрещённое законом».
+/// </summary>
+/// <param name="Authority">Who asked: an authority or a court; up to 200 characters, required.</param>
+/// <param name="Document">The document: its number, date or address; up to 500 characters, required.</param>
+/// <param name="Note">Up to 1000 characters.</param>
+public sealed record LegalBlockRequest(string? Authority, string? Document, string? Note);
+
 /// <summary>A sanction that holds on a post.</summary>
 /// <param name="Id">The sanction.</param>
 /// <param name="PostId">The post.</param>
@@ -23,6 +32,8 @@ public sealed record SanctionRequest(string? Reason, string? Note);
 /// <param name="AppliedBy">The moderator who put it.</param>
 /// <param name="AppliedAt">When it was put.</param>
 /// <param name="FromBlogId">For <c>topic_removal</c>, the topic the post was removed from.</param>
+/// <param name="Authority">For <c>legal_block</c>, who asked (ADR-0191).</param>
+/// <param name="Document">For <c>legal_block</c>, the document of the request.</param>
 public sealed record SanctionView(
     Guid Id,
     Guid PostId,
@@ -31,7 +42,9 @@ public sealed record SanctionView(
     string? Note,
     Guid AppliedBy,
     DateTimeOffset AppliedAt,
-    Guid? FromBlogId);
+    Guid? FromBlogId,
+    string? Authority = null,
+    string? Document = null);
 
 /// <summary>A line of the journal of the moderators' actions, newest first.</summary>
 /// <param name="Id">The number of the line in the order of writing.</param>
@@ -56,6 +69,8 @@ public sealed record SanctionView(
 /// </param>
 /// <param name="Until">The term of a ban put; <c>null</c> for a ban for good and for everything else.</param>
 /// <param name="TopicId">The topic of an administrator's action on a topic (ADR-0176); <c>null</c> for everything else.</param>
+/// <param name="Authority">Who asked for a legal block put (ADR-0191); <c>null</c> for everything else.</param>
+/// <param name="Document">The document of the request of a legal block put; <c>null</c> for everything else.</param>
 public sealed record JournalEntryView(
     long Id,
     DateTimeOffset At,
@@ -68,7 +83,9 @@ public sealed record JournalEntryView(
     string? Note,
     Guid? SanctionId,
     DateTimeOffset? Until = null,
-    Guid? TopicId = null);
+    Guid? TopicId = null,
+    string? Authority = null,
+    string? Document = null);
 
 /// <summary>What a moderator gives with a ban: the reason, words to the account and the term.</summary>
 /// <param name="Reason">A code of <c>GET /api/v1/moderation/reasons</c>.</param>
@@ -114,6 +131,9 @@ public sealed class ModerationEndpoints : IApiEndpoints
     public const string OutrankedCode = "moderation.outranked";
     public const string BanNotAppliedCode = "moderation.ban_not_applied";
     public const string NotTopicStaffCode = "moderation.not_topic_staff";
+
+    /// <summary>The reason of every legal block (ADR-0191): «Запрещённое законом», point 3 of the rules.</summary>
+    public const string LegalBlockReason = "illegal";
 
     /// <summary>The right each kind of a ban needs, to put it and to lift it (E15-05, ADR-0171).</summary>
     public static IReadOnlyDictionary<string, string> BanPermissions { get; } = new Dictionary<string, string>
@@ -220,6 +240,37 @@ public sealed class ModerationEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("PurgePost")
             .WithSummary("Erases a post for good, with a reason; it cannot be undone");
+        moderation.MapPost("/posts/{postId:guid}/legal-block", LegalBlockAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.PostsLegalBlock))
+            .Produces<SanctionView>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("PutLegalBlock")
+            .WithSummary(
+                "Blocks a post on a request of an authority with its ground: the post answers 451 to everyone, the ground "
+                + "goes to the journal and the author is told");
+        moderation.MapDelete("/posts/{postId:guid}/legal-block", (
+                Guid postId, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
+                LiftAsync(postId, SanctionKinds.LegalBlock, user, sanctions, ct))
+            .RequireAuthorization(Permissions.Policy(Permissions.PostsLegalBlock))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("LiftLegalBlock")
+            .WithSummary("Lifts the block of a post on a request of an authority and tells the author");
+        moderation.MapGet("/legal-blocks", async (int? limit, PostSanctions sanctions, CancellationToken ct) =>
+                TypedResults.Ok((await sanctions.LegalBlocksAsync(
+                    Math.Clamp(limit ?? MaxJournalLines, 1, MaxJournalLines), ct)).Select(View).ToList()))
+            .RequireAuthorization(Permissions.Policy(Permissions.PostsLegalBlock))
+            .Produces<SanctionView[]>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithName("ListLegalBlocks")
+            .WithSummary("Lists the posts blocked on a request of an authority, newest first, with their ground");
         moderation.MapGet("/journal", JournalAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.AuditRead))
             .Produces<JournalEntryView[]>()
@@ -358,6 +409,56 @@ public sealed class ModerationEndpoints : IApiEndpoints
         return problems;
     }
 
+    /// <summary>
+    /// The problems of a legal block (ADR-0191): who asked and the document are required and of limited length, the note
+    /// too. Empty when it is fine.
+    /// </summary>
+    public static Dictionary<string, string[]> LegalBlockProblems(LegalBlockRequest? request)
+    {
+        var problems = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        Require("authority", request?.Authority, ModerationDbContext.AuthorityMaxLength, "Укажите, кто требует.");
+        Require("document", request?.Document, ModerationDbContext.DocumentMaxLength, "Укажите документ требования.");
+        if (request?.Note?.Trim().Length > ModerationDbContext.NoteMaxLength)
+        {
+            problems["note"] = [$"Не длиннее {ModerationDbContext.NoteMaxLength} символов."];
+        }
+
+        return problems;
+
+        void Require(string field, string? value, int max, string missing)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                problems[field] = [missing];
+            }
+            else if (value.Trim().Length > max)
+            {
+                problems[field] = [$"Не длиннее {max} символов."];
+            }
+        }
+    }
+
+    private static async Task<IResult> LegalBlockAsync(
+        Guid postId, LegalBlockRequest request, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct)
+    {
+        if (LegalBlockProblems(request) is { Count: > 0 } problems)
+        {
+            return ApiProblems.Validation(problems);
+        }
+
+        var (outcome, sanction) = await sanctions.PutAsync(
+            postId,
+            SanctionKinds.LegalBlock,
+            LegalBlockReason,
+            NoteOf(new SanctionRequest(null, request.Note)),
+            AccountOf(user),
+            ct,
+            new LegalGround(request.Authority!.Trim(), request.Document!.Trim()));
+        return outcome == SanctionOutcome.Done
+            ? TypedResults.Created($"/api/v1/moderation/posts/{postId}/legal-block", View(sanction!))
+            : Answer(outcome);
+    }
+
     private static string? NoteOf(SanctionRequest? request) =>
         string.IsNullOrWhiteSpace(request?.Note) ? null : request.Note.Trim();
 
@@ -442,10 +543,12 @@ public sealed class ModerationEndpoints : IApiEndpoints
         e.Note,
         e.SanctionId,
         e.Until,
-        e.TopicId);
+        e.TopicId,
+        e.Authority,
+        e.Document);
 
     private static SanctionView View(Sanction s) =>
-        new(s.Id, s.PostId, s.Kind, s.Reason, s.Note, s.AppliedBy, s.AppliedAt, s.FromBlogId);
+        new(s.Id, s.PostId, s.Kind, s.Reason, s.Note, s.AppliedBy, s.AppliedAt, s.FromBlogId, s.Authority, s.Document);
 
     private static IResult Answer(SanctionOutcome outcome) => outcome switch
     {

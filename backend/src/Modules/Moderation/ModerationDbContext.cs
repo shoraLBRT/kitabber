@@ -28,6 +28,12 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
 
     public const int NoteMaxLength = 1000;
 
+    /// <summary>The longest name of who asked for a legal block (ADR-0191).</summary>
+    public const int AuthorityMaxLength = 200;
+
+    /// <summary>The longest reference to the document of a legal block (ADR-0191).</summary>
+    public const int DocumentMaxLength = 500;
+
     public static string Schema => "moderation";
 
     public DbSet<Sanction> Sanctions => Set<Sanction>();
@@ -56,6 +62,8 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
             sanction.Property(s => s.Kind).HasMaxLength(KindMaxLength);
             sanction.Property(s => s.Reason).HasMaxLength(ReasonMaxLength);
             sanction.Property(s => s.Note).HasMaxLength(NoteMaxLength);
+            sanction.Property(s => s.Authority).HasMaxLength(AuthorityMaxLength);
+            sanction.Property(s => s.Document).HasMaxLength(DocumentMaxLength);
             sanction.Ignore(s => s.Holds);
             // One sanction of a kind holds on a post: a second one, even from a parallel request, is refused.
             sanction.HasIndex(s => new { s.PostId, s.Kind }).IsUnique()
@@ -73,6 +81,8 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
             entry.Property(e => e.Kind).HasMaxLength(KindMaxLength);
             entry.Property(e => e.Reason).HasMaxLength(ReasonMaxLength);
             entry.Property(e => e.Note).HasMaxLength(NoteMaxLength);
+            entry.Property(e => e.Authority).HasMaxLength(AuthorityMaxLength);
+            entry.Property(e => e.Document).HasMaxLength(DocumentMaxLength);
             entry.HasIndex(e => new { e.PostId, e.Id });
             entry.HasIndex(e => new { e.AuthorAccountId, e.Id });
             entry.HasIndex(e => new { e.TopicId, e.Id });

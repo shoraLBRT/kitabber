@@ -31,6 +31,15 @@ public sealed class Sanction
     /// <summary>The topic the post was removed from, for <see cref="Contracts.SanctionKinds.TopicRemoval"/>.</summary>
     public Guid? FromBlogId { get; private set; }
 
+    /// <summary>
+    /// Who asked for a <see cref="Contracts.SanctionKinds.LegalBlock"/> (E15-07, ADR-0191): an authority or a court;
+    /// <c>null</c> for every other kind.
+    /// </summary>
+    public string? Authority { get; private set; }
+
+    /// <summary>The document of the request (its number, date, address) for a legal block; <c>null</c> for the rest.</summary>
+    public string? Document { get; private set; }
+
     public Guid AppliedBy { get; private set; }
 
     public DateTimeOffset AppliedAt { get; private set; }
@@ -42,7 +51,15 @@ public sealed class Sanction
     public bool Holds => LiftedAt is null;
 
     public static Sanction Put(
-        Guid postId, Guid author, string kind, string reason, string? note, Guid? fromBlogId, Guid by, DateTimeOffset at) =>
+        Guid postId,
+        Guid author,
+        string kind,
+        string reason,
+        string? note,
+        Guid? fromBlogId,
+        Guid by,
+        DateTimeOffset at,
+        LegalGround? ground = null) =>
         new()
         {
             Id = Guid.CreateVersion7(at),
@@ -52,6 +69,8 @@ public sealed class Sanction
             Reason = reason,
             Note = note,
             FromBlogId = fromBlogId,
+            Authority = ground?.Authority,
+            Document = ground?.Document,
             AppliedBy = by,
             AppliedAt = at,
         };
@@ -62,6 +81,13 @@ public sealed class Sanction
         LiftedAt ??= at;
     }
 }
+
+/// <summary>
+/// The ground of a block on a request of an authority (E15-07, ADR-0191): who asked and the document they sent.
+/// </summary>
+/// <param name="Authority">Who asked: an authority or a court.</param>
+/// <param name="Document">The document: its number, date or address.</param>
+public sealed record LegalGround(string Authority, string Document);
 
 /// <summary>What a line of the journal records.</summary>
 public enum JournalAction
@@ -126,6 +152,12 @@ public sealed class JournalEntry
 
     public string? Note { get; private set; }
 
+    /// <summary>Who asked for a legal block put (E15-07, ADR-0191); <c>null</c> for everything else.</summary>
+    public string? Authority { get; private set; }
+
+    /// <summary>The document of the request of a legal block put (ADR-0191); <c>null</c> for everything else.</summary>
+    public string? Document { get; private set; }
+
     /// <summary>
     /// The sanction put or lifted, the ban, or the item of the review queue; for a merge of topics, the topic that took
     /// the merged one (ADR-0176); <c>null</c> for a purge, which leaves no sanction, and the other actions on topics.
@@ -145,6 +177,9 @@ public sealed class JournalEntry
             AuthorAccountId = sanction.AuthorAccountId,
             Reason = action == JournalAction.Applied ? sanction.Reason : null,
             Note = action == JournalAction.Applied ? sanction.Note : null,
+            // The ground of a legal block (ADR-0191) is the point of its line: who asked and by which document.
+            Authority = action == JournalAction.Applied ? sanction.Authority : null,
+            Document = action == JournalAction.Applied ? sanction.Document : null,
             // The topic a post was removed from (ADR-0186), so the topic's journal shows the removal and its lift.
             TopicId = sanction.FromBlogId,
             SanctionId = sanction.Id,

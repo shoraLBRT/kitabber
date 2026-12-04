@@ -21,6 +21,13 @@ public static class SanctionKinds
     /// <summary>The post is erased for good: its text goes and nothing brings it back (an admin's right).</summary>
     public const string Purge = "purge";
 
+    /// <summary>
+    /// The post is blocked on a request of an authority or a court (E15-07, ADR-0191): for everyone, its author too, it
+    /// answers 451 with a placeholder that names who asked, and it leaves the feeds and the search. It is put and lifted
+    /// at its own address with the ground (who asked, the document), not among <see cref="Reversible"/>.
+    /// </summary>
+    public const string LegalBlock = "legal_block";
+
     /// <summary>The sanctions that are lifted again, in the order of the admin panel.</summary>
     public static IReadOnlyList<string> Reversible { get; } = [FeedExclusion, TopicRemoval, Unpublishing, Deletion];
 }
@@ -120,3 +127,21 @@ public sealed record ContentRejected(
     string Reason,
     string? Rule,
     DateTimeOffset OccurredAt);
+
+/// <summary>
+/// A post blocked on a request of an authority or a court (E15-07, ADR-0191), as the Posts module shows it: who asked and
+/// since when. The document the request names stays in the journal.
+/// </summary>
+/// <param name="Authority">Who asked, such as «Роскомнадзор» or a court.</param>
+/// <param name="Since">When the block was put.</param>
+public sealed record LegalBlockNotice(string Authority, DateTimeOffset Since);
+
+/// <summary>
+/// The posts blocked on a request of an authority (E15-07, ADR-0191): the Posts module answers 451 for them, the feeds
+/// and the search leave them out. The Moderation module implements it over its sanctions.
+/// </summary>
+public interface ILegalBlocks
+{
+    /// <summary>The block that holds on <paramref name="postId"/>; <c>null</c> when none does.</summary>
+    Task<LegalBlockNotice?> FindAsync(Guid postId, CancellationToken cancellationToken);
+}

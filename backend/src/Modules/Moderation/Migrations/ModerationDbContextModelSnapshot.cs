@@ -327,6 +327,16 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("author_account_id");
 
+                    b.Property<string>("Authority")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("authority");
+
+                    b.Property<string>("Document")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("document");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -470,6 +480,16 @@ namespace Platform.Modules.Moderation.Migrations
                     b.Property<Guid>("AuthorAccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("author_account_id");
+
+                    b.Property<string>("Authority")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("authority");
+
+                    b.Property<string>("Document")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("document");
 
                     b.Property<Guid?>("FromBlogId")
                         .HasColumnType("uuid")
