@@ -120,7 +120,8 @@ internal sealed partial class ViewedHistoryPurgeService(
         using var timer = new PeriodicTimer(_interval, time);
         try
         {
-            do
+            // The first purge waits an interval, so a starting host touches nothing before it serves.
+            while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 try
                 {
@@ -132,7 +133,6 @@ internal sealed partial class ViewedHistoryPurgeService(
                     LogPurgeFailed(log, error);
                 }
             }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
