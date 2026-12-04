@@ -13,7 +13,7 @@
 // post's own pictures then wait for «Показать полностью».
 // After the date, the reading time «N мин» of a post that takes a minute or more (E07-15, ADR-0154).
 import { computed, ref } from 'vue'
-import { Eye, Pin } from 'lucide-vue-next'
+import { Eye, Newspaper, Pin } from 'lucide-vue-next'
 import FeedBestComment from './FeedBestComment.vue'
 import BookmarkButton from '../bookmarks/BookmarkButton.vue'
 import type { Bookmarks } from '../../composables/useBookmarks'
@@ -84,6 +84,10 @@ useCardImpression(card, () => shownPost.value.id)
   <article ref="card" class="feed-card" data-testid="feed-card">
     <p v-if="item.pinned" class="feed-card__pinned" data-testid="feed-card-pinned">
       <Pin class="feed-card__icon" aria-hidden="true" />{{ t('post.pinned') }}
+    </p>
+    <!-- A material of the platform (E07-14, ADR-0194); a repost's card shows the original's mark inside. -->
+    <p v-if="shownPost.editorial" class="feed-card__pinned" data-testid="feed-card-editorial">
+      <Newspaper class="feed-card__icon" aria-hidden="true" />{{ t('post.editorial') }}
     </p>
     <template v-if="repost">
       <header class="feed-card__meta" data-testid="feed-card-repost">

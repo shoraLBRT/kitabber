@@ -309,6 +309,11 @@ async function goFromSheet(id: string) {
         <time v-else-if="found.post.publishedAt" :datetime="found.post.publishedAt" data-testid="post-date">{{
           dateFormat.format(new Date(found.post.publishedAt))
         }}</time>
+        <!-- A material of the platform (E07-14, ADR-0194): the editorial staff marked it. -->
+        <template v-if="found.post.editorial">
+          <span aria-hidden="true"> · </span>
+          <span data-testid="post-editorial">{{ t('post.editorial') }}</span>
+        </template>
         <!-- Held by the antispam (E15-23a, ADR-0183): the API marks it for its author alone. -->
         <template v-if="found.post.underReview">
           <span aria-hidden="true"> · </span>

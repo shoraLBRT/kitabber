@@ -75,6 +75,8 @@ const post: Post = {
   readingMinutes: 0,
   underReview: false,
   premoderated: false,
+  editorial: false,
+  homePinned: false,
 }
 
 describe('post address', () => {
