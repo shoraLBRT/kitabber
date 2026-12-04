@@ -101,7 +101,7 @@ public static class TopicCreationRules
         "robots", "sitemap", "static",
         // Sections the spec names and that are to come as pages.
         "bookmarks", "drafts", "feed", "help", "logout", "messages", "notifications", "popular", "privacy", "rating",
-        "rules", "search", "subscriptions", "support", "tags", "terms", "top",
+        "rules", "search", "subscriptions", "support", "tags", "terms", "top", "viewed",
     };
 
     /// <summary>Whether <paramref name="nickname"/>, in the stored form, is an address no topic may take.</summary>

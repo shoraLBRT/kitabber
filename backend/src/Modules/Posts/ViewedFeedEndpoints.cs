@@ -39,6 +39,7 @@ public sealed class ViewedFeedEndpoints : IApiEndpoints
             .WithName("GetViewedFeed")
             .WithSummary("The published posts the signed-in person opened, the latest opening first, page by page");
         feeds.MapDelete("/viewed", ClearAsync)
+            .AllowedWhileRestricted("Clearing one's own history of opened posts shows nothing new.")
             .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
