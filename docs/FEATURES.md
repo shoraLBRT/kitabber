@@ -1929,6 +1929,15 @@
   `tests/appeals/appeals.spec.ts`, `NotificationList.spec.ts`, `e2e/appeals.spec.ts`, админка `tests/appeals.spec.ts`,
   `tests/access.spec.ts`, `tests/journal.spec.ts`, `e2e/appeals.spec.ts`. Не сделано: обжалование решений очереди
   проверки по комментариям и изображениям.
+- Виджет «Материалы редакции» (E08-11, #185, [ADR-0196](adr/0196-editorial-widget.md), FR-FEED, предложено):
+  `GET /api/v1/feeds/editorial?limit=` (`EditorialFeedEndpoints`, публичный, `{ posts: FeedPostView[] }`, 1–10, по
+  умолчанию 5): опубликованные посты с `editorial_at`, последние пометки первыми; десять читаются в кэш лент (имя
+  `editorial`, сбрасывается пометкой), исключения читателя — после кэша, «скрывать просмотренные» не применяется. Сайт:
+  BFF `/bff/editorial` с токеном человека, `useEditorialFeed`, `EditorialWidget.vue` первым блоком над `/` и `/new` на
+  десктопе и телефоне, только при наличии материалов (загрузка, ошибка, пусто — ничего). Админка: в разделе «Редакция»
+  подсказка о виджете и отметка «в виджете на сайте» у пяти последних опубликованных материалов. Тесты:
+  `EditorialApiTests` (2), `tests/feed/EditorialWidget.spec.ts`, `e2e/editorial-widget.spec.ts`, админка
+  `tests/editorial.spec.ts`.
 - Просмотренные (E08-10, #184, [ADR-0195](adr/0195-viewed-posts-history.md), FR-FEED, предложено): история открытых
   постов вошедшего — `posts.viewed_posts` (последнее открытие, пишется в `POST /api/v1/posts/{id}/open`, отдельно от
   счётчика просмотров). Настройка `feeds.hideViewed` в Preferences (`PUT /api/v1/preferences/me/feeds`, «нет в запросе —
@@ -1950,8 +1959,9 @@
   (`FeedCard.vue`) и на странице поста (`PostView.vue`). Админка: раздел «Редакция» (`EditorialSection.vue`,
   `src/api/editorial.ts`), виды журнала «Материал редакции» и «Закреп на главной». Тесты: `EditorialApiTests`,
   `EditorialRulesTests`, `tests/feed/FeedCard.spec.ts`, `e2e/home-pin.spec.ts`, админка `tests/editorial.spec.ts`,
-  `tests/access.spec.ts`, `e2e/editorial.spec.ts`, `e2e/sign-in.spec.ts`. Не сделано: виджет материалов над лентой
-  (#185), фильтр поиска «посты редакции», пункты в меню поста на сайте.
+  `tests/access.spec.ts`, `e2e/editorial.spec.ts`, `e2e/sign-in.spec.ts`.
+  Виджет материалов над лентой сделан в E08-11 (ADR-0196). Не сделано:
+  фильтр поиска «посты редакции», пункты в меню поста на сайте.
 - Очистка неиспользуемых файлов (E06-13, #182, [ADR-0193](adr/0193-unused-media-cleanup.md), FR-MEDIA, предложено):
   контракт `IMediaReferences` в Media.Contracts — реализации в хосте воркеров: `PostMediaReferences` (обложки постов и
   версий, любые строки документов и версий через `jsonb_path_query`), `CommentMediaReferences` (вложения),

@@ -1,6 +1,6 @@
 # Состояние проекта
 
-Обновляется в каждом PR. Последнее обновление: 4 декабря 2026 (#184: «Скрывать просмотренные» и лента «Просмотренные» — история открытых постов вошедшего, скрытие в лентах по настройке, очистка владельцем, срок 180 дней, ADR-0195).
+Обновляется в каждом PR. Последнее обновление: 4 декабря 2026 (#185: виджет «Материалы редакции» над «Популярным» и «Свежим» — публичный `GET /feeds/editorial`, управление пометкой в админ-панели, ADR-0196).
 
 ## Текущая веха
 
@@ -177,6 +177,7 @@
   - [ADR-0186](adr/0186-topic-moderator-tools.md): Права модератора темы (#174): владелец и назначенные модераторы темы (`ITopicStaff` в Blogs.Contracts) убирают пост из своей темы санкцией `topic_removal` и закрепляют пост в теме `PUT`/`DELETE /api/v1/moderation/posts/{id}/topic-pin` (один на тему, через `IPostModeration.PinAsync`); проверка `TopicAccess` в Moderation: модератор платформы — везде, модератор темы — в своей и без общего бана, иначе 403 `moderation.not_topic_staff`; строки журнала `topic_removal` и `topic_pin` с `topic_id`; `GET /moderation/reasons` открыт вошедшим; автор не снимает закрепление в теме; клиент — пункты меню поста и `TopicRemoveDialog` — предложено
   - [ADR-0185](adr/0185-karma-and-thresholds.md): Карма и пороги действий (#173): карма — сумма рейтингов постов и комментариев автора в `reactions.karma`, пересчёт фоновым проходом `KarmaCalculator` в API раз в `Reactions:Karma:IntervalSeconds`; автор цели — в `reactions.ratings.author_account_id`; пороги `Reactions:Karma:Thresholds:*` через `IAccountKarma`, отказ 403 `karma.too_low` — принято
   - [ADR-0192](adr/0192-moderation-appeals.md): Обжалование (#180): `moderation.appeals` (один раз на `subject_id`), `GET /moderation/appeals/mine` и `POST /moderation/appeals` автору (и забаненному), очередь `GET /moderation/appeals` и `POST …/{id}/decision` (`reports.handle`) без решений самого модератора; `overturned` снимает санкцию или бан в транзакции итога; `AppealDecided` → `moderation_appeal_upheld`/`_overturned`; строка журнала `appeal`; `legal_block` не обжалуется
+  - [ADR-0196](adr/0196-editorial-widget.md): Виджет «Материалы редакции» (#185): публичный `GET /api/v1/feeds/editorial` (до 10, по умолчанию 5; опубликованные помеченные, последние пометки первыми; кэш лент и исключения читателя после него; «скрывать просмотренные» не применяется), BFF `/bff/editorial`, `EditorialWidget.vue` над `/` и `/new` на обеих версиях, только при наличии материалов; в разделе «Редакция» админки — «в виджете на сайте».
   - [ADR-0195](adr/0195-viewed-posts-history.md): Просмотренные (#184): `posts.viewed_posts` (последнее открытие поста вошедшим, пишется в `POST /posts/{id}/open`), `account_preferences.hide_viewed` и контракт `IViewedPostsPreference`; скрытие открытых в «Свежем», «Популярном», топе и ленте тега после кэша и в «Моей ленте» в запросе (закреплённый тоже); `GET`/`DELETE /api/v1/feeds/viewed`; срок 180 дней (`ViewedHistoryPurgeService`), стирание по `account.deleted`; страница `/viewed`, галочка в «Настройки → Ленты» — предложено
   - [ADR-0194](adr/0194-editorial-materials-and-home-pin.md): Материалы редакции (#183): `posts.editorial_at` (пометка, переживает снятие с публикации) и `posts.home_pinned_at` (один пост на главной, снимается снятием с публикации и удалением); `PUT`/`DELETE /api/v1/moderation/posts/{id}/editorial` (`editorial.publish`) и `…/home-pin` (`home.pin`) со строками журнала `editorial`/`home_pin`; «Свежее» и «Популярное» ставят закреплённый первым с `pinned`; `PostView.editorial`/`homePinned`; список `GET /api/v1/moderation/editorial`; раздел «Редакция» в админке — предложено
   - [ADR-0193](adr/0193-unused-media-cleanup.md): Очистка неиспользуемых файлов (#182): контракт `IMediaReferences` (Posts — обложки и строки документов и версий, Comments — вложения, Blogs — аватары и обложки; Media — картинки карточек ссылок); `MediaCleanupService` в воркерах раз в `Media:Cleanup:IntervalHours` (24) удаляет файлы старше `Media:Cleanup:RetentionDays` (30) без ссылок, кроме `Held`/`Rejected`, с оригиналом и папками видео и петли; сухой прогон `Media:Cleanup:DryRun`; новый модуль, хранящий id файла, обязан зарегистрировать свою реализацию — предложено
@@ -225,10 +226,10 @@
 | Набор | Число тестов |
 | --- | --- |
 | Сервер, модульные | 622 |
-| Сервер, интеграционные | 1827 |
-| Клиент, компонентные | 1762 |
-| Сквозные (в каждом из двух профилей) | 543 прогона |
-| Админка, модульные и компонентные | 85 |
+| Сервер, интеграционные | 1829 |
+| Клиент, компонентные | 1770 |
+| Сквозные (в каждом из двух профилей) | 545 прогонов |
+| Админка, модульные и компонентные | 86 |
 | Админка, сквозные (в каждом из двух профилей) | 24 прогона |
 
 Число не должно уменьшаться; уменьшение объясняется в PR. Раскладка по файлам и пояснения — в [TEST_BASELINE.md](TEST_BASELINE.md).

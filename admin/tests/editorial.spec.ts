@@ -55,6 +55,28 @@ describe('EditorialSection', () => {
     expect(wrapper.get('[data-testid="editorial-posts"]').text()).not.toContain('Правила обновлены')
   })
 
+  it('says which materials the widget of the site shows: the five latest published ones (E08-11)', async () => {
+    const materials = Array.from({ length: 7 }, (_, n) => ({
+      ...post(
+        `0195f3a0-0000-7000-8000-00000000d00${n}`,
+        `Материал ${n}`,
+        `2026-12-0${7 - n}T09:00:00Z`,
+        null,
+      ),
+      published: n !== 1,
+    }))
+    const wrapper = mount(EditorialSection, {
+      props: { api: fakeApi(() => ({ status: 200, body: materials })).api },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="editorial-widget-hint"]').text()).toContain('Материалы редакции')
+    const shown = wrapper
+      .findAll('[data-testid="editorial-posts"] li')
+      .filter((entry) => entry.find('[data-testid="editorial-in-widget"]').exists())
+      .map((entry) => entry.get('.editorial__title').text())
+    expect(shown).toEqual(['Материал 0', 'Материал 2', 'Материал 3', 'Материал 4', 'Материал 5'])
+  })
+
   it('says when nothing is pinned or marked, and when the list fails', async () => {
     const empty = mount(EditorialSection, { props: { api: fakeApi(() => ({ status: 200, body: [] })).api } })
     await flushPromises()

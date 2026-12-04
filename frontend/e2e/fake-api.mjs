@@ -2524,6 +2524,28 @@ function clearViewed(request, response) {
   return send(response, 204)
 }
 
+// The materials of the platform (E07-14, ADR-0194), marked in the admin panel on the real platform: POST
+// /__editorial?client=<address> with `{ postIds }` marks those posts for the client, the latest marked first; `[]`
+// marks none. Without it a client sees no materials, so the widget above the feeds is not shown.
+const editorialMarks = new Map() // client address -> post ids
+
+// The widget «Материалы редакции» (E08-11, ADR-0196): GET /api/v1/feeds/editorial, the client's marked posts that are
+// published, up to `limit` (1 to 10, 5 by default).
+function editorialFeed(request, response, url) {
+  const limit = Number(url.searchParams.get('limit') ?? 5)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10)
+    return send(response, 400, {
+      status: 400,
+      code: 'validation_failed',
+      errors: { limit: ['Число материалов — от 1 до 10.'] },
+    })
+  const marked = (editorialMarks.get(clientOf(request)) ?? [])
+    .map((id) => posts.find((post) => post.id === id))
+    .filter((post) => post && post.status === 'published')
+    .slice(0, limit)
+  return send(response, 200, { posts: marked.map((post) => feedItem({ ...post, editorial: true })) })
+}
+
 // The pin of the editorial staff on the main feeds (E07-14, ADR-0194), set by the admin panel on the real platform:
 // POST /__home-pin?client=<address> with `{ postId }` pins that post for the client's feeds, `{ postId: null }` unpins.
 const homePins = new Map() // client address -> post id
@@ -4144,6 +4166,11 @@ createServer(async (request, response) => {
     else homePins.delete(client ?? '')
     return send(response, 204)
   }
+  if (url.pathname === '/__editorial' && request.method === 'POST') {
+    const { postIds } = JSON.parse((await readBody(request)) || '{}')
+    editorialMarks.set(client ?? '', postIds ?? [])
+    return send(response, 204)
+  }
   if (url.pathname === '/__fresh-arrival' && request.method === 'POST')
     return send(response, 201, freshArrival(client ?? '', JSON.parse((await readBody(request)) || '{}')))
 
@@ -4375,6 +4402,8 @@ createServer(async (request, response) => {
   if (url.pathname === '/api/v1/topics/menu' && request.method === 'GET') return topicMenu(request, response)
   const [, managedTopic, managedPath] = url.pathname.match(/^\/api\/v1\/topics\/([0-9a-f-]{36})(\/.+)$/) ?? []
   if (managedTopic) return manageTopic(request, response, managedTopic, managedPath)
+  if (url.pathname === '/api/v1/feeds/editorial' && request.method === 'GET')
+    return editorialFeed(request, response, url)
   if (url.pathname === '/api/v1/feeds/fresh' && request.method === 'GET')
     return filteredFreshFeed(request, response, url)
   if (url.pathname === '/api/v1/feeds/my' && request.method === 'GET') return myFeed(request, response, url)

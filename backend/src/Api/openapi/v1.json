@@ -5749,6 +5749,48 @@
         }
       }
     },
+    "/api/v1/feeds/editorial": {
+      "get": {
+        "tags": [
+          "Feeds"
+        ],
+        "summary": "The published materials of the platform, the latest marked first, for the widget above the feeds",
+        "description": "`limit` is from 1 to 10, 5 by default.",
+        "operationId": "GetEditorialFeed",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorialFeedView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/feeds/blogs/{blogId}": {
       "get": {
         "tags": [
@@ -15045,6 +15087,20 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "EditorialFeedView": {
+        "required": [
+          "posts"
+        ],
+        "type": "object",
+        "properties": {
+          "posts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedPostView"
+            }
           }
         }
       },

@@ -3,11 +3,14 @@
 // column shows the empty state of the shared FR-UI states. Above it on a desktop is the quick post (E05-29,
 // ADR-0055); on a phone the floating «Написать» opens it. A signed-in person who chose another feed for the home page
 // in «Ленты» (E08-13, ADR-0110) is sent to it: «Свежее» at /new, «Моя лента» at /my; the menu still leads to every feed.
+import EditorialWidget from '~/components/feed/EditorialWidget.vue'
 import QuickPost from '~/components/feed/QuickPost.vue'
 import { homeFeedPath, ownPreferences, type Preferences } from '~/api/preferences'
 import { t } from '../i18n'
 
 const account = useAccount()
+// Above the feed, the widget «Материалы редакции» when there are materials (E08-11, ADR-0196).
+const editorial = useEditorialFeed()
 if (account.value.signedIn) {
   const { $api } = useNuxtApp()
   const saved = import.meta.server
@@ -20,6 +23,7 @@ if (account.value.signedIn) {
 
 <template>
   <div class="feed-page">
+    <EditorialWidget :state="editorial.state.value" :posts="editorial.posts.value" />
     <QuickPost class="feed-page__quick-post" />
     <section class="feed-placeholder" aria-labelledby="feed-title">
       <h1 id="feed-title" class="feed-placeholder__title">{{ t('nav.popular') }}</h1>

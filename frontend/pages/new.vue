@@ -9,12 +9,15 @@ import FeedView from '~/components/feed/FeedView.vue'
 import FreshRatingFilter from '~/components/feed/FreshRatingFilter.vue'
 import NewPostsBanner from '~/components/feed/NewPostsBanner.vue'
 import PullToRefresh from '~/components/feed/PullToRefresh.vue'
+import EditorialWidget from '~/components/feed/EditorialWidget.vue'
 import QuickPost from '~/components/feed/QuickPost.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import { loadFreshFeed, type FreshRating } from '~/api/feeds'
 import { t } from '../i18n'
 
 const { $api } = useNuxtApp()
+// Above the feed, the widget «Материалы редакции» when there are materials (E08-11, ADR-0196).
+const editorial = useEditorialFeed()
 
 const { rating, choose } = await useFreshRating()
 
@@ -50,6 +53,7 @@ useHead({ title: t('nav.new') })
 <template>
   <PullToRefresh :refresh="refresh">
     <div class="feed-page">
+      <EditorialWidget :state="editorial.state.value" :posts="editorial.posts.value" />
       <QuickPost class="feed-page__quick-post" />
       <h1 class="feed-page__title">{{ t('nav.new') }}</h1>
       <FreshRatingFilter :current="rating" @choose="chooseRating" />
