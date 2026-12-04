@@ -9,7 +9,7 @@ test('модератор входит в панель, видит свои ра�
 
   await expect(page.getByTestId('account-role')).toHaveText('Модератор платформы')
   const nav = page.getByRole('navigation', { name: 'Разделы' })
-  await expect(nav.getByRole('link')).toHaveText(['Модерация', 'Проверка', 'Пользователи'])
+  await expect(nav.getByRole('link')).toHaveText(['Модерация', 'Проверка', 'Обжалования', 'Пользователи'])
   await expect(page.getByRole('heading', { level: 1, name: 'Модерация' })).toBeVisible()
   // The code and the state do not stay in the address bar.
   expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/')
@@ -45,6 +45,7 @@ test('администратор видит все разделы и читае�
   await expect(nav.getByRole('link')).toHaveText([
     'Модерация',
     'Проверка',
+    'Обжалования',
     'Антиспам',
     'Пользователи',
     'Темы',

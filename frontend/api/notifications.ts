@@ -81,6 +81,9 @@ const moderationTypes = new Set([
   'account_restriction_lifted',
   // A comment or an image of the reader's taken off in the review queue (E15-16, ADR-0190).
   'moderation_content_rejected',
+  // The final outcome of the reader's appeal (E15-21, ADR-0192).
+  'moderation_appeal_upheld',
+  'moderation_appeal_overturned',
 ])
 
 /**
@@ -138,6 +141,8 @@ export function actionText(
       ? t(`notifications.restricted.${kind}`, { term: termText(notification.moderation?.until) })
       : t(`notifications.restrictionLifted.${kind}`)
   }
+  if (notification.type === 'moderation_appeal_upheld') return t('notifications.appealUpheld')
+  if (notification.type === 'moderation_appeal_overturned') return t('notifications.appealOverturned')
   if (notification.type === 'moderation_content_rejected') {
     const kind = rejectedKinds.find((k) => k === notification.moderation?.sanction)
     return kind ? t(`notifications.rejected.${kind}`) : t('notifications.sanctionChanged')
@@ -201,13 +206,29 @@ export function actionText(
  * words (E15-04): «Причина: Спам и обман (пункт 4 правил). Ссылки на казино»; `null` for the other rows and a sanction
  * lifted. «Другое» and a notification written before E15-16 have no point.
  */
-export function reasonText(notification: Partial<Pick<Notification, 'moderation'>>): string | null {
+export function reasonText(notification: Partial<Pick<Notification, 'moderation' | 'type'>>): string | null {
   const moderation = notification.moderation
+  // A decided appeal (E15-21) carries the moderator's answer alone.
+  if (notification.type?.startsWith('moderation_appeal_'))
+    return moderation?.note ? t('notifications.appealAnswer', { answer: moderation.note }) : null
   if (!moderation?.reason) return null
   const reason = moderation.rule
     ? t('notifications.reasonWithRule', { reason: moderation.reason, rule: moderation.rule })
     : t('notifications.reason', { reason: moderation.reason })
   return moderation.note ? `${reason} ${moderation.note}` : reason
+}
+
+/**
+ * Whether the row offers «Обжаловать» (E15-21, ADR-0192): a sanction of the reader's post or a ban of the reader. A
+ * block on a request of an authority and a post erased for good are not appealed; the page of appeals tells whether the
+ * decision still holds and was not appealed yet.
+ */
+export function isAppealable(notification: Partial<Pick<Notification, 'type' | 'moderation'>>): boolean {
+  if (notification.type === 'account_restricted') return true
+  return (
+    notification.type === 'moderation_sanction' &&
+    !['purge', 'legal_block'].includes(notification.moderation?.sanction ?? '')
+  )
 }
 
 /**
@@ -222,6 +243,11 @@ export function notificationLink(notification: Notification): string | null {
     ['deletion', 'purge'].includes(notification.moderation?.sanction ?? '')
   )
     return null
+  // An appeal upheld leads to the page of appeals, where the decision stays with the answer; one overturned to the post
+  // it gave back, or nowhere for a ban (E15-21).
+  if (notification.type === 'moderation_appeal_upheld') return '/appeals'
+  if (notification.type === 'moderation_appeal_overturned')
+    return notification.postId ? `/u/-/${notification.postId}` : null
   // A comment taken off is not shown: the row leads to its post; an image belongs to no post (E15-16).
   if (notification.type === 'moderation_content_rejected')
     return notification.postId ? `/u/-/${notification.postId}` : null

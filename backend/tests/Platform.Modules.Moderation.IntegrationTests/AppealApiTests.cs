@@ -70,6 +70,7 @@ public sealed class AppealApiTests(ModerationApi api) : IClassFixture<Moderation
         Assert.Equal(("sanction", "unpublishing", post, JsonValueKind.Null), (
             mine.GetProperty("subject").GetString(), mine.GetProperty("kind").GetString(),
             mine.GetProperty("postId").GetGuid(), mine.GetProperty("appeal").ValueKind));
+        Assert.Equal(("Спам и обман", "4"), (mine.GetProperty("reasonTitle").GetString(), mine.GetProperty("rule").GetString()));
         var sanction = mine.GetProperty("subjectId").GetGuid();
 
         Guid appeal;

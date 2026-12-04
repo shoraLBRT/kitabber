@@ -41,11 +41,12 @@ describe('access to the panel', () => {
 
   it('shows each section only to the rights that open it', () => {
     expect(ids(visibleSections(user))).toEqual([])
-    expect(ids(visibleSections(moderator))).toEqual(['moderation', 'review', 'users'])
-    expect(ids(visibleSections(editor))).toEqual(['moderation', 'review', 'users'])
+    expect(ids(visibleSections(moderator))).toEqual(['moderation', 'review', 'appeals', 'users'])
+    expect(ids(visibleSections(editor))).toEqual(['moderation', 'review', 'appeals', 'users'])
     expect(ids(visibleSections(admin))).toEqual([
       'moderation',
       'review',
+      'appeals',
       'antispam',
       'users',
       'topics',
@@ -58,6 +59,7 @@ describe('access to the panel', () => {
     expect(ids(visibleSections(['audit.read']))).toEqual(['journal'])
     expect(ids(visibleSections(['settings.manage']))).toEqual(['pages'])
     expect(ids(visibleSections(['posts.legal.block']))).toEqual(['legal'])
+    expect(ids(visibleSections(['reports.handle']))).toEqual(['moderation', 'appeals'])
   })
 
   it('opens the section of the hash only when the rights allow it', () => {
@@ -97,7 +99,12 @@ describe('AppShell', () => {
 
   it('lists the sections of the rights and signs out from the header', async () => {
     const wrapper = mount(AppShell, { props: { api, roles: ['moderator'], permissions: moderator } })
-    expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual(['Модерация', 'Проверка', 'Пользователи'])
+    expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual([
+      'Модерация',
+      'Проверка',
+      'Обжалования',
+      'Пользователи',
+    ])
     expect(wrapper.find('[data-testid="account-role"]').text()).toBe('Модератор платформы')
     expect(wrapper.find('h1').text()).toBe('Модерация')
     await wrapper.find('button').trigger('click')
@@ -111,6 +118,7 @@ describe('AppShell', () => {
     expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual([
       'Модерация',
       'Проверка',
+      'Обжалования',
       'Антиспам',
       'Пользователи',
       'Темы',

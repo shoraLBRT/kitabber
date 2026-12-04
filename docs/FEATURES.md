@@ -1915,6 +1915,20 @@
   `ModerationRulesTests`, `tests/post/posts.spec.ts`, `e2e/legal-block.spec.ts`, админка `tests/legal-blocks.spec.ts`,
   `e2e/legal-blocks.spec.ts`. Не сделано: комментарии к заблокированному посту и его карточка в чужом посте по прямому
   адресу API не скрыты (#563); блокировка комментария, блога, изображения.
+- Обжалование решения модератора (E15-21, #180, [ADR-0192](adr/0192-moderation-appeals.md), FR-MOD, предложено):
+  таблица `moderation.appeals` (миграция `AddAppeals`, уникально по `subject_id` — один раз), сервис `Appeals` и
+  `AppealEndpoints` в Moderation. Автор (и забаненный): `GET /api/v1/moderation/appeals/mine` — действующие санкции его
+  постов и баны без `legal_block`, с названием причины и пунктом; `POST /api/v1/moderation/appeals`. Модератор
+  (`reports.handle`): `GET /api/v1/moderation/appeals` без обжалований своих решений, `POST …/{id}/decision`
+  (`upheld`/`overturned`, ответ); своё решение — `403`, повтор — `409`. Отмена снимает санкцию или бан
+  (`LiftAsync(…, notify: false)`) в транзакции итога; строка журнала `appeal` (`approved`/`rejected`); событие
+  `AppealDecided` → уведомления `moderation_appeal_upheld`/`moderation_appeal_overturned`. Сайт: страница `/appeals`
+  (`components/appeals/AppealList.vue`, `api/appeals.ts`, `/bff/appeals`), «Обжаловать» в строках санкции и бана,
+  строки итога. Админка: раздел «Обжалования» (`AppealsSection.vue`), строка журнала «Обжалование · решение отменено /
+  оставлено в силе». Тесты: `AppealApiTests`, `NotificationRulesTests`, `NotificationViewRulesTests`,
+  `tests/appeals/appeals.spec.ts`, `NotificationList.spec.ts`, `e2e/appeals.spec.ts`, админка `tests/appeals.spec.ts`,
+  `tests/access.spec.ts`, `tests/journal.spec.ts`, `e2e/appeals.spec.ts`. Не сделано: обжалование решений очереди
+  проверки по комментариям и изображениям.
 - Журнал действий модераторов (E15-13, #177, [ADR-0189](adr/0189-moderation-journal.md), FR-MOD, предложено):
   `GET /api/v1/moderation/journal` (`audit.read`) фильтрует по `actorId`, `action`, `kind`, периоду `from`/`to` и
   читает страницами старше строки `before` (`JournalSearch` в Moderation); неверный фильтр — `400` по параметру.

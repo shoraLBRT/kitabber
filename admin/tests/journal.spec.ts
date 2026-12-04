@@ -83,6 +83,12 @@ describe('a line of the journal', () => {
     expect(journalLineText(line(1))).toBe('Снят с публикации · применено')
     expect(journalLineText(line(1, { kind: 'ban_general', action: 'lifted' }))).toBe('Бан · снято')
     expect(journalLineText(line(1, { kind: 'topic_rename', postId: null }))).toBe('Тема переименована')
+    expect(journalLineText(line(1, { kind: 'appeal', action: 'approved' }))).toBe(
+      'Обжалование · решение отменено',
+    )
+    expect(journalLineText(line(1, { kind: 'appeal', action: 'rejected' }))).toBe(
+      'Обжалование · решение оставлено в силе',
+    )
     expect(
       journalLineText(line(1, { kind: 'antispam_entry', reason: 'stop_word', note: 'казино', postId: null })),
     ).toBe('Стоп-фразы: добавлено «казино»')

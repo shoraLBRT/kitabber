@@ -112,7 +112,7 @@ public static class Permissions
         new(TopicPostsRemove, Roles.TopicModerator, "Убирать пост из темы", TopicScoped: true),
         new(TopicPostsPin, Roles.TopicModerator, "Закреплять пост в теме", TopicScoped: true),
         new(TopicCommentsDelete, Roles.TopicModerator, "Удалять комментарии и ветки в постах темы", TopicScoped: true),
-        new(ReportsHandle, Roles.Moderator, "Разбирать жалобы"),
+        new(ReportsHandle, Roles.Moderator, "Разбирать жалобы и обжалования"),
         new(AccountsBan, Roles.Moderator, "Банить на срок и навсегда: аккаунт только читает"),
         new(MessagesBan, Roles.Moderator, "Запрещать писать в мессенджер"),
         new(PostsUnpublish, Roles.Moderator, "Снимать посты с публикации"),

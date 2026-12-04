@@ -13258,7 +13258,9 @@
           "note",
           "until",
           "appliedAt",
-          "appeal"
+          "appeal",
+          "reasonTitle",
+          "rule"
         ],
         "type": "object",
         "properties": {
@@ -13307,6 +13309,15 @@
               {
                 "$ref": "#/components/schemas/AppealView"
               }
+            ]
+          },
+          "reasonTitle": {
+            "type": "string"
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

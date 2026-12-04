@@ -3,7 +3,16 @@
 // sees «Нет доступа». The API checks every right again on each request; this only decides what is shown.
 
 export type SectionId =
-  'moderation' | 'review' | 'antispam' | 'users' | 'topics' | 'dictionaries' | 'pages' | 'legal' | 'journal'
+  | 'moderation'
+  | 'review'
+  | 'appeals'
+  | 'antispam'
+  | 'users'
+  | 'topics'
+  | 'dictionaries'
+  | 'pages'
+  | 'legal'
+  | 'journal'
 
 export interface Section {
   id: SectionId
@@ -31,6 +40,8 @@ export const sections: readonly Section[] = [
   },
   // The antispam's review queue and its lists (#537, ADR-0175); the lists are an admin's.
   { id: 'review', title: 'Проверка', permissions: ['review.queue'] },
+  // The appeals of moderators' decisions (#180, ADR-0192): another moderator than the one who decided rules on them.
+  { id: 'appeals', title: 'Обжалования', permissions: ['reports.handle'] },
   { id: 'antispam', title: 'Антиспам', permissions: ['antispam.manage'] },
   // The users with their card, roles and bans (#167, ADR-0174); roles are granted on the card.
   { id: 'users', title: 'Пользователи', permissions: ['accounts.view', 'roles.manage'] },

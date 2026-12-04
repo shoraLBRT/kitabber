@@ -61,6 +61,8 @@ public sealed record AppealView(
 /// <param name="Until">The term of a ban; <c>null</c> for good and for a sanction.</param>
 /// <param name="AppliedAt">When it was put.</param>
 /// <param name="Appeal">The appeal; <c>null</c> while none is filed, and then one may be.</param>
+/// <param name="ReasonTitle">The name of the reason, as the notification gave it.</param>
+/// <param name="Rule">The point of the rules of the reason; <c>null</c> for «Другое».</param>
 public sealed record AppealableView(
     string Subject,
     Guid SubjectId,
@@ -70,7 +72,9 @@ public sealed record AppealableView(
     string? Note,
     DateTimeOffset? Until,
     DateTimeOffset AppliedAt,
-    AppealView? Appeal);
+    AppealView? Appeal,
+    string ReasonTitle,
+    string? Rule);
 
 /// <summary>
 /// The appeals of moderators' decisions (E15-21, ADR-0192). The author reads the sanctions and bans that hold on them
@@ -178,7 +182,9 @@ public sealed class AppealEndpoints : IApiEndpoints
         TypedResults.Ok((await appeals.MineAsync(AccountOf(user), ct))
             .Select(a => new AppealableView(
                 a.Subject, a.SubjectId, a.Kind, a.PostId, a.Reason, a.Note, a.Until, a.AppliedAt,
-                a.Appeal is { } appeal ? View(appeal) : null))
+                a.Appeal is { } appeal ? View(appeal) : null,
+                SanctionReasons.Find(a.Reason)?.Title ?? a.Reason,
+                SanctionReasons.Find(a.Reason)?.Rule))
             .ToList());
 
     private static async Task<IResult> FileAsync(
