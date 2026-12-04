@@ -227,6 +227,65 @@ public sealed class EditorialApiTests(ModerationApi api) : IClassFixture<Moderat
         Assert.True(list[1].GetProperty("published").GetBoolean());
     }
 
+    [Fact]
+    public async Task TheWidgetShowsThePublishedMaterialsTheLatestMarkedFirstAndFollowsTheStaff()
+    {
+        // No materials: the list is empty, and the site shows no widget.
+        Assert.Empty(await WidgetAsync());
+
+        var older = await PublishedAsync();
+        var newer = await PublishedAsync();
+        var draft = await DraftAsync();
+        await PublishedAsync();
+        (await SendAsync(HttpMethod.Put, EditorialPath(older), _editor)).Dispose();
+        api.Time.Advance(TimeSpan.FromMinutes(1));
+        (await SendAsync(HttpMethod.Put, EditorialPath(newer), _editor)).Dispose();
+        (await SendAsync(HttpMethod.Put, EditorialPath(draft), _editor)).Dispose();
+
+        // A guest reads it; the draft waits for its publication, the unmarked post is not there.
+        var shown = await WidgetAsync();
+        Assert.Equal([newer, older], shown.Select(PostId));
+        Assert.All(shown, i => Assert.True(i.GetProperty("post").GetProperty("editorial").GetBoolean()));
+        Assert.Equal([newer], (await WidgetAsync("?limit=1")).Select(PostId));
+
+        // The mark taken off in the admin panel takes the post out of the widget at once, past the cache.
+        (await SendAsync(HttpMethod.Delete, EditorialPath(newer), _editor)).Dispose();
+        Assert.Equal([older], (await WidgetAsync()).Select(PostId));
+
+        // Taken off by its author, the post keeps its mark but leaves the widget.
+        (await SendAsync(HttpMethod.Post, $"/api/v1/posts/{older}/unpublish", _author)).Dispose();
+        Assert.Empty(await WidgetAsync());
+    }
+
+    [Fact]
+    public async Task TheWidgetLeavesOutWhatTheReaderHidAndRefusesAWrongLimit()
+    {
+        var hidden = await PublishedAsync();
+        var kept = await PublishedAsync();
+        (await SendAsync(HttpMethod.Put, EditorialPath(hidden), _editor)).Dispose();
+        (await SendAsync(HttpMethod.Put, EditorialPath(kept), _editor)).Dispose();
+        using (var hide = await SendAsync(HttpMethod.Put, $"/api/v1/preferences/me/hidden/posts/{hidden}", _moderator))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, hide.StatusCode);
+        }
+
+        Assert.Equal([kept], (await WidgetAsync(account: _moderator)).Select(PostId));
+        Assert.Equal(2, (await WidgetAsync()).Count);
+
+        foreach (var limit in new[] { "0", "11" })
+        {
+            using var refused = await SendAsync(HttpMethod.Get, $"/api/v1/feeds/editorial?limit={limit}", null);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+    }
+
+    private async Task<List<JsonElement>> WidgetAsync(string query = "", Guid? account = null)
+    {
+        using var response = await SendAsync(HttpMethod.Get, $"/api/v1/feeds/editorial{query}", account);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("posts").EnumerateArray()];
+    }
+
     private static string EditorialPath(Guid post) => $"/api/v1/moderation/posts/{post}/editorial";
 
     private static string HomePinPath(Guid post) => $"/api/v1/moderation/posts/{post}/home-pin";

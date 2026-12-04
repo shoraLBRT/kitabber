@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // «Редакция» (#183, ADR-0194): the editorial staff marks posts as materials of the platform and pins one post at the
 // top of the site's main feeds until the pin is taken off; a new pin replaces the previous one. The list shows the
-// pinned post first, then the marked ones; every action goes to the journal.
+// pinned post first, then the marked ones; every action goes to the journal. The site's widget «Материалы редакции»
+// above the main feeds (E08-11, ADR-0196) shows the latest published materials, so marking a post here puts it there and
+// taking the mark off takes it out; the list says which materials the widget shows now.
 import { computed, onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
 import { postIdOf } from '../api/legal-blocks'
@@ -26,6 +28,17 @@ const busy = ref(false)
 
 const pinned = computed(() => posts.value?.find((p) => p.homePinnedAt) ?? null)
 const marked = computed(() => (posts.value ?? []).filter((p) => p.editorialAt))
+// The materials the site's widget shows: the latest marked published ones, as the API orders them (ADR-0196).
+const widgetShown = 5
+const inWidget = computed(
+  () =>
+    new Set(
+      marked.value
+        .filter((p) => p.published)
+        .slice(0, widgetShown)
+        .map((p) => p.id),
+    ),
+)
 
 const at = (value: string) =>
   new Date(value).toLocaleString('ru-RU', {
@@ -123,12 +136,19 @@ onMounted(load)
       <p v-else class="editorial__muted">Ничего не закреплено.</p>
 
       <h2 class="editorial__subtitle">Материалы редакции</h2>
+      <p class="editorial__muted" data-testid="editorial-widget-hint">
+        Пять последних опубликованных материалов сайт показывает в виджете «Материалы редакции» над
+        «Популярным» и «Свежим». Без материалов виджета нет.
+      </p>
       <p v-if="marked.length === 0" class="editorial__muted">Материалов редакции пока нет.</p>
       <ul v-else class="editorial__list" data-testid="editorial-posts">
         <li v-for="p in marked" :key="p.id" class="editorial__entry" :data-post="p.id">
           <span class="editorial__title">{{ titleOf(p) }}</span>
           <time class="editorial__muted" :datetime="p.editorialAt!">{{ at(p.editorialAt!) }}</time>
           <span v-if="!p.published" class="editorial__muted">черновик</span>
+          <span v-if="inWidget.has(p.id)" class="editorial__muted" data-testid="editorial-in-widget"
+            >в виджете на сайте</span
+          >
           <button
             type="button"
             class="editorial__button"
