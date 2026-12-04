@@ -20,7 +20,7 @@ test('администратор скрывает пост по требован
   const form = page.getByRole('form', { name: 'Скрыть пост по требованию' })
   await form.getByRole('button', { name: 'Скрыть пост' }).click()
   await expect(form).toContainText('Укажите, кто требует.')
-  await form.getByLabel('Пост').fill(`https://kitabber.test/u/anna/${post}-zagolovok`)
+  await form.getByLabel('Пост').fill(`https://site.test/u/anna/${post}-zagolovok`)
   await form.getByLabel('Кто требует').fill('Роскомнадзор')
   await form.getByLabel('Документ').fill('Требование № 123-45 от 01.12.2026')
   await form.getByRole('button', { name: 'Скрыть пост' }).click()
