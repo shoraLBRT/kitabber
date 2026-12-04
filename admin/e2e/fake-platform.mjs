@@ -50,6 +50,7 @@ const accounts = {
       'topics.manage',
       'dictionaries.manage',
       'settings.manage',
+      'posts.legal.block',
     ],
   },
 }
@@ -282,6 +283,70 @@ function staticPages(request, url, response, who) {
   return true
 }
 
+// The posts blocked on a request of an authority (#179, ADR-0191): each block and lift is a line of the journal.
+function legalBlocks(request, url, response, who) {
+  const path = url.pathname
+  const one = path.match(/^\/api\/v1\/moderation\/posts\/([^/]+)\/legal-block$/)
+  if (path !== '/api/v1/moderation/legal-blocks' && !one) return false
+  if (!who.permissions.includes('posts.legal.block')) {
+    json(response, 403, { title: 'Forbidden', status: 403 })
+    return true
+  }
+  const { legalBlocks: blocks, journal: lines } = who.state
+  const line = (action, block) =>
+    lines.unshift({
+      id: 1000 + lines.length,
+      at: '2026-12-04T09:15:00Z',
+      actorAccountId: who.id,
+      action,
+      kind: 'legal_block',
+      postId: block.postId,
+      authorAccountId: accounts.user.id,
+      reason: action === 'applied' ? 'illegal' : null,
+      note: action === 'applied' ? block.note : null,
+      sanctionId: block.id,
+      until: null,
+      topicId: null,
+      authority: action === 'applied' ? block.authority : null,
+      document: action === 'applied' ? block.document : null,
+    })
+  if (!one) {
+    json(response, 200, blocks)
+    return true
+  }
+  const postId = one[1]
+  const index = blocks.findIndex((b) => b.postId === postId)
+  if (request.method === 'DELETE') {
+    if (index < 0) return (json(response, 404, { status: 404, code: 'moderation.not_applied' }), true)
+    line('lifted', blocks[index])
+    blocks.splice(index, 1)
+    response.writeHead(204)
+    response.end()
+    return true
+  }
+  body(request, ({ authority, document, note }) => {
+    if (index >= 0) return json(response, 409, { status: 409, code: 'moderation.already_applied' })
+    const block = {
+      id: randomBytes(16)
+        .toString('hex')
+        .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'),
+      postId,
+      kind: 'legal_block',
+      reason: 'illegal',
+      note: note ?? null,
+      appliedBy: who.id,
+      appliedAt: '2026-12-04T09:15:00Z',
+      fromBlogId: null,
+      authority,
+      document,
+    }
+    blocks.unshift(block)
+    line('applied', block)
+    json(response, 201, block)
+  })
+  return true
+}
+
 function freshLists() {
   const list = (name, action, entries = [], builtIn = []) => ({ list: name, action, entries, builtIn })
   return [
@@ -364,6 +429,8 @@ function authorize(request, url, response) {
       topics: freshTopics(),
       reactions: freshReactions(),
       pages: freshPages(),
+      legalBlocks: [],
+      journal: [],
     },
   })
   back.searchParams.set('code', code)
@@ -722,6 +789,7 @@ function api(request, url, response) {
   if (antispam(request, url, response, who)) return
   if (topicsAndDictionaries(request, url, response, who)) return
   if (staticPages(request, url, response, who)) return
+  if (legalBlocks(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'
   if (url.pathname === '/api/v1/admin/roles/audit') {
@@ -749,7 +817,7 @@ function api(request, url, response) {
         errors: { action: ['Неизвестное действие.'] },
       })
     }
-    const lines = journal
+    const lines = [...who.state.journal, ...journal]
       .filter((l) => !action || l.action === action)
       .filter((l) => !q.get('kind') || l.kind === q.get('kind'))
       .filter((l) => !q.get('actorId') || l.actorAccountId === q.get('actorId'))

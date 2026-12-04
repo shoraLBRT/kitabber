@@ -91,6 +91,7 @@ public static class Permissions
     public const string RolesManage = "roles.manage";
     public const string AuditRead = "audit.read";
     public const string PostsPurge = "posts.purge";
+    public const string PostsLegalBlock = "posts.legal.block";
     public const string TopicsManage = "topics.manage";
     public const string DictionariesManage = "dictionaries.manage";
     public const string AchievementsManage = "achievements.manage";
@@ -125,6 +126,7 @@ public static class Permissions
         new(RolesManage, Roles.Admin, "Управлять ролями"),
         new(AuditRead, Roles.Admin, "Читать журнал назначения ролей и действий модераторов"),
         new(PostsPurge, Roles.Admin, "Удалять посты окончательно, без возврата"),
+        new(PostsLegalBlock, Roles.Admin, "Скрывать посты по требованию закона: с основанием, оно пишется в журнал"),
         new(TopicsManage, Roles.Admin, "Управлять темами"),
         new(DictionariesManage, Roles.Admin, "Управлять справочниками"),
         new(AchievementsManage, Roles.Admin, "Управлять ачивками"),

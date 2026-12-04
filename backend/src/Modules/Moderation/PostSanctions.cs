@@ -40,9 +40,13 @@ public sealed class PostSanctions(
             .OrderBy(s => s.AppliedAt)
             .ToListAsync(ct);
 
-    /// <summary>Puts the sanction <paramref name="kind"/> (a reversible one) on the post; the reason is checked first.</summary>
+    /// <summary>
+    /// Puts the sanction <paramref name="kind"/> (a reversible one, or a legal block with its <paramref name="ground"/>)
+    /// on the post; the reason is checked first.
+    /// </summary>
     public async Task<(SanctionOutcome Outcome, Sanction? Sanction)> PutAsync(
-        Guid postId, string kind, string reason, string? note, Guid moderator, CancellationToken ct)
+        Guid postId, string kind, string reason, string? note, Guid moderator, CancellationToken ct,
+        LegalGround? ground = null)
     {
         var post = await posts.FindAsync(postId, ct);
         if (post is null)
@@ -85,13 +89,15 @@ public sealed class PostSanctions(
             note,
             kind == SanctionKinds.TopicRemoval ? post.BlogId : null,
             moderator,
-            now);
+            now,
+            ground);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.Sanctions.Add(sanction);
         db.Journal.Add(JournalEntry.Of(sanction, JournalAction.Applied, moderator, now));
         await outbox.Publish(
             new PostSanctioned(
-                sanction.Id, postId, post.AuthorAccountId, kind, TitleOf(reason), note, now, RuleOf(reason)),
+                sanction.Id, postId, post.AuthorAccountId, kind, TitleOf(reason), AuthorNote(note, ground), now,
+                RuleOf(reason)),
             ct);
         try
         {
@@ -110,7 +116,8 @@ public sealed class PostSanctions(
             SanctionKinds.Unpublishing => await posts.HoldAsync(postId, ct),
             SanctionKinds.Deletion => await posts.DeleteAsync(postId, ct),
             SanctionKinds.TopicRemoval => await posts.MoveAsync(postId, personalBlog!.Value, post.BlogId, ct),
-            // The feeds leave it out by the sanction itself (ModerationFeedExclusions): the post does not change.
+            // The feeds leave it out by the sanction itself (ModerationFeedExclusions), and a legal block is answered by
+            // the Posts module through ILegalBlocks (ADR-0191): the post does not change.
             _ => true,
         };
         if (!changed)
@@ -251,6 +258,27 @@ public sealed class PostSanctions(
     /// <summary>The lines of the journal a filter asks for, newest first (E15-13, ADR-0189).</summary>
     public Task<IReadOnlyList<JournalEntry>> JournalAsync(JournalFilter filter, CancellationToken ct) =>
         JournalSearch.ReadAsync(db, filter, ct);
+
+    /// <summary>The legal blocks that hold (E15-07, ADR-0191), newest first.</summary>
+    public async Task<IReadOnlyList<Sanction>> LegalBlocksAsync(int limit, CancellationToken ct) =>
+        await db.Sanctions.AsNoTracking()
+            .Where(s => s.Kind == SanctionKinds.LegalBlock && s.LiftedAt == null)
+            .OrderByDescending(s => s.AppliedAt)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    // The author of a blocked post learns the ground (ADR-0191): who asked and the document, then the moderator's words,
+    // within the length of a note the notification keeps.
+    private static string? AuthorNote(string? note, LegalGround? ground)
+    {
+        if (ground is null)
+        {
+            return note;
+        }
+
+        var text = $"Требование: {ground.Authority}, {ground.Document}." + (note is null ? string.Empty : " " + note);
+        return text.Length > ModerationDbContext.NoteMaxLength ? text[..ModerationDbContext.NoteMaxLength] : text;
+    }
 
     private static string TitleOf(string reason) => SanctionReasons.Find(reason)?.Title ?? reason;
 

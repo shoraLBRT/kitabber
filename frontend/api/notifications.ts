@@ -90,7 +90,14 @@ const administrationTypes = new Set(['topic_merged', 'topic_owner_assigned', 'to
 
 const restrictionKinds = ['general', 'messages'] as const
 
-const sanctions = ['feed_exclusion', 'topic_removal', 'unpublishing', 'deletion', 'purge'] as const
+const sanctions = [
+  'feed_exclusion',
+  'topic_removal',
+  'unpublishing',
+  'deletion',
+  'purge',
+  'legal_block',
+] as const
 
 const rejectedKinds = ['comment', 'image'] as const
 

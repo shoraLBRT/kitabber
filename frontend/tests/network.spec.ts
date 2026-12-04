@@ -44,6 +44,8 @@ describe('responseStatus', () => {
     expect(responseStatus({ status: 'not-found' })).toBe(404)
     // A post its author took off (E07-08, ADR-0155) is gone.
     expect(responseStatus({ status: 'gone' })).toBe(410)
+    // A post blocked on a request of an authority (E15-07, ADR-0191) is unavailable for legal reasons.
+    expect(responseStatus({ status: 'blocked' })).toBe(451)
     expect(responseStatus({ status: 'error' })).toBe(500)
     expect(responseStatus({ status: 'found' })).toBeUndefined()
     expect(responseStatus(null)).toBeUndefined()

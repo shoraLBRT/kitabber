@@ -243,6 +243,17 @@ describe('unpublishPost', () => {
     })
     expect(await lookUpPost(gone.client, id)).toEqual({ status: 'gone' })
   })
+
+  // E15-07, ADR-0191: a post blocked on a request of an authority, with who asked.
+  it('looks a blocked post up as blocked with who asked', async () => {
+    const blocked = clientAnswering({
+      [`/api/v1/posts/${id}`]: {
+        status: 451,
+        body: { code: 'posts.legal_block', authority: 'Роскомнадзор' },
+      },
+    })
+    expect(await lookUpPost(blocked.client, id)).toEqual({ status: 'blocked', authority: 'Роскомнадзор' })
+  })
 })
 
 describe('PostView', () => {
@@ -320,6 +331,13 @@ describe('PostView', () => {
     const gone = mountView({ status: 'gone' })
     expect(gone.get('[data-testid="post-gone"] h1').text()).toBe('Пост снят с публикации')
     expect(gone.find('[data-testid="post"]').exists()).toBe(false)
+
+    const blocked = mountView({ status: 'blocked', authority: 'Роскомнадзор' })
+    expect(blocked.get('[data-testid="post-blocked"] h1').text()).toBe('Материал недоступен')
+    expect(blocked.get('[data-testid="post-blocked"] p').text()).toBe(
+      'Доступ к материалу ограничен по требованию: Роскомнадзор.',
+    )
+    expect(blocked.find('[data-testid="post"]').exists()).toBe(false)
   })
 
   // E07-09 (ADR-0156): a post edited after its first publication says so by the date, with the time of the edit.

@@ -37,7 +37,8 @@ public sealed class PermissionMatrixTests
 
     private static readonly string[] _admin =
     [
-        .. _editor, Permissions.RolesManage, Permissions.AuditRead, Permissions.PostsPurge, Permissions.TopicsManage,
+        .. _editor, Permissions.RolesManage, Permissions.AuditRead, Permissions.PostsPurge, Permissions.PostsLegalBlock,
+        Permissions.TopicsManage,
         Permissions.DictionariesManage, Permissions.AchievementsManage, Permissions.SettingsManage,
         Permissions.AntispamManage, Permissions.AccountsPrivateView,
     ];

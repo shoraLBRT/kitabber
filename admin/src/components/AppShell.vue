@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   FileText,
   Hash,
+  Landmark,
   LogOut,
   ScrollText,
   ShieldAlert,
@@ -19,6 +20,7 @@ import DictionariesSection from './DictionariesSection.vue'
 import PagesSection from './PagesSection.vue'
 import TopicsSection from './TopicsSection.vue'
 import JournalSection from './JournalSection.vue'
+import LegalBlocksSection from './LegalBlocksSection.vue'
 import ReviewSection from './ReviewSection.vue'
 import UsersSection from './UsersSection.vue'
 import type { ApiClient } from '../api/client'
@@ -40,6 +42,7 @@ const icons = {
   topics: Hash,
   dictionaries: BookOpen,
   pages: FileText,
+  legal: Landmark,
   journal: ScrollText,
 } satisfies Record<SectionId, unknown>
 const nav = computed(() => visibleSections(props.permissions))
@@ -89,6 +92,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
       <TopicsSection v-else-if="current.id === 'topics'" :api="api" />
       <DictionariesSection v-else-if="current.id === 'dictionaries'" :api="api" />
       <PagesSection v-else-if="current.id === 'pages'" :api="api" />
+      <LegalBlocksSection v-else-if="current.id === 'legal'" :api="api" />
       <p v-else class="shell__placeholder" :data-issue="current.issue">
         Раздел появится в следующих версиях панели.
       </p>

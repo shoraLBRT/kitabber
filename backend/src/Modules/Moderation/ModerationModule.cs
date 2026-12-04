@@ -34,6 +34,7 @@ public static class ModerationModule
         builder.Services.AddScoped<IAccountRestrictions, AccountRestrictions>();
         builder.Services.AddScoped<IFeedExclusionSource, ModerationFeedExclusions>();
         builder.Services.AddScoped<IHeldContent, HeldContent>();
+        builder.Services.AddScoped<ILegalBlocks, LegalBlocks>();
         builder.Services.AddSingleton(AntispamSettings.ReadLimits(builder.Configuration));
         builder.Services.AddScoped<AntispamLists>();
         builder.Services.AddScoped<ISpamCheck, SpamCheck>();
@@ -91,9 +92,9 @@ public static class ModerationModule
 }
 
 /// <summary>
-/// What every feed leaves out by moderation (E15-04, ADR-0089, ADR-0169): the posts with a <c>feed_exclusion</c> that
-/// holds and the posts waiting in the review queue of the antispam (E15-08, ADR-0172), for every reader and every
-/// guest. They stay reachable by their link.
+/// What every feed leaves out by moderation (E15-04, ADR-0089, ADR-0169): the posts with a <c>feed_exclusion</c> or a
+/// <c>legal_block</c> (ADR-0191) that holds and the posts waiting in the review queue of the antispam (E15-08,
+/// ADR-0172), for every reader and every guest. All but the blocked ones stay reachable by their link.
 /// </summary>
 internal sealed class ModerationFeedExclusions(ModerationDbContext db) : IFeedExclusionSource
 {
@@ -105,7 +106,7 @@ internal sealed class ModerationFeedExclusions(ModerationDbContext db) : IFeedEx
     private async Task<FeedExclusions> ExcludedAsync(CancellationToken ct)
     {
         var posts = await db.Sanctions.AsNoTracking()
-            .Where(s => s.Kind == SanctionKinds.FeedExclusion && s.LiftedAt == null)
+            .Where(s => (s.Kind == SanctionKinds.FeedExclusion || s.Kind == SanctionKinds.LegalBlock) && s.LiftedAt == null)
             .Select(s => s.PostId)
             .Union(db.ReviewItems.AsNoTracking()
                 .Where(i => i.ContentKind == SpamContentKinds.Post && i.Status == ReviewStatuses.Pending && i.Held)
@@ -121,11 +122,14 @@ internal sealed class ModerationFeedExclusions(ModerationDbContext db) : IFeedEx
 /// </summary>
 internal sealed class HeldContent(ModerationDbContext db) : IHeldContent
 {
+    // A post blocked on a request of an authority (ADR-0191) leaves the search as a held one does.
     public async Task<IReadOnlyCollection<Guid>> HeldPostsAsync(CancellationToken cancellationToken) =>
         await db.ReviewItems.AsNoTracking()
             .Where(i => i.ContentKind == SpamContentKinds.Post && i.Status == ReviewStatuses.Pending && i.Held)
             .Select(i => i.ContentId)
-            .Distinct()
+            .Union(db.Sanctions.AsNoTracking()
+                .Where(s => s.Kind == SanctionKinds.LegalBlock && s.LiftedAt == null)
+                .Select(s => s.PostId))
             .ToListAsync(cancellationToken);
 
     public async Task<PostHold> PostHoldAsync(Guid postId, CancellationToken cancellationToken)
@@ -141,4 +145,14 @@ internal sealed class HeldContent(ModerationDbContext db) : IHeldContent
             : reasons.Contains(SpamCheckRequest.PremoderationReason) ? PostHold.Premoderated
             : PostHold.Held;
     }
+}
+
+/// <summary>The posts blocked on a request of an authority (E15-07, ADR-0191): the legal blocks that hold.</summary>
+internal sealed class LegalBlocks(ModerationDbContext db) : ILegalBlocks
+{
+    public async Task<LegalBlockNotice?> FindAsync(Guid postId, CancellationToken cancellationToken) =>
+        await db.Sanctions.AsNoTracking()
+            .Where(s => s.PostId == postId && s.Kind == SanctionKinds.LegalBlock && s.LiftedAt == null)
+            .Select(s => new LegalBlockNotice(s.Authority ?? string.Empty, s.AppliedAt))
+            .FirstOrDefaultAsync(cancellationToken);
 }

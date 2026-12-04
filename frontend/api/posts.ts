@@ -37,6 +37,8 @@ export type PostLookup =
   | { status: 'sign-in' }
   // The author took the post off (E07-08, ADR-0155): gone for everyone else until it is published again.
   | { status: 'gone' }
+  // Blocked on a request of an authority (E15-07, ADR-0191): 451 for everyone, the author too, naming who asked.
+  | { status: 'blocked'; authority: string }
   | { status: 'error' }
 
 // The id the address begins with, then the end or a hyphen and the slug.
@@ -78,10 +80,20 @@ export async function lookUpPost(
   const id = postIdOf(segment)
   if (!id) return { status: 'not-found' }
   try {
-    const { data: post, response } = await client.GET('/api/v1/posts/{id}', { params: { path: { id } } })
+    const {
+      data: post,
+      error,
+      response,
+    } = await client.GET('/api/v1/posts/{id}', {
+      params: { path: { id } },
+    })
     if (!post) {
       if (response.status === 403) return { status: 'sign-in' }
       if (response.status === 410) return { status: 'gone' }
+      if (response.status === 451) {
+        const authority = (error as { authority?: unknown } | undefined)?.authority
+        return { status: 'blocked', authority: typeof authority === 'string' ? authority : '' }
+      }
       return response.status === 404 ? { status: 'not-found' } : { status: 'error' }
     }
     const { data: blog, response: blogResponse } = await client.GET('/api/v1/profiles/{id}', {

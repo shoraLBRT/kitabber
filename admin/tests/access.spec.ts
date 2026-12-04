@@ -25,6 +25,7 @@ const admin = [
   'dictionaries.manage',
   'settings.manage',
   'antispam.manage',
+  'posts.legal.block',
 ]
 const ids = (list: { id: string }[]) => list.map((s) => s.id)
 
@@ -50,11 +51,13 @@ describe('access to the panel', () => {
       'topics',
       'dictionaries',
       'pages',
+      'legal',
       'journal',
     ])
     expect(ids(visibleSections(['review.queue']))).toEqual(['review'])
     expect(ids(visibleSections(['audit.read']))).toEqual(['journal'])
     expect(ids(visibleSections(['settings.manage']))).toEqual(['pages'])
+    expect(ids(visibleSections(['posts.legal.block']))).toEqual(['legal'])
   })
 
   it('opens the section of the hash only when the rights allow it', () => {
@@ -113,6 +116,7 @@ describe('AppShell', () => {
       'Темы',
       'Справочники',
       'Страницы',
+      'Требования закона',
       'Журнал',
     ])
     expect(wrapper.find('nav a[aria-current="page"]').text()).toBe('Журнал')

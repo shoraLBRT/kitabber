@@ -3,7 +3,7 @@
 // sees «Нет доступа». The API checks every right again on each request; this only decides what is shown.
 
 export type SectionId =
-  'moderation' | 'review' | 'antispam' | 'users' | 'topics' | 'dictionaries' | 'pages' | 'journal'
+  'moderation' | 'review' | 'antispam' | 'users' | 'topics' | 'dictionaries' | 'pages' | 'legal' | 'journal'
 
 export interface Section {
   id: SectionId
@@ -39,6 +39,8 @@ export const sections: readonly Section[] = [
   { id: 'dictionaries', title: 'Справочники', permissions: ['dictionaries.manage'] },
   // The static pages of the site with their history (#169, ADR-0178): an admin's, under the platform's settings.
   { id: 'pages', title: 'Страницы', permissions: ['settings.manage'] },
+  // Posts blocked on a request of an authority, with the ground (#179, ADR-0191): an admin's.
+  { id: 'legal', title: 'Требования закона', permissions: ['posts.legal.block'] },
   { id: 'journal', title: 'Журнал', permissions: ['audit.read'] },
 ]
 

@@ -313,6 +313,16 @@ describe('notification helpers', () => {
     expect(actionText({ ...lifted, moderation: { sanction: 'purge', reason: null, note: null } })).toBe(
       'изменила статус вашего поста',
     )
+    // E15-07, ADR-0191: a block on a request of an authority and its lift.
+    expect(
+      actionText({
+        ...sanction,
+        moderation: { sanction: 'legal_block', reason: 'Запрещённое законом', note: null },
+      }),
+    ).toBe('скрыла ваш пост по требованию закона')
+    expect(actionText({ ...lifted, moderation: { sanction: 'legal_block', reason: null, note: null } })).toBe(
+      'вернула доступ к вашему посту',
+    )
     expect(reasonText(first)).toBeNull()
   })
 

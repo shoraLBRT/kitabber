@@ -265,6 +265,14 @@ async function goFromSheet(id: string) {
     <NuxtLink to="/">{{ t('common.home') }}</NuxtLink>
   </section>
 
+  <section v-else-if="state.status === 'blocked'" class="post post__message" data-testid="post-blocked">
+    <h1 class="post__title">{{ t('post.blocked') }}</h1>
+    <p class="post__muted">
+      {{ state.authority ? t('post.blockedBy', { authority: state.authority }) : t('post.blockedText') }}
+    </p>
+    <NuxtLink to="/">{{ t('common.home') }}</NuxtLink>
+  </section>
+
   <section v-else-if="state.status === 'error'" class="post post__message" data-testid="post-error">
     <h1 class="post__title">{{ t('post.loadFailed') }}</h1>
     <p class="post__muted" role="alert">{{ t('post.loadFailedText') }}</p>

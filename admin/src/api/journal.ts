@@ -35,6 +35,7 @@ export const journalKinds: { code: string; title: string }[] = [
   { code: 'unpublishing', title: 'Снят с публикации' },
   { code: 'deletion', title: 'Удаление поста' },
   { code: 'purge', title: 'Окончательное удаление' },
+  { code: 'legal_block', title: 'Скрытие по требованию закона' },
   { code: 'topic_pin', title: 'Закреп в теме' },
   { code: 'ban_general', title: 'Бан' },
   { code: 'ban_messages', title: 'Запрет сообщений' },
@@ -111,6 +112,10 @@ export const hasReason = (line: ModerationJournalLine) =>
 
 /** Whether the note of a line is to be shown apart: the lists of the antispam carry it in their words already. */
 export const hasNote = (line: ModerationJournalLine) => !!line.note && !line.kind.startsWith('antispam_')
+
+/** The ground of a legal block put (ADR-0191): «Роскомнадзор · Требование № 1»; `null` for every other line. */
+export const groundText = (line: ModerationJournalLine): string | null =>
+  line.authority ? [line.authority, line.document].filter(Boolean).join(' · ') : null
 
 /** What a line records, in words: «Бан · применено», or the edit of an antispam list as the list sees it. */
 export function journalLineText(line: ModerationJournalLine): string {
