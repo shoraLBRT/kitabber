@@ -44,6 +44,9 @@ public static class PostsModule
         builder.Services.AddSingleton<ViewFlusher>();
         builder.Services.AddHostedService<ViewFlushService>();
         builder.Services.AddApiEndpoints<PostViewEndpoints>();
+        builder.Services.AddScoped<ViewedHistory>();
+        builder.Services.AddHostedService<ViewedHistoryPurgeService>();
+        builder.Services.AddApiEndpoints<ViewedFeedEndpoints>();
         builder.Services.AddScoped<HotnessCalculator>();
         builder.Services.AddHostedService<HotnessService>();
         builder.Services.AddApiEndpoints<PopularFeedEndpoints>();

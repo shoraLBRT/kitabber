@@ -21,7 +21,8 @@ public sealed record GeneralPreferencesView(string Theme);
 /// </param>
 /// <param name="HomeFeed">The feed the home page opens: <c>popular</c>, <c>fresh</c> or <c>my</c>.</param>
 /// <param name="AutoplayVideo">Whether videos in a feed start playing without sound.</param>
-public sealed record FeedPreferencesView(int? FreshMinRating, string HomeFeed, bool AutoplayVideo);
+/// <param name="HideViewed">Whether the posts the person opened are left out of the feeds (E08-10, ADR-0195).</param>
+public sealed record FeedPreferencesView(int? FreshMinRating, string HomeFeed, bool AutoplayVideo, bool HideViewed);
 
 /// <summary>The settings of the signed-in account that every device applies (ADR-0070).</summary>
 /// <param name="General">The section «Основные».</param>
@@ -34,7 +35,7 @@ public sealed record GeneralPreferencesInput(string? Theme);
 
 /// <summary>
 /// A new choice in the section «Ленты» (ADR-0110). The rating filter is always taken (<c>null</c> is «все»); the home
-/// feed and the autoplay keep their saved values when left out, so the feed's own filter sends only its choice.
+/// feed, the autoplay and the hiding of viewed posts keep their saved values when left out, so the feed's own filter sends only its choice.
 /// </summary>
 /// <param name="FreshMinRating">
 /// The rating filter of «Свежее»: <c>-10</c>, <c>5</c>, <c>10</c>, or <c>null</c> for every post.
@@ -43,7 +44,11 @@ public sealed record GeneralPreferencesInput(string? Theme);
 /// The feed the home page opens: <c>popular</c>, <c>fresh</c> or <c>my</c>; left out, the saved one stays.
 /// </param>
 /// <param name="AutoplayVideo">Whether videos in a feed start playing without sound; left out, the saved one stays.</param>
-public sealed record FeedPreferencesInput(int? FreshMinRating, string? HomeFeed = null, bool? AutoplayVideo = null);
+/// <param name="HideViewed">
+/// Whether the posts the person opened are left out of the feeds (ADR-0195); left out, the saved one stays.
+/// </param>
+public sealed record FeedPreferencesInput(
+    int? FreshMinRating, string? HomeFeed = null, bool? AutoplayVideo = null, bool? HideViewed = null);
 
 /// <summary>
 /// The settings of the signed-in account (E04-08, ADR-0070): read on every device and changed by section. An account
@@ -146,6 +151,7 @@ public sealed class PreferenceEndpoints : IApiEndpoints
                 saved.FreshMinRating = input.FreshMinRating;
                 saved.HomeFeed = home ?? saved.HomeFeed;
                 saved.AutoplayVideo = input.AutoplayVideo ?? saved.AutoplayVideo;
+                saved.HideViewed = input.HideViewed ?? saved.HideViewed;
             },
             db,
             time,
@@ -192,7 +198,8 @@ public sealed class PreferenceEndpoints : IApiEndpoints
             new FeedPreferencesView(
                 preferences.FreshMinRating,
                 PreferenceRules.NameOf(preferences.HomeFeed),
-                preferences.AutoplayVideo));
+                preferences.AutoplayVideo,
+                preferences.HideViewed));
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     private static Guid? AccountOf(ClaimsPrincipal user) =>

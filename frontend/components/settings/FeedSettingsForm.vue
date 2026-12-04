@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // «Ленты» of the settings (E08-13, FR-FEED, docs/ui/settings.md, ADR-0110): the feed the home page opens, the rating
-// threshold of «Свежее» (ADR-0106) and the video autoplay, kept in the account so every device of the person applies
+// threshold of «Свежее» (ADR-0106), the video autoplay and «Скрывать просмотренные» (E08-10, ADR-0195), kept in the account so every device of the person applies
 // them. A choice is saved at once; «Изменения сохранены» confirms it, a failure puts the previous choice back with a
 // toast. Until the account's settings are read the section shows a skeleton, and «Повторить» when they could not be.
 import { onMounted, ref, useId } from 'vue'
@@ -22,7 +22,12 @@ const homeOptions: { value: HomeFeed; label: string }[] = [
 
 const state = ref<'loading' | 'loaded' | 'error'>('loading')
 
-const feeds = ref<FeedPreferences>({ freshMinRating: null, homeFeed: 'popular', autoplayVideo: true })
+const feeds = ref<FeedPreferences>({
+  freshMinRating: null,
+  homeFeed: 'popular',
+  autoplayVideo: true,
+  hideViewed: false,
+})
 const toast = useToast()
 const id = useId()
 
@@ -113,6 +118,24 @@ function ratingLabel(rating: FreshRating): string {
           @change="save({ autoplayVideo: ($event.target as HTMLInputElement).checked })"
         />
         <span>{{ t('settings.autoplayVideo') }}</span>
+      </label>
+    </fieldset>
+
+    <fieldset
+      class="feed-settings"
+      :aria-describedby="`${id}-viewed-hint`"
+      data-testid="feed-settings-viewed"
+    >
+      <legend class="feed-settings__title">{{ t('settings.viewedPosts') }}</legend>
+      <p :id="`${id}-viewed-hint`" class="feed-settings__hint">{{ t('settings.hideViewedHint') }}</p>
+      <label class="feed-settings__option">
+        <input
+          type="checkbox"
+          class="feed-settings__control"
+          :checked="feeds.hideViewed"
+          @change="save({ hideViewed: ($event.target as HTMLInputElement).checked })"
+        />
+        <span>{{ t('settings.hideViewed') }}</span>
       </label>
     </fieldset>
   </div>

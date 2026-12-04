@@ -67,4 +67,8 @@ public sealed class PreferenceRulesTests
         Assert.Equal(HomeFeed.Popular, preferences.HomeFeed);
         Assert.True(preferences.AutoplayVideo);
     }
+
+    [Fact]
+    public void NewAccountDoesNotHideViewedPosts() =>
+        Assert.False(AccountPreferences.For(Guid.CreateVersion7()).HideViewed);
 }

@@ -23,6 +23,8 @@ public sealed class PostsAccountDeletedConsumer(PostsDbContext db, FeedPageCache
         var account = context.Message.AccountId;
         var ct = context.CancellationToken;
         var deleteAll = context.Message.Content == AccountContentFates.Delete;
+        // The history of opened posts is the person's own (E08-10, ADR-0195): it goes whatever becomes of the posts.
+        await db.ViewedPosts.Where(v => v.AccountId == account).ExecuteDeleteAsync(ct);
         var posts = await db.Posts.IgnoreQueryFilters()
             .Where(p => p.AuthorAccountId == account && (deleteAll || p.PublishedAt == null || p.DeletedAt != null))
             .ToListAsync(ct);

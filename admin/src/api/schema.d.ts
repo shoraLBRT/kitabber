@@ -1622,6 +1622,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/feeds/viewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The published posts the signed-in person opened, the latest opening first, page by page */
+        get: operations["GetViewedFeed"];
+        put?: never;
+        post?: never;
+        /** Clears the signed-in person's history of opened posts */
+        delete: operations["ClearViewedFeed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feeds/popular": {
         parameters: {
             query?: never;
@@ -3703,12 +3721,14 @@ export interface components {
             freshMinRating: null | number;
             homeFeed?: null | string;
             autoplayVideo?: null | boolean;
+            hideViewed?: null | boolean;
         };
         FeedPreferencesView: {
             /** Format: int32 */
             freshMinRating: null | number;
             homeFeed: string;
             autoplayVideo: boolean;
+            hideViewed: boolean;
         };
         FoundBlogsPage: {
             items: components["schemas"]["FoundBlogView"][];
@@ -9437,6 +9457,74 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetViewedFeed: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfFeedPostView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ClearViewedFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

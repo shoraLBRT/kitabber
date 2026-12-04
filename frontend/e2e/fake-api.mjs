@@ -2470,8 +2470,11 @@ function filteredFreshFeed(request, response, url) {
   const leading = pinned
     ? { ...feedItem({ ...pinned, editorial: true, homePinned: true }), pinned: true }
     : null
-  const notPinned = (post) => post.id !== pinned?.id
-  if (threshold === null) return freshFeed(response, url, notPinned, arrived, leading)
+  // «Скрывать просмотренные» (E08-10, ADR-0195): the client's opened posts, the pinned one included, leave the feed.
+  const hidden = hiddenViewed(request)
+  const shown = leading && hidden.has(pinned.id) ? null : leading
+  const notPinned = (post) => post.id !== pinned?.id && !hidden.has(post.id)
+  if (threshold === null) return freshFeed(response, url, notPinned, arrived, shown)
   if (!freshThresholds.includes(threshold))
     return send(response, 400, { status: 400, code: 'validation_failed', errors: { minRating: ['invalid'] } })
   const rating = (post) => othersLikes.get(`post:${post.id}`) ?? 0
@@ -2480,8 +2483,45 @@ function filteredFreshFeed(request, response, url) {
     url,
     (post) => notPinned(post) && rating(post) >= Number(threshold),
     arrived,
-    leading,
+    shown,
   )
+}
+
+// The history of opened posts (E08-10, ADR-0195), kept per client address: post id -> when it was last opened.
+const viewedHistory = new Map() // client address -> Map(post id -> ISO time)
+
+function recordViewed(request, postId) {
+  const history = viewedHistory.get(clientOf(request)) ?? new Map()
+  history.delete(postId)
+  history.set(postId, new Date().toISOString())
+  viewedHistory.set(clientOf(request), history)
+}
+
+/** The posts the client opened when it hides them from the feeds; none otherwise. */
+function hiddenViewed(request) {
+  if (!subject(request) || !feedPreferences.get(clientOf(request))?.hideViewed) return new Set()
+  return new Set(viewedHistory.get(clientOf(request))?.keys() ?? [])
+}
+
+// «Просмотренные»: GET /api/v1/feeds/viewed, the client's opened posts, the latest opening first, two per page like the
+// fresh feed; DELETE clears the history. Only the signed-in owner.
+function viewedFeed(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const order = [...(viewedHistory.get(clientOf(request))?.keys() ?? [])].reverse()
+  const opened = order.map((id) => posts.find((post) => post.id === id)).filter(Boolean)
+  const cursor = url.searchParams.get('cursor')
+  const start = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : 0
+  if (!Number.isInteger(start) || start < 0)
+    return send(response, 400, { status: 400, code: 'invalid_cursor' })
+  const end = start + feedPageSize
+  const nextCursor = end < opened.length ? Buffer.from(String(end)).toString('base64url') : null
+  return send(response, 200, { items: opened.slice(start, end).map(feedItem), nextCursor })
+}
+
+function clearViewed(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  viewedHistory.delete(clientOf(request))
+  return send(response, 204)
 }
 
 // The pin of the editorial staff on the main feeds (E07-14, ADR-0194), set by the admin panel on the real platform:
@@ -3501,7 +3541,7 @@ async function manageTopic(request, response, topicId, path) {
 const preferences = new Map() // client address -> { theme }
 // client address -> { freshMinRating, homeFeed, autoplayVideo } (E08-07, E08-13, PUT /api/v1/preferences/me/feeds)
 const feedPreferences = new Map()
-const feedDefaults = { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true }
+const feedDefaults = { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false }
 const homeFeeds = ['popular', 'fresh', 'my']
 const themes = ['system', 'light', 'dark']
 
@@ -3535,6 +3575,7 @@ async function saveFeeds(request, response) {
     freshMinRating: rating,
     homeFeed: input.homeFeed ?? saved.homeFeed,
     autoplayVideo: typeof input.autoplayVideo === 'boolean' ? input.autoplayVideo : saved.autoplayVideo,
+    hideViewed: typeof input.hideViewed === 'boolean' ? input.hideViewed : saved.hideViewed,
   })
   return send(response, 200, preferencesOf(request))
 }
@@ -4301,7 +4342,10 @@ createServer(async (request, response) => {
   if (changed && ['PATCH', 'DELETE'].includes(request.method))
     return changeComment(request, response, changed)
   // The view counter (E07-06, ADR-0071): reports are taken and not counted; the counts are the seeded viewCount.
-  // e2e/views.spec.ts checks what the browser reports to the site's server.
+  // e2e/views.spec.ts checks what the browser reports to the site's server. A signed-in opening goes into the
+  // client's history of opened posts (E08-10, ADR-0195).
+  const [, openedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/open$/) ?? []
+  if (openedPost && request.method === 'POST' && subject(request)) recordViewed(request, openedPost)
   if (
     /^\/api\/v1\/posts\/([^/]+\/(open|reading)|impressions)$/.test(url.pathname) &&
     request.method === 'POST'
@@ -4334,6 +4378,10 @@ createServer(async (request, response) => {
   if (url.pathname === '/api/v1/feeds/fresh' && request.method === 'GET')
     return filteredFreshFeed(request, response, url)
   if (url.pathname === '/api/v1/feeds/my' && request.method === 'GET') return myFeed(request, response, url)
+  if (url.pathname === '/api/v1/feeds/viewed' && request.method === 'GET')
+    return viewedFeed(request, response, url)
+  if (url.pathname === '/api/v1/feeds/viewed' && request.method === 'DELETE')
+    return clearViewed(request, response)
   if (url.pathname === '/api/v1/feeds/bookmarks' && request.method === 'GET')
     return bookmarkSection(request, response, url, 'post')
   if (url.pathname === '/api/v1/comments/bookmarks' && request.method === 'GET')

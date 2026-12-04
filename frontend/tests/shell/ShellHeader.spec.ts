@@ -46,7 +46,15 @@ describe('ShellHeader', () => {
     await trigger.trigger('click')
     await flushPromises()
     const items = w.findAll('[role="menuitem"]').map((i) => i.text())
-    expect(items).toEqual(['Профиль', 'Черновики', 'Закладки', 'Подписки', 'Настройки', 'Выйти'])
+    expect(items).toEqual([
+      'Профиль',
+      'Черновики',
+      'Закладки',
+      'Подписки',
+      'Просмотренные',
+      'Настройки',
+      'Выйти',
+    ])
   })
 
   it('names the unread counter on the bell and shows «99+» above 99 (E12-02)', () => {

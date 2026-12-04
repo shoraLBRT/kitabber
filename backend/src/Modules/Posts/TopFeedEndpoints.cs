@@ -86,6 +86,7 @@ public sealed class TopFeedEndpoints : IApiEndpoints
         TimeProvider time,
         ClaimsPrincipal user,
         IEnumerable<IFeedExclusionSource> exclusionSources,
+        ViewedHistory viewed,
         CancellationToken ct)
     {
         if (!TopPeriods.IsPeriod(period))
@@ -112,8 +113,9 @@ public sealed class TopFeedEndpoints : IApiEndpoints
             async token => await ReadAsync(page, since, db, media, blogs, comments, token),
             ct);
         // The reader's exclusions after the shared cache (ADR-0091).
-        return TypedResults.Ok(
-            ReaderExclusions.Apply(result!, await ReaderExclusions.ForAsync(user, exclusionSources, ct)));
+        // Then the posts the reader opened, when they hide them (E08-10, ADR-0195).
+        return TypedResults.Ok(await viewed.HideViewedAsync(
+            ReaderExclusions.Apply(result!, await ReaderExclusions.ForAsync(user, exclusionSources, ct)), user, ct));
     }
 
     private static async Task<CursorPage<FeedPostView>> ReadAsync(
