@@ -43,6 +43,8 @@ public static class ModerationModule
         builder.Services.AddApiEndpoints<ModerationEndpoints>();
         builder.Services.AddApiEndpoints<AdminAccountEndpoints>();
         builder.Services.AddApiEndpoints<AppealEndpoints>();
+        builder.Services.AddScoped<PlatformMetrics>();
+        builder.Services.AddApiEndpoints<PlatformMetricsEndpoints>();
         return builder;
     }
 
