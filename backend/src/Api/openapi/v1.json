@@ -15174,6 +15174,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -17036,6 +17042,12 @@
           },
           "title": {
             "type": "string"
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

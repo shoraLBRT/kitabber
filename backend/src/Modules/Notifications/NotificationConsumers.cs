@@ -208,6 +208,21 @@ public sealed class PostSanctionedNotificationsConsumer(NotificationWriter write
 public sealed class PostSanctionedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<PostSanctionedNotificationsConsumer, NotificationsDbContext>;
 
+/// <summary>
+/// A comment or an image the review queue took off notifies its author with the reason and the point of the rules
+/// (E15-16, ADR-0190), from «Модерация».
+/// </summary>
+public sealed class ContentRejectedNotificationsConsumer(NotificationWriter writer)
+    : IConsumer<Moderation.Contracts.ContentRejected>
+{
+    public async Task Consume(ConsumeContext<Moderation.Contracts.ContentRejected> context) =>
+        await writer.AddAndAnnounceAsync(context, NotificationRules.ForContentRejected(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="ContentRejectedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class ContentRejectedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<ContentRejectedNotificationsConsumer, NotificationsDbContext>;
+
 /// <summary>A sanction lifted notifies the post's author (E15-04, ADR-0169).</summary>
 public sealed class PostSanctionLiftedNotificationsConsumer(NotificationWriter writer)
     : IConsumer<Moderation.Contracts.PostSanctionLifted>

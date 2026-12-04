@@ -315,8 +315,8 @@ public sealed class ModerationApiTests(ModerationApi api) : IClassFixture<Modera
             }
 
             var put = Assert.Single(sanctioned);
-            Assert.Equal((id, _author, "feed_exclusion", "Спам и обман", "Ссылки на казино"),
-                (put.PostId, put.AuthorAccountId, put.Kind, put.Reason, put.Note));
+            Assert.Equal((id, _author, "feed_exclusion", "Спам и обман", "Ссылки на казино", "4"),
+                (put.PostId, put.AuthorAccountId, put.Kind, put.Reason, put.Note, put.Rule));
             var off = Assert.Single(lifted);
             Assert.Equal((put.SanctionId, id, _author), (off.SanctionId, off.PostId, off.AuthorAccountId));
         }

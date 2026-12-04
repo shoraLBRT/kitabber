@@ -1177,6 +1177,10 @@ export default {
       deletion: 'восстановила ваш пост',
     },
     sanctionChanged: 'изменила статус вашего поста',
+    rejected: {
+      comment: 'скрыла ваш комментарий',
+      image: 'удалила ваше изображение',
+    },
     restricted: {
       general: 'ограничила ваш аккаунт {term}: можно только читать',
       messages: 'запретила вам писать сообщения {term}',
@@ -1186,6 +1190,7 @@ export default {
       messages: 'снова разрешила вам писать сообщения',
     },
     reason: 'Причина: {reason}.',
+    reasonWithRule: 'Причина: {reason} (пункт {rule} правил).',
     others: 'и ещё {count}',
     grouped: {
       postComment: 'прокомментировали ваш пост',

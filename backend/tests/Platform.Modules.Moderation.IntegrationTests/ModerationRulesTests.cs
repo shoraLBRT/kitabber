@@ -21,6 +21,13 @@ public sealed class ModerationRulesTests
     {
         Assert.Equal(SanctionReasons.All.Count, SanctionReasons.All.Select(r => r.Code).Distinct().Count());
         Assert.Equal("Спам и обман", SanctionReasons.Find("spam")?.Title);
+        // Every reason but «Другое» stands on its own point of the rules (E15-16, ADR-0190): the categories in order.
+        Assert.Equal(
+            ["1", "2", "3", "4", "5", null],
+            SanctionReasons.All.Select(r => r.Rule));
+        Assert.Null(SanctionReasons.Find(SanctionReasons.Other)?.Rule);
+        Assert.Equal("explicit", AntispamReview.ReasonOf(SpamContentKinds.Image));
+        Assert.Equal("spam", AntispamReview.ReasonOf(SpamContentKinds.Comment));
         Assert.Null(SanctionReasons.Find("nonsense"));
         Assert.Null(SanctionReasons.Find(null));
     }

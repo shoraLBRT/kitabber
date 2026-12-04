@@ -207,7 +207,7 @@ public sealed class JournalEntry
             PostId = item.PostId == Guid.Empty ? null : item.PostId,
             AuthorAccountId = item.AuthorAccountId,
             Reason = action is JournalAction.Rejected or JournalAction.Hidden
-                ? item.ContentKind == Contracts.SpamContentKinds.Image ? "explicit" : "spam"
+                ? AntispamReview.ReasonOf(item.ContentKind)
                 : null,
             SanctionId = item.Id,
         };

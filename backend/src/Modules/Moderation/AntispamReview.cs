@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.Messaging;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Moderation.Contracts;
@@ -49,9 +50,15 @@ public sealed record ReviewStats(
 /// An item of content only flagged (#540, ADR-0181) waits visible: «Одобрить» just closes it, «Отклонить» deletes the
 /// post the same way and the visible comment as a moderator, and «Скрыть» applies to a post only.
 /// </para>
+/// <para>
+/// A comment or an image taken off («Отклонить», or «Скрыть» of a held comment) tells its author through
+/// <see cref="ContentRejected"/> in the same transaction (E15-16, ADR-0190), with the reason of the journal line; a post
+/// is told by its sanction.
+/// </para>
 /// </summary>
 public sealed class AntispamReview(
     ModerationDbContext db,
+    IModuleOutbox<ModerationDbContext> outbox,
     PostSanctions sanctions,
     ICommentModeration comments,
     IMediaModeration media,
@@ -144,6 +151,13 @@ public sealed class AntispamReview(
             ReviewStats.Average(decided.Select(d => d.DecidedAt - d.CreatedAt)));
     }
 
+    /// <summary>
+    /// The reason of content the review queue takes off (<see cref="SanctionReasons"/>): <c>explicit</c> for an image the
+    /// classifier held (E15-19, ADR-0187), <c>spam</c> for the rest — the queue is the antispam's.
+    /// </summary>
+    public static string ReasonOf(string contentKind) =>
+        contentKind == SpamContentKinds.Image ? "explicit" : "spam";
+
     private async Task<ReviewOutcome> DecideAsync(Guid id, string status, Guid moderator, CancellationToken ct)
     {
         var item = await db.ReviewItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
@@ -180,6 +194,23 @@ public sealed class AntispamReview(
                 _ => JournalAction.Rejected,
             };
             db.Journal.Add(JournalEntry.OfReview(item, action, moderator, now));
+            if (action != JournalAction.Approved && item.ContentKind != SpamContentKinds.Post)
+            {
+                var reason = SanctionReasons.Find(ReasonOf(item.ContentKind));
+                var comment = item.ContentKind == SpamContentKinds.Comment;
+                await outbox.Publish(
+                    new ContentRejected(
+                        item.Id,
+                        item.AuthorAccountId,
+                        item.ContentKind,
+                        comment ? item.PostId : null,
+                        comment ? item.ContentId : null,
+                        reason?.Title ?? string.Empty,
+                        reason?.Rule,
+                        now),
+                    ct);
+            }
+
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }

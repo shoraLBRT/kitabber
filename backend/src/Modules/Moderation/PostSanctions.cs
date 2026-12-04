@@ -90,7 +90,9 @@ public sealed class PostSanctions(
         db.Sanctions.Add(sanction);
         db.Journal.Add(JournalEntry.Of(sanction, JournalAction.Applied, moderator, now));
         await outbox.Publish(
-            new PostSanctioned(sanction.Id, postId, post.AuthorAccountId, kind, TitleOf(reason), note, now), ct);
+            new PostSanctioned(
+                sanction.Id, postId, post.AuthorAccountId, kind, TitleOf(reason), note, now, RuleOf(reason)),
+            ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -223,7 +225,14 @@ public sealed class PostSanctions(
         db.Journal.Add(JournalEntry.OfPurge(postId, post.AuthorAccountId, reason, note, admin, now));
         await outbox.Publish(
             new PostSanctioned(
-                Guid.CreateVersion7(now), postId, post.AuthorAccountId, SanctionKinds.Purge, TitleOf(reason), note, now),
+                Guid.CreateVersion7(now),
+                postId,
+                post.AuthorAccountId,
+                SanctionKinds.Purge,
+                TitleOf(reason),
+                note,
+                now,
+                RuleOf(reason)),
             ct);
         await db.SaveChangesAsync(ct);
         await posts.PurgeAsync(postId, ct);
@@ -244,6 +253,8 @@ public sealed class PostSanctions(
         JournalSearch.ReadAsync(db, filter, ct);
 
     private static string TitleOf(string reason) => SanctionReasons.Find(reason)?.Title ?? reason;
+
+    private static string? RuleOf(string reason) => SanctionReasons.Find(reason)?.Rule;
 
     // Back into the topic it was removed from; a topic that is gone meanwhile leaves the post where it is, unbarred.
     private async Task MoveBackAsync(Guid postId, Guid? topicId, CancellationToken ct)

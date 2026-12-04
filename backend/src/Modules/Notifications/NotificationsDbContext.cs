@@ -43,6 +43,8 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
 
     public const int ReasonMaxLength = 200;
 
+    public const int RuleMaxLength = 32;
+
     public const int ReasonNoteMaxLength = 1000;
 
     public static string Schema => "notifications";
@@ -63,6 +65,7 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             notification.Property(n => n.ReactionKind).HasMaxLength(ReactionKindMaxLength);
             notification.Property(n => n.Sanction).HasMaxLength(ReactionKindMaxLength);
             notification.Property(n => n.Reason).HasMaxLength(ReasonMaxLength);
+            notification.Property(n => n.Rule).HasMaxLength(RuleMaxLength);
             notification.Property(n => n.ReasonNote).HasMaxLength(ReasonNoteMaxLength);
             notification.Property(n => n.GroupKey).HasMaxLength(GroupKeyMaxLength)
                 .HasComputedColumnSql(GroupKeySql, stored: true);

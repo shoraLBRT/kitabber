@@ -140,13 +140,14 @@ public sealed class NotificationRulesTests
         var post = Guid.CreateVersion7(_at.AddDays(-1));
         var sanction = Guid.CreateVersion7(_at);
         var sanctioned = new Moderation.Contracts.PostSanctioned(
-            sanction, post, _postAuthor, "unpublishing", "Спам и обман", "Ссылки на казино", _at);
+            sanction, post, _postAuthor, "unpublishing", "Спам и обман", "Ссылки на казино", _at, "4");
 
         var draft = Assert.Single(NotificationRules.ForSanction(sanctioned));
 
         Assert.Equal((_postAuthor, NotificationType.ModerationSanction, Guid.Empty, post), (draft.RecipientAccountId,
             draft.Type, draft.ActorAccountId, draft.PostId));
-        Assert.Equal(("unpublishing", "Спам и обман", "Ссылки на казино"), (draft.Sanction, draft.Reason, draft.ReasonNote));
+        Assert.Equal(("unpublishing", "Спам и обман", "Ссылки на казино", "4"), (draft.Sanction, draft.Reason,
+            draft.ReasonNote, draft.Rule));
         var lifted = Assert.Single(NotificationRules.ForSanctionLifted(
             new Moderation.Contracts.PostSanctionLifted(sanction, post, _postAuthor, "unpublishing", _at.AddHours(1))));
         Assert.Equal((_postAuthor, NotificationType.ModerationSanctionLifted, "unpublishing"), (lifted.RecipientAccountId,
@@ -162,19 +163,41 @@ public sealed class NotificationRulesTests
         var ban = Guid.CreateVersion7(_at);
         var until = _at.AddDays(7);
         var restricted = new Moderation.Contracts.AccountRestricted(
-            ban, _postAuthor, "general", until, "Спам и обман", "Рассылка", _at);
+            ban, _postAuthor, "general", until, "Спам и обман", "Рассылка", _at, "4");
 
         var draft = Assert.Single(NotificationRules.ForRestriction(restricted));
 
         Assert.Equal((_postAuthor, NotificationType.AccountRestricted, Guid.Empty, (Guid?)null), (draft.RecipientAccountId,
             draft.Type, draft.ActorAccountId, draft.PostId));
-        Assert.Equal(("general", "Спам и обман", "Рассылка", (DateTimeOffset?)until), (draft.Sanction, draft.Reason,
-            draft.ReasonNote, draft.Until));
+        Assert.Equal(("general", "Спам и обман", "Рассылка", (DateTimeOffset?)until, "4"), (draft.Sanction, draft.Reason,
+            draft.ReasonNote, draft.Until, draft.Rule));
         var lifted = Assert.Single(NotificationRules.ForRestrictionLifted(
             new Moderation.Contracts.AccountRestrictionLifted(ban, _postAuthor, "general", _at.AddHours(1))));
         Assert.Equal((NotificationType.AccountRestrictionLifted, "general"), (lifted.Type, lifted.Sanction));
         Assert.Null(lifted.Until);
         Assert.NotEqual(draft.SourceKey, lifted.SourceKey);
+    }
+
+    // E15-16, ADR-0190.
+    [Fact]
+    public void ContentTakenOffInTheQueueNotifiesItsAuthorWithTheReasonAndTheRuleFromNoOne()
+    {
+        var item = Guid.CreateVersion7(_at);
+        var post = Guid.CreateVersion7(_at.AddDays(-1));
+        var comment = Guid.CreateVersion7(_at.AddHours(-1));
+        var rejected = new Moderation.Contracts.ContentRejected(
+            item, _postAuthor, "comment", post, comment, "Спам и обман", "4", _at);
+
+        var draft = Assert.Single(NotificationRules.ForContentRejected(rejected));
+
+        Assert.Equal((_postAuthor, NotificationType.ModerationContentRejected, Guid.Empty, (Guid?)post, (Guid?)comment),
+            (draft.RecipientAccountId, draft.Type, draft.ActorAccountId, draft.PostId, draft.CommentId));
+        Assert.Equal(("comment", "Спам и обман", "4"), (draft.Sanction, draft.Reason, draft.Rule));
+        Assert.Null(draft.ReasonNote);
+        var image = Assert.Single(NotificationRules.ForContentRejected(
+            rejected with { ItemId = Guid.CreateVersion7(_at), ContentKind = "image", PostId = null, CommentId = null }));
+        Assert.Equal(("image", (Guid?)null), (image.Sanction, image.PostId));
+        Assert.NotEqual(draft.SourceKey, image.SourceKey);
     }
 
     // E10-08, ADR-0117.
