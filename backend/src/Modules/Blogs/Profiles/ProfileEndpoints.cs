@@ -66,6 +66,10 @@ namespace Platform.Modules.Blogs.Profiles;
 /// The owner hid the profile (E04-10, ADR-0128), so the page asks search engines not to index it. A guest then gets only
 /// the name, the nickname and the avatar: no description, cover, numbers, lists or tabs.
 /// </param>
+/// <param name="Rules">
+/// The rules of a topic (E11-10, ADR-0197): plain text of at most 2000 characters that its owner sets on the management
+/// page; the topic's page and the editor show them. <c>null</c> when the topic has none and for a personal blog.
+/// </param>
 public sealed record Profile(
     Guid Id,
     string Type,
@@ -86,7 +90,8 @@ public sealed record Profile(
     bool Blocked = false,
     bool OnboardingPending = false,
     bool NotifyNewPosts = false,
-    bool Hidden = false);
+    bool Hidden = false,
+    string? Rules = null);
 
 /// <summary>The privacy of the own personal blog (E04-10, FR-PROFILE, ADR-0128).</summary>
 /// <param name="HiddenProfile">
@@ -678,7 +683,8 @@ public sealed class ProfileEndpoints : IApiEndpoints
             NicknameChangeableFrom: own && blog.Type == SubsiteType.Personal ? blog.NicknameChangeableFrom : null,
             AccountId: blog.Type == SubsiteType.Personal ? blog.OwnerAccountId : null,
             OnboardingPending: own && blog.OnboardingPending,
-            Hidden: blog.HiddenProfile);
+            Hidden: blog.HiddenProfile,
+            Rules: blog.Type == SubsiteType.Topic ? blog.Rules : null);
     }
 
     // A file that is no longer an image of the media library shows no cover rather than a broken picture.

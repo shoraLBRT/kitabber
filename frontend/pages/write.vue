@@ -8,10 +8,12 @@
 // not yet on the server (a guest's, one written without the network) comes back from the browser.
 // /write?post=<id> edits the author's published post (E07-16, ADR-0157): no autosave, «Сохранить» saves the edit and
 // opens the post; leaving with unsaved edits asks first. Someone else's post, a draft or a missing one is not edited.
+// The chosen topic's rules (E11-10, ADR-0197) are read in the browser through /bff/topic-management.
 import PostEditor from '~/components/editor/PostEditor.vue'
 import { loadDraft, type DraftLookup } from '~/api/drafts'
 import { loadPostForEdit, type PostEditLookup } from '~/api/post-edit'
 import { commentDefaultApi, ownCommentDefault } from '~/api/comment-default'
+import { loadTopicRules } from '~/api/topic-management'
 import type { CommentPolicy } from '~/api/posts'
 import { t } from '../i18n'
 
@@ -112,6 +114,7 @@ onBeforeRouteLeave(() => !editor.value?.unsaved || window.confirm(t('editor.edit
     :topic-id="topicId"
     :default-comments="defaultComments"
     :reply-to-id="postKey || draftKey ? null : replyKey"
+    :load-topic-rules="loadTopicRules"
     @close="close"
     @draft="onDraft"
     @published="openPublished($event, true)"

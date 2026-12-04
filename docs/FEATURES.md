@@ -1929,6 +1929,13 @@
   `tests/appeals/appeals.spec.ts`, `NotificationList.spec.ts`, `e2e/appeals.spec.ts`, админка `tests/appeals.spec.ts`,
   `tests/access.spec.ts`, `tests/journal.spec.ts`, `e2e/appeals.spec.ts`. Не сделано: обжалование решений очереди
   проверки по комментариям и изображениям.
+- Правила темы на странице и в редакторе (E11-10, #186, [ADR-0197](adr/0197-topic-rules-display.md), FR-TOPIC,
+  предложено): `Profile.rules` — правила темы (ADR-0121) или `null`, у личного блога `null`. `TopicView.vue`
+  показывает их в шапке свёрнутым `<details>` «Правила темы» с переносами строк. `PostEditor.vue` (проп
+  `loadTopicRules`, на `/write` — `loadTopicRules` из `api/topic-management.ts` через `/bff/topic-management`)
+  читает правила выбранной темы и показывает их раскрытыми над постом; загрузка, сбой с «Повторить», ответ для уже
+  сменённой темы отбрасывается; без темы, без правил и при правке поста — ничего. Тесты: `TopicManagementApiTests`,
+  `tests/topic/TopicView.spec.ts`, `tests/editor/PostEditor.spec.ts`, `e2e/topic.spec.ts`.
 - Виджет «Материалы редакции» (E08-11, #185, [ADR-0196](adr/0196-editorial-widget.md), FR-FEED, предложено):
   `GET /api/v1/feeds/editorial?limit=` (`EditorialFeedEndpoints`, публичный, `{ posts: FeedPostView[] }`, 1–10, по
   умолчанию 5): опубликованные посты с `editorial_at`, последние пометки первыми; десять читаются в кэш лент (имя

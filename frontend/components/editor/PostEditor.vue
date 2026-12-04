@@ -46,6 +46,7 @@ import { useDraftAutosave, type DraftContent } from '../../composables/useDraftA
 import { draftStorage } from '../../utils/comment-draft'
 import { forgetPostDraft, newPostDraftTab, recoverPostDrafts, savePostDraft } from '../../utils/post-draft'
 import type { Topic } from '../../api/topics'
+import type { TopicRulesLookup } from '../../api/topic-management'
 import type { ImageUpload } from '../../editor/image'
 import type { VideoToolConfig } from '../../editor/video'
 import type { AttachmentToolConfig } from '../../editor/attachment'
@@ -81,6 +82,8 @@ const props = defineProps<{
   saveEdit?: (input: PostEditInput) => Promise<PostEditOutcome>
   /** The post a new reply answers (/write?reply=<id>, E07-10, ADR-0163); a draft or a post keeps its own. */
   replyToId?: string | null
+  /** Reads the rules of the chosen topic (E11-10, ADR-0197); without it the editor shows none. */
+  loadTopicRules?: (topicId: string) => Promise<TopicRulesLookup>
 }>()
 
 const emit = defineEmits<{
@@ -329,6 +332,35 @@ function chooseTopic(id: string) {
   topicId.value = id === noTopic ? null : id
 }
 
+// The rules of the chosen topic (E11-10, ADR-0197) are read in the browser once it is chosen, so the author sees them
+// before publishing there. An answer for a topic no longer chosen is dropped; a topic without rules shows nothing.
+type RulesState =
+  { status: 'none' } | { status: 'loading' } | { status: 'error' } | { status: 'found'; rules: string }
+const topicRules = ref<RulesState>({ status: 'none' })
+let rulesRequest = 0
+
+async function readTopicRules() {
+  const id = topicId.value
+  const request = ++rulesRequest
+  if (!id || editing || !props.loadTopicRules) {
+    topicRules.value = { status: 'none' }
+    return
+  }
+  topicRules.value = { status: 'loading' }
+  const found = await props.loadTopicRules(id)
+  if (request !== rulesRequest) return
+  topicRules.value =
+    found.status === 'error'
+      ? { status: 'error' }
+      : found.rules
+        ? { status: 'found', rules: found.rules }
+        : { status: 'none' }
+}
+
+onMounted(() => {
+  watch(topicId, () => void readTopicRules(), { immediate: true })
+})
+
 // The title is one line: Enter goes on to the text.
 function onTitleKeydown(event: KeyboardEvent) {
   if (event.key !== 'Enter' || event.ctrlKey || event.metaKey) return
@@ -550,6 +582,38 @@ defineExpose({ unsaved })
       </button>
     </template>
 
+    <details
+      v-if="topicRules.status === 'found'"
+      class="post-editor__rules"
+      open
+      data-testid="editor-topic-rules"
+    >
+      <summary class="post-editor__rules-title">{{ t('editor.topicRules', { name: topicName }) }}</summary>
+      <p dir="auto" class="post-editor__rules-text" data-testid="editor-topic-rules-text">
+        {{ topicRules.rules }}
+      </p>
+    </details>
+    <p
+      v-else-if="topicRules.status === 'loading'"
+      class="post-editor__notice"
+      role="status"
+      data-testid="editor-topic-rules-loading"
+    >
+      {{ t('editor.topicRulesLoading') }}
+    </p>
+    <p
+      v-else-if="topicRules.status === 'error'"
+      class="post-editor__notice"
+      role="alert"
+      data-testid="editor-topic-rules-error"
+    >
+      {{ t('editor.topicRulesFailed') }}
+      <span class="post-editor__notice-actions">
+        <UiButton variant="secondary" data-testid="editor-topic-rules-retry" @click="readTopicRules">
+          {{ t('common.retry') }}
+        </UiButton>
+      </span>
+    </p>
     <p
       v-if="editConflict && edit"
       class="post-editor__notice"
@@ -724,6 +788,29 @@ defineExpose({ unsaved })
   margin-right: auto;
   color: var(--color-muted);
   font-size: var(--font-size-sm);
+}
+
+/* The chosen topic's rules: plain text whose line breaks are the points; a long text scrolls in its own box. */
+.post-editor__rules {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.post-editor__rules-title {
+  cursor: pointer;
+  font-weight: var(--font-weight-medium);
+}
+
+.post-editor__rules-text {
+  max-height: calc(6 * var(--size-touch));
+  margin: var(--space-2) 0 0;
+  overflow-y: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .post-editor__notice {

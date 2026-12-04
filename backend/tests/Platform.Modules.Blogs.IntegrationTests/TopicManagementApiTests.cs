@@ -48,6 +48,21 @@ public sealed class TopicManagementApiTests(ProfilesApi api) : IClassFixture<Pro
         Assert.Equal(owner, seen.Body.GetProperty("owner").GetProperty("accountId").GetGuid());
         var profile = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/profiles/{topic.Id}", Ct);
         Assert.Equal("Про науку", profile.GetProperty("description").GetString());
+        Assert.Equal("1. Без спама", profile.GetProperty("rules").GetString());
+    }
+
+    // E11-10 (ADR-0197): the topic's page and the editor read the rules from the topic's profile.
+    [Fact]
+    public async Task TheProfileOfATopicCarriesItsRulesAndNoOtherBlogHasAny()
+    {
+        var (topic, _) = await TopicAsync();
+        var (blog, _) = await PersonAsync($"p{Guid.CreateVersion7().ToString("N")[^12..]}");
+
+        var bare = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/profiles/{topic.Id}", Ct);
+        var personal = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/profiles/{blog.Id}", Ct);
+
+        Assert.Equal(JsonValueKind.Null, bare.GetProperty("rules").ValueKind);
+        Assert.Equal(JsonValueKind.Null, personal.GetProperty("rules").ValueKind);
     }
 
     [Fact]

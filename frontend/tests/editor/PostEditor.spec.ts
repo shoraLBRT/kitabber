@@ -10,6 +10,7 @@ import type { EditablePost, PostEditInput, PostEditOutcome } from '../../api/pos
 import type { CreateEngine, EngineOptions } from '../../editor/engine'
 import { postTitleMaxLength } from '../../editor/publish'
 import type { QuickPostHandoff } from '../../editor/quick-post'
+import type { TopicRulesLookup } from '../../api/topic-management'
 import { useToast } from '../../composables/useToast'
 
 // Publishing from the editor (E05-09, docs/ui/editor.md, ADR-0046): «Опубликовать» waits for text, the title is
@@ -745,5 +746,98 @@ describe('PostEditor editing a published post', () => {
     expect(leave()).toBe(true)
     await clickPublish()
     expect(leave()).toBe(false)
+  })
+})
+
+// E11-10, ADR-0197: the rules of the chosen topic stand open above the post, read once the topic is chosen.
+describe('PostEditor with the rules of the chosen topic', () => {
+  const [games, books] = topics as [(typeof topics)[0], (typeof topics)[0]]
+
+  async function mountWithRules(
+    loadTopicRules: (id: string) => Promise<TopicRulesLookup>,
+    topicId: string | null = null,
+  ) {
+    document.body.innerHTML = '<div id="teleports"></div><div id="app"></div>'
+    wrapper = mount(PostEditor, {
+      props: { topics, publish: vi.fn(), createEngine, topicId, loadTopicRules },
+      attachTo: '#app',
+    })
+    await flushPromises()
+  }
+
+  async function choose(id: string) {
+    await page().get('[data-testid="editor-topic"] button').trigger('click')
+    await page().get(`[role="menuitem"][data-id="${id}"]`).trigger('click')
+    await flushPromises()
+  }
+
+  const rules = () => page().find('[data-testid="editor-topic-rules"]')
+
+  it('shows nothing without a topic and the rules once one is chosen, then nothing again without it', async () => {
+    const load = vi.fn(async (id: string): Promise<TopicRulesLookup> =>
+      id === books.id
+        ? { status: 'found', rules: '1. Только о книгах\n2. Без спойлеров' }
+        : { status: 'found', rules: null },
+    )
+    await mountWithRules(load)
+    expect(load).not.toHaveBeenCalled()
+    expect(rules().exists()).toBe(false)
+
+    await choose(books.id)
+    expect(load).toHaveBeenCalledWith(books.id)
+    expect(rules().attributes('open')).toBeDefined()
+    expect(rules().get('summary').text()).toBe('Правила темы «Книги»')
+    expect(page().get('[data-testid="editor-topic-rules-text"]').text()).toBe(
+      '1. Только о книгах\n2. Без спойлеров',
+    )
+
+    // A topic without rules shows none.
+    await choose(games.id)
+    expect(rules().exists()).toBe(false)
+    expect(page().find('[data-testid="editor-topic-rules-loading"]').exists()).toBe(false)
+
+    await choose('none')
+    expect(rules().exists()).toBe(false)
+  })
+
+  it('reads the rules of the topic it starts with and says so while they load', async () => {
+    let answer: (lookup: TopicRulesLookup) => void = () => undefined
+    const load = vi.fn(() => new Promise<TopicRulesLookup>((resolve) => (answer = resolve)))
+    await mountWithRules(load, books.id)
+    expect(page().get('[data-testid="editor-topic-rules-loading"]').text()).toBe('Загружаем правила темы…')
+
+    answer({ status: 'found', rules: 'Без спойлеров' })
+    await flushPromises()
+    expect(page().find('[data-testid="editor-topic-rules-loading"]').exists()).toBe(false)
+    expect(page().get('[data-testid="editor-topic-rules-text"]').text()).toBe('Без спойлеров')
+  })
+
+  it('drops the answer for a topic no longer chosen', async () => {
+    const answers = new Map<string, (lookup: TopicRulesLookup) => void>()
+    const load = vi.fn((id: string) => new Promise<TopicRulesLookup>((resolve) => answers.set(id, resolve)))
+    await mountWithRules(load, books.id)
+    await choose(games.id)
+
+    answers.get(games.id)!({ status: 'found', rules: 'Только об играх' })
+    answers.get(books.id)!({ status: 'found', rules: 'Без спойлеров' })
+    await flushPromises()
+    expect(page().get('[data-testid="editor-topic-rules-text"]').text()).toBe('Только об играх')
+  })
+
+  it('says when the rules failed to load and reads them again with «Повторить»', async () => {
+    const load = vi
+      .fn<(id: string) => Promise<TopicRulesLookup>>()
+      .mockResolvedValueOnce({ status: 'error' })
+      .mockResolvedValueOnce({ status: 'found', rules: 'Без спойлеров' })
+    await mountWithRules(load, books.id)
+    expect(page().get('[data-testid="editor-topic-rules-error"]').text()).toContain(
+      'Не удалось загрузить правила темы.',
+    )
+
+    await page().get('[data-testid="editor-topic-rules-retry"]').trigger('click')
+    await flushPromises()
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(page().find('[data-testid="editor-topic-rules-error"]').exists()).toBe(false)
+    expect(page().get('[data-testid="editor-topic-rules-text"]').text()).toBe('Без спойлеров')
   })
 })

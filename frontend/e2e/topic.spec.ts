@@ -56,9 +56,42 @@ test.describe('страница темы', () => {
     await expect(empty).toContainText('В этой теме пока нет постов')
     await expectNoHorizontalScroll(page)
 
+    await expect(page.getByTestId('topic-rules')).toHaveCount(0)
+
     await press(empty.getByRole('link', { name: 'Написать в тему' }))
     await page.waitForURL((url) => url.pathname === '/write')
     await expect(page.getByTestId('editor-topic')).toContainText('Наука')
+    await waitForHydration(page)
+    await expect(page.getByTestId('editor-topic-rules')).toHaveCount(0)
+  })
+
+  // E11-10, ADR-0197: the rules of «Книги» fold out on its page and stand open in the editor once it is chosen.
+  test('правила темы видны на её странице и в редакторе при выборе темы', async ({ page }) => {
+    await page.goto('/books')
+    await waitForHydration(page)
+    const rules = page.getByTestId('topic-rules')
+    await expect(rules.getByTestId('topic-rules-text')).toBeHidden()
+    await press(rules.getByText('Правила темы'))
+    await expect(rules.getByTestId('topic-rules-text')).toHaveText(
+      /1\. Только о книгах\s+2\. Без спойлеров в заголовке/,
+    )
+    await expectNoHorizontalScroll(page)
+
+    await page.goto('/write')
+    await waitForHydration(page)
+    await expect(page.getByTestId('editor-topic-rules')).toHaveCount(0)
+    await press(page.getByTestId('editor-topic').getByRole('button'))
+    await press(page.getByRole('menuitem', { name: 'Книги' }))
+    const editorRules = page.getByTestId('editor-topic-rules')
+    await expect(editorRules).toContainText('Правила темы «Книги»')
+    await expect(editorRules.getByTestId('editor-topic-rules-text')).toContainText(
+      'Без спойлеров в заголовке',
+    )
+    await expectNoHorizontalScroll(page)
+
+    await press(page.getByTestId('editor-topic').getByRole('button'))
+    await press(page.getByRole('menuitem', { name: 'Без темы' }))
+    await expect(editorRules).toHaveCount(0)
   })
 
   test('сбой ленты темы — ошибка с «Повторить», шапка на месте', async ({ page }) => {
