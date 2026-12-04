@@ -306,6 +306,14 @@ namespace Platform.Modules.Posts.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("edited_at");
 
+                    b.Property<DateTimeOffset?>("EditorialAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("editorial_at");
+
+                    b.Property<DateTimeOffset?>("HomePinnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("home_pinned_at");
+
                     b.Property<int>("ImpressionCount")
                         .HasColumnType("integer")
                         .HasColumnName("impression_count");
@@ -388,6 +396,15 @@ namespace Platform.Modules.Posts.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_posts");
+
+                    b.HasIndex("EditorialAt")
+                        .IsDescending()
+                        .HasDatabaseName("ix_posts_editorial_at")
+                        .HasFilter("editorial_at IS NOT NULL");
+
+                    b.HasIndex("HomePinnedAt")
+                        .HasDatabaseName("ix_posts_home_pinned_at")
+                        .HasFilter("home_pinned_at IS NOT NULL");
 
                     b.HasIndex("Tags")
                         .HasDatabaseName("ix_posts_tags")

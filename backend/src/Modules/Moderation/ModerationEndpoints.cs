@@ -6,6 +6,7 @@ using Platform.Http;
 using Platform.Http.Problems;
 using Platform.Modules.Identity.Contracts;
 using Platform.Modules.Moderation.Contracts;
+using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Moderation;
 
@@ -231,6 +232,32 @@ public sealed class ModerationEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("UnpinTopicPost")
             .WithSummary("Takes the pin off a post at the top of its topic and journals it");
+        // The editorial staff (E07-14, ADR-0194): the mark В«РјР°С‚РµСЂРёР°Р» СЂРµРґР°РєС†РёРёВ» and the pin on the main feeds.
+        foreach (var (path, permission, on, name, summary) in EditorialRoutes)
+        {
+            var route = on
+                ? moderation.MapPut(path, (Guid postId, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
+                    EditorialAsync(path, postId, true, user, sanctions, ct))
+                : moderation.MapDelete(path, (Guid postId, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
+                    EditorialAsync(path, postId, false, user, sanctions, ct));
+            route.RequireAuthorization(Permissions.Policy(permission))
+                .Produces(StatusCodes.Status204NoContent)
+                .ProducesProblem(StatusCodes.Status401Unauthorized)
+                .ProducesProblem(StatusCodes.Status403Forbidden)
+                .ProducesProblem(StatusCodes.Status404NotFound)
+                .ProducesProblem(StatusCodes.Status409Conflict)
+                .WithName(name)
+                .WithSummary(summary);
+        }
+
+        moderation.MapGet("/editorial", async (IPostModeration posts, CancellationToken ct) =>
+                TypedResults.Ok(await posts.EditorialAsync(EditorialListLimit, ct)))
+            .RequireAuthorization(Permissions.Policy(Permissions.EditorialPublish))
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithName("GetEditorialPosts")
+            .WithSummary(
+                "The post pinned on the main feeds, then the materials of the platform, newest mark first (at most 200)");
         moderation.MapPost("/posts/{postId:guid}/purge", PurgeAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.PostsPurge))
             .Produces(StatusCodes.Status204NoContent)
@@ -492,6 +519,30 @@ public sealed class ModerationEndpoints : IApiEndpoints
         await access.AllowsAsync(user, Permissions.TopicPostsPin, postId, lifting: false, ct)
             ? Answer(await sanctions.PinInTopicAsync(postId, pinned, AccountOf(user), ct))
             : NotTopicStaff();
+
+    /// <summary>How many materials of the platform the editorial list gives at most.</summary>
+    public const int EditorialListLimit = 200;
+
+    private const string EditorialPath = "/posts/{postId:guid}/editorial";
+    private const string HomePinPath = "/posts/{postId:guid}/home-pin";
+
+    private static readonly (string Path, string Permission, bool On, string Name, string Summary)[] EditorialRoutes =
+    [
+        (EditorialPath, Permissions.EditorialPublish, true, "MarkEditorialPost",
+            "Marks a post a material of the platform and journals it"),
+        (EditorialPath, Permissions.EditorialPublish, false, "UnmarkEditorialPost",
+            "Takes the mark of a material of the platform off a post and journals it"),
+        (HomePinPath, Permissions.HomePin, true, "PinHomePost",
+            "Pins a published post at the top of the main feeds, unpinning the previous one, and journals it"),
+        (HomePinPath, Permissions.HomePin, false, "UnpinHomePost",
+            "Takes the pin on the main feeds off a post and journals it"),
+    ];
+
+    private static async Task<IResult> EditorialAsync(
+        string path, Guid postId, bool on, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
+        Answer(path == EditorialPath
+            ? await sanctions.MarkEditorialAsync(postId, on, AccountOf(user), ct)
+            : await sanctions.PinOnHomeAsync(postId, on, AccountOf(user), ct));
 
     private static IResult NotTopicStaff() => ApiProblems.Forbidden(
         NotTopicStaffCode, "Only a moderator of the post's topic, or of the platform, does this.");

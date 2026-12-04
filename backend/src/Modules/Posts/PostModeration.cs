@@ -22,7 +22,9 @@ internal sealed class PostModeration(
                 p.Status == PostStatus.Published,
                 p.DeletedAt != null,
                 p.RepostOfPostId != null,
-                p.PinnedAt != null))
+                p.PinnedAt != null,
+                p.EditorialAt != null,
+                p.HomePinnedAt != null))
             .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<bool> HoldAsync(Guid postId, CancellationToken cancellationToken)
@@ -118,6 +120,66 @@ internal sealed class PostModeration(
         await db.SaveChangesAsync(cancellationToken);
         await feed.InvalidateAsync(cancellationToken);
         return true;
+    }
+
+    public async Task<bool> MarkEditorialAsync(Guid postId, bool editorial, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null || (editorial && post.IsRepost))
+        {
+            return false;
+        }
+
+        post.MarkEditorial(editorial, time.GetUtcNow());
+        // The mark is on the post's card in every feed and, later, in search: the same event as any change of the post.
+        return await SaveAsync(post, cancellationToken);
+    }
+
+    public async Task<bool> PinOnHomeAsync(Guid postId, bool pinned, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null || (pinned && (post.Status != PostStatus.Published || post.IsRepost)))
+        {
+            return false;
+        }
+
+        if (pinned && post.HomePinnedAt is null)
+        {
+            // One post pinned on the main feeds (ADR-0194): the previous one loses its pin in the same change.
+            var previous = await db.Posts
+                .Where(p => p.Id != post.Id && p.HomePinnedAt != null)
+                .ToListAsync(cancellationToken);
+            previous.ForEach(p => p.UnpinFromHome());
+            post.PinOnHome(time.GetUtcNow());
+        }
+        else if (!pinned)
+        {
+            post.UnpinFromHome();
+        }
+
+        // Search does not follow a pin: only the main feeds show it, so only the cached pages go.
+        await db.SaveChangesAsync(cancellationToken);
+        await feed.InvalidateAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<EditorialPost>> EditorialAsync(int limit, CancellationToken cancellationToken)
+    {
+        var rows = await db.Posts.AsNoTracking()
+            .Where(p => p.EditorialAt != null || p.HomePinnedAt != null)
+            .OrderBy(p => p.HomePinnedAt == null).ThenByDescending(p => p.EditorialAt)
+            .Take(limit + 1)
+            .Select(p => new EditorialPost(
+                p.Id,
+                p.BlogId,
+                p.AuthorAccountId,
+                p.Title,
+                p.Status == PostStatus.Published,
+                p.EditorialAt,
+                p.HomePinnedAt))
+            .ToListAsync(cancellationToken);
+        // The pinned post comes first and is not counted against the marked ones.
+        return rows.Count > limit && rows[0].HomePinnedAt is not null ? rows : [.. rows.Take(limit)];
     }
 
     public async Task<bool> PurgeAsync(Guid postId, CancellationToken cancellationToken)

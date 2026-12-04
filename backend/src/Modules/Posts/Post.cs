@@ -115,6 +115,19 @@ public sealed class Post
     public DateTimeOffset? PinnedAt { get; private set; }
 
     /// <summary>
+    /// When the editorial staff marked the post a material of the platform, В«РјР°С‚РµСЂРёР°Р» СЂРµРґР°РєС†РёРёВ» (E07-14, ADR-0194);
+    /// <c>null</c> for an ordinary post. The mark stays while the post is taken off and back.
+    /// </summary>
+    public DateTimeOffset? EditorialAt { get; private set; }
+
+    /// <summary>
+    /// When the editorial staff pinned the post at the top of the main feeds, В«РЎРІРµР¶РµРµВ» and В«РџРѕРїСѓР»СЏСЂРЅРѕРµВ» (E07-14,
+    /// ADR-0194); <c>null</c> when it is not. One post is pinned there at a time; taking the post off or deleting it takes
+    /// the pin off.
+    /// </summary>
+    public DateTimeOffset? HomePinnedAt { get; private set; }
+
+    /// <summary>
     /// How many people opened the post, each counted once a day (E07-06, ADR-0071). Only <see cref="ViewFlusher"/>
     /// changes it, in the database, so editing the post never overwrites it; it lags the views by one flush (ADR-0083).
     /// </summary>
@@ -328,6 +341,7 @@ public sealed class Post
         Status = PostStatus.Draft;
         Tags = [];
         PinnedAt = null;
+        HomePinnedAt = null;
         UpdatedAt = now;
         Revision++;
     }
@@ -337,6 +351,7 @@ public sealed class Post
     {
         DeletedAt ??= now;
         PinnedAt = null;
+        HomePinnedAt = null;
     }
 
     /// <summary>
@@ -412,6 +427,8 @@ public sealed class Post
     {
         DeletedAt ??= now;
         PinnedAt = null;
+        HomePinnedAt = null;
+        EditorialAt = null;
         Title = null;
         Body = EmptyBody;
         RepostText = null;
@@ -440,6 +457,45 @@ public sealed class Post
 
     /// <summary>Takes the pin off; unpinning a post that is not pinned changes nothing.</summary>
     public void Unpin() => PinnedAt = null;
+
+    /// <summary>
+    /// Marks the post a material of the platform (E07-14, ADR-0194) or takes the mark off; marking it again keeps the
+    /// first time. A deleted post and a repost are not marked.
+    /// </summary>
+    public void MarkEditorial(bool editorial, DateTimeOffset now)
+    {
+        if (!editorial)
+        {
+            EditorialAt = null;
+            return;
+        }
+
+        EnsureNotDeleted();
+        if (IsRepost)
+        {
+            throw new InvalidOperationException("A repost is not a material of the platform.");
+        }
+
+        EditorialAt ??= now;
+    }
+
+    /// <summary>
+    /// Pins the published post at the top of the main feeds (E07-14, ADR-0194); pinning it again keeps the first time.
+    /// The caller takes the pin off the one pinned before.
+    /// </summary>
+    public void PinOnHome(DateTimeOffset now)
+    {
+        EnsureNotDeleted();
+        if (Status != PostStatus.Published || IsRepost)
+        {
+            throw new InvalidOperationException("Only a published post that is not a repost is pinned on the main feeds.");
+        }
+
+        HomePinnedAt ??= now;
+    }
+
+    /// <summary>Takes the pin on the main feeds off; it changes nothing for a post not pinned there.</summary>
+    public void UnpinFromHome() => HomePinnedAt = null;
 
     private static Post Create(
         Guid id,
