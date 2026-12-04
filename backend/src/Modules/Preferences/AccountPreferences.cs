@@ -40,6 +40,11 @@ public sealed class AccountPreferences
     /// <summary>Whether videos in a feed start playing without sound (E08-13, ADR-0110); on until turned off.</summary>
     public bool AutoplayVideo { get; set; } = true;
 
+    /// <summary>
+    /// Whether the posts the person opened are left out of the feeds (E08-10, ADR-0195); off until turned on.
+    /// </summary>
+    public bool HideViewed { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 
     /// <summary>What an account has before it changes anything.</summary>

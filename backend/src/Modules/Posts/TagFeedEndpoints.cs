@@ -43,6 +43,7 @@ public sealed class TagFeedEndpoints : IApiEndpoints
         FeedPageCache cache,
         ClaimsPrincipal user,
         IEnumerable<IFeedExclusionSource> exclusionSources,
+        ViewedHistory viewed,
         CancellationToken ct)
     {
         if (Hashtags.Parse(tag) is not { } stored)
@@ -62,7 +63,8 @@ public sealed class TagFeedEndpoints : IApiEndpoints
             token => ReadAsync(stored, page, db, media, blogs, comments, token),
             ct);
         var excluded = await ReaderExclusions.ForAsync(user, exclusionSources, ct);
-        return TypedResults.Ok(ReaderExclusions.Apply(result!, excluded));
+        // Then the posts the reader opened, when they hide them (E08-10, ADR-0195).
+        return TypedResults.Ok(await viewed.HideViewedAsync(ReaderExclusions.Apply(result!, excluded), user, ct));
     }
 
     private static async Task<CursorPage<FeedPostView>?> ReadAsync(

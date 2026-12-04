@@ -44,6 +44,12 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
     /// <summary>Who opened a post or saw its card in a period (ADR-0071): one row per post, kind, viewer and day.</summary>
     public DbSet<PostViewMark> ViewMarks => Set<PostViewMark>();
 
+    /// <summary>The posts each signed-in person opened, the last opening of each (E08-10, ADR-0195).</summary>
+    public DbSet<ViewedPost> ViewedPosts => Set<ViewedPost>();
+
+    /// <summary>The index of the feed «Просмотренные»: a person's openings, the latest first.</summary>
+    public const string ViewedFeedIndex = "ix_viewed_posts_account_feed";
+
     /// <summary>The secret of each day that turns a guest's address into a pseudonym (ADR-0071).</summary>
     public DbSet<ViewSalt> ViewSalts => Set<ViewSalt>();
 
@@ -120,6 +126,15 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             mark.Property(m => m.Kind).HasConversion<string>().HasMaxLength(16);
             mark.Property(m => m.Viewer).HasMaxLength(ViewRules.ViewerMaxLength);
             mark.HasIndex(m => m.PeriodStart);
+        });
+        modelBuilder.Entity<ViewedPost>(viewed =>
+        {
+            viewed.ToTable("viewed_posts");
+            viewed.HasKey(v => new { v.AccountId, v.PostId });
+            viewed.HasIndex(v => new { v.AccountId, v.ViewedAt, v.PostId })
+                .IsDescending(false, true, true)
+                .HasDatabaseName(ViewedFeedIndex);
+            viewed.HasIndex(v => v.ViewedAt);
         });
         modelBuilder.Entity<ViewSalt>(salt =>
         {

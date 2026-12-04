@@ -256,6 +256,10 @@ namespace Platform.Modules.Preferences.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("fresh_min_rating");
 
+                    b.Property<bool>("HideViewed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hide_viewed");
+
                     b.Property<string>("HomeFeed")
                         .IsRequired()
                         .HasMaxLength(16)

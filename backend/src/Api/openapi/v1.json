@@ -6069,6 +6069,86 @@
         }
       }
     },
+    "/api/v1/feeds/viewed": {
+      "get": {
+        "tags": [
+          "Feeds"
+        ],
+        "summary": "The published posts the signed-in person opened, the latest opening first, page by page",
+        "operationId": "GetViewedFeed",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPageOfFeedPostView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Feeds"
+        ],
+        "summary": "Clears the signed-in person's history of opened posts",
+        "operationId": "ClearViewedFeed",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/feeds/popular": {
       "get": {
         "tags": [
@@ -15377,6 +15457,12 @@
               "null",
               "boolean"
             ]
+          },
+          "hideViewed": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -15384,7 +15470,8 @@
         "required": [
           "freshMinRating",
           "homeFeed",
-          "autoplayVideo"
+          "autoplayVideo",
+          "hideViewed"
         ],
         "type": "object",
         "properties": {
@@ -15399,6 +15486,9 @@
             "type": "string"
           },
           "autoplayVideo": {
+            "type": "boolean"
+          },
+          "hideViewed": {
             "type": "boolean"
           }
         }

@@ -44,6 +44,7 @@ public sealed class MyFeedEndpoints : IApiEndpoints
         IMediaLibrary media,
         IBlogDirectory blogs,
         ICommentDirectory comments,
+        ViewedHistory viewed,
         CancellationToken ct)
     {
         if (PostEndpoints.AccountOf(user) is not { } reader)
@@ -77,6 +78,14 @@ public sealed class MyFeedEndpoints : IApiEndpoints
                 && !hiddenBlogs.Contains(p.BlogId)
                 && !blocked.Contains(p.AuthorAccountId))
             .WithShownOriginals(db);
+        if (await viewed.HidesAsync(reader, ct))
+        {
+            // The posts the reader opened leave the query (E08-10, ADR-0195), so a page stays full; a repost goes with
+            // its opened original.
+            posts = posts.Where(p => !db.ViewedPosts.Any(v => v.AccountId == reader
+                && (v.PostId == p.Id || v.PostId == p.RepostOfPostId)));
+        }
+
         if (page.After is { } after)
         {
             posts = posts.Where(p => EF.Functions.LessThan(

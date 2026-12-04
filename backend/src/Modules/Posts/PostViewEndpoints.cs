@@ -47,7 +47,13 @@ public sealed class PostViewEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> OpenAsync(
-        Guid id, HttpContext context, PostsDbContext db, IViewCounter counter, TimeProvider time, CancellationToken ct)
+        Guid id,
+        HttpContext context,
+        PostsDbContext db,
+        IViewCounter counter,
+        ViewedHistory history,
+        TimeProvider time,
+        CancellationToken ct)
     {
         if (!await IsPublishedAsync(db, id, ct))
         {
@@ -57,6 +63,11 @@ public sealed class PostViewEndpoints : IApiEndpoints
         if (await ViewerAsync(context, counter, time, ct) is { } viewer)
         {
             await counter.CountOpenAsync(id, viewer.Key, viewer.Account, time.GetUtcNow(), ct);
+            // The person's own history of opened posts (E08-10, ADR-0195): every opening, not once a day.
+            if (viewer.Account is { } account)
+            {
+                await history.RecordAsync(account, id, ct);
+            }
         }
 
         return TypedResults.NoContent();

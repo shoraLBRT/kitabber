@@ -36,6 +36,7 @@ public static class PreferencesModule
         // The posts and topics a person hid from the feeds (E11-07, ADR-0119).
         builder.Services.AddApiEndpoints<HiddenEndpoints>();
         builder.Services.AddScoped<IFeedExclusionSource, HiddenFromFeeds>();
+        builder.Services.AddScoped<IViewedPostsPreference, ViewedPostsPreference>();
         return builder;
     }
 

@@ -605,6 +605,33 @@ namespace Platform.Modules.Posts.Migrations
                     b.ToTable("view_salts", "posts");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Posts.ViewedPost", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<DateTimeOffset>("ViewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("viewed_at");
+
+                    b.HasKey("AccountId", "PostId")
+                        .HasName("pk_viewed_posts");
+
+                    b.HasIndex("ViewedAt")
+                        .HasDatabaseName("ix_viewed_posts_viewed_at");
+
+                    b.HasIndex("AccountId", "ViewedAt", "PostId")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_viewed_posts_account_feed");
+
+                    b.ToTable("viewed_posts", "posts");
+                });
+
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage", b =>
                 {
                     b.HasOne("MassTransit.EntityFrameworkCoreIntegration.OutboxState", null)
