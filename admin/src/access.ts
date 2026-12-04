@@ -6,6 +6,7 @@ export type SectionId =
   | 'moderation'
   | 'review'
   | 'appeals'
+  | 'warnings'
   | 'antispam'
   | 'users'
   | 'topics'
@@ -43,6 +44,8 @@ export const sections: readonly Section[] = [
   { id: 'review', title: 'Проверка', permissions: ['review.queue'] },
   // The appeals of moderators' decisions (#180, ADR-0192): another moderator than the one who decided rules on them.
   { id: 'appeals', title: 'Обжалования', permissions: ['reports.handle'] },
+  // The moderation warnings over posts (#187, ADR-0198): a platform moderator's explanation above a post on the site.
+  { id: 'warnings', title: 'Предупреждения', permissions: ['posts.warn'] },
   { id: 'antispam', title: 'Антиспам', permissions: ['antispam.manage'] },
   // The users with their card, roles and bans (#167, ADR-0174); roles are granted on the card.
   { id: 'users', title: 'Пользователи', permissions: ['accounts.view', 'roles.manage'] },

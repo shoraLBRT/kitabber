@@ -39,6 +39,7 @@ export const journalKinds: { code: string; title: string }[] = [
   { code: 'topic_pin', title: 'Закреп в теме' },
   { code: 'editorial', title: 'Материал редакции' },
   { code: 'home_pin', title: 'Закреп на главной' },
+  { code: 'warning', title: 'Предупреждение от модерации' },
   { code: 'ban_general', title: 'Бан' },
   { code: 'ban_messages', title: 'Запрет сообщений' },
   { code: 'review_post', title: 'Проверка поста' },
