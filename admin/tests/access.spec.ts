@@ -27,6 +27,7 @@ const admin = [
   'settings.manage',
   'antispam.manage',
   'posts.legal.block',
+  'metrics.view',
 ]
 const ids = (list: { id: string }[]) => list.map((s) => s.id)
 
@@ -64,9 +65,11 @@ describe('access to the panel', () => {
       'legal',
       'editorial',
       'journal',
+      'metrics',
     ])
     expect(ids(visibleSections(['review.queue']))).toEqual(['review'])
     expect(ids(visibleSections(['audit.read']))).toEqual(['journal'])
+    expect(ids(visibleSections(['metrics.view']))).toEqual(['metrics'])
     expect(ids(visibleSections(['settings.manage']))).toEqual(['pages'])
     expect(ids(visibleSections(['posts.legal.block']))).toEqual(['legal'])
     expect(ids(visibleSections(['home.pin']))).toEqual(['editorial'])
@@ -141,6 +144,7 @@ describe('AppShell', () => {
       'Требования закона',
       'Редакция',
       'Журнал',
+      'Метрики',
     ])
     expect(wrapper.find('nav a[aria-current="page"]').text()).toBe('Журнал')
     expect(wrapper.findAll('h2').map((h) => h.text())).toEqual(['Модерация', 'Роли'])
