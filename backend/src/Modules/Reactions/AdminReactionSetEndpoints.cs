@@ -1,10 +1,13 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Platform.Http;
 using Platform.Http.Problems;
+using Platform.Messaging;
 using Platform.Modules.Identity.Contracts;
+using Platform.Modules.Reactions.Contracts;
 
 namespace Platform.Modules.Reactions;
 
@@ -88,8 +91,41 @@ public sealed class AdminReactionSetEndpoints : IApiEndpoints
         return TypedResults.Ok(entries.Select(View).ToArray());
     }
 
+    /// <summary>
+    /// What an edit changes in an entry, in words, for the moderators' journal (ADR-0189); <c>null</c> when it changes
+    /// nothing.
+    /// </summary>
+    public static string? ChangeOf(string title, int position, bool enabled, ReactionSetEntryInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var changes = new List<string>();
+        var newTitle = input.Title?.Trim() ?? string.Empty;
+        if (newTitle != title)
+        {
+            changes.Add($"название «{title}» → «{newTitle}»");
+        }
+
+        if (input.Position != position)
+        {
+            changes.Add($"место {position} → {input.Position}");
+        }
+
+        if (input.Enabled != enabled)
+        {
+            changes.Add(input.Enabled ? "включена" : "выключена");
+        }
+
+        return changes.Count == 0 ? null : string.Join(", ", changes);
+    }
+
     private static async Task<IResult> UpdateAsync(
-        string code, ReactionSetEntryInput input, ReactionsDbContext db, CancellationToken ct)
+        string code,
+        ReactionSetEntryInput input,
+        ClaimsPrincipal user,
+        ReactionsDbContext db,
+        IModuleOutbox<ReactionsDbContext> outbox,
+        TimeProvider time,
+        CancellationToken ct)
     {
         if (await db.ReactionSet.SingleOrDefaultAsync(e => e.Code == code, ct) is not { } entry)
         {
@@ -108,12 +144,23 @@ public sealed class AdminReactionSetEndpoints : IApiEndpoints
             return ApiProblems.Conflict(LastEnabledCode, "Хотя бы одна реакция должна предлагаться.");
         }
 
+        // Every real change goes into the moderators' journal in the same save (ADR-0189).
+        if (ChangeOf(entry.Title, entry.Position, entry.Enabled, input) is { } change)
+        {
+            await outbox.Publish(new ReactionSetEdited(code, AccountOf(user), change, time.GetUtcNow()), ct);
+        }
+
         entry.Title = input.Title!.Trim();
         entry.Position = input.Position;
         entry.Enabled = input.Enabled;
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(View(entry));
     }
+
+    private static Guid AccountOf(ClaimsPrincipal user) =>
+        Guid.TryParse((user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier))?.Value, out var id)
+            ? id
+            : Guid.Empty;
 
     private static AdminReactionSetEntry View(ReactionSetEntry e) =>
         new(e.Code, e.Title, e.Position, e.Enabled, ReactionGraphics.Has(e.Code));

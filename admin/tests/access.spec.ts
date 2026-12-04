@@ -116,7 +116,7 @@ describe('AppShell', () => {
       'Журнал',
     ])
     expect(wrapper.find('nav a[aria-current="page"]').text()).toBe('Журнал')
-    expect(wrapper.findAll('h2').map((h) => h.text())).toEqual(['Роли', 'Модерация'])
+    expect(wrapper.findAll('h2').map((h) => h.text())).toEqual(['Модерация', 'Роли'])
     expect(wrapper.text()).toContain('Записей пока нет.')
     window.location.hash = ''
   })

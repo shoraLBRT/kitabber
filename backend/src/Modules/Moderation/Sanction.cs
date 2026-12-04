@@ -285,6 +285,32 @@ public sealed class JournalEntry
             SanctionId = entryId,
         };
 
+    /// <summary>The kind of an administrator's edit of an entry of a directory (E15-13, ADR-0189).</summary>
+    public const string DictionaryEntryKind = "dictionary_entry";
+
+    /// <summary>The directory of reactions, as the reason of <see cref="DictionaryEntryKind"/> names it.</summary>
+    public const string ReactionsDictionary = "reactions";
+
+    /// <summary>
+    /// The line of an administrator's edit of the directory of reactions (E15-13, ADR-0189): the reason is the
+    /// directory, the note the code of the entry and what changed; the author is empty, as for a list of the antispam.
+    /// </summary>
+    public static JournalEntry OfReactionSet(Reactions.Contracts.ReactionSetEdited edited)
+    {
+        ArgumentNullException.ThrowIfNull(edited);
+        var note = $"{edited.Code}: {edited.Note}";
+        return new()
+        {
+            At = edited.OccurredAt,
+            ActorAccountId = edited.ActorAccountId,
+            Action = JournalAction.Applied,
+            Kind = DictionaryEntryKind,
+            AuthorAccountId = Guid.Empty,
+            Reason = ReactionsDictionary,
+            Note = note.Length > ModerationDbContext.NoteMaxLength ? note[..ModerationDbContext.NoteMaxLength] : note,
+        };
+    }
+
     public static JournalEntry OfPurge(
         Guid postId, Guid author, string reason, string? note, Guid actor, DateTimeOffset at) =>
         new()
