@@ -235,6 +235,8 @@ public static class IdentityModule
         services.AddApiEndpoints<RoleEndpoints>();
         // The admin panel's users (E15-11, ADR-0174): the accounts without personal data, and that data by need.
         services.AddScoped<IAccountDirectory, AccountDirectory>();
+        // The registrations for the platform's metrics (E15-14, ADR-0199).
+        services.AddScoped<IRegistrationStats, RegistrationStats>();
         services.AddScoped<PersonalData>();
         services.AddApiEndpoints<PersonalDataEndpoints>();
     }

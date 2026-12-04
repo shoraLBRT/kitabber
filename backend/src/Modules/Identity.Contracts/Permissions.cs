@@ -98,6 +98,7 @@ public static class Permissions
     public const string SettingsManage = "settings.manage";
     public const string AntispamManage = "antispam.manage";
     public const string AccountsPrivateView = "accounts.private.view";
+    public const string MetricsView = "metrics.view";
 
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -134,6 +135,8 @@ public static class Permissions
         new(AntispamManage, Roles.Admin, "Вести списки антиспама: стоп-слова, спам-домены, сокращатели ссылок"),
         new(AccountsPrivateView, Roles.Admin,
             "Смотреть персональные данные пользователя по необходимости: с причиной, каждый просмотр пишется в журнал"),
+        new(MetricsView, Roles.Admin,
+            "Смотреть сводку метрик платформы: регистрации, посты, нагрузку и время реакции модерации"),
     ];
 
     /// <summary>The policy that requires <paramref name="permission"/>.</summary>

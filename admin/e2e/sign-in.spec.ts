@@ -61,6 +61,7 @@ test('администратор видит все разделы и читае�
     'Требования закона',
     'Редакция',
     'Журнал',
+    'Метрики',
   ])
   await nav.getByRole('link', { name: 'Журнал' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Журнал' })).toBeVisible()

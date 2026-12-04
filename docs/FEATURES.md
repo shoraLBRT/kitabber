@@ -1929,6 +1929,16 @@
   `tests/appeals/appeals.spec.ts`, `NotificationList.spec.ts`, `e2e/appeals.spec.ts`, админка `tests/appeals.spec.ts`,
   `tests/access.spec.ts`, `tests/journal.spec.ts`, `e2e/appeals.spec.ts`. Не сделано: обжалование решений очереди
   проверки по комментариям и изображениям.
+- Сводка метрик платформы (E15-14, #188, [ADR-0199](adr/0199-platform-metrics.md), FR-MOD, предложено; частично):
+  `GET /api/v1/admin/metrics?from=&to=` (`PlatformMetricsEndpoints`, право `metrics.view` у администратора; даты
+  `YYYY-MM-DD` по UTC, оба конца включительно, по умолчанию последние 30 дней, не больше 366) — `PlatformMetricsView`:
+  `registrations`, `posts`, `queued`, `decided`, `averageDecisionSeconds`, `medianDecisionSeconds` и `days`
+  (`MetricsDayView` на каждый день). `PlatformMetrics` в Moderation собирает контракты `IRegistrationStats`
+  (Identity, `RegistrationStats`) и `IPublicationStats` (Posts, `PublicationStats`: без репостов, удалённые в счёте)
+  и свою очередь проверки. Админка: раздел «Метрики» (`MetricsSection.vue`, `api/metrics.ts`) — 7/30/90/365 дней или
+  свои даты, плитки итогов и таблица по дням. Осталось: источник — аналитическая база после #217, жалобы после #161.
+  Тесты: `PlatformMetricsApiTests`, `PlatformMetricsRulesTests`, `PermissionMatrixTests`, админка
+  `tests/metrics.spec.ts`, `tests/access.spec.ts`, `e2e/metrics.spec.ts`, `e2e/sign-in.spec.ts`.
 - Предупреждение от модерации на посте (E15-06, #187, [ADR-0198](adr/0198-moderation-warning.md), FR-MOD,
   предложено): поля `posts.moderation_warning` (до 500 символов) и `posts.moderation_warned_at` (миграция
   `AddModerationWarnings`, частичный индекс), `Post.Warn`, `IPostModeration.WarnAsync`/`WarnedAsync`.

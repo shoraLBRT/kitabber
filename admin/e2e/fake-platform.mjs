@@ -57,6 +57,7 @@ const accounts = {
       'dictionaries.manage',
       'settings.manage',
       'posts.legal.block',
+      'metrics.view',
     ],
   },
 }
@@ -631,6 +632,51 @@ function body(request, handle) {
   request.on('end', () => handle(JSON.parse(text || '{}')))
 }
 
+// The platform's metrics (#188, ADR-0199), as the real API answers them: metrics.view, a period of whole UTC days from
+// `from` to `to` (both inclusive, the last 30 days by default, at most 366), the totals and every day. The numbers of a
+// day follow from its date, so a test knows them: registrations = day of month % 5, posts = day % 7, queued = day % 3,
+// decided = day % 2; the reaction time is 1 h 30 min on average and 1 h in the median when anything was decided.
+function metrics(request, url, response, who) {
+  if (url.pathname !== '/api/v1/admin/metrics') return false
+  if (!who.permissions.includes('metrics.view')) {
+    json(response, 403, { title: 'Forbidden', status: 403 })
+    return true
+  }
+  const dayMs = 86_400_000
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 10)
+  const today = Date.parse(`${iso(Date.now())}T00:00:00Z`)
+  const to = url.searchParams.get('to') ? Date.parse(`${url.searchParams.get('to')}T00:00:00Z`) : today
+  const from = url.searchParams.get('from')
+    ? Date.parse(`${url.searchParams.get('from')}T00:00:00Z`)
+    : to - 29 * dayMs
+  const invalid = (field, message) =>
+    json(response, 400, { title: 'Validation', status: 400, errors: { [field]: [message] } })
+  if (Number.isNaN(from) || Number.isNaN(to)) invalid('from', 'Неверная дата.')
+  else if (from > to) invalid('from', 'Начало периода позже его конца.')
+  else if ((to - from) / dayMs + 1 > 366) invalid('to', 'Период — не длиннее 366 дней.')
+  else {
+    const days = []
+    for (let at = from; at <= to; at += dayMs) {
+      const n = new Date(at).getUTCDate()
+      days.push({ date: iso(at), registrations: n % 5, posts: n % 7, queued: n % 3, decided: n % 2 })
+    }
+    const sum = (key) => days.reduce((total, d) => total + d[key], 0)
+    const decided = sum('decided')
+    json(response, 200, {
+      from: iso(from),
+      to: iso(to),
+      registrations: sum('registrations'),
+      posts: sum('posts'),
+      queued: sum('queued'),
+      decided,
+      averageDecisionSeconds: decided ? 5400 : null,
+      medianDecisionSeconds: decided ? 3600 : null,
+      days,
+    })
+  }
+  return true
+}
+
 // The moderation warnings over posts (#187, ADR-0198), as the real API answers them: posts.warn, a required explanation
 // of at most 500 characters, a new text replaces the old one, every change is a line of the journal, the list newest
 // first. The post «удалён» (any id ending in 0dead) is refused as a deleted post.
@@ -1011,6 +1057,7 @@ function api(request, url, response) {
   if (legalBlocks(request, url, response, who)) return
   if (editorial(request, url, response, who)) return
   if (warnings(request, url, response, who)) return
+  if (metrics(request, url, response, who)) return
   if (appeals(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'

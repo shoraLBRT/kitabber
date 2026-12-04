@@ -4,6 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   BookOpen,
+  ChartColumn,
   ClipboardCheck,
   FileText,
   Hash,
@@ -23,6 +24,7 @@ import DictionariesSection from './DictionariesSection.vue'
 import PagesSection from './PagesSection.vue'
 import TopicsSection from './TopicsSection.vue'
 import JournalSection from './JournalSection.vue'
+import MetricsSection from './MetricsSection.vue'
 import LegalBlocksSection from './LegalBlocksSection.vue'
 import EditorialSection from './EditorialSection.vue'
 import WarningsSection from './WarningsSection.vue'
@@ -53,6 +55,7 @@ const icons = {
   legal: Landmark,
   editorial: Newspaper,
   journal: ScrollText,
+  metrics: ChartColumn,
 } satisfies Record<SectionId, unknown>
 const nav = computed(() => visibleSections(props.permissions))
 const hash = ref(window.location.hash)
@@ -105,6 +108,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
       <LegalBlocksSection v-else-if="current.id === 'legal'" :api="api" />
       <EditorialSection v-else-if="current.id === 'editorial'" :api="api" />
       <WarningsSection v-else-if="current.id === 'warnings'" :api="api" />
+      <MetricsSection v-else-if="current.id === 'metrics'" :api="api" />
       <p v-else class="shell__placeholder" :data-issue="current.issue">
         Раздел появится в следующих версиях панели.
       </p>
