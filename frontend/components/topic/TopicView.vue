@@ -5,7 +5,8 @@
 // topic is the page's 404 (error.vue). The subscriber count and «Подписаться» are BlogSubscription.vue (E11-03), its
 // state held by the page. «Скрыть из лент» is TopicHide.vue (E11-07), for a signed-in reader. The tab «О теме» comes with its own E11 issue.
 // «Правила и модераторы» leads to the topic's management page (E11-12, ADR-0121): its owner changes the cover, the
-// description and the rules there, so the cover is only shown here.
+// description and the rules there, so the cover is only shown here. The rules themselves (E11-10, ADR-0197) come with
+// the topic's profile and fold out under «Правила темы» in the header.
 import { computed } from 'vue'
 import BlogCover from '../blog/BlogCover.vue'
 import BlogSubscription from '../blog/BlogSubscription.vue'
@@ -109,6 +110,10 @@ const owner = computed(() => topic.value?.owner ?? null)
           t('topic.about')
         }}</NuxtLink>
         <TopicHide v-if="hidden" :key="topic.id" :blog-id="topic.id" :api="hidden" />
+        <details v-if="topic.rules" class="topic__rules" data-testid="topic-rules">
+          <summary class="topic__rules-title">{{ t('topic.rules') }}</summary>
+          <p dir="auto" class="topic__rules-text" data-testid="topic-rules-text">{{ topic.rules }}</p>
+        </details>
       </div>
     </header>
 
@@ -129,6 +134,26 @@ const owner = computed(() => topic.value?.owner ?? null)
 </template>
 
 <style scoped>
+.topic__rules {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.topic__rules-title {
+  min-height: var(--size-touch);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: var(--font-weight-medium);
+}
+
+/* The rules are plain text: their line breaks are the points of a list. */
+.topic__rules-text {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .topic__manage {
   color: var(--color-muted);
   font-size: var(--font-size-sm);

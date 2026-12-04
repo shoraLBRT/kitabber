@@ -80,6 +80,22 @@ export function managementPath(topicId: string): string {
   return `/topics/${topicId}/manage`
 }
 
+/** The rules of a topic the editor shows once it is chosen (E11-10, ADR-0197); `null` when the topic has none. */
+export type TopicRulesLookup = { status: 'found'; rules: string | null } | { status: 'error' }
+
+/** Reads the rules of a topic in the browser, through the same page of the site's server as the management page. */
+export function loadTopicRules(id: string): Promise<TopicRulesLookup> {
+  return $fetch<ManagementLookup>('/bff/topic-management', { query: { id } }).then(
+    (found): TopicRulesLookup =>
+      found.status === 'found'
+        ? { status: 'found', rules: found.management.rules ?? null }
+        : found.status === 'not-found'
+          ? { status: 'found', rules: null }
+          : { status: 'error' },
+    (): TopicRulesLookup => ({ status: 'error' }),
+  )
+}
+
 /** Reads the management of a topic; the reader's token makes the role theirs. */
 export async function loadTopicManagement(client: ApiClient, id: string): Promise<ManagementLookup> {
   try {

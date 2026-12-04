@@ -924,6 +924,8 @@ const blogs = [
     name: 'Книги',
     nickname: 'books',
     description: 'Что читать и как читать.',
+    // The rules of the topic page and the editor (E11-10, ADR-0197).
+    rules: '1. Только о книгах\n2. Без спойлеров в заголовке',
     registeredAt: null,
   },
   // Topics of the topic page (E11-01, ADR-0082): «Наука» has no posts yet, and the feed of «Сбой» fails.
@@ -3079,7 +3081,13 @@ function edited(blog, request) {
   // A topic shows what its owner changed on its management page (E11-12).
   const topic = blog.type === 'topic' && topicStateOf(request, blog)
   if (topic)
-    return { ...withOnboarding, description: topic.description, cover: topic.cover, owner: topic.owner }
+    return {
+      ...withOnboarding,
+      description: topic.description,
+      rules: topic.rules,
+      cover: topic.cover,
+      owner: topic.owner,
+    }
   return edit && blog.owner === owner ? { ...withOnboarding, ...edit } : withOnboarding
 }
 
@@ -3411,7 +3419,7 @@ function topicStateOf(request, topic) {
   if (!topicStates.has(key))
     topicStates.set(key, {
       description: topic.description ?? null,
-      rules: null,
+      rules: topic.rules ?? null,
       cover: null,
       owner: topic.owner,
       moderators: [],

@@ -17626,6 +17626,12 @@
           "hidden": {
             "type": "boolean",
             "default": false
+          },
+          "rules": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -4284,6 +4284,7 @@ export interface components {
             notifyNewPosts: boolean;
             /** @default false */
             hidden: boolean;
+            rules?: null | string;
         };
         ProfileCover: {
             /** Format: uuid */

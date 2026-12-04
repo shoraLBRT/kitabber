@@ -48,6 +48,26 @@ describe('TopicView', () => {
     expect(wrapper.get('[data-testid="topic-posts"]').text()).toBe('посты')
   })
 
+  // E11-10, ADR-0197: the rules fold out under «Правила темы»; their line breaks are kept.
+  it('folds out the rules of a topic and shows none when it has none', () => {
+    const text = '1. Только о книгах\n2. Без спойлеров'
+    const wrapper = mountView({ status: 'found', profile: { ...books, rules: text } })
+    const rules = wrapper.get('[data-testid="topic-rules"]')
+    expect(rules.element.tagName).toBe('DETAILS')
+    expect(rules.attributes('open')).toBeUndefined()
+    expect(rules.get('summary').text()).toBe('Правила темы')
+    expect(rules.get('[data-testid="topic-rules-text"]').text()).toBe(text)
+
+    expect(
+      mountView({ status: 'found', profile: { ...books, rules: null } })
+        .find('[data-testid="topic-rules"]')
+        .exists(),
+    ).toBe(false)
+    expect(mountView({ status: 'found', profile: books }).find('[data-testid="topic-rules"]').exists()).toBe(
+      false,
+    )
+  })
+
   it('leaves out the description and the owner a topic does not have', () => {
     const wrapper = mountView({ status: 'found', profile: { ...books, description: null, owner: null } })
     expect(wrapper.find('[data-testid="topic-description"]').exists()).toBe(false)

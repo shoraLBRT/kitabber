@@ -744,6 +744,9 @@ export default {
     titleTooLong: 'Заголовок длиннее {max} символов.',
     emailNotConfirmed: 'Чтобы публиковать, подтвердите почту в настройках аккаунта.',
     topicUnavailable: 'Эта тема недоступна, выберите другую.',
+    topicRules: 'Правила темы «{name}»',
+    topicRulesLoading: 'Загружаем правила темы…',
+    topicRulesFailed: 'Не удалось загрузить правила темы.',
     publishFailed: 'Не удалось опубликовать пост. Попробуйте ещё раз.',
     draftSaving: 'Сохраняется…',
     draftSaved: 'Черновик сохранён',
@@ -1022,6 +1025,7 @@ export default {
     noPosts: 'В этой теме пока нет постов',
     writeHere: 'Написать в тему',
     about: 'Правила и модераторы',
+    rules: 'Правила темы',
   },
   topicManage: {
     title: 'Управление темой',
