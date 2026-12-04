@@ -13,6 +13,7 @@ const moderator = [
   'reports.handle',
   'accounts.ban',
   'posts.unpublish',
+  'posts.warn',
   'review.queue',
   'accounts.view',
 ]
@@ -41,12 +42,20 @@ describe('access to the panel', () => {
 
   it('shows each section only to the rights that open it', () => {
     expect(ids(visibleSections(user))).toEqual([])
-    expect(ids(visibleSections(moderator))).toEqual(['moderation', 'review', 'appeals', 'users'])
-    expect(ids(visibleSections(editor))).toEqual(['moderation', 'review', 'appeals', 'users', 'editorial'])
+    expect(ids(visibleSections(moderator))).toEqual(['moderation', 'review', 'appeals', 'warnings', 'users'])
+    expect(ids(visibleSections(editor))).toEqual([
+      'moderation',
+      'review',
+      'appeals',
+      'warnings',
+      'users',
+      'editorial',
+    ])
     expect(ids(visibleSections(admin))).toEqual([
       'moderation',
       'review',
       'appeals',
+      'warnings',
       'antispam',
       'users',
       'topics',
@@ -61,6 +70,7 @@ describe('access to the panel', () => {
     expect(ids(visibleSections(['settings.manage']))).toEqual(['pages'])
     expect(ids(visibleSections(['posts.legal.block']))).toEqual(['legal'])
     expect(ids(visibleSections(['home.pin']))).toEqual(['editorial'])
+    expect(ids(visibleSections(['posts.warn']))).toEqual(['moderation', 'warnings'])
     expect(ids(visibleSections(['reports.handle']))).toEqual(['moderation', 'appeals'])
   })
 
@@ -105,6 +115,7 @@ describe('AppShell', () => {
       'Модерация',
       'Проверка',
       'Обжалования',
+      'Предупреждения',
       'Пользователи',
     ])
     expect(wrapper.find('[data-testid="account-role"]').text()).toBe('Модератор платформы')
@@ -121,6 +132,7 @@ describe('AppShell', () => {
       'Модерация',
       'Проверка',
       'Обжалования',
+      'Предупреждения',
       'Антиспам',
       'Пользователи',
       'Темы',

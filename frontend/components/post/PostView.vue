@@ -19,6 +19,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, w
 import { postPreviewKey } from '../../utils/post-preview'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
+import ModerationWarning from './ModerationWarning.vue'
 import PostActions from './PostActions.vue'
 import PostBlocks from './PostBlocks.vue'
 import PostComments from '../comments/PostComments.vue'
@@ -280,6 +281,8 @@ async function goFromSheet(id: string) {
   </section>
 
   <article v-else-if="found" class="post" data-testid="post">
+    <!-- The moderation warning (E15-06, ADR-0198): a moderator's explanation above the post. -->
+    <ModerationWarning v-if="found.post.moderationWarning" :text="found.post.moderationWarning" />
     <header class="post__header" data-testid="post-header">
       <NuxtLink
         v-if="found.author"

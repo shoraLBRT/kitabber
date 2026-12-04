@@ -79,6 +79,7 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             post.Property(p => p.SourceChannel).HasMaxLength(SourceKeyMaxLength);
             post.Property(p => p.SourceMessage).HasMaxLength(SourceKeyMaxLength);
             post.Property(p => p.SourceUrl).HasMaxLength(SourceUrlMaxLength);
+            post.Property(p => p.ModerationWarning).HasMaxLength(ModerationWarnings.MaxLength);
             post.Property(p => p.RepostText).HasMaxLength(PostRules.RepostTextMaxLength);
             post.Property(p => p.CommentPolicy).HasConversion<string>().HasMaxLength(16)
                 .HasDefaultValue(PostCommentPolicy.Everyone);
@@ -105,6 +106,8 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             // The materials of the platform (E07-14, ADR-0194), newest mark first, and the post pinned on the main feeds.
             post.HasIndex(p => p.EditorialAt).IsDescending().HasFilter("editorial_at IS NOT NULL");
             post.HasIndex(p => p.HomePinnedAt).HasFilter("home_pinned_at IS NOT NULL");
+            // The posts under a moderation warning (E15-06, ADR-0198), newest warning first.
+            post.HasIndex(p => p.ModerationWarnedAt).IsDescending().HasFilter("moderation_warned_at IS NOT NULL");
             post.HasIndex(p => new { p.PublishedAt, p.Id }).IsDescending()
                 .HasDatabaseName(FreshFeedIndex)
                 .HasFilter("status = 'Published' AND deleted_at IS NULL");

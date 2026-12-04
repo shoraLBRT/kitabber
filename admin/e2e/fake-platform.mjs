@@ -572,6 +572,7 @@ function authorize(request, url, response) {
       pages: freshPages(),
       legalBlocks: [],
       editorial: [],
+      warnings: [],
       appeals: freshAppeals(),
       journal: [],
     },
@@ -628,6 +629,81 @@ function body(request, handle) {
   let text = ''
   request.on('data', (chunk) => (text += chunk))
   request.on('end', () => handle(JSON.parse(text || '{}')))
+}
+
+// The moderation warnings over posts (#187, ADR-0198), as the real API answers them: posts.warn, a required explanation
+// of at most 500 characters, a new text replaces the old one, every change is a line of the journal, the list newest
+// first. The post «удалён» (any id ending in 0dead) is refused as a deleted post.
+function warnings(request, url, response, who) {
+  const path = url.pathname
+  const one = path.match(/^\/api\/v1\/moderation\/posts\/([^/]+)\/warning$/)
+  if (path !== '/api/v1/moderation/warnings' && !one) return false
+  if (!who.permissions.includes('posts.warn')) {
+    json(response, 403, { title: 'Forbidden', status: 403 })
+    return true
+  }
+  const { warnings: posts, journal: lines } = who.state
+  if (!one) {
+    json(
+      response,
+      200,
+      [...posts].sort((a, b) => b.order - a.order),
+    )
+    return true
+  }
+  const [, postId] = one
+  if (postId.endsWith('0dead')) {
+    json(response, 409, { status: 409, code: 'moderation.post_deleted', detail: 'The post is deleted.' })
+    return true
+  }
+  const change = (text) => {
+    const index = posts.findIndex((p) => p.id === postId)
+    const current = index < 0 ? null : posts[index].warning
+    if (current !== text) {
+      if (text === null) posts.splice(index, 1)
+      else if (index >= 0) Object.assign(posts[index], { warning: text, order: lines.length })
+      else
+        posts.push({
+          id: postId,
+          blogId: '0195f3a0-0000-7000-8000-00000000d001',
+          authorAccountId: accounts.user.id,
+          title: `Пост ${posts.length + 1}`,
+          published: true,
+          warning: text,
+          warnedAt: '2026-12-04T09:15:00Z',
+          order: lines.length,
+        })
+      lines.unshift({
+        id: 1000 + lines.length,
+        at: '2026-12-04T09:15:00Z',
+        actorAccountId: who.id,
+        action: text === null ? 'lifted' : 'applied',
+        kind: 'warning',
+        postId,
+        authorAccountId: accounts.user.id,
+        reason: null,
+        note: text,
+        sanctionId: null,
+        until: null,
+        topicId: null,
+        authority: null,
+        document: null,
+      })
+    }
+    response.writeHead(204)
+    response.end()
+  }
+  if (request.method === 'DELETE') {
+    change(null)
+    return true
+  }
+  body(request, (input) => {
+    const text = (input.text ?? '').trim()
+    if (!text || text.length > 500)
+      return json(response, 400, { status: 400, errors: { text: ['Напишите пояснение.'] } })
+    change(text)
+  })
+  return true
 }
 
 // «Проверка» and «Антиспам» (#537) with the real API's rights, codes and paging: review.queue for the queue,
@@ -934,6 +1010,7 @@ function api(request, url, response) {
   if (staticPages(request, url, response, who)) return
   if (legalBlocks(request, url, response, who)) return
   if (editorial(request, url, response, who)) return
+  if (warnings(request, url, response, who)) return
   if (appeals(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'

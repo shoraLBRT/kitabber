@@ -254,6 +254,45 @@ public sealed class PostSanctions(
             () => posts.PinOnHomeAsync(postId, pinned, ct),
             ct);
 
+    /// <summary>
+    /// Puts the warning <paramref name="warning"/> over the post, replacing the one there, or takes it off (<c>null</c>)
+    /// (E15-06, ADR-0198); a change is journaled in the same transaction, a repeat of the same text is not.
+    /// </summary>
+    public async Task<SanctionOutcome> WarnAsync(Guid postId, string? warning, Guid moderator, CancellationToken ct)
+    {
+        var post = await posts.FindAsync(postId, ct);
+        if (post is null)
+        {
+            return SanctionOutcome.PostNotFound;
+        }
+
+        if (post.Deleted)
+        {
+            return SanctionOutcome.PostDeleted;
+        }
+
+        if (post.Warning == warning)
+        {
+            return SanctionOutcome.Done;
+        }
+
+        if (warning is not null && post.IsRepost)
+        {
+            return SanctionOutcome.NotApplicable;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        db.Journal.Add(JournalEntry.OfWarning(post.Id, post.AuthorAccountId, warning, moderator, time.GetUtcNow()));
+        await db.SaveChangesAsync(ct);
+        if (!await posts.WarnAsync(postId, warning, ct))
+        {
+            return SanctionOutcome.NotApplicable;
+        }
+
+        await transaction.CommitAsync(ct);
+        return SanctionOutcome.Done;
+    }
+
     private async Task<SanctionOutcome> EditorialChangeAsync(
         Guid postId,
         bool on,

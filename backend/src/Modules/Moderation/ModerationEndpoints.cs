@@ -15,6 +15,10 @@ namespace Platform.Modules.Moderation;
 /// <param name="Note">Up to 1000 characters; required with the reason <c>other</c>.</param>
 public sealed record SanctionRequest(string? Reason, string? Note);
 
+/// <summary>The moderation warning over a post (E15-06, ADR-0198): the explanation readers see above it.</summary>
+/// <param name="Text">Up to 500 characters, required; spaces around are trimmed.</param>
+public sealed record WarningRequest(string? Text);
+
 /// <summary>
 /// The ground of a block on a request of an authority (E15-07, ADR-0191): who asked, the document and, if the admin
 /// likes, words to the author. The reason is always «Запрещённое законом».
@@ -258,6 +262,35 @@ public sealed class ModerationEndpoints : IApiEndpoints
             .WithName("GetEditorialPosts")
             .WithSummary(
                 "The post pinned on the main feeds, then the materials of the platform, newest mark first (at most 200)");
+        // The moderation warning over a post (E15-06, ADR-0198): put or changed, taken off, and the list of warned posts.
+        moderation.MapPut(_warningPath, WarnAsync)
+            .RequireAuthorization(Permissions.Policy(Permissions.PostsWarn))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("WarnPost")
+            .WithSummary("Puts a moderation warning with an explanation over a post, or changes its text, and journals it");
+        moderation.MapDelete(_warningPath, async (
+                Guid postId, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
+                Answer(await sanctions.WarnAsync(postId, null, AccountOf(user), ct)))
+            .RequireAuthorization(Permissions.Policy(Permissions.PostsWarn))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("UnwarnPost")
+            .WithSummary("Takes the moderation warning off a post and journals it");
+        moderation.MapGet("/warnings", async (IPostModeration posts, CancellationToken ct) =>
+                TypedResults.Ok(await posts.WarnedAsync(WarningListLimit, ct)))
+            .RequireAuthorization(Permissions.Policy(Permissions.PostsWarn))
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithName("GetWarnedPosts")
+            .WithSummary("The posts under a moderation warning, newest warning first (at most 200)");
         moderation.MapPost("/posts/{postId:guid}/purge", PurgeAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.PostsPurge))
             .Produces(StatusCodes.Status204NoContent)
@@ -522,6 +555,37 @@ public sealed class ModerationEndpoints : IApiEndpoints
 
     /// <summary>How many materials of the platform the editorial list gives at most.</summary>
     public const int EditorialListLimit = 200;
+
+    /// <summary>How many posts under a warning the moderators' list gives at most.</summary>
+    public const int WarningListLimit = 200;
+
+    private const string _warningPath = "/posts/{postId:guid}/warning";
+
+    /// <summary>
+    /// The problems of a warning's text (E15-06, ADR-0198): required, at most
+    /// <see cref="ModerationWarnings.MaxLength"/> characters once trimmed. Empty when it is fine.
+    /// </summary>
+    public static Dictionary<string, string[]> WarningProblems(WarningRequest? request)
+    {
+        var problems = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var text = request?.Text?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            problems["text"] = ["Напишите пояснение."];
+        }
+        else if (text.Length > ModerationWarnings.MaxLength)
+        {
+            problems["text"] = [$"Не длиннее {ModerationWarnings.MaxLength} символов."];
+        }
+
+        return problems;
+    }
+
+    private static async Task<IResult> WarnAsync(
+        Guid postId, WarningRequest request, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
+        WarningProblems(request) is { Count: > 0 } problems
+            ? ApiProblems.Validation(problems)
+            : Answer(await sanctions.WarnAsync(postId, request.Text!.Trim(), AccountOf(user), ct));
 
     private const string _editorialPath = "/posts/{postId:guid}/editorial";
     private const string _homePinPath = "/posts/{postId:guid}/home-pin";

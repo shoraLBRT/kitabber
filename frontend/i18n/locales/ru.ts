@@ -619,6 +619,7 @@ export default {
     unpin: 'Открепить',
     pinned: 'Закреплено',
     editorial: 'Материал редакции',
+    moderationWarning: 'Предупреждение от модерации',
     pinDone: 'Пост закреплён в блоге',
     unpinDone: 'Пост откреплён',
     pinFailed: 'Не удалось закрепить пост',

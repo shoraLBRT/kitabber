@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   Newspaper,
   ShieldBan,
+  TriangleAlert,
   Users,
 } from 'lucide-vue-next'
 import BrandLogo from './BrandLogo.vue'
@@ -24,6 +25,7 @@ import TopicsSection from './TopicsSection.vue'
 import JournalSection from './JournalSection.vue'
 import LegalBlocksSection from './LegalBlocksSection.vue'
 import EditorialSection from './EditorialSection.vue'
+import WarningsSection from './WarningsSection.vue'
 import ReviewSection from './ReviewSection.vue'
 import AppealsSection from './AppealsSection.vue'
 import UsersSection from './UsersSection.vue'
@@ -42,6 +44,7 @@ const icons = {
   moderation: ShieldAlert,
   review: ClipboardCheck,
   appeals: Scale,
+  warnings: TriangleAlert,
   antispam: ShieldBan,
   users: Users,
   topics: Hash,
@@ -101,6 +104,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
       <PagesSection v-else-if="current.id === 'pages'" :api="api" />
       <LegalBlocksSection v-else-if="current.id === 'legal'" :api="api" />
       <EditorialSection v-else-if="current.id === 'editorial'" :api="api" />
+      <WarningsSection v-else-if="current.id === 'warnings'" :api="api" />
       <p v-else class="shell__placeholder" :data-issue="current.issue">
         Раздел появится в следующих версиях панели.
       </p>

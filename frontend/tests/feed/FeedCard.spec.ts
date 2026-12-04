@@ -119,6 +119,20 @@ describe('FeedCard', () => {
     ).toBe(false)
   })
 
+  it('shows the moderation warning with its explanation above the post, and none without it (E15-06)', () => {
+    const warned = item(paragraphs(1))
+    warned.post.moderationWarning = 'Факты не подтверждены.'
+    const warning = mountCard(warned).get('[data-testid="moderation-warning"]')
+    expect(warning.attributes('role')).toBe('note')
+    expect(warning.text()).toContain('Предупреждение от модерации')
+    expect(warning.get('[data-testid="moderation-warning-text"]').text()).toBe('Факты не подтверждены.')
+    expect(
+      mountCard(item(paragraphs(1)))
+        .find('[data-testid="moderation-warning"]')
+        .exists(),
+    ).toBe(false)
+  })
+
   it('marks the post pinned on the main feeds «Закреплено» above its mark (E07-14)', () => {
     const pinned = item(paragraphs(1), { pinned: true })
     pinned.post.editorial = true

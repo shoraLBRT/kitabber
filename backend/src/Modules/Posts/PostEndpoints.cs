@@ -157,6 +157,10 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// <param name="HomePinned">
 /// The editorial staff pinned the post at the top of the main feeds (E07-14, ADR-0194); those feeds show it first.
 /// </param>
+/// <param name="ModerationWarning">
+/// The warning a moderator put over the post, «предупреждение от модерации» (E15-06, ADR-0198): the card and the page
+/// show its explanation above the post; <c>null</c> when there is none.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -188,7 +192,8 @@ public sealed record PostView(
     bool UnderReview = false,
     bool Premoderated = false,
     bool Editorial = false,
-    bool HomePinned = false);
+    bool HomePinned = false,
+    string? ModerationWarning = null);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -1005,7 +1010,8 @@ public sealed class PostEndpoints : IApiEndpoints
             .Where(loops.ContainsKey)
             .ToDictionary(id => id, id => loops[id]),
         Editorial: post.EditorialAt is not null,
-        HomePinned: post.HomePinnedAt is not null);
+        HomePinned: post.HomePinnedAt is not null,
+        ModerationWarning: post.ModerationWarning);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>
