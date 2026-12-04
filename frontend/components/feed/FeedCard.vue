@@ -18,6 +18,7 @@ import FeedBestComment from './FeedBestComment.vue'
 import BookmarkButton from '../bookmarks/BookmarkButton.vue'
 import type { Bookmarks } from '../../composables/useBookmarks'
 import { useCardImpression } from '../../composables/useViews'
+import ModerationWarning from '../post/ModerationWarning.vue'
 import PostBlocks from '../post/PostBlocks.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiImage from '../ui/UiImage.vue'
@@ -89,6 +90,8 @@ useCardImpression(card, () => shownPost.value.id)
     <p v-if="shownPost.editorial" class="feed-card__pinned" data-testid="feed-card-editorial">
       <Newspaper class="feed-card__icon" aria-hidden="true" />{{ t('post.editorial') }}
     </p>
+    <!-- The moderation warning (E15-06, ADR-0198); a repost's card shows the original's above it. -->
+    <ModerationWarning v-if="shownPost.moderationWarning" :text="shownPost.moderationWarning" />
     <template v-if="repost">
       <header class="feed-card__meta" data-testid="feed-card-repost">
         <NuxtLink v-if="reposter" :to="subsitePath(reposter)" class="feed-card__author">

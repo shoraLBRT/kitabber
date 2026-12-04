@@ -1058,6 +1058,7 @@ function post(request, response, url) {
         embeddedPosts: embeddedOf(found.body, found.replyToPostId),
         underReview: own && ((hold?.posts ?? []).includes(found.id) || premoderated),
         premoderated: own && premoderated,
+        moderationWarning: warningOf(request, found.id),
       })
     : send(response, 404, { status: 404, code: 'posts.post_not_found' })
 }
@@ -2476,7 +2477,11 @@ function filteredFreshFeed(request, response, url) {
   const hidden = hiddenViewed(request)
   const shown = leading && hidden.has(pinned.id) ? null : leading
   const notPinned = (post) => post.id !== pinned?.id && !hidden.has(post.id)
-  if (threshold === null) return freshFeed(response, url, notPinned, arrived, shown)
+  const warned = (post) => {
+    const moderationWarning = warningOf(request, post.id)
+    return moderationWarning ? { ...post, moderationWarning } : post
+  }
+  if (threshold === null) return freshFeed(response, url, notPinned, arrived, shown, warned)
   if (!freshThresholds.includes(threshold))
     return send(response, 400, { status: 400, code: 'validation_failed', errors: { minRating: ['invalid'] } })
   const rating = (post) => othersLikes.get(`post:${post.id}`) ?? 0
@@ -2486,6 +2491,7 @@ function filteredFreshFeed(request, response, url) {
     (post) => notPinned(post) && rating(post) >= Number(threshold),
     arrived,
     shown,
+    warned,
   )
 }
 
@@ -2552,6 +2558,15 @@ function editorialFeed(request, response, url) {
 // POST /__home-pin?client=<address> with `{ postId }` pins that post for the client's feeds, `{ postId: null }` unpins.
 const homePins = new Map() // client address -> post id
 
+// The moderation warning over a post (E15-06, ADR-0198), put by a moderator in the admin panel on the real platform:
+// POST /__warning?client=<address> with `{ postId, text }` warns that post for the client's post page and fresh feed,
+// `{ postId, text: null }` takes it off.
+const warnings = new Map() // client address -> Map(post id -> text)
+
+function warningOf(request, postId) {
+  return warnings.get(clientOf(request))?.get(postId) ?? null
+}
+
 // «Показать новые» (E08-08, ADR-0108): POST /__fresh-arrival?client=<address> with `{ title }` publishes a post, rated 0,
 // that only the fresh feed of that client address shows, so a test sees a new post and the other tests do not.
 const arrivals = new Map() // client address -> posts
@@ -2576,7 +2591,7 @@ function freshArrival(client, input) {
   return arrived
 }
 
-function freshFeed(response, url, only = () => true, arrived = [], leading = null) {
+function freshFeed(response, url, only = () => true, arrived = [], leading = null, shownAs = (post) => post) {
   const sorted = [...posts, ...arrived]
     .filter(only)
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id))
@@ -2586,7 +2601,7 @@ function freshFeed(response, url, only = () => true, arrived = [], leading = nul
     return send(response, 400, { status: 400, code: 'invalid_cursor' })
   const end = start + feedPageSize
   const nextCursor = end < sorted.length ? Buffer.from(String(end)).toString('base64url') : null
-  const items = sorted.slice(start, end).map(feedItem)
+  const items = sorted.slice(start, end).map((post) => feedItem(shownAs(post)))
   return send(response, 200, { items: leading && start === 0 ? [leading, ...items] : items, nextCursor })
 }
 
@@ -4172,6 +4187,14 @@ createServer(async (request, response) => {
     const { postId } = JSON.parse((await readBody(request)) || '{}')
     if (postId) homePins.set(client ?? '', postId)
     else homePins.delete(client ?? '')
+    return send(response, 204)
+  }
+  if (url.pathname === '/__warning' && request.method === 'POST') {
+    const { postId, text } = JSON.parse((await readBody(request)) || '{}')
+    const own = warnings.get(client ?? '') ?? new Map()
+    if (text) own.set(postId, text)
+    else own.delete(postId)
+    warnings.set(client ?? '', own)
     return send(response, 204)
   }
   if (url.pathname === '/__editorial' && request.method === 'POST') {

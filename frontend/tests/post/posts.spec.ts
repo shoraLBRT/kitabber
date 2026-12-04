@@ -275,6 +275,29 @@ describe('PostView', () => {
   const mountView = (state: PostLookup | { status: 'loading' }) =>
     mount(PostView, { props: { state }, global: { stubs } })
 
+  it('shows the moderation warning above the post, and none without it (E15-06)', () => {
+    const found = (moderationWarning: string | null) =>
+      mountView({
+        status: 'found',
+        post: { ...post, moderationWarning },
+        blog: anna,
+        author: anna,
+        path: postPath(anna, post),
+        own: false,
+      })
+    const warned = found('Заголовок вводит в заблуждение.')
+    const warning = warned.get('[data-testid="moderation-warning"]')
+    expect(warning.text()).toContain('Предупреждение от модерации')
+    expect(warning.get('[data-testid="moderation-warning-text"]').text()).toBe(
+      'Заголовок вводит в заблуждение.',
+    )
+    // It comes before the post's header.
+    expect(warned.get('[data-testid="post"]').element.firstElementChild?.getAttribute('data-testid')).toBe(
+      'moderation-warning',
+    )
+    expect(found(null).find('[data-testid="moderation-warning"]').exists()).toBe(false)
+  })
+
   it('shows the author, the date, the title and the text of the post', () => {
     const wrapper = mountView({
       status: 'found',
