@@ -2463,12 +2463,30 @@ const freshThresholds = ['-10', '5', '10']
 function filteredFreshFeed(request, response, url) {
   const threshold = url.searchParams.get('minRating')
   const arrived = arrivals.get(clientOf(request)) ?? []
-  if (threshold === null) return freshFeed(response, url, undefined, arrived)
+  // The post the editorial staff pinned on the main feeds (E07-14, ADR-0194) leads the first page whatever the
+  // threshold, marked `pinned`, and is not repeated below.
+  const pinnedId = homePins.get(clientOf(request))
+  const pinned = pinnedId ? posts.find((post) => post.id === pinnedId) : null
+  const leading = pinned
+    ? { ...feedItem({ ...pinned, editorial: true, homePinned: true }), pinned: true }
+    : null
+  const notPinned = (post) => post.id !== pinned?.id
+  if (threshold === null) return freshFeed(response, url, notPinned, arrived, leading)
   if (!freshThresholds.includes(threshold))
     return send(response, 400, { status: 400, code: 'validation_failed', errors: { minRating: ['invalid'] } })
   const rating = (post) => othersLikes.get(`post:${post.id}`) ?? 0
-  return freshFeed(response, url, (post) => rating(post) >= Number(threshold), arrived)
+  return freshFeed(
+    response,
+    url,
+    (post) => notPinned(post) && rating(post) >= Number(threshold),
+    arrived,
+    leading,
+  )
 }
+
+// The pin of the editorial staff on the main feeds (E07-14, ADR-0194), set by the admin panel on the real platform:
+// POST /__home-pin?client=<address> with `{ postId }` pins that post for the client's feeds, `{ postId: null }` unpins.
+const homePins = new Map() // client address -> post id
 
 // «Показать новые» (E08-08, ADR-0108): POST /__fresh-arrival?client=<address> with `{ title }` publishes a post, rated 0,
 // that only the fresh feed of that client address shows, so a test sees a new post and the other tests do not.
@@ -4077,6 +4095,12 @@ createServer(async (request, response) => {
   }
   if (url.pathname === '/__feature-flags' && request.method === 'POST') {
     featureFlags.set(client ?? '', JSON.parse((await readBody(request)) || '{}'))
+    return send(response, 204)
+  }
+  if (url.pathname === '/__home-pin' && request.method === 'POST') {
+    const { postId } = JSON.parse((await readBody(request)) || '{}')
+    if (postId) homePins.set(client ?? '', postId)
+    else homePins.delete(client ?? '')
     return send(response, 204)
   }
   if (url.pathname === '/__fresh-arrival' && request.method === 'POST')

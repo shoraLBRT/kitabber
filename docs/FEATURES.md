@@ -1929,6 +1929,19 @@
   `tests/appeals/appeals.spec.ts`, `NotificationList.spec.ts`, `e2e/appeals.spec.ts`, админка `tests/appeals.spec.ts`,
   `tests/access.spec.ts`, `tests/journal.spec.ts`, `e2e/appeals.spec.ts`. Не сделано: обжалование решений очереди
   проверки по комментариям и изображениям.
+- Материалы редакции (E07-14, #183, [ADR-0194](adr/0194-editorial-materials-and-home-pin.md), FR-POST, предложено):
+  поля `posts.editorial_at` и `posts.home_pinned_at` (миграция `AddEditorialPosts`, частичные индексы), методы
+  `Post.MarkEditorial`/`PinOnHome`/`UnpinFromHome`; снятие с публикации, удаление и стирание снимают закрепление.
+  `IPostModeration.MarkEditorialAsync`, `PinOnHomeAsync` (один пост на главной), `EditorialAsync` (список
+  `EditorialPost`). Moderation: `PUT`/`DELETE /api/v1/moderation/posts/{id}/editorial` (`editorial.publish`) и
+  `…/home-pin` (`home.pin`), строки журнала `editorial`/`home_pin` (`PostSanctions.MarkEditorialAsync`,
+  `PinOnHomeAsync`), `GET /api/v1/moderation/editorial`. Ленты «Свежее» и «Популярное» ставят закреплённый пост первым
+  (`HomePins`, флаг `pinned`); `PostView.editorial`/`homePinned`. Сайт: «Материал редакции» на карточке
+  (`FeedCard.vue`) и на странице поста (`PostView.vue`). Админка: раздел «Редакция» (`EditorialSection.vue`,
+  `src/api/editorial.ts`), виды журнала «Материал редакции» и «Закреп на главной». Тесты: `EditorialApiTests`,
+  `EditorialRulesTests`, `tests/feed/FeedCard.spec.ts`, `e2e/home-pin.spec.ts`, админка `tests/editorial.spec.ts`,
+  `tests/access.spec.ts`, `e2e/editorial.spec.ts`, `e2e/sign-in.spec.ts`. Не сделано: виджет материалов над лентой
+  (#185), фильтр поиска «посты редакции», пункты в меню поста на сайте.
 - Очистка неиспользуемых файлов (E06-13, #182, [ADR-0193](adr/0193-unused-media-cleanup.md), FR-MEDIA, предложено):
   контракт `IMediaReferences` в Media.Contracts — реализации в хосте воркеров: `PostMediaReferences` (обложки постов и
   версий, любые строки документов и версий через `jsonb_path_query`), `CommentMediaReferences` (вложения),

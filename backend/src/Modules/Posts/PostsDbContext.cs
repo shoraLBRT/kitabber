@@ -96,6 +96,9 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             // The feed of a tag (E11-08, ADR-0120): which published posts carry it.
             post.HasIndex(p => p.Tags).HasMethod("gin").HasFilter("status = 'Published' AND deleted_at IS NULL");
             post.HasIndex(p => new { p.AuthorAccountId, p.CreatedAt });
+            // The materials of the platform (E07-14, ADR-0194), newest mark first, and the post pinned on the main feeds.
+            post.HasIndex(p => p.EditorialAt).IsDescending().HasFilter("editorial_at IS NOT NULL");
+            post.HasIndex(p => p.HomePinnedAt).HasFilter("home_pinned_at IS NOT NULL");
             post.HasIndex(p => new { p.PublishedAt, p.Id }).IsDescending()
                 .HasDatabaseName(FreshFeedIndex)
                 .HasFilter("status = 'Published' AND deleted_at IS NULL");

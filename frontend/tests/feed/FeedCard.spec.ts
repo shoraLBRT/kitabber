@@ -58,6 +58,8 @@ function item(
     readingMinutes: 0,
     underReview: false,
     premoderated: false,
+    editorial: false,
+    homePinned: false,
   }
   return { post, author: anna, topic: null, bestComment: null, pinned: false, ...extra }
 }
@@ -104,6 +106,28 @@ describe('FeedCard', () => {
     expect(wrapper.get('[data-testid="feed-card-title"]').attributes('href')).toBe(
       '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-zagolovok',
     )
+  })
+
+  it('marks a material of the platform «Материал редакции», also inside a repost (E07-14)', () => {
+    const marked = item(paragraphs(1))
+    marked.post.editorial = true
+    expect(mountCard(marked).get('[data-testid="feed-card-editorial"]').text()).toBe('Материал редакции')
+    expect(
+      mountCard(item(paragraphs(1)))
+        .find('[data-testid="feed-card-editorial"]')
+        .exists(),
+    ).toBe(false)
+  })
+
+  it('marks the post pinned on the main feeds «Закреплено» above its mark (E07-14)', () => {
+    const pinned = item(paragraphs(1), { pinned: true })
+    pinned.post.editorial = true
+    pinned.post.homePinned = true
+    const card = mountCard(pinned)
+    expect(card.findAll('.feed-card__pinned').map((p) => p.text())).toEqual([
+      'Закреплено',
+      'Материал редакции',
+    ])
   })
 
   it('marks the post pinned at the top of the blog «Закреплено», and only that one (E04-07)', () => {

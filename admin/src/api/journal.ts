@@ -37,6 +37,8 @@ export const journalKinds: { code: string; title: string }[] = [
   { code: 'purge', title: 'Окончательное удаление' },
   { code: 'legal_block', title: 'Скрытие по требованию закона' },
   { code: 'topic_pin', title: 'Закреп в теме' },
+  { code: 'editorial', title: 'Материал редакции' },
+  { code: 'home_pin', title: 'Закреп на главной' },
   { code: 'ban_general', title: 'Бан' },
   { code: 'ban_messages', title: 'Запрет сообщений' },
   { code: 'review_post', title: 'Проверка поста' },

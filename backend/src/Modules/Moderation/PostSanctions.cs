@@ -224,6 +224,81 @@ public sealed class PostSanctions(
     }
 
     /// <summary>
+    /// Marks the post a material of the platform (<paramref name="editorial"/> <c>true</c>) or takes the mark off
+    /// (E07-14, ADR-0194). The journal line and the change of the post are saved in one transaction; a post already as
+    /// asked is left alone and journaled once. Deleted posts and reposts are not marked.
+    /// </summary>
+    public Task<SanctionOutcome> MarkEditorialAsync(Guid postId, bool editorial, Guid editor, CancellationToken ct) =>
+        EditorialChangeAsync(
+            postId,
+            editorial,
+            editor,
+            JournalEntry.EditorialKind,
+            post => post.Editorial,
+            post => !post.IsRepost,
+            () => posts.MarkEditorialAsync(postId, editorial, ct),
+            ct);
+
+    /// <summary>
+    /// Pins the published post at the top of the main feeds (<paramref name="pinned"/> <c>true</c>), taking the pin off
+    /// the one pinned there before, or takes its pin off (E07-14, ADR-0194); journaled as <see cref="PinInTopicAsync"/>.
+    /// </summary>
+    public Task<SanctionOutcome> PinOnHomeAsync(Guid postId, bool pinned, Guid editor, CancellationToken ct) =>
+        EditorialChangeAsync(
+            postId,
+            pinned,
+            editor,
+            JournalEntry.HomePinKind,
+            post => post.HomePinned,
+            post => post.Published && !post.IsRepost,
+            () => posts.PinOnHomeAsync(postId, pinned, ct),
+            ct);
+
+    private async Task<SanctionOutcome> EditorialChangeAsync(
+        Guid postId,
+        bool on,
+        Guid editor,
+        string kind,
+        Func<ModeratedPost, bool> isOn,
+        Func<ModeratedPost, bool> applies,
+        Func<Task<bool>> change,
+        CancellationToken ct)
+    {
+        var post = await posts.FindAsync(postId, ct);
+        if (post is null)
+        {
+            return SanctionOutcome.PostNotFound;
+        }
+
+        if (post.Deleted)
+        {
+            return SanctionOutcome.PostDeleted;
+        }
+
+        if (isOn(post) == on)
+        {
+            return SanctionOutcome.Done;
+        }
+
+        if (on && !applies(post))
+        {
+            return SanctionOutcome.NotApplicable;
+        }
+
+        var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        db.Journal.Add(JournalEntry.OfEditorial(kind, post.Id, post.AuthorAccountId, on, editor, now));
+        await db.SaveChangesAsync(ct);
+        if (!await change())
+        {
+            return SanctionOutcome.NotApplicable;
+        }
+
+        await transaction.CommitAsync(ct);
+        return SanctionOutcome.Done;
+    }
+
+    /// <summary>
     /// Erases the post for good (an admin's right): the sanctions that hold on it end with it, the journal keeps the
     /// purge, and the author is told.
     /// </summary>

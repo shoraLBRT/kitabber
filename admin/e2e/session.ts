@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 // The sign-in and the layout checks the panel's e2e tests share (#160, #167), against e2e/fake-platform.mjs.
 export const platform = 'http://127.0.0.1:4175'
 
-export async function signInAs(page: Page, role: 'user' | 'moderator' | 'admin') {
+export async function signInAs(page: Page, role: 'user' | 'moderator' | 'editor' | 'admin') {
   await page.context().addCookies([{ name: 'fake_role', value: role, url: platform }])
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))

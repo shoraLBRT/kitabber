@@ -76,8 +76,17 @@ public sealed class PopularFeedEndpoints : IApiEndpoints
         ICommentDirectory comments,
         CancellationToken ct)
     {
+        // The post pinned by the editorial staff (E07-14, ADR-0194) leads the first page and is not ranked below.
+        var pinned = await HomePins.FindAsync(db, ct);
+        var candidates = db.Posts.AsNoTracking()
+            .Where(p => p.Status == PostStatus.Published && p.PublishedAt != null && p.RepostOfPostId == null);
+        if (pinned is not null)
+        {
+            candidates = candidates.Where(p => p.Id != pinned.Id);
+        }
+
         var ranked = db.Hotness.AsNoTracking().Join(
-            db.Posts.AsNoTracking().Where(p => p.Status == PostStatus.Published && p.PublishedAt != null && p.RepostOfPostId == null),
+            candidates,
             h => h.PostId,
             p => p.Id,
             (h, p) => new { h.Score, Post = p });
@@ -94,9 +103,10 @@ public sealed class PopularFeedEndpoints : IApiEndpoints
             .Select(r => new Ranked(r.Score, r.Post))
             .ToListAsync(ct);
         var result = page.ToPage(rows, r => new PopularFeedCursor(r.Score, r.Post.Id));
-        var views = await PostEndpoints.ViewsAsync([.. result.Items.Select(r => r.Post)], db, media, blogs, ct);
+        var views = await PostEndpoints.ViewsAsync(
+            HomePins.Lead([.. result.Items.Select(r => r.Post)], pinned, page.After is null), db, media, blogs, ct);
         return new CursorPage<FeedPostView>(
-            await FeedPostViews.BuildAsync(views, blogs, comments, ct), result.NextCursor);
+            HomePins.Mark(await FeedPostViews.BuildAsync(views, blogs, comments, ct), pinned), result.NextCursor);
     }
 
     private sealed record Ranked(double Score, Post Post);

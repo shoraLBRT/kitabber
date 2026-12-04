@@ -151,6 +151,12 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// author sees it until approved, and then it is published with its first date. Set, with
 /// <paramref name="UnderReview"/>, for its author alone.
 /// </param>
+/// <param name="Editorial">
+/// The post is a material of the platform, «материал редакции» (E07-14, ADR-0194): its card and page say so.
+/// </param>
+/// <param name="HomePinned">
+/// The editorial staff pinned the post at the top of the main feeds (E07-14, ADR-0194); those feeds show it first.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -180,7 +186,9 @@ public sealed record PostView(
     Guid? ReplyToPostId = null,
     IReadOnlyDictionary<Guid, ImageLoop>? ImageLoops = null,
     bool UnderReview = false,
-    bool Premoderated = false);
+    bool Premoderated = false,
+    bool Editorial = false,
+    bool HomePinned = false);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -995,7 +1003,9 @@ public sealed class PostEndpoints : IApiEndpoints
             .Select(m => m.MediaId)
             .Distinct()
             .Where(loops.ContainsKey)
-            .ToDictionary(id => id, id => loops[id]));
+            .ToDictionary(id => id, id => loops[id]),
+        Editorial: post.EditorialAt is not null,
+        HomePinned: post.HomePinnedAt is not null);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

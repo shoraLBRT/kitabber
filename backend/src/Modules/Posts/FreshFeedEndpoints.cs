@@ -96,6 +96,13 @@ public sealed class FreshFeedEndpoints : IApiEndpoints
     {
         // Reposts stay in the blogs and in «Моя лента» (ADR-0117).
         var posts = db.Posts.AsNoTracking().Where(p => p.Status == PostStatus.Published && p.PublishedAt != null && p.RepostOfPostId == null);
+        // The post pinned by the editorial staff (E07-14, ADR-0194) leads the first page, whatever the threshold.
+        var pinned = await HomePins.FindAsync(db, ct);
+        if (pinned is not null)
+        {
+            posts = posts.Where(p => p.Id != pinned.Id);
+        }
+
         if (minRating is { } threshold)
         {
             // The rating of the hotness pass (ADR-0086, ADR-0104); a post it has not read yet has no row and counts as 0.
@@ -116,8 +123,9 @@ public sealed class FreshFeedEndpoints : IApiEndpoints
             .Take(page.FetchCount)
             .ToListAsync(ct);
         var result = page.ToPage(rows, p => new FreshFeedCursor(p.PublishedAt!.Value, p.Id));
-        var views = await PostEndpoints.ViewsAsync(result.Items, db, media, blogs, ct);
+        var views = await PostEndpoints.ViewsAsync(
+            HomePins.Lead(result.Items, pinned, page.After is null), db, media, blogs, ct);
         return new CursorPage<FeedPostView>(
-            await FeedPostViews.BuildAsync(views, blogs, comments, ct), result.NextCursor);
+            HomePins.Mark(await FeedPostViews.BuildAsync(views, blogs, comments, ct), pinned), result.NextCursor);
     }
 }

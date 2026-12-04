@@ -206,6 +206,28 @@ public sealed class JournalEntry
             TopicId = topicId,
         };
 
+    /// <summary>The kind of a post marked a material of the platform or unmarked by the editorial staff (ADR-0194).</summary>
+    public const string EditorialKind = "editorial";
+
+    /// <summary>The kind of a post pinned on the main feeds or unpinned by the editorial staff (ADR-0194).</summary>
+    public const string HomePinKind = "home_pin";
+
+    /// <summary>
+    /// The line of an editorial action (E07-14, ADR-0194): <see cref="EditorialKind"/> or <see cref="HomePinKind"/>,
+    /// <see cref="JournalAction.Applied"/> when the mark or the pin is put, <see cref="JournalAction.Lifted"/> when taken.
+    /// </summary>
+    public static JournalEntry OfEditorial(
+        string kind, Guid postId, Guid author, bool on, Guid actor, DateTimeOffset at) =>
+        new()
+        {
+            At = at,
+            ActorAccountId = actor,
+            Action = on ? JournalAction.Applied : JournalAction.Lifted,
+            Kind = kind,
+            PostId = postId,
+            AuthorAccountId = author,
+        };
+
     /// <summary>The line of a ban put or lifted (E15-05, ADR-0171); the sanction id is the ban's.</summary>
     public static JournalEntry Of(Ban ban, JournalAction action, Guid actor, DateTimeOffset at)
     {

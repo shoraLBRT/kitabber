@@ -8,8 +8,35 @@ namespace Platform.Modules.Posts.Contracts;
 /// <param name="Deleted">Whether it is deleted (by its author or a moderator).</param>
 /// <param name="IsRepost">Whether it is a repost, which is only deleted.</param>
 /// <param name="Pinned">Whether it is pinned at the top of its blog (ADR-0126, ADR-0186).</param>
+/// <param name="Editorial">Whether it is a material of the platform (E07-14, ADR-0194).</param>
+/// <param name="HomePinned">Whether it is pinned at the top of the main feeds (E07-14, ADR-0194).</param>
 public sealed record ModeratedPost(
-    Guid Id, Guid BlogId, Guid AuthorAccountId, bool Published, bool Deleted, bool IsRepost, bool Pinned = false);
+    Guid Id,
+    Guid BlogId,
+    Guid AuthorAccountId,
+    bool Published,
+    bool Deleted,
+    bool IsRepost,
+    bool Pinned = false,
+    bool Editorial = false,
+    bool HomePinned = false);
+
+/// <summary>A post the editorial staff marked or pinned on the main feeds (E07-14, ADR-0194), as their list shows it.</summary>
+/// <param name="Id">The post's identifier.</param>
+/// <param name="BlogId">The blog (a personal blog or a topic) it is in.</param>
+/// <param name="AuthorAccountId">Its author.</param>
+/// <param name="Title">Its title; <c>null</c> for a post without one.</param>
+/// <param name="Published">Whether it is published now: a post taken off stays marked, out of every feed.</param>
+/// <param name="EditorialAt">When it was marked a material of the platform; <c>null</c> when it is not one.</param>
+/// <param name="HomePinnedAt">When it was pinned on the main feeds; <c>null</c> when it is not pinned there.</param>
+public sealed record EditorialPost(
+    Guid Id,
+    Guid BlogId,
+    Guid AuthorAccountId,
+    string? Title,
+    bool Published,
+    DateTimeOffset? EditorialAt,
+    DateTimeOffset? HomePinnedAt);
 
 /// <summary>
 /// What the Moderation module does to a post (E15-04, ADR-0169): the Posts module implements it over its own tables,
@@ -49,6 +76,25 @@ public interface IPostModeration
     /// and, to pin, for one not published.
     /// </summary>
     Task<bool> PinAsync(Guid postId, bool pinned, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks the post a material of the platform or takes the mark off (E07-14, ADR-0194). <c>false</c> for a deleted
+    /// post and, to mark, for a repost.
+    /// </summary>
+    Task<bool> MarkEditorialAsync(Guid postId, bool editorial, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Pins the published post at the top of the main feeds, taking the pin off the one pinned there before
+    /// (<paramref name="pinned"/> <c>true</c>), or takes its pin off (E07-14, ADR-0194). <c>false</c> for a deleted post
+    /// and, to pin, for one not published or a repost.
+    /// </summary>
+    Task<bool> PinOnHomeAsync(Guid postId, bool pinned, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The posts marked a material of the platform, newest mark first, with the post pinned on the main feeds among them
+    /// (marked or not); deleted posts are left out. At most <paramref name="limit"/> marked posts.
+    /// </summary>
+    Task<IReadOnlyList<EditorialPost>> EditorialAsync(int limit, CancellationToken cancellationToken);
 
     /// <summary>Erases the post for good: deleted, with its title, text, cover and versions gone.</summary>
     Task<bool> PurgeAsync(Guid postId, CancellationToken cancellationToken);

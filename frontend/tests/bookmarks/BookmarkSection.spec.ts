@@ -51,6 +51,8 @@ function bookmarkedPost(id: string, title: string | null, gone = false): Bookmar
     readingMinutes: 0,
     underReview: false,
     premoderated: false,
+    editorial: false,
+    homePinned: false,
   }
   return {
     postId: id,
