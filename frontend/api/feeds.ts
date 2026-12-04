@@ -119,6 +119,48 @@ export async function loadMyFeed(client: ApiClient, cursor?: string | null): Pro
 }
 
 /**
+ * One page of «Просмотренные» (E08-10, ADR-0195): GET /api/v1/feeds/viewed, the published posts the person opened, the
+ * latest opening first. It is the person's own history, so only the site's server calls it with their token
+ * (server/routes/bff/viewed-feed.get.ts, ADR-0018).
+ */
+export async function loadViewedFeed(client: ApiClient, cursor?: string | null): Promise<FeedLookup> {
+  try {
+    const { data } = await client.GET('/api/v1/feeds/viewed', {
+      params: { query: cursor ? { cursor } : {} },
+    })
+    return data ? { status: 'found', page: data } : { status: 'error' }
+  } catch {
+    return { status: 'error' }
+  }
+}
+
+/** DELETE /api/v1/feeds/viewed with the person's token (E08-10, ADR-0195): the API's status, 0 when unreachable. */
+export async function clearViewedFeed(client: ApiClient): Promise<number> {
+  try {
+    const { response } = await client.DELETE('/api/v1/feeds/viewed')
+    return response.status
+  } catch {
+    return 0
+  }
+}
+
+export interface ViewedHistoryApi {
+  /** Erases the history; whether it is gone. */
+  clear(): Promise<boolean>
+}
+
+/** «Очистить историю» as the browser makes it: through the site's own server. */
+export function viewedHistoryApi(): ViewedHistoryApi {
+  return {
+    clear: () =>
+      $fetch('/bff/viewed-feed', { method: 'DELETE' }).then(
+        () => true,
+        () => false,
+      ),
+  }
+}
+
+/**
  * The periods of the top (E08-06, ADR-0104), in the order of the switch: the posts published within the last day, week,
  * month (30 days), year (365 days) or all of them, by rating.
  */

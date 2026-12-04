@@ -20,7 +20,12 @@ afterEach(() => {
   wrapper = undefined
 })
 
-const defaults: FeedPreferences = { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true }
+const defaults: FeedPreferences = {
+  freshMinRating: null,
+  homeFeed: 'popular',
+  autoplayVideo: true,
+  hideViewed: false,
+}
 
 function fakeAccount(feeds: Partial<FeedPreferences> = {}, options: { load?: boolean; save?: boolean } = {}) {
   const saved: FeedPreferences[] = []
@@ -54,7 +59,12 @@ describe('FeedSettingsForm', () => {
   })
 
   it('shows the account’s choices', async () => {
-    const { api } = fakeAccount({ homeFeed: 'my', freshMinRating: 5, autoplayVideo: false })
+    const { api } = fakeAccount({
+      homeFeed: 'my',
+      freshMinRating: 5,
+      autoplayVideo: false,
+      hideViewed: true,
+    })
     wrapper = mount(FeedSettingsForm, { props: { api } })
     await flushPromises()
 
@@ -62,6 +72,7 @@ describe('FeedSettingsForm', () => {
       'Лента на главной',
       'Рейтинг в «Свежем»',
       'Видео',
+      'Просмотренные',
     ])
     expect(
       section('home')
@@ -76,6 +87,7 @@ describe('FeedSettingsForm', () => {
     expect(checkedIn('home')).toBe('my')
     expect(checkedIn('fresh')).toBe('5')
     expect(autoplay().element.checked).toBe(false)
+    expect(section('viewed').get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(true)
   })
 
   it('saves every choice at once with the whole section and says so', async () => {
@@ -91,12 +103,30 @@ describe('FeedSettingsForm', () => {
     await flushPromises()
 
     expect(saved).toEqual([
-      { freshMinRating: 10, homeFeed: 'fresh', autoplayVideo: true },
-      { freshMinRating: null, homeFeed: 'fresh', autoplayVideo: true },
-      { freshMinRating: null, homeFeed: 'fresh', autoplayVideo: false },
+      { freshMinRating: 10, homeFeed: 'fresh', autoplayVideo: true, hideViewed: false },
+      { freshMinRating: null, homeFeed: 'fresh', autoplayVideo: true, hideViewed: false },
+      { freshMinRating: null, homeFeed: 'fresh', autoplayVideo: false, hideViewed: false },
     ])
     expect(messages()).toEqual(['Изменения сохранены', 'Изменения сохранены', 'Изменения сохранены'])
     expect(wrapper.emitted('saved')).toHaveLength(3)
+  })
+
+  // E08-10 (#184, ADR-0195): «Скрывать просмотренные» is off until turned on and is saved with the section.
+  it('turns hiding of viewed posts on and off', async () => {
+    const { api, saved } = fakeAccount()
+    wrapper = mount(FeedSettingsForm, { props: { api } })
+    await flushPromises()
+    const hide = () => section('viewed').get<HTMLInputElement>('input[type="checkbox"]')
+    expect(hide().element.checked).toBe(false)
+    expect(section('viewed').text()).toContain('Скрывать просмотренные посты в лентах')
+
+    await hide().setValue(true)
+    await flushPromises()
+    await hide().setValue(false)
+    await flushPromises()
+
+    expect(saved.map((value) => value.hideViewed)).toEqual([true, false])
+    expect(hide().element.checked).toBe(false)
   })
 
   it('puts the previous choice back when the save fails', async () => {

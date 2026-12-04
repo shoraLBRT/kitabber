@@ -9,6 +9,7 @@ import {
   Clock,
   FileText,
   Flame,
+  History,
   Menu,
   MessageCircle,
   Newspaper,
@@ -117,6 +118,7 @@ export const accountNav: NavItem[] = [
   { id: 'drafts', label: t('nav.drafts'), to: '/drafts', icon: FileText },
   { id: 'bookmarks', label: t('nav.bookmarks'), to: '/bookmarks', icon: Bookmark },
   { id: 'subscriptions', label: t('nav.subscriptions'), to: '/subscriptions', icon: Users },
+  { id: 'viewed', label: t('nav.viewed'), to: '/viewed', icon: History },
   { id: 'settings', label: t('nav.settings'), to: '/settings', icon: Settings },
 ]
 

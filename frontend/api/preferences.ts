@@ -71,12 +71,12 @@ export function preferencesApi(): PreferencesApi {
 
 /**
  * PUT /api/v1/preferences/me/feeds with the person's token (E08-07, ADR-0106; E08-13, ADR-0110): the rating filter of
- * «Свежее» (`null` for every post) and, when given, the home feed and the video autoplay; left out, they stay. The
+ * «Свежее» (`null` for every post) and, when given, the home feed, the video autoplay and the hiding of viewed posts (E08-10, ADR-0195); left out, they stay. The
  * API's status, 0 when it could not be reached.
  */
 export async function saveOwnFeeds(
   client: ApiClient,
-  feeds: { freshMinRating: number | null; homeFeed?: string; autoplayVideo?: boolean },
+  feeds: { freshMinRating: number | null; homeFeed?: string; autoplayVideo?: boolean; hideViewed?: boolean },
 ): Promise<number> {
   try {
     const { response } = await client.PUT('/api/v1/preferences/me/feeds', { body: feeds })

@@ -34,7 +34,10 @@ function fakeAccount(theme: ThemeChoice, options: { load?: boolean; save?: boole
     load: vi.fn(async (): Promise<Preferences | null> =>
       options.load === false
         ? null
-        : { general: { theme }, feeds: { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true } },
+        : {
+            general: { theme },
+            feeds: { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false },
+          },
     ),
     saveFeeds: vi.fn(async () => true),
     saveGeneral: vi.fn(async (value: ThemeChoice) => {
@@ -113,7 +116,7 @@ describe('GeneralSettingsForm', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe('Проверьте соединение и попробуйте ещё раз.')
     vi.mocked(api.load).mockResolvedValueOnce({
       general: { theme: 'dark' },
-      feeds: { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true },
+      feeds: { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false },
     })
     await wrapper.get('button').trigger('click')
     await flushPromises()
