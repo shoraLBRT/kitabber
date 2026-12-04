@@ -1,6 +1,6 @@
 # Состояние проекта
 
-Обновляется в каждом PR. Последнее обновление: 3 декабря 2026 (#176: премодерация первых постов новых аккаунтов — первые `Moderation:Premoderation:FirstPosts` (3) постов автора ждут одобрения в общей очереди с причиной `premoderation`, до него видны только автору с пояснением и публикуются с исходной датой, ADR-0188).
+Обновляется в каждом PR. Последнее обновление: 4 декабря 2026 (#177: журнал действий модераторов — фильтры по тому, кто действовал, действию, виду и периоду, страницы по номеру строки, правки справочника реакций в журнале, раздел «Журнал» админки с фильтрами, ADR-0189).
 
 ## Текущая веха
 
@@ -176,6 +176,7 @@
   - [ADR-0182](adr/0182-antivirus-and-photo-location.md): Антивирус и геоданные (#171): `IMalwareScanner` (`ClamAvScanner` — clamd `INSTREAM`, `FakeMalwareScanner` — EICAR), `ScanMediaFile` через outbox Media при каждой загрузке, `ScanMediaFileConsumer` в воркерах (3 попытки, затем `Unchecked`); `media_files.scan` (`Pending`/`Clean`/`Infected`/`Unchecked`, старые файлы — `Unchecked`); заражённый — оригинал удалён, `IMediaLibrary` его не находит, скачивание 404, событие `media.scan`; пока проверка идёт — `Cache-Control: no-store`; `LocationScrubber` обнуляет каталог GPS в EXIF и выбрасывает XMP у JPEG, PNG, WebP до сохранения; ClamAV — сервис `clamav` в `deploy/compose.stage.yaml` — предложено
   - [ADR-0186](adr/0186-topic-moderator-tools.md): Права модератора темы (#174): владелец и назначенные модераторы темы (`ITopicStaff` в Blogs.Contracts) убирают пост из своей темы санкцией `topic_removal` и закрепляют пост в теме `PUT`/`DELETE /api/v1/moderation/posts/{id}/topic-pin` (один на тему, через `IPostModeration.PinAsync`); проверка `TopicAccess` в Moderation: модератор платформы — везде, модератор темы — в своей и без общего бана, иначе 403 `moderation.not_topic_staff`; строки журнала `topic_removal` и `topic_pin` с `topic_id`; `GET /moderation/reasons` открыт вошедшим; автор не снимает закрепление в теме; клиент — пункты меню поста и `TopicRemoveDialog` — предложено
   - [ADR-0185](adr/0185-karma-and-thresholds.md): Карма и пороги действий (#173): карма — сумма рейтингов постов и комментариев автора в `reactions.karma`, пересчёт фоновым проходом `KarmaCalculator` в API раз в `Reactions:Karma:IntervalSeconds`; автор цели — в `reactions.ratings.author_account_id`; пороги `Reactions:Karma:Thresholds:*` через `IAccountKarma`, отказ 403 `karma.too_low` — принято
+  - [ADR-0189](adr/0189-moderation-journal.md): Журнал действий модераторов (#177): `GET /api/v1/moderation/journal` с `actorId`, `action`, `kind`, `from`/`to`, курсором `before` (номер строки) и `400` на неверный фильтр; правки справочника реакций — событие `ReactionSetEdited` (Reactions.Contracts) и строка `dictionary_entry`; роли, просмотры персональных данных и правки страниц остаются в своих неизменяемых журналах; «Журнал» админки — фильтры, «Ещё», фильтр по действовавшему — предложено
   - [ADR-0188](adr/0188-premoderation-of-new-accounts.md): Премодерация новичков (#176): Posts при первой публикации передаёт в `SpamCheckRequest.AuthorPostsBefore` число опубликованных постов автора; `SpamCheck` задерживает пост с причиной `premoderation`, пока прошедших (опубликованных минус ждущих в очереди) меньше `Moderation:Premoderation:FirstPosts` (3, 0 — выкл.); `IHeldContent.PostHoldAsync` (`None`/`Held`/`Premoderated`) — другим читателям 404, автору `PostView.premoderated` и заметка на сайте; одобрение оставляет `published_at`; чистая правка ждущего поста обновляет текст элемента очереди.
   - [ADR-0187](adr/0187-image-classifier.md): Проверка изображений (#175): `IImageClassifier` в Media (`Off` по умолчанию, `Fake` — метка `KITABBER-RISK=NN`), порог `Media:ImageCheck:Threshold`; `CheckImage` из загрузки через outbox, `CheckImageConsumer` (inbox/outbox) — `media_files.image_check` `Held` при оценке не ниже порога и событие `ImageHeld`; `Held`/`Rejected` скрыты в `IMediaLibrary` и петлях; Moderation ставит элемент очереди `image`, решения через `IMediaModeration`, «Скрыть» — 409; карточка — копия `data:image/webp` до 800 px, CSP админки прежний — предложено
   - [ADR-0184](adr/0184-comment-thread-deletion.md): Удаление ветки автором поста (#172): `DELETE /api/v1/comments/{id}/thread` только автору опубликованного поста; ветка (комментарий любого уровня с ответами) удаляется из базы с опустевшими заглушками выше, задержанные ответы не трогаются; `CommentThreadDeleted` через outbox Comments → строка журнала модераторов `comment_thread_delete` (sanction id — комментарий, заметка «комментариев: N») и уведомление `comment_thread_deleted` авторам удалённых комментариев со ссылкой на пост; пункт «Удалить ветку» в меню «…»; без отмены, текст в журнал не пишется, забаненный не удаляет — предложено
@@ -217,11 +218,11 @@
 | Набор | Число тестов |
 | --- | --- |
 | Сервер, модульные | 615 |
-| Сервер, интеграционные | 1787 |
+| Сервер, интеграционные | 1797 |
 | Клиент, компонентные | 1748 |
 | Сквозные (в каждом из двух профилей) | 538 прогонов |
-| Админка, модульные и компонентные | 66 |
-| Админка, сквозные (в каждом из двух профилей) | 16 прогонов |
+| Админка, модульные и компонентные | 71 |
+| Админка, сквозные (в каждом из двух профилей) | 18 прогонов |
 
 Число не должно уменьшаться; уменьшение объясняется в PR. Раскладка по файлам и пояснения — в [TEST_BASELINE.md](TEST_BASELINE.md).
 

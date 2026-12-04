@@ -53,6 +53,26 @@ const accounts = {
     ],
   },
 }
+// The moderators' journal (#177): sixty lines, so the panel reads it in two pages; the newest is a lift of a ban by the
+// admin, the oldest an unpublishing by the moderator.
+const journal = Array.from({ length: 60 }, (_, i) => {
+  const id = 60 - i
+  const newest = id === 60
+  return {
+    id,
+    at: new Date(Date.UTC(2026, 10, 30, 9, 15) - i * 3_600_000).toISOString(),
+    actorAccountId: newest ? accounts.admin.id : accounts.moderator.id,
+    action: newest ? 'lifted' : 'applied',
+    kind: newest ? 'ban_general' : 'unpublish',
+    postId: newest ? null : '0195f3a0-0000-7000-8000-00000000b001',
+    authorAccountId: accounts.user.id,
+    reason: newest ? null : 'spam',
+    note: null,
+    sanctionId: '0195f3a0-0000-7000-8000-00000000c001',
+    until: null,
+    topicId: null,
+  }
+})
 // The account the users section shows (#167): its card never changes, so the two profiles may run side by side.
 const member = {
   id: accounts.user.id,
@@ -718,20 +738,25 @@ function api(request, url, response) {
     ])
   }
   if (url.pathname === '/api/v1/moderation/journal') {
-    return json(response, 200, [
-      {
-        id: 7,
-        at,
-        actorAccountId: accounts.moderator.id,
-        action: 'applied',
-        kind: 'unpublish',
-        postId: '0195f3a0-0000-7000-8000-00000000b001',
-        authorAccountId: accounts.user.id,
-        reason: 'spam',
-        note: null,
-        sanctionId: '0195f3a0-0000-7000-8000-00000000c001',
-      },
-    ])
+    if (request.method !== 'GET') return json(response, 405, { title: 'Method Not Allowed', status: 405 })
+    // The journal (#177): its filters and pages as the API reads them, newest first.
+    const q = url.searchParams
+    const action = q.get('action')
+    if (action && !['applied', 'lifted', 'approved', 'rejected', 'hidden'].includes(action)) {
+      return json(response, 400, {
+        title: 'Bad Request',
+        status: 400,
+        errors: { action: ['Неизвестное действие.'] },
+      })
+    }
+    const lines = journal
+      .filter((l) => !action || l.action === action)
+      .filter((l) => !q.get('kind') || l.kind === q.get('kind'))
+      .filter((l) => !q.get('actorId') || l.actorAccountId === q.get('actorId'))
+      .filter((l) => !q.get('before') || l.id < Number(q.get('before')))
+      .filter((l) => !q.get('from') || l.at >= new Date(q.get('from')).toISOString())
+      .filter((l) => !q.get('to') || l.at < new Date(q.get('to')).toISOString())
+    return json(response, 200, lines.slice(0, Number(q.get('limit') ?? 50)))
   }
   json(response, 404, { title: 'Not Found', status: 404 })
 }

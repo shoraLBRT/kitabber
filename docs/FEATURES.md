@@ -1892,6 +1892,16 @@
   `AntispamRulesTests`, `e2e/under-review.spec.ts`, админка `e2e/antispam.spec.ts` и `tests/antispam.spec.ts`.
   Не сделано: карточка такого поста, встроенная в чужой пост, и комментарии к нему по прямому адресу API не скрыты;
   одобрение не рассылает оповещения подписчикам.
+- Журнал действий модераторов (E15-13, #177, [ADR-0189](adr/0189-moderation-journal.md), FR-MOD, предложено):
+  `GET /api/v1/moderation/journal` (`audit.read`) фильтрует по `actorId`, `action`, `kind`, периоду `from`/`to` и
+  читает страницами старше строки `before` (`JournalSearch` в Moderation); неверный фильтр — `400` по параметру.
+  Правка справочника реакций, которая что-то меняет, публикует `ReactionSetEdited`, Moderation пишет строку
+  `dictionary_entry` (причина `reactions`, заметка `код: что изменилось`). Журнал по-прежнему только дописывается
+  (триггер на `UPDATE`, записывающих адресов нет). Админка: `admin/src/api/journal.ts`, `JournalSection.vue` — журнал
+  модерации с фильтрами «Кто действовал», «Действие», «Вид», «С»/«По» (московские дни), «Ещё» по 50, строка словами с
+  объектом, причиной, заметкой и кнопкой действовавшего; ниже журнал ролей. Тесты: `JournalRulesTests`,
+  `JournalApiTests`, `ReactionSetEditedWorkersTests`, `AdminReactionSetRulesTests`, админка `tests/journal.spec.ts` и
+  `e2e/journal.spec.ts`. Не сделано: имена вместо идентификаторов, поиск действовавшего по имени, выгрузка.
 - Админ-панель: «Проверка» и «Антиспам» (E15-22, #537, [ADR-0175](adr/0175-admin-antispam.md), FR-MOD,
   предложено): `admin/src/api/antispam.ts`, `ReviewSection.vue` (право `review.queue`: очередь по 20 с «Показать
   ещё», отрывок только интерполяцией, причины по-русски, автор — ссылка `#users/<id>` с `accounts.view`, гость —

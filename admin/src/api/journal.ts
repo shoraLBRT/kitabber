@@ -1,0 +1,135 @@
+// The moderators' journal in «Журнал» (#177, ADR-0189): filters by actor, action, kind and period, pages older than the
+// last line read, and each line in words. The journal is read-only: the API has no address that changes it.
+import type { ApiClient } from './client'
+import type { operations } from './schema'
+import type { ModerationJournalLine } from './admin'
+import { spamListLine } from './antispam'
+
+/** How many lines one page shows. */
+export const journalPageSize = 50
+
+/** What the reader filters the journal by; empty strings mean «any». Dates are days in Moscow time, `YYYY-MM-DD`. */
+export interface JournalFilters {
+  actorId: string
+  action: string
+  kind: string
+  from: string
+  to: string
+}
+
+export const noFilters = (): JournalFilters => ({ actorId: '', action: '', kind: '', from: '', to: '' })
+
+/** The actions a line records, in words. */
+export const journalActions: { code: string; title: string }[] = [
+  { code: 'applied', title: 'применено' },
+  { code: 'lifted', title: 'снято' },
+  { code: 'approved', title: 'одобрено' },
+  { code: 'rejected', title: 'удалено' },
+  { code: 'hidden', title: 'скрыто' },
+]
+
+/** The kinds of the lines, in words, in the order the filter offers them. */
+export const journalKinds: { code: string; title: string }[] = [
+  { code: 'feed_exclusion', title: 'Исключение из лент' },
+  { code: 'topic_removal', title: 'Убран из темы' },
+  { code: 'unpublishing', title: 'Снят с публикации' },
+  { code: 'deletion', title: 'Удаление поста' },
+  { code: 'purge', title: 'Окончательное удаление' },
+  { code: 'topic_pin', title: 'Закреп в теме' },
+  { code: 'ban_general', title: 'Бан' },
+  { code: 'ban_messages', title: 'Запрет сообщений' },
+  { code: 'review_post', title: 'Проверка поста' },
+  { code: 'review_comment', title: 'Проверка комментария' },
+  { code: 'review_image', title: 'Проверка картинки' },
+  { code: 'antispam_entry', title: 'Списки антиспама' },
+  { code: 'antispam_action', title: 'Действие списка антиспама' },
+  { code: 'topic_hide', title: 'Тема скрыта' },
+  { code: 'topic_show', title: 'Тема показана' },
+  { code: 'topic_rename', title: 'Тема переименована' },
+  { code: 'topic_merge', title: 'Темы объединены' },
+  { code: 'topic_owner', title: 'Смена владельца темы' },
+  { code: 'comment_thread_delete', title: 'Ветка удалена автором поста' },
+  { code: 'dictionary_entry', title: 'Справочник' },
+]
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const day = /^\d{4}-\d{2}-\d{2}$/
+
+/** What is wrong with the filters before the API is asked; `null` when nothing. */
+export function filterProblem(filters: JournalFilters): string | null {
+  const actor = filters.actorId.trim()
+  if (actor && !uuid.test(actor)) return 'Кто действовал — идентификатор аккаунта целиком.'
+  if ((filters.from && !day.test(filters.from)) || (filters.to && !day.test(filters.to)))
+    return 'Неверная дата.'
+  if (filters.from && filters.to && filters.to < filters.from) return 'Конец периода раньше начала.'
+  return null
+}
+
+// The start of a Moscow day (UTC+3, no daylight saving) as an instant; `shift` days later.
+function moscowDay(value: string, shift = 0): string {
+  const start = new Date(`${value}T00:00:00+03:00`)
+  start.setUTCDate(start.getUTCDate() + shift)
+  return start.toISOString()
+}
+
+type JournalQuery = NonNullable<operations['ListModerationJournal']['parameters']['query']>
+
+/** The query of the API for the filters: the period runs from the start of `from` to the end of `to`, inclusive. */
+export function journalQuery(filters: JournalFilters, before?: number): JournalQuery {
+  const query: JournalQuery = { limit: journalPageSize + 1 }
+  if (filters.actorId.trim()) query.actorId = filters.actorId.trim()
+  if (filters.action) query.action = filters.action
+  if (filters.kind) query.kind = filters.kind
+  if (filters.from) query.from = moscowDay(filters.from)
+  if (filters.to) query.to = moscowDay(filters.to, 1)
+  if (before !== undefined) query.before = before
+  return query
+}
+
+/** A page of the journal: its lines and whether older ones are there; `null` when the API refused it. */
+export async function journalPage(
+  api: ApiClient,
+  filters: JournalFilters,
+  before?: number,
+): Promise<{ lines: ModerationJournalLine[]; more: boolean } | null> {
+  const { data } = await api.GET('/api/v1/moderation/journal', {
+    params: { query: journalQuery(filters, before) },
+  })
+  if (!data) return null
+  return { lines: data.slice(0, journalPageSize), more: data.length > journalPageSize }
+}
+
+const title = (list: { code: string; title: string }[], code: string) =>
+  list.find((x) => x.code === code)?.title ?? code
+
+/** The directories an administrator edits (ADR-0176), as a line of `dictionary_entry` names them in its reason. */
+const dictionaries: Record<string, string> = { reactions: 'Реакции' }
+
+/** Whether the reason of a line is a reason of the moderator, not the list or the directory it is about. */
+export const hasReason = (line: ModerationJournalLine) =>
+  !!line.reason && !line.kind.startsWith('antispam_') && line.kind !== 'dictionary_entry'
+
+/** Whether the note of a line is to be shown apart: the lists of the antispam carry it in their words already. */
+export const hasNote = (line: ModerationJournalLine) => !!line.note && !line.kind.startsWith('antispam_')
+
+/** What a line records, in words: «Бан · применено», or the edit of an antispam list as the list sees it. */
+export function journalLineText(line: ModerationJournalLine): string {
+  const spam = spamListLine(line)
+  if (spam) return spam
+  if (line.kind === 'dictionary_entry')
+    return `Справочник «${dictionaries[line.reason ?? ''] ?? line.reason}» изменён`
+  const kind = title(journalKinds, line.kind)
+  return line.kind.startsWith('topic_') && line.kind !== 'topic_pin' && line.kind !== 'topic_removal'
+    ? kind
+    : `${kind} · ${title(journalActions, line.action)}`
+}
+
+/** The object of a line: the post, the topic or the account it is about, as a short label; `null` for none. */
+export function journalObject(line: ModerationJournalLine): string | null {
+  const short = (id: string) => id.slice(0, 8)
+  if (line.postId) return `пост ${short(line.postId)}`
+  if (line.topicId) return `тема ${short(line.topicId)}`
+  if (line.authorAccountId && !/^0{8}-/.test(line.authorAccountId))
+    return `аккаунт ${short(line.authorAccountId)}`
+  return null
+}
