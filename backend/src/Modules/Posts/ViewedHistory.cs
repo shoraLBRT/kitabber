@@ -28,7 +28,7 @@ public sealed class ViewedPost
 /// the opened posts out of the feeds of a person who turned «Скрывать просмотренные» on, and shown in «Просмотренные».
 /// The history is kept apart from the view counter (ADR-0071, ADR-0083): clearing it changes no count.
 /// </summary>
-internal sealed class ViewedHistory(
+public sealed class ViewedHistory(
     PostsDbContext db, IEnumerable<IViewedPostsPreference> preferences, TimeProvider time)
 {
     /// <summary>How long an opening is kept: older ones are erased by <see cref="ViewedHistoryPurgeService"/>.</summary>

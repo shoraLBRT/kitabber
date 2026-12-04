@@ -17,7 +17,8 @@ namespace Platform.Modules.Blogs.IntegrationTests;
 /// E03-11 (FR-ID-5, ADR-0180): on account.deleted the real workers host (in-memory bus) erases the account's data in
 /// Posts, Comments and Reactions as the owner chose. With <c>delete</c> every post is purged and every comment becomes a
 /// stub; with <c>anonymize</c> the published posts and the comments stay and only the drafts go. Either way the
-/// bookmarks and the comment visits are erased, and the data of other accounts stays.
+/// bookmarks, the comment visits and the history of opened posts (E08-10, ADR-0195) are erased, and the data of other
+/// accounts stays.
 /// </summary>
 public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -72,6 +73,9 @@ public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyn
         {
             var posts = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
             posts.Posts.AddRange(published, draft, foreign);
+            posts.ViewedPosts.AddRange(
+                new ViewedPost { AccountId = account, PostId = foreign.Id, ViewedAt = at },
+                new ViewedPost { AccountId = other, PostId = foreign.Id, ViewedAt = at });
             await posts.SaveChangesAsync(Ct);
             var comments = scope.ServiceProvider.GetRequiredService<CommentsDbContext>();
             comments.Comments.AddRange(comment, foreignComment);
@@ -92,6 +96,7 @@ public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyn
         await UntilAsync(async services =>
             !await services.GetRequiredService<ReactionsDbContext>().Bookmarks.AnyAsync(b => b.AccountId == account, Ct)
             && !await services.GetRequiredService<CommentsDbContext>().Visits.AnyAsync(v => v.AccountId == account, Ct)
+            && !await services.GetRequiredService<PostsDbContext>().ViewedPosts.AnyAsync(v => v.AccountId == account, Ct)
             && await services.GetRequiredService<PostsDbContext>().Posts.IgnoreQueryFilters()
                 .AnyAsync(p => p.Id == draft.Id && p.DeletedAt != null, Ct));
 
@@ -103,6 +108,7 @@ public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyn
         Assert.Null((await storedPosts.SingleAsync(p => p.Id == foreign.Id, Ct)).DeletedAt);
         Assert.Equal("Чужой комментарий", (await storedComments.SingleAsync(c => c.Id == foreignComment.Id, Ct)).Text);
         Assert.True(await check.ServiceProvider.GetRequiredService<ReactionsDbContext>().Bookmarks.AnyAsync(b => b.AccountId == other, Ct));
+        Assert.True(await check.ServiceProvider.GetRequiredService<PostsDbContext>().ViewedPosts.AnyAsync(v => v.AccountId == other, Ct));
 
         var post = await UntilPostAsync(published.Id, content);
         var own = await storedComments.SingleAsync(c => c.Id == comment.Id, Ct);

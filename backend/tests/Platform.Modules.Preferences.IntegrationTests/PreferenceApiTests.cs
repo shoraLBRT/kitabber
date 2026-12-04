@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Modules.Posts.Contracts;
 using Platform.Testing.Api;
 using Platform.Testing.Containers;
 
@@ -173,6 +174,30 @@ public sealed class PreferenceApiTests(PreferencesApi api) : IClassFixture<Prefe
         using var my = await SendAsync(phone, HttpMethod.Put, _feeds, _anna, new { freshMinRating = 10, homeFeed = "my" });
         Assert.Equal("my", (await FeedsOf(my)).GetProperty("homeFeed").GetString());
         Assert.Equal(1, await RowsAsync());
+    }
+
+    [Fact]
+    public async Task HidingViewedPostsIsRememberedAndStaysWhenLeftOut()
+    {
+        using var client = api.CreateClient();
+        using var initial = await SendAsync(client, HttpMethod.Get, _own, _anna);
+        Assert.False((await FeedsOf(initial)).GetProperty("hideViewed").GetBoolean());
+
+        using var on = await SendAsync(client, HttpMethod.Put, _feeds, _anna, new { freshMinRating = 5, hideViewed = true });
+        Assert.True((await FeedsOf(on)).GetProperty("hideViewed").GetBoolean());
+
+        // The feed's own filter sends only the threshold: hiding stays on.
+        using var filter = await SendAsync(client, HttpMethod.Put, _feeds, _anna, new { freshMinRating = 10 });
+        Assert.True((await FeedsOf(filter)).GetProperty("hideViewed").GetBoolean());
+
+        await using var scope = api.Services.CreateAsyncScope();
+        var preference = scope.ServiceProvider.GetRequiredService<IViewedPostsPreference>();
+        Assert.True(await preference.HidesViewedAsync(_anna, TestContext.Current.CancellationToken));
+        Assert.False(await preference.HidesViewedAsync(Guid.CreateVersion7(), TestContext.Current.CancellationToken));
+
+        using var off = await SendAsync(client, HttpMethod.Put, _feeds, _anna, new { freshMinRating = 10, hideViewed = false });
+        Assert.False((await FeedsOf(off)).GetProperty("hideViewed").GetBoolean());
+        Assert.False(await preference.HidesViewedAsync(_anna, TestContext.Current.CancellationToken));
     }
 
     [Fact]
