@@ -228,6 +228,25 @@ public sealed class JournalEntry
             AuthorAccountId = author,
         };
 
+    /// <summary>The kind of a moderation warning put over a post, changed or taken off (E15-06, ADR-0198).</summary>
+    public const string WarningKind = "warning";
+
+    /// <summary>
+    /// The line of a moderation warning (E15-06, ADR-0198): <see cref="JournalAction.Applied"/> with its text in the note
+    /// when it is put or its text changed, <see cref="JournalAction.Lifted"/> when taken off.
+    /// </summary>
+    public static JournalEntry OfWarning(Guid postId, Guid author, string? warning, Guid actor, DateTimeOffset at) =>
+        new()
+        {
+            At = at,
+            ActorAccountId = actor,
+            Action = warning is null ? JournalAction.Lifted : JournalAction.Applied,
+            Kind = WarningKind,
+            PostId = postId,
+            AuthorAccountId = author,
+            Note = warning,
+        };
+
     /// <summary>The line of a ban put or lifted (E15-05, ADR-0171); the sanction id is the ban's.</summary>
     public static JournalEntry Of(Ban ban, JournalAction action, Guid actor, DateTimeOffset at)
     {

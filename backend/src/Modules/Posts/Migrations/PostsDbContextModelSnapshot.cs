@@ -322,6 +322,15 @@ namespace Platform.Modules.Posts.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("moderation_held_at");
 
+                    b.Property<DateTimeOffset?>("ModerationWarnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("moderation_warned_at");
+
+                    b.Property<string>("ModerationWarning")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("moderation_warning");
+
                     b.Property<string>("Origin")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -405,6 +414,11 @@ namespace Platform.Modules.Posts.Migrations
                     b.HasIndex("HomePinnedAt")
                         .HasDatabaseName("ix_posts_home_pinned_at")
                         .HasFilter("home_pinned_at IS NOT NULL");
+
+                    b.HasIndex("ModerationWarnedAt")
+                        .IsDescending()
+                        .HasDatabaseName("ix_posts_moderation_warned_at")
+                        .HasFilter("moderation_warned_at IS NOT NULL");
 
                     b.HasIndex("Tags")
                         .HasDatabaseName("ix_posts_tags")

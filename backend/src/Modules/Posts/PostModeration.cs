@@ -24,7 +24,8 @@ internal sealed class PostModeration(
                 p.RepostOfPostId != null,
                 p.PinnedAt != null,
                 p.EditorialAt != null,
-                p.HomePinnedAt != null))
+                p.HomePinnedAt != null,
+                p.ModerationWarning))
             .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<bool> HoldAsync(Guid postId, CancellationToken cancellationToken)
@@ -135,6 +136,19 @@ internal sealed class PostModeration(
         return await SaveAsync(post, cancellationToken);
     }
 
+    public async Task<bool> WarnAsync(Guid postId, string? warning, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
+        if (post is null || (warning is not null && post.IsRepost))
+        {
+            return false;
+        }
+
+        post.Warn(warning, time.GetUtcNow());
+        // The warning is on the post's card in every feed: the same event as any change of the post.
+        return await SaveAsync(post, cancellationToken);
+    }
+
     public async Task<bool> PinOnHomeAsync(Guid postId, bool pinned, CancellationToken cancellationToken)
     {
         var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == postId, cancellationToken);
@@ -181,6 +195,21 @@ internal sealed class PostModeration(
         // The pinned post comes first and is not counted against the marked ones.
         return rows.Count > limit && rows[0].HomePinnedAt is not null ? rows : [.. rows.Take(limit)];
     }
+
+    public async Task<IReadOnlyList<WarnedPost>> WarnedAsync(int limit, CancellationToken cancellationToken) =>
+        await db.Posts.AsNoTracking()
+            .Where(p => p.ModerationWarnedAt != null)
+            .OrderByDescending(p => p.ModerationWarnedAt)
+            .Take(limit)
+            .Select(p => new WarnedPost(
+                p.Id,
+                p.BlogId,
+                p.AuthorAccountId,
+                p.Title,
+                p.Status == PostStatus.Published,
+                p.ModerationWarning!,
+                p.ModerationWarnedAt!.Value))
+            .ToListAsync(cancellationToken);
 
     public async Task<bool> PurgeAsync(Guid postId, CancellationToken cancellationToken)
     {

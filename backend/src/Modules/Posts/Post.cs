@@ -128,6 +128,16 @@ public sealed class Post
     public DateTimeOffset? HomePinnedAt { get; private set; }
 
     /// <summary>
+    /// The warning a moderator put over the post, «предупреждение от модерации» (E15-06, ADR-0198): the explanation the
+    /// post page and the feed card show above the post; <c>null</c> when there is none. It stays while the post is taken
+    /// off and back, and goes when a moderator takes it off or the post is erased.
+    /// </summary>
+    public string? ModerationWarning { get; private set; }
+
+    /// <summary>When the warning was put or last changed; <c>null</c> when there is none.</summary>
+    public DateTimeOffset? ModerationWarnedAt { get; private set; }
+
+    /// <summary>
     /// How many people opened the post, each counted once a day (E07-06, ADR-0071). Only <see cref="ViewFlusher"/>
     /// changes it, in the database, so editing the post never overwrites it; it lags the views by one flush (ADR-0083).
     /// </summary>
@@ -429,6 +439,8 @@ public sealed class Post
         PinnedAt = null;
         HomePinnedAt = null;
         EditorialAt = null;
+        ModerationWarning = null;
+        ModerationWarnedAt = null;
         Title = null;
         Body = EmptyBody;
         RepostText = null;
@@ -477,6 +489,32 @@ public sealed class Post
         }
 
         EditorialAt ??= now;
+    }
+
+    /// <summary>
+    /// Puts the moderation warning <paramref name="warning"/> over the post (E15-06, ADR-0198), replacing the one there,
+    /// or takes it off (<c>null</c>). A deleted post and a repost are not warned; the text is the caller's to check.
+    /// </summary>
+    public void Warn(string? warning, DateTimeOffset now)
+    {
+        if (warning is null)
+        {
+            ModerationWarning = null;
+            ModerationWarnedAt = null;
+            return;
+        }
+
+        EnsureNotDeleted();
+        if (IsRepost)
+        {
+            throw new InvalidOperationException("A repost is not warned: its original is.");
+        }
+
+        if (ModerationWarning != warning)
+        {
+            ModerationWarning = warning;
+            ModerationWarnedAt = now;
+        }
     }
 
     /// <summary>
