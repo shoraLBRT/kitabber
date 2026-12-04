@@ -30,6 +30,7 @@
         <ProjectReference Include="../Media.Contracts/Platform.Modules.Media.Contracts.csproj" />
         <ProjectReference Include="../Moderation.Contracts/Platform.Modules.Moderation.Contracts.csproj" />
         <ProjectReference Include="../Posts.Contracts/Platform.Modules.Posts.Contracts.csproj" />
+        <ProjectReference Include="../Reactions.Contracts/Platform.Modules.Reactions.Contracts.csproj" />
     </ItemGroup>
 
 </Project>

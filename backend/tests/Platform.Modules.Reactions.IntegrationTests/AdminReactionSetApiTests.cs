@@ -23,6 +23,16 @@ public sealed class AdminReactionSetRulesTests
         Assert.Equal(["position"], AdminReactionSetEndpoints.Problems(new ReactionSetEntryInput("Ура", 0, true)).Keys);
         Assert.Equal(["position"], AdminReactionSetEndpoints.Problems(new ReactionSetEntryInput("Ура", 100, true)).Keys);
     }
+
+    [Fact]
+    public void AnEditSaysWhatChangedForTheJournalAndNothingWhenNothingDid()
+    {
+        Assert.Equal(
+            "название «Нравится» → «Класс», место 1 → 3, выключена",
+            AdminReactionSetEndpoints.ChangeOf("Нравится", 1, true, new ReactionSetEntryInput(" Класс ", 3, false)));
+        Assert.Equal("включена", AdminReactionSetEndpoints.ChangeOf("Ура", 2, false, new ReactionSetEntryInput("Ура", 2, true)));
+        Assert.Null(AdminReactionSetEndpoints.ChangeOf("Ура", 2, true, new ReactionSetEntryInput(" Ура ", 2, true)));
+    }
 }
 
 /// <summary>

@@ -235,15 +235,13 @@ public sealed class PostSanctions(
     /// The newest lines of the journal, of one post, of one account (as an author, banned or a topic's owner), of one
     /// topic (ADR-0176) or of all.
     /// </summary>
-    public async Task<IReadOnlyList<JournalEntry>> JournalAsync(
+    public Task<IReadOnlyList<JournalEntry>> JournalAsync(
         Guid? postId, Guid? accountId, int limit, CancellationToken ct, Guid? topicId = null) =>
-        await db.Journal.AsNoTracking()
-            .Where(e => postId == null || e.PostId == postId)
-            .Where(e => accountId == null || e.AuthorAccountId == accountId)
-            .Where(e => topicId == null || e.TopicId == topicId)
-            .OrderByDescending(e => e.Id)
-            .Take(Math.Clamp(limit, 1, ModerationEndpoints.MaxJournalLines))
-            .ToListAsync(ct);
+        JournalAsync(new JournalFilter(PostId: postId, AccountId: accountId, TopicId: topicId, Limit: limit), ct);
+
+    /// <summary>The lines of the journal a filter asks for, newest first (E15-13, ADR-0189).</summary>
+    public Task<IReadOnlyList<JournalEntry>> JournalAsync(JournalFilter filter, CancellationToken ct) =>
+        JournalSearch.ReadAsync(db, filter, ct);
 
     private static string TitleOf(string reason) => SanctionReasons.Find(reason)?.Title ?? reason;
 

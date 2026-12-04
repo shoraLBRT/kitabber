@@ -10779,7 +10779,7 @@
         "tags": [
           "Moderation"
         ],
-        "summary": "Lists the newest lines of the journal of the moderators' actions, of a post, an account, a topic or all",
+        "summary": "Lists the lines of the journal of the moderators' actions, newest first, filtered by post, account, topic, actor, action, kind and period; a page older than the line 'before'",
         "operationId": "ListModerationJournal",
         "parameters": [
           {
@@ -10807,6 +10807,52 @@
             }
           },
           {
+            "name": "actorId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -10825,6 +10871,16 @@
                   "items": {
                     "$ref": "#/components/schemas/JournalEntryView"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }

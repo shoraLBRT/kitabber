@@ -223,10 +223,13 @@ public sealed class ModerationEndpoints : IApiEndpoints
         moderation.MapGet("/journal", JournalAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.AuditRead))
             .Produces<JournalEntryView[]>()
+            .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .WithName("ListModerationJournal")
-            .WithSummary("Lists the newest lines of the journal of the moderators' actions, of a post, an account, a topic or all");
+            .WithSummary(
+                "Lists the lines of the journal of the moderators' actions, newest first, filtered by post, account, topic, "
+                + "actor, action, kind and period; a page older than the line 'before'");
         MapBans(moderation);
         AntispamEndpoints.Map(moderation);
     }
@@ -404,15 +407,34 @@ public sealed class ModerationEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> JournalAsync(
-        Guid? postId, Guid? accountId, Guid? topicId, int? limit, PostSanctions sanctions, CancellationToken ct) =>
-        TypedResults.Ok(
-            (await sanctions.JournalAsync(postId, accountId, limit ?? 50, ct, topicId)).Select(View).ToList());
+        Guid? postId,
+        Guid? accountId,
+        Guid? topicId,
+        Guid? actorId,
+        string? action,
+        string? kind,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        long? before,
+        int? limit,
+        PostSanctions sanctions,
+        CancellationToken ct)
+    {
+        var (filter, problems) = JournalSearch.Parse(
+            postId, accountId, topicId, actorId, action, kind, from, to, before, limit);
+        if (filter is null)
+        {
+            return ApiProblems.Validation(problems);
+        }
+
+        return TypedResults.Ok((await sanctions.JournalAsync(filter, ct)).Select(View).ToList());
+    }
 
     internal static JournalEntryView View(JournalEntry e) => new(
         e.Id,
         e.At,
         e.ActorAccountId,
-        e.Action.ToString().ToLowerInvariant(),
+        JournalSearch.NameOf(e.Action),
         e.Kind,
         e.PostId,
         e.AuthorAccountId,

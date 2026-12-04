@@ -2667,7 +2667,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists the newest lines of the journal of the moderators' actions, of a post, an account, a topic or all */
+        /** Lists the lines of the journal of the moderators' actions, newest first, filtered by post, account, topic, actor, action, kind and period; a page older than the line 'before' */
         get: operations["ListModerationJournal"];
         put?: never;
         post?: never;
@@ -12898,6 +12898,12 @@ export interface operations {
                 postId?: string;
                 accountId?: string;
                 topicId?: string;
+                actorId?: string;
+                action?: string;
+                kind?: string;
+                from?: string;
+                to?: string;
+                before?: number;
                 limit?: number;
             };
             header?: never;
@@ -12913,6 +12919,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JournalEntryView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */

@@ -72,6 +72,7 @@ public static class ModerationModule
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<TopicJournalConsumer, TopicJournalConsumerDefinition>();
         bus.AddConsumer<CommentThreadJournalConsumer, CommentThreadJournalConsumerDefinition>();
+        bus.AddConsumer<ReactionSetJournalConsumer, ReactionSetJournalConsumerDefinition>();
         bus.AddConsumer<ImageReviewConsumer, ImageReviewConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<ModerationDbContext>(outbox =>
         {
