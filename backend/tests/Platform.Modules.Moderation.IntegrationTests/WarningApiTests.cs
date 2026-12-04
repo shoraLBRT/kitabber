@@ -17,7 +17,7 @@ namespace Platform.Modules.Moderation.IntegrationTests;
 /// </summary>
 public sealed class WarningApiTests(ModerationApi api) : IClassFixture<ModerationApi>, IAsyncLifetime
 {
-    private const string Text = "Факты в посте не подтверждены источниками.";
+    private const string _text = "Факты в посте не подтверждены источниками.";
 
     private HttpClient _client = null!;
     private Guid _author;
@@ -53,18 +53,18 @@ public sealed class WarningApiTests(ModerationApi api) : IClassFixture<Moderatio
         var id = await PublishedAsync();
         Assert.Equal(JsonValueKind.Null, (await ReadAsync(id)).GetProperty("moderationWarning").ValueKind);
 
-        using (var warn = await WarnAsync(id, $"  {Text}  ", _moderator))
+        using (var warn = await WarnAsync(id, $"  {_text}  ", _moderator))
         {
             Assert.Equal(HttpStatusCode.NoContent, warn.StatusCode);
         }
 
         // The page, read by anyone, and the card in the feed carry the explanation, trimmed.
-        Assert.Equal(Text, (await ReadAsync(id, null)).GetProperty("moderationWarning").GetString());
-        Assert.Equal(Text, (await FreshAsync()).Single(i => PostId(i) == id).GetProperty("post")
+        Assert.Equal(_text, (await ReadAsync(id, null)).GetProperty("moderationWarning").GetString());
+        Assert.Equal(_text, (await FreshAsync()).Single(i => PostId(i) == id).GetProperty("post")
             .GetProperty("moderationWarning").GetString());
 
         // The same text again changes nothing and is not journaled twice; another text replaces it.
-        (await WarnAsync(id, Text, _moderator)).Dispose();
+        (await WarnAsync(id, _text, _moderator)).Dispose();
         using (var change = await WarnAsync(id, "Заголовок вводит в заблуждение.", _admin))
         {
             Assert.Equal(HttpStatusCode.NoContent, change.StatusCode);
@@ -86,7 +86,7 @@ public sealed class WarningApiTests(ModerationApi api) : IClassFixture<Moderatio
         var journal = await JournalAsync(id);
         Assert.Equal(
             [("lifted", _moderator, (string?)null), ("applied", _admin, "Заголовок вводит в заблуждение."),
-                ("applied", _moderator, Text)],
+                ("applied", _moderator, _text)],
             journal.Select(e => (
                 e.GetProperty("action").GetString(),
                 e.GetProperty("actorAccountId").GetGuid(),
@@ -102,14 +102,14 @@ public sealed class WarningApiTests(ModerationApi api) : IClassFixture<Moderatio
     public async Task OnlyAPlatformModeratorWarns()
     {
         var id = await PublishedAsync();
-        using (var guest = await WarnAsync(id, Text, null))
+        using (var guest = await WarnAsync(id, _text, null))
         {
             Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
         }
 
         foreach (var account in new[] { _author, _reader })
         {
-            using var refused = await WarnAsync(id, Text, account);
+            using var refused = await WarnAsync(id, _text, account);
             Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
             using var refusedLift = await SendAsync(HttpMethod.Delete, WarningPath(id), account);
             Assert.Equal(HttpStatusCode.Forbidden, refusedLift.StatusCode);
@@ -141,7 +141,7 @@ public sealed class WarningApiTests(ModerationApi api) : IClassFixture<Moderatio
             Assert.Equal(HttpStatusCode.NoContent, longest.StatusCode);
         }
 
-        using (var missing = await WarnAsync(Guid.NewGuid(), Text, _moderator))
+        using (var missing = await WarnAsync(Guid.NewGuid(), _text, _moderator))
         {
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
             Assert.Equal("moderation.post_not_found", await CodeOf(missing));
@@ -152,7 +152,7 @@ public sealed class WarningApiTests(ModerationApi api) : IClassFixture<Moderatio
         {
             Assert.Equal(HttpStatusCode.Created, reposted.StatusCode);
             var repost = (await reposted.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
-            using var refused = await WarnAsync(repost, Text, _moderator);
+            using var refused = await WarnAsync(repost, _text, _moderator);
             Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
             Assert.Equal("moderation.not_applicable", await CodeOf(refused));
         }
@@ -162,7 +162,7 @@ public sealed class WarningApiTests(ModerationApi api) : IClassFixture<Moderatio
             Assert.True(deleted.IsSuccessStatusCode);
         }
 
-        using var gone = await WarnAsync(id, Text, _moderator);
+        using var gone = await WarnAsync(id, _text, _moderator);
         Assert.Equal(HttpStatusCode.Conflict, gone.StatusCode);
         Assert.Equal("moderation.post_deleted", await CodeOf(gone));
     }
