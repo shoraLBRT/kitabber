@@ -79,6 +79,7 @@ public static class PostsModule
         services.AddModuleDbContext<PostsDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
         services.AddScoped<IPostSearchSource, PostSearchSource>();
         services.AddScoped<FeedPageCache>();
+        services.AddScoped<Media.Contracts.IMediaReferences, PostMediaReferences>();
         return services;
     }
 

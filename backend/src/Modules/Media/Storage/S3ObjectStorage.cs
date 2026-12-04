@@ -120,6 +120,38 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
     public async Task DeleteAsync(string key, CancellationToken cancellationToken) =>
         await _client.DeleteObjectAsync(_options.Bucket, key, cancellationToken);
 
+    // A page of at most 1000 keys, then one batch removal of them, until the folder is empty.
+    public async Task DeleteFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        var prefix = folder.TrimEnd('/') + "/";
+        await EnsureBucketAsync(cancellationToken);
+        while (true)
+        {
+            var page = await _client.ListObjectsV2Async(
+                new ListObjectsV2Request { BucketName = _options.Bucket, Prefix = prefix, MaxKeys = 1000 }, cancellationToken);
+            var keys = page.S3Objects ?? [];
+            if (keys.Count == 0)
+            {
+                return;
+            }
+
+            var removed = await _client.DeleteObjectsAsync(
+                new DeleteObjectsRequest
+                {
+                    BucketName = _options.Bucket,
+                    Objects = [.. keys.Select(o => new KeyVersion { Key = o.Key })],
+                    Quiet = true,
+                },
+                cancellationToken);
+            if (removed.DeleteErrors is { Count: > 0 } errors)
+            {
+                throw new InvalidOperationException(
+                    $"{errors.Count} objects under {prefix} could not be removed: {errors[0].Code} {errors[0].Message}");
+            }
+        }
+    }
+
     public void Dispose()
     {
         _client.Dispose();

@@ -59,6 +59,7 @@ public static class BlogsModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         AddServices(services, configuration);
+        services.AddScoped<Media.Contracts.IMediaReferences, BlogMediaReferences>();
         return services;
     }
 

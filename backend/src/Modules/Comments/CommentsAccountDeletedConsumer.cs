@@ -56,6 +56,7 @@ public static class CommentsWorkers
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddModuleDbContext<CommentsDbContext>(
             configuration.GetConnectionString(CommentsModule.ConnectionStringName)!);
+        services.AddScoped<Media.Contracts.IMediaReferences, CommentMediaReferences>();
         return services;
     }
 

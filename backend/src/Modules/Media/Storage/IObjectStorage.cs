@@ -30,4 +30,10 @@ public interface IObjectStorage
 
     /// <summary>Removes the object; removing a missing one is not an error.</summary>
     Task DeleteAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes every object under the folder <paramref name="folder"/> (the keys that begin with it and a slash): a
+    /// transcoded video or the videos of a GIF (ADR-0193). Removing an empty folder is not an error.
+    /// </summary>
+    Task DeleteFolderAsync(string folder, CancellationToken cancellationToken);
 }

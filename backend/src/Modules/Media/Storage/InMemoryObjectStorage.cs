@@ -39,6 +39,18 @@ public sealed class InMemoryObjectStorage : IObjectStorage
         return Task.CompletedTask;
     }
 
+    public Task DeleteFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        var prefix = folder.TrimEnd('/') + "/";
+        foreach (var key in _objects.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            _objects.TryRemove(key, out _);
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>Removes every object: a test's clean start.</summary>
     public void Clear() => _objects.Clear();
 }
