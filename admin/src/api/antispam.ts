@@ -92,6 +92,7 @@ const reasonTitles: Record<string, string> = {
   insult: 'Оскорбление',
   duplicate: 'Повтор текста',
   image_risk: 'Классификатор изображений',
+  premoderation: 'Первые посты нового автора',
 }
 
 /** A reason of the queue (`stop_word: казино`) as the panel shows it: the list's name and what matched. */

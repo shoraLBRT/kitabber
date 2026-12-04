@@ -3973,6 +3973,8 @@ export interface components {
             };
             /** @default false */
             underReview: boolean;
+            /** @default false */
+            premoderated: boolean;
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];

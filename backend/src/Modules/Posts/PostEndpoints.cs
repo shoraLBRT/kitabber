@@ -146,6 +146,11 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// until approved, and its author sees «На проверке». Always <c>false</c> for everyone else, and for a post only flagged
 /// (ADR-0181).
 /// </param>
+/// <param name="Premoderated">
+/// The post is one of the first posts of a new account and waits for a moderator (E15-09, ADR-0188): no one but its
+/// author sees it until approved, and then it is published with its first date. Set, with
+/// <paramref name="UnderReview"/>, for its author alone.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -174,7 +179,8 @@ public sealed record PostView(
     IReadOnlyDictionary<Guid, EmbeddedPostView>? EmbeddedPosts = null,
     Guid? ReplyToPostId = null,
     IReadOnlyDictionary<Guid, ImageLoop>? ImageLoops = null,
-    bool UnderReview = false);
+    bool UnderReview = false,
+    bool Premoderated = false);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -362,6 +368,13 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         if (post is null || !PostRules.MaySee(post, AccountOf(user)))
+        {
+            return ApiProblems.NotFound(PostNotFoundCode);
+        }
+
+        // The first posts of a new account wait for a moderator seen by their author alone (ADR-0188).
+        if (post.Status == PostStatus.Published && post.AuthorAccountId != AccountOf(user)
+            && await held.PostHoldAsync(post.Id, ct) == PostHold.Premoderated)
         {
             return ApiProblems.NotFound(PostNotFoundCode);
         }
@@ -589,8 +602,21 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         // The antispam goes last (ADR-0172): a rejected draft stays a draft; one held for a moderator is published, out
-        // of the feeds until approved, and its first publication tells no one.
-        var verdict = await spam.CheckAsync(PostSpam.Request(post), ct);
+        // of the feeds until approved, and its first publication tells no one. The first publication of a post of a new
+        // account is premoderated (ADR-0188): the antispam counts the author's posts.
+        var request = PostSpam.Request(post);
+        if (post.PublishedAt is null)
+        {
+            request = request with
+            {
+                AuthorPostsBefore = await db.Posts.CountAsync(
+                    p => p.AuthorAccountId == post.AuthorAccountId && p.Id != post.Id
+                        && p.Status == PostStatus.Published && p.RepostOfPostId == null,
+                    ct),
+            };
+        }
+
+        var verdict = await spam.CheckAsync(request, ct);
         if (verdict.IsRejected)
         {
             return PostSpam.Refusal(verdict);
@@ -834,16 +860,23 @@ public sealed class PostEndpoints : IApiEndpoints
 
     /// <summary>
     /// <paramref name="view"/> with the mark «На проверке» (E15-23a, ADR-0183) when <paramref name="reader"/> wrote the
-    /// published post and the antispam holds it for a moderator: the Moderation module answers through
+    /// published post and the antispam holds it for a moderator, and with the note of premoderation (E15-09, ADR-0188)
+    /// when it is one of the first posts of a new account: the Moderation module answers through
     /// <see cref="IHeldContent"/>. Others never see the mark.
     /// </summary>
     internal static async Task<PostView> ForAuthorAsync(
-        PostView view, Guid? reader, IHeldContent held, CancellationToken ct) =>
-        reader == view.AuthorAccountId
-        && view.Status == "published"
-        && await held.IsPostHeldAsync(view.Id, ct)
-            ? view with { UnderReview = true }
-            : view;
+        PostView view, Guid? reader, IHeldContent held, CancellationToken ct)
+    {
+        if (reader != view.AuthorAccountId || view.Status != "published")
+        {
+            return view;
+        }
+
+        var hold = await held.PostHoldAsync(view.Id, ct);
+        return hold == PostHold.None
+            ? view
+            : view with { UnderReview = true, Premoderated = hold == PostHold.Premoderated };
+    }
 
     /// <summary>
     /// The views of <paramref name="posts"/>, with the sources of all their pictures fetched at once, the blogs all

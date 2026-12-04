@@ -98,6 +98,23 @@ test('модератор одобряет, скрывает и удаляет э
   expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined()
 })
 
+// E15-09 (ADR-0188): the first post of a new account waits in the same queue with its reason.
+test('модератор видит пост нового автора на премодерации', async ({ page }) => {
+  const errors = await signInAs(page, 'moderator')
+
+  await nav(page).getByRole('link', { name: 'Проверка' }).click()
+  await page
+    .getByTestId('review-list')
+    .getByRole('button', { name: /Первый пост нового автора/ })
+    .click()
+  const item = page.getByTestId('review-item')
+  await expect(item.getByTestId('review-text')).toContainText('Первый пост нового автора')
+  await expect(item).toContainText('Первые посты нового автора')
+  await expect(item.getByRole('button', { name: 'Одобрить' })).toBeVisible()
+  await noSideScroll(page)
+  expect(errors).toEqual([])
+})
+
 // E15-19 (ADR-0187): an image the classifier held shows the API's copy as a data: address under the panel's policy;
 // it has no post and is approved or deleted, never hidden.
 test('модератор видит изображение, скрытое классификатором, и одобряет его', async ({ page }) => {

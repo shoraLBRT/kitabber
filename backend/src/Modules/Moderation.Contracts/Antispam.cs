@@ -80,6 +80,11 @@ public sealed record SpamVerdict(SpamVerdictKind Kind, string? Code, IReadOnlyLi
 /// Whether the content may wait for a moderator. When it may not (an edit of a comment with replies: a hidden node in
 /// the middle of a branch breaks the tree), a verdict «to review» becomes a rejection.
 /// </param>
+/// <param name="AuthorPostsBefore">
+/// For the first publication of a post (E15-09, ADR-0188): how many other posts of the author are published, reposts
+/// aside. The first posts of a new account wait for a moderator. <c>null</c> for anything else — an edit, a comment, a
+/// post published again after it was taken off — which premoderation does not concern.
+/// </param>
 public sealed record SpamCheckRequest(
     string ContentKind,
     Guid ContentId,
@@ -87,8 +92,15 @@ public sealed record SpamCheckRequest(
     Guid AuthorAccountId,
     string Text,
     IReadOnlyList<string> Links,
-    bool MayHold = true)
+    bool MayHold = true,
+    int? AuthorPostsBefore = null)
 {
+    /// <summary>
+    /// The reason of the review queue of a post held because its author is new (E15-09, ADR-0188): such a post is seen
+    /// by its author alone until a moderator approves it.
+    /// </summary>
+    public const string PremoderationReason = "premoderation";
+
     /// <summary>
     /// The author of a guest comment (FR-TG-6): no account. The Telegram bridge (E19) passes it when it carries a guest
     /// comment over; the review queue shows such an item without an author.
@@ -125,8 +137,27 @@ public interface IHeldContent
     Task<IReadOnlyCollection<Guid>> HeldPostsAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Whether the post waits hidden in the review queue (E15-23a, ADR-0183): its author is shown «На проверке». A post
-    /// only flagged (ADR-0181) is not held.
+    /// How the post waits in the review queue (E15-23a, ADR-0183): its author is shown «На проверке» when it waits
+    /// hidden, and a post premoderated (E15-09, ADR-0188) is seen by its author alone. A post only flagged (ADR-0181) is
+    /// not held.
     /// </summary>
-    Task<bool> IsPostHeldAsync(Guid postId, CancellationToken cancellationToken);
+    Task<PostHold> PostHoldAsync(Guid postId, CancellationToken cancellationToken);
+}
+
+/// <summary>How a post waits for a moderator (ADR-0183, ADR-0188).</summary>
+public enum PostHold
+{
+    /// <summary>It does not wait hidden: as usual, or only flagged (ADR-0181).</summary>
+    None = 0,
+
+    /// <summary>
+    /// The antispam holds it (ADR-0172): out of the feeds and the search, open by its address, «На проверке» for its
+    /// author.
+    /// </summary>
+    Held = 1,
+
+    /// <summary>
+    /// The first posts of a new account (E15-09, ADR-0188): held, and moreover seen by its author alone until approved.
+    /// </summary>
+    Premoderated = 2,
 }

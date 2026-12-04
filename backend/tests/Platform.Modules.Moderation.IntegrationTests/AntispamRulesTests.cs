@@ -123,6 +123,21 @@ public sealed class AntispamRulesTests
             AntispamSettings.ReadLimits(Configuration((AntispamSettings.CrossAuthorThresholdKey, "1"))));
         Assert.Throws<InvalidOperationException>(() =>
             AntispamSettings.ReadLimits(Configuration((AntispamSettings.DuplicateWindowMinutesKey, "0"))));
+
+    }
+
+    [Fact]
+    public void PremoderationTakesThreeFirstPostsByDefaultAndZeroTurnsItOff()
+    {
+        Assert.Equal(3, AntispamLimits.Default.PremoderatedPosts);
+        Assert.Equal(
+            5, AntispamSettings.ReadLimits(Configuration((AntispamSettings.PremoderatedPostsKey, "5"))).PremoderatedPosts);
+        Assert.Equal(
+            0, AntispamSettings.ReadLimits(Configuration((AntispamSettings.PremoderatedPostsKey, "0"))).PremoderatedPosts);
+        Assert.Throws<InvalidOperationException>(() =>
+            AntispamSettings.ReadLimits(Configuration((AntispamSettings.PremoderatedPostsKey, "-1"))));
+        Assert.Throws<InvalidOperationException>(() =>
+            AntispamSettings.ReadLimits(Configuration((AntispamSettings.PremoderatedPostsKey, "1001"))));
     }
 
     [Fact]

@@ -356,6 +356,7 @@ openssl rand -base64 32                                                         
 | `Moderation:Antispam:CrossAuthorThreshold` | `Moderation__Antispam__CrossAuthorThreshold` | нет | нет | `3` | от скольких разных авторов тот же текст уходит на проверку |
 | `Moderation:Antispam:CrossAuthorWindowMinutes` | `Moderation__Antispam__CrossAuthorWindowMinutes` | нет | нет | `60` | за сколько минут считаются эти авторы |
 | `Moderation:Antispam:DuplicateMinLength` | `Moderation__Antispam__DuplicateMinLength` | нет | нет | `30` | текст короче стольких символов после нормализации на повторы не проверяется: «Спасибо!» под многими постами — не спам |
+| `Moderation:Premoderation:FirstPosts` | `Moderation__Premoderation__FirstPosts` | нет | нет | `3` | сколько первых постов нового аккаунта ждут одобрения модератора и до него видны только автору ([ADR-0188](adr/0188-premoderation-of-new-accounts.md)); `0` выключает премодерацию, предел — 1000 |
 
 Окна — целые числа от 1 до 10080 (неделя), порог авторов — от 2 до 1000, длина — от 1 до 1000000; иное значение
 останавливает API при старте. Отпечатки текстов хранятся не дольше большего из окон. В тестах API длина по умолчанию

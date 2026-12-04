@@ -304,9 +304,11 @@ async function goFromSheet(id: string) {
         <!-- Held by the antispam (E15-23a, ADR-0183): the API marks it for its author alone. -->
         <template v-if="found.post.underReview">
           <span aria-hidden="true"> · </span>
-          <span :title="t('post.underReviewHint')" data-testid="post-under-review">{{
-            t('post.underReview')
-          }}</span>
+          <span
+            :title="found.post.premoderated ? t('post.premoderatedHint') : t('post.underReviewHint')"
+            data-testid="post-under-review"
+            >{{ t('post.underReview') }}</span
+          >
         </template>
         <template v-if="editedAt">
           <span aria-hidden="true"> · </span>
@@ -356,6 +358,15 @@ async function goFromSheet(id: string) {
         @restored="emit('updated', $event)"
       />
     </header>
+    <!-- The first posts of a new account (E15-09, ADR-0188): the API marks it for its author alone. -->
+    <p
+      v-if="found.post.premoderated"
+      class="post__muted post__premoderation"
+      role="note"
+      data-testid="post-premoderation"
+    >
+      {{ t('post.premoderatedNote') }}
+    </p>
     <div v-if="replyTo" class="post__reply-to" data-testid="post-reply-to">
       <p class="post__muted post__reply-label">{{ t('replies.replyTo') }}</p>
       <EmbeddedPostCard :card="found.post.embeddedPosts?.[replyTo] ?? null" />
@@ -488,6 +499,13 @@ async function goFromSheet(id: string) {
   align-self: flex-start;
   color: var(--color-accent);
   font-weight: var(--font-weight-medium);
+}
+
+.post__premoderation {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  overflow-wrap: anywhere;
 }
 
 .post__reply-to {

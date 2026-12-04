@@ -11,7 +11,8 @@ namespace Platform.Modules.Moderation;
 /// same text of the same author in another content within <see cref="AntispamLimits.DuplicateWindow"/> is refused as a
 /// duplicate; the same text of <see cref="AntispamLimits.CrossAuthorThreshold"/> different authors within
 /// <see cref="AntispamLimits.CrossAuthorWindow"/> goes to review. Content let through leaves its fingerprint, content
-/// sent to review its queue item, in one change.
+/// sent to review its queue item, in one change. The first <see cref="AntispamLimits.PremoderatedPosts"/> posts of a
+/// new account go to review too, seen by their author alone (E15-09, ADR-0188).
 /// </summary>
 internal sealed class SpamCheck(
     ModerationDbContext db, AntispamLists lists, AntispamLimits limits, TimeProvider time) : ISpamCheck
@@ -58,10 +59,17 @@ internal sealed class SpamCheck(
             }
         }
 
-        // Content goes hidden to review when a list set to «review» matched or many authors repeat it; when only lists
-        // set to «flag» matched, it goes visible and is queued all the same (#540, ADR-0181).
+        // The first posts of a new account wait for a moderator whatever they say (E15-09, ADR-0188).
+        var premoderated = await PremoderatedAsync(request, ct);
+        if (premoderated)
+        {
+            reasons = [.. reasons, SpamCheckRequest.PremoderationReason];
+        }
+
+        // Content goes hidden to review when a list set to «review» matched, many authors repeat it or its author is
+        // new; when only lists set to «flag» matched, it goes visible and is queued all the same (#540, ADR-0181).
         var queued = reasons.Count > 0;
-        var held = repeated || matched.Any(m => snapshot.ActionOf(m.List) == SpamActions.Review);
+        var held = repeated || premoderated || matched.Any(m => snapshot.ActionOf(m.List) == SpamActions.Review);
         if (held && !request.MayHold)
         {
             return new SpamVerdict(SpamVerdictKind.Reject, SpamVerdict.SpamRejectedCode, reasons);
@@ -73,6 +81,25 @@ internal sealed class SpamCheck(
             : new SpamVerdict(SpamVerdictKind.Flag, null, reasons);
     }
 
+
+    // A new account is one with fewer than PremoderatedPosts posts that passed: its published posts, but for those still
+    // waiting hidden in the queue. A post rejected by a moderator is deleted or taken off, so it does not count either.
+    private async Task<bool> PremoderatedAsync(SpamCheckRequest request, CancellationToken ct)
+    {
+        if (request.ContentKind != SpamContentKinds.Post || request.AuthorPostsBefore is not { } before
+            || limits.PremoderatedPosts == 0)
+        {
+            return false;
+        }
+
+        var waiting = await db.ReviewItems.AsNoTracking()
+            .Where(i => i.ContentKind == SpamContentKinds.Post && i.AuthorAccountId == request.AuthorAccountId
+                && i.ContentId != request.ContentId && i.Status == ReviewStatuses.Pending && i.Held)
+            .Select(i => i.ContentId)
+            .Distinct()
+            .CountAsync(ct);
+        return before - waiting < limits.PremoderatedPosts;
+    }
 
     private static List<string> Reasons(IEnumerable<(string List, string Value)> matched) =>
         [.. matched.Select(m => $"{m.List}: {m.Value}").Distinct(StringComparer.Ordinal)];
@@ -97,12 +124,18 @@ internal sealed class SpamCheck(
                 SpamFingerprint.Of(hash, request.AuthorAccountId, request.ContentKind, request.ContentId, now));
         }
 
-        if (reasons is not null)
+        var pending = await db.ReviewItems.SingleOrDefaultAsync(
+            i => i.ContentKind == request.ContentKind && i.ContentId == request.ContentId
+                && i.Status == ReviewStatuses.Pending,
+            ct);
+        if (reasons is null)
         {
-            var pending = await db.ReviewItems.SingleOrDefaultAsync(
-                i => i.ContentKind == request.ContentKind && i.ContentId == request.ContentId
-                    && i.Status == ReviewStatuses.Pending,
-                ct);
+            // A clean edit of content still waiting keeps its item, with the text the moderator decides on: otherwise
+            // a post premoderated (ADR-0188) could be approved by its first text and then shown with another.
+            pending?.Refresh(request.Text, pending.Reasons, held: false);
+        }
+        else
+        {
             if (pending is null)
             {
                 db.ReviewItems.Add(ReviewItem.Pending(

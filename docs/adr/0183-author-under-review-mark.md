@@ -12,7 +12,7 @@
 
 ## Решение
 
-- **Пост.** `IHeldContent` (`Moderation.Contracts`) получает вопрос `IsPostHeldAsync(postId)`: есть ли у поста
+- **Пост.** `IHeldContent` (`Moderation.Contracts`) получает вопрос `IsPostHeldAsync(postId)` (с ADR-0188 — `PostHoldAsync`): есть ли у поста
   ожидающий скрытый элемент очереди (`pending`, `held = true`). Помеченный (`flag`, ADR-0181) не задержан. Модуль Posts
   спрашивает его, когда отвечает автору опубликованного поста: `GET /posts/{id}`, публикация, правка и откат к версии
   отдают `PostView.underReview = true`. Остальным читателям и гостям признак всегда `false`. Таблицы Moderation Posts

@@ -127,12 +127,17 @@ internal sealed class HeldContent(ModerationDbContext db) : IHeldContent
             .Distinct()
             .ToListAsync(cancellationToken);
 
-    public Task<bool> IsPostHeldAsync(Guid postId, CancellationToken cancellationToken) =>
-        db.ReviewItems.AsNoTracking()
-            .AnyAsync(
-                i => i.ContentKind == SpamContentKinds.Post
-                    && i.ContentId == postId
-                    && i.Status == ReviewStatuses.Pending
-                    && i.Held,
-                cancellationToken);
+    public async Task<PostHold> PostHoldAsync(Guid postId, CancellationToken cancellationToken)
+    {
+        var reasons = await db.ReviewItems.AsNoTracking()
+            .Where(i => i.ContentKind == SpamContentKinds.Post
+                && i.ContentId == postId
+                && i.Status == ReviewStatuses.Pending
+                && i.Held)
+            .Select(i => i.Reasons)
+            .FirstOrDefaultAsync(cancellationToken);
+        return reasons is null ? PostHold.None
+            : reasons.Contains(SpamCheckRequest.PremoderationReason) ? PostHold.Premoderated
+            : PostHold.Held;
+    }
 }
