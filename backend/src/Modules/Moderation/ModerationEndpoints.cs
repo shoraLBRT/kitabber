@@ -233,7 +233,7 @@ public sealed class ModerationEndpoints : IApiEndpoints
             .WithName("UnpinTopicPost")
             .WithSummary("Takes the pin off a post at the top of its topic and journals it");
         // The editorial staff (E07-14, ADR-0194): the mark В«РјР°С‚РµСЂРёР°Р» СЂРµРґР°РєС†РёРёВ» and the pin on the main feeds.
-        foreach (var (path, permission, on, name, summary) in EditorialRoutes)
+        foreach (var (path, permission, on, name, summary) in _editorialRoutes)
         {
             var route = on
                 ? moderation.MapPut(path, (Guid postId, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
@@ -523,24 +523,24 @@ public sealed class ModerationEndpoints : IApiEndpoints
     /// <summary>How many materials of the platform the editorial list gives at most.</summary>
     public const int EditorialListLimit = 200;
 
-    private const string EditorialPath = "/posts/{postId:guid}/editorial";
-    private const string HomePinPath = "/posts/{postId:guid}/home-pin";
+    private const string _editorialPath = "/posts/{postId:guid}/editorial";
+    private const string _homePinPath = "/posts/{postId:guid}/home-pin";
 
-    private static readonly (string Path, string Permission, bool On, string Name, string Summary)[] EditorialRoutes =
+    private static readonly (string Path, string Permission, bool On, string Name, string Summary)[] _editorialRoutes =
     [
-        (EditorialPath, Permissions.EditorialPublish, true, "MarkEditorialPost",
+        (_editorialPath, Permissions.EditorialPublish, true, "MarkEditorialPost",
             "Marks a post a material of the platform and journals it"),
-        (EditorialPath, Permissions.EditorialPublish, false, "UnmarkEditorialPost",
+        (_editorialPath, Permissions.EditorialPublish, false, "UnmarkEditorialPost",
             "Takes the mark of a material of the platform off a post and journals it"),
-        (HomePinPath, Permissions.HomePin, true, "PinHomePost",
+        (_homePinPath, Permissions.HomePin, true, "PinHomePost",
             "Pins a published post at the top of the main feeds, unpinning the previous one, and journals it"),
-        (HomePinPath, Permissions.HomePin, false, "UnpinHomePost",
+        (_homePinPath, Permissions.HomePin, false, "UnpinHomePost",
             "Takes the pin on the main feeds off a post and journals it"),
     ];
 
     private static async Task<IResult> EditorialAsync(
         string path, Guid postId, bool on, ClaimsPrincipal user, PostSanctions sanctions, CancellationToken ct) =>
-        Answer(path == EditorialPath
+        Answer(path == _editorialPath
             ? await sanctions.MarkEditorialAsync(postId, on, AccountOf(user), ct)
             : await sanctions.PinOnHomeAsync(postId, on, AccountOf(user), ct));
 
