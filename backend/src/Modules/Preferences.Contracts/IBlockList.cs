@@ -3,8 +3,8 @@ namespace Platform.Modules.Preferences.Contracts;
 /// <summary>
 /// The black lists of the platform (E11-06, FR-SUB, ADR-0091) as other modules see them: whom a person blocked. A
 /// blocked account's content is hidden from the person who blocked it, and it may not write to them — reply to their
-/// comments, comment under their posts or, later, send them a message. The Preferences module implements it over its
-/// own tables.
+/// comments, comment under their posts or send them a message (E13-08, ADR-0204). The Preferences module implements
+/// it over its own tables.
 /// </summary>
 public interface IBlockList
 {

@@ -8879,6 +8879,57 @@
         }
       }
     },
+    "/api/v1/preferences/me/messages": {
+      "put": {
+        "tags": [
+          "Preferences"
+        ],
+        "summary": "Changes the section «Сообщения» of the signed-in account's settings: who may write to it",
+        "operationId": "PutOwnMessagePreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessagePreferencesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/preferences/me/blocks": {
       "get": {
         "tags": [
@@ -17457,6 +17508,31 @@
           }
         }
       },
+      "MessagePreferencesInput": {
+        "required": [
+          "incoming"
+        ],
+        "type": "object",
+        "properties": {
+          "incoming": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "MessagePreferencesView": {
+        "required": [
+          "incoming"
+        ],
+        "type": "object",
+        "properties": {
+          "incoming": {
+            "type": "string"
+          }
+        }
+      },
       "MessageView": {
         "required": [
           "id",
@@ -18747,7 +18823,8 @@
       "PreferencesView": {
         "required": [
           "general",
-          "feeds"
+          "feeds",
+          "messages"
         ],
         "type": "object",
         "properties": {
@@ -18756,6 +18833,9 @@
           },
           "feeds": {
             "$ref": "#/components/schemas/FeedPreferencesView"
+          },
+          "messages": {
+            "$ref": "#/components/schemas/MessagePreferencesView"
           }
         }
       },

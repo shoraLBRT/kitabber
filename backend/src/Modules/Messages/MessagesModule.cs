@@ -18,6 +18,8 @@ public static class MessagesModule
         builder.Services.AddModuleDbContext<MessagesDbContext>(
             builder.Configuration.GetConnectionString(ConnectionStringName)!);
         builder.Services.AddApiEndpoints<DialogEndpoints>();
+        // Who may write to whom: the black list and «Кто может писать мне» (E13-08, ADR-0204).
+        builder.Services.AddScoped<MessageGate>();
         return builder;
     }
 }

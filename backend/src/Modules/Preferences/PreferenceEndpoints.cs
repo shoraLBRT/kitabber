@@ -7,6 +7,7 @@ using Npgsql;
 using Platform.Http;
 using Platform.Http.Problems;
 using Platform.Modules.Posts.Contracts;
+using Platform.Modules.Preferences.Contracts;
 
 namespace Platform.Modules.Preferences;
 
@@ -24,10 +25,22 @@ public sealed record GeneralPreferencesView(string Theme);
 /// <param name="HideViewed">Whether the posts the person opened are left out of the feeds (E08-10, ADR-0195).</param>
 public sealed record FeedPreferencesView(int? FreshMinRating, string HomeFeed, bool AutoplayVideo, bool HideViewed);
 
+/// <summary>The section «Сообщения» of the settings (E13-08, ADR-0204).</summary>
+/// <param name="Incoming">
+/// Who may write to the account: <c>everyone</c>, <c>subscriptions</c> (the people it follows) or <c>nobody</c>.
+/// </param>
+public sealed record MessagePreferencesView(string Incoming);
+
 /// <summary>The settings of the signed-in account that every device applies (ADR-0070).</summary>
 /// <param name="General">The section «Основные».</param>
 /// <param name="Feeds">The section «Ленты».</param>
-public sealed record PreferencesView(GeneralPreferencesView General, FeedPreferencesView Feeds);
+/// <param name="Messages">The section «Сообщения».</param>
+public sealed record PreferencesView(
+    GeneralPreferencesView General, FeedPreferencesView Feeds, MessagePreferencesView Messages);
+
+/// <summary>A new choice in the section «Сообщения» (E13-08, ADR-0204).</summary>
+/// <param name="Incoming">Who may write: <c>everyone</c>, <c>subscriptions</c> or <c>nobody</c>.</param>
+public sealed record MessagePreferencesInput(string? Incoming);
 
 /// <summary>A new choice in the section «Основные».</summary>
 /// <param name="Theme">The colour theme: <c>system</c>, <c>light</c> or <c>dark</c>.</param>
@@ -79,6 +92,13 @@ public sealed class PreferenceEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("PutOwnFeedPreferences")
             .WithSummary("Changes the section «Ленты» of the signed-in account's settings");
+        own.MapPut("/me/messages", PutMessagesAsync)
+            .AllowedWhileRestricted("Preferences are the account's own settings.")
+            .Produces<PreferencesView>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("PutOwnMessagePreferences")
+            .WithSummary("Changes the section «Сообщения» of the signed-in account's settings: who may write to it");
     }
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PreferencesDbContext db, CancellationToken ct)
@@ -158,6 +178,29 @@ public sealed class PreferenceEndpoints : IApiEndpoints
             ct);
     }
 
+    private static async Task<IResult> PutMessagesAsync(
+        MessagePreferencesInput input,
+        ClaimsPrincipal user,
+        PreferencesDbContext db,
+        TimeProvider time,
+        CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (PreferenceRules.ParseIncomingMessages(input.Incoming) is not { } incoming)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>
+            {
+                ["incoming"] = ["Кто может писать — everyone, subscriptions или nobody."],
+            });
+        }
+
+        return await SaveAsync(account, saved => saved.IncomingMessages = incoming, db, time, ct);
+    }
+
     private static async Task<IResult> SaveAsync(
         Guid account,
         Action<AccountPreferences> change,
@@ -199,7 +242,8 @@ public sealed class PreferenceEndpoints : IApiEndpoints
                 preferences.FreshMinRating,
                 PreferenceRules.NameOf(preferences.HomeFeed),
                 preferences.AutoplayVideo,
-                preferences.HideViewed));
+                preferences.HideViewed),
+            new MessagePreferencesView(PreferenceRules.NameOf(preferences.IncomingMessages)));
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     private static Guid? AccountOf(ClaimsPrincipal user) =>
