@@ -52,6 +52,32 @@ public sealed class DialogRulesTests
         Assert.Equal(_me, dialog.PeerOf(_peer));
         Assert.False(dialog.HasParticipant(Guid.Empty));
     }
+
+    [Fact]
+    public void EachParticipantHasOwnReadMarkThatNeverGoesBack()
+    {
+        var (first, second) = Dialog.Pair(_me, _peer);
+        var dialog = new Dialog
+        {
+            Id = Guid.NewGuid(),
+            FirstAccountId = first,
+            SecondAccountId = second,
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            LastMessageAt = DateTimeOffset.UnixEpoch,
+        };
+        var later = DateTimeOffset.UnixEpoch.AddMinutes(5);
+        dialog.MarkRead(_me, later);
+        dialog.MarkRead(_me, DateTimeOffset.UnixEpoch);
+        Assert.Equal(later, dialog.ReadUpToOf(_me));
+        Assert.Null(dialog.ReadUpToOf(_peer));
+    }
+
+    [Fact]
+    public void TheRowShowsAtMost200CharactersOfTheLastMessage()
+    {
+        Assert.Equal("Привет", DialogEndpoints.Preview("Привет"));
+        Assert.Equal(DialogEndpoints.PreviewLength, DialogEndpoints.Preview(new string('а', 4000)).Length);
+    }
 }
 
 /// <summary>
@@ -166,6 +192,7 @@ public sealed class DialogApiTests(MessagesApi api) : IClassFixture<MessagesApi>
                      (HttpMethod.Get, $"/api/v1/dialogs/{dialogId}", null),
                      (HttpMethod.Get, $"/api/v1/dialogs/{dialogId}/messages", null),
                      (HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/messages", new { text = "Можно к вам?" }),
+                     (HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/read", null),
                  })
         {
             var byOutsider = await SendAsync(method, path, _vera, body);
@@ -199,6 +226,88 @@ public sealed class DialogApiTests(MessagesApi api) : IClassFixture<MessagesApi>
         Assert.Equal(DialogEndpoints.RecipientNotFoundCode, toNoOne.Body.GetProperty("code").GetString());
 
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/with/{_boris}", _anna)).Status);
+    }
+
+    [Fact]
+    public async Task TheListGoesByActivityWithTheLastMessageAndTheUnreadOfEachDialog()
+    {
+        var fromAnna = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = "Привет" });
+        var withAnna = fromAnna.Body.GetProperty("dialogId").GetGuid();
+        api.Time.Advance(TimeSpan.FromMinutes(1));
+        var fromVera = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _vera, new { text = "Здравствуй" });
+        var withVera = fromVera.Body.GetProperty("dialogId").GetGuid();
+        api.Time.Advance(TimeSpan.FromMinutes(1));
+        var longText = new string('я', 300);
+        await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{withAnna}/messages", _anna, new { text = longText });
+
+        var list = await SendAsync(HttpMethod.Get, "/api/v1/dialogs", _boris);
+        Assert.Equal(HttpStatusCode.OK, list.Status);
+        var rows = list.Body.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal([withAnna, withVera], rows.Select(r => r.GetProperty("id").GetGuid()));
+        Assert.Equal(_anna, rows[0].GetProperty("peer").GetProperty("accountId").GetGuid());
+        Assert.Equal(2, rows[0].GetProperty("unread").GetInt32());
+        var last = rows[0].GetProperty("lastMessage");
+        Assert.Equal(longText[..DialogEndpoints.PreviewLength], last.GetProperty("text").GetString());
+        Assert.Equal(_anna, last.GetProperty("senderAccountId").GetGuid());
+        Assert.Equal(api.Time.GetUtcNow(), rows[0].GetProperty("lastMessageAt").GetDateTimeOffset());
+        Assert.Equal(1, rows[1].GetProperty("unread").GetInt32());
+        Assert.Equal((3, 2), await UnreadAsync(_boris));
+
+        // Anna wrote everything herself: nothing is unread for her.
+        var annas = await SendAsync(HttpMethod.Get, "/api/v1/dialogs", _anna);
+        Assert.Equal(0, annas.Body.GetProperty("items")[0].GetProperty("unread").GetInt32());
+        Assert.Equal((0, 0), await UnreadAsync(_anna));
+
+        // Boris answers Vera: her dialog goes up, and what he answered is read.
+        api.Time.Advance(TimeSpan.FromMinutes(1));
+        await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{withVera}/messages", _boris, new { text = "Привет, Вера" });
+        list = await SendAsync(HttpMethod.Get, "/api/v1/dialogs", _boris);
+        rows = list.Body.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal([withVera, withAnna], rows.Select(r => r.GetProperty("id").GetGuid()));
+        Assert.Equal(0, rows[0].GetProperty("unread").GetInt32());
+        Assert.Equal((2, 1), await UnreadAsync(_boris));
+        Assert.Equal((1, 1), await UnreadAsync(_vera));
+
+        // Boris reads Anna's dialog; her next message is unread again.
+        var read = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{withAnna}/read", _boris);
+        Assert.Equal(HttpStatusCode.OK, read.Status);
+        Assert.Equal(0, read.Body.GetProperty("unread").GetInt32());
+        Assert.Equal((0, 0), await UnreadAsync(_boris));
+        api.Time.Advance(TimeSpan.FromMinutes(1));
+        await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{withAnna}/messages", _anna, new { text = "Ещё одно" });
+        Assert.Equal((1, 1), await UnreadAsync(_boris));
+    }
+
+    [Fact]
+    public async Task TheListComesPageByPageWithoutLossOrRepeatAndOnlyToItsOwner()
+    {
+        foreach (var peer in new[] { _boris, _vera })
+        {
+            await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{peer}/messages", _anna, new { text = "Привет" });
+            api.Time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        var first = await SendAsync(HttpMethod.Get, "/api/v1/dialogs?limit=1", _anna);
+        var cursor = first.Body.GetProperty("nextCursor").GetString();
+        Assert.NotNull(cursor);
+        var second = await SendAsync(HttpMethod.Get, $"/api/v1/dialogs?limit=1&cursor={cursor}", _anna);
+        Assert.Equal(_vera, first.Body.GetProperty("items")[0].GetProperty("peer").GetProperty("accountId").GetGuid());
+        Assert.Equal(_boris, second.Body.GetProperty("items")[0].GetProperty("peer").GetProperty("accountId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, second.Body.GetProperty("nextCursor").ValueKind);
+
+        Assert.Equal(1, (await SendAsync(HttpMethod.Get, "/api/v1/dialogs", _vera)).Body.GetProperty("items").GetArrayLength());
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Get, "/api/v1/dialogs?cursor=nonsense", _anna)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Get, "/api/v1/dialogs", null)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Get, "/api/v1/dialogs/unread", null)).Status);
+        var unknown = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{Guid.CreateVersion7()}/read", _anna);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.Status);
+    }
+
+    private async Task<(int Unread, int Dialogs)> UnreadAsync(Guid account)
+    {
+        var unread = await SendAsync(HttpMethod.Get, "/api/v1/dialogs/unread", account);
+        Assert.Equal(HttpStatusCode.OK, unread.Status);
+        return (unread.Body.GetProperty("unread").GetInt32(), unread.Body.GetProperty("dialogs").GetInt32());
     }
 
     private static string[] Texts(JsonElement page) =>

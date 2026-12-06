@@ -13411,6 +13411,147 @@
         }
       }
     },
+    "/api/v1/dialogs": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "The dialogs of the signed-in account, latest activity first, with the last message and unread",
+        "operationId": "ListDialogs",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPageOfDialogSummaryView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dialogs/unread": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "The number of the unread messages of the signed-in account and of the dialogs they are in",
+        "operationId": "GetUnreadDialogs",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadDialogsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dialogs/{id}/read": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Marks every message of a dialog read for the signed-in account and gives the unread number",
+        "operationId": "MarkDialogRead",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadDialogsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dialogs/with/{accountId}": {
       "get": {
         "tags": [
@@ -15635,6 +15776,27 @@
           }
         }
       },
+      "CursorPageOfDialogSummaryView": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DialogSummaryView"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CursorPageOfDraftView": {
         "required": [
           "items",
@@ -15842,6 +16004,84 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "DialogPeerView": {
+        "required": [
+          "accountId",
+          "blogId",
+          "name",
+          "nickname",
+          "avatarSources"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "blogId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nickname": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "avatarSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSource"
+            }
+          }
+        }
+      },
+      "DialogSummaryView": {
+        "required": [
+          "id",
+          "peer",
+          "lastMessage",
+          "unread",
+          "lastMessageAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/DialogPeerView"
+          },
+          "lastMessage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LastMessageView"
+              }
+            ]
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastMessageAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -16936,6 +17176,32 @@
       "JsonElement": { },
       "JsonObject": {
         "type": "object"
+      },
+      "LastMessageView": {
+        "required": [
+          "id",
+          "senderAccountId",
+          "text",
+          "sentAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "senderAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "LegalBlockRequest": {
         "required": [
@@ -20063,6 +20329,23 @@
         "properties": {
           "hidden": {
             "type": "boolean"
+          }
+        }
+      },
+      "UnreadDialogsView": {
+        "required": [
+          "unread",
+          "dialogs"
+        ],
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dialogs": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

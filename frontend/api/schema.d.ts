@@ -3249,6 +3249,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dialogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The dialogs of the signed-in account, latest activity first, with the last message and unread */
+        get: operations["ListDialogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dialogs/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The number of the unread messages of the signed-in account and of the dialogs they are in */
+        get: operations["GetUnreadDialogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dialogs/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks every message of a dialog read for the signed-in account and gives the unread number */
+        post: operations["MarkDialogRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dialogs/with/{accountId}": {
         parameters: {
             query?: never;
@@ -3785,6 +3836,10 @@ export interface components {
             items: components["schemas"]["BookmarkedPostView"][];
             nextCursor: null | string;
         };
+        CursorPageOfDialogSummaryView: {
+            items: components["schemas"]["DialogSummaryView"][];
+            nextCursor: null | string;
+        };
         CursorPageOfDraftView: {
             items: components["schemas"]["DraftView"][];
             nextCursor: null | string;
@@ -3824,6 +3879,25 @@ export interface components {
         CursorPageOfTopicCard: {
             items: components["schemas"]["TopicCard"][];
             nextCursor: null | string;
+        };
+        DialogPeerView: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: uuid */
+            blogId: null | string;
+            name: null | string;
+            nickname: null | string;
+            avatarSources: components["schemas"]["ImageSource"][];
+        };
+        DialogSummaryView: {
+            /** Format: uuid */
+            id: string;
+            peer: components["schemas"]["DialogPeerView"];
+            lastMessage: null | components["schemas"]["LastMessageView"];
+            /** Format: int32 */
+            unread: number;
+            /** Format: date-time */
+            lastMessageAt: string;
         };
         DialogView: {
             /** Format: uuid */
@@ -4096,6 +4170,15 @@ export interface components {
         };
         JsonElement: unknown;
         JsonObject: Record<string, never>;
+        LastMessageView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            senderAccountId: string;
+            text: string;
+            /** Format: date-time */
+            sentAt: string;
+        };
         LegalBlockRequest: {
             authority: null | string;
             document: null | string;
@@ -4903,6 +4986,12 @@ export interface components {
         };
         TopicVisibilityInput: {
             hidden: boolean;
+        };
+        UnreadDialogsView: {
+            /** Format: int32 */
+            unread: number;
+            /** Format: int32 */
+            dialogs: number;
         };
         UnreadNotificationsView: {
             /** Format: int32 */
@@ -15521,6 +15610,116 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListDialogs: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfDialogSummaryView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetUnreadDialogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadDialogsView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    MarkDialogRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadDialogsView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

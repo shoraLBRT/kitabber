@@ -38,6 +38,10 @@ namespace Platform.Modules.Messages.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("first_account_id");
 
+                    b.Property<DateTimeOffset?>("FirstReadUpTo")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_read_up_to");
+
                     b.Property<DateTimeOffset>("LastMessageAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_message_at");
@@ -45,6 +49,10 @@ namespace Platform.Modules.Messages.Migrations
                     b.Property<Guid>("SecondAccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("second_account_id");
+
+                    b.Property<DateTimeOffset?>("SecondReadUpTo")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("second_read_up_to");
 
                     b.HasKey("Id")
                         .HasName("pk_dialogs");

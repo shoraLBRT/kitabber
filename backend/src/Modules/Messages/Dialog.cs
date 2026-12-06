@@ -17,13 +17,45 @@ public sealed class Dialog
 
     public required DateTimeOffset CreatedAt { get; init; }
 
-    /// <summary>When its latest message was sent: the order of the list of dialogs (#191).</summary>
+    /// <summary>When its latest message was sent: the order of the list of dialogs (E13-02, ADR-0202).</summary>
     public required DateTimeOffset LastMessageAt { get; set; }
+
+    /// <summary>
+    /// The first participant has read the messages sent up to this moment (E13-02, ADR-0202); <c>null</c> before they
+    /// read any. A later message from the other side is unread for them.
+    /// </summary>
+    public DateTimeOffset? FirstReadUpTo { get; set; }
+
+    /// <summary>The same for the second participant.</summary>
+    public DateTimeOffset? SecondReadUpTo { get; set; }
 
     /// <summary>The two accounts in the order the dialog keeps them.</summary>
     public static (Guid First, Guid Second) Pair(Guid a, Guid b) => a.CompareTo(b) <= 0 ? (a, b) : (b, a);
 
     public bool HasParticipant(Guid account) => FirstAccountId == account || SecondAccountId == account;
+
+    /// <summary>Up to when <paramref name="account"/> has read the dialog; <c>null</c> before they read any.</summary>
+    public DateTimeOffset? ReadUpToOf(Guid account) => FirstAccountId == account ? FirstReadUpTo : SecondReadUpTo;
+
+    /// <summary>
+    /// <paramref name="account"/> has read the messages sent up to <paramref name="at"/>; the mark never goes back.
+    /// </summary>
+    public void MarkRead(Guid account, DateTimeOffset at)
+    {
+        if (ReadUpToOf(account) is { } read && read >= at)
+        {
+            return;
+        }
+
+        if (FirstAccountId == account)
+        {
+            FirstReadUpTo = at;
+        }
+        else
+        {
+            SecondReadUpTo = at;
+        }
+    }
 
     /// <summary>The other participant of <paramref name="account"/>.</summary>
     public Guid PeerOf(Guid account) => FirstAccountId == account ? SecondAccountId : FirstAccountId;
