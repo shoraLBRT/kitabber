@@ -166,6 +166,16 @@ describe('ShellLayout', () => {
     expect(w.find('[data-testid="tab-bar"]').exists()).toBe(false)
   })
 
+  it('gives a full-screen page the phone without the bottom bar and the floating button, keeping the columns', () => {
+    const w = mountShell({ fullscreen: true })
+    expect(w.get('[data-testid="shell"]').classes()).toContain('shell--fullscreen')
+    expect(w.find('[data-testid="tab-bar"]').exists()).toBe(false)
+    expect(w.find('[data-testid="write-button"]').exists()).toBe(false)
+    expect(w.find('[data-column="menu"]').exists()).toBe(true)
+    expect(w.find('[data-column="aside"]').exists()).toBe(true)
+    expect(w.find('[data-testid="shell-header"]').exists()).toBe(true)
+  })
+
   it('passes header events up', async () => {
     const w = mountShell({ user: { name: 'Анна' } })
     await w.get('button[aria-label="Поиск"]').trigger('click')

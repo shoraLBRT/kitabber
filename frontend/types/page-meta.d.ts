@@ -10,6 +10,11 @@ declare module '#app' {
     settingsNav?: boolean
     /** `true` on the preview of a post (E05-23, ADR-0149): a page framed by the editor, without the cookie banner. */
     preview?: boolean
+    /**
+     * `true` gives the page the whole screen of a phone (E13-10, ADR-0205): below 925 px the header, the bottom bar and
+     * the floating «Написать» leave, and the page brings its own «назад». A wide screen keeps the shell.
+     */
+    fullscreen?: boolean
   }
 }
 
