@@ -15,6 +15,7 @@ export type SectionId =
   | 'legal'
   | 'editorial'
   | 'journal'
+  | 'metrics'
 
 export interface Section {
   id: SectionId
@@ -59,6 +60,8 @@ export const sections: readonly Section[] = [
   // The materials of the platform and the pin on the main feeds (#183, ADR-0194): the editorial staff's.
   { id: 'editorial', title: 'Редакция', permissions: ['editorial.publish', 'home.pin'] },
   { id: 'journal', title: 'Журнал', permissions: ['audit.read'] },
+  // The platform's metrics over a period (#188, ADR-0199): registrations, posts, review load, reaction time; an admin's.
+  { id: 'metrics', title: 'Метрики', permissions: ['metrics.view'] },
 ]
 
 /** The sections the rights open, in the order of the navigation. */
