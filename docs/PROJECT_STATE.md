@@ -1,6 +1,6 @@
 # Состояние проекта
 
-Обновляется в каждом PR. Последнее обновление: 4 декабря 2026 (#188, частично: сводка метрик платформы в админке — `GET /api/v1/admin/metrics`, раздел «Метрики», право `metrics.view`, ADR-0199; пока из данных модулей, без жалоб).
+Обновляется в каждом PR. Последнее обновление: 6 декабря 2026 (#189: браузерные push — Web Push с VAPID, подписка по кнопке «Включить» на `/notifications`, push открывает страницу уведомления, отвергнутые подписки удаляются; ADR-0200; ключи VAPID — от владельца).
 
 ## Текущая веха
 
@@ -177,6 +177,7 @@
   - [ADR-0186](adr/0186-topic-moderator-tools.md): Права модератора темы (#174): владелец и назначенные модераторы темы (`ITopicStaff` в Blogs.Contracts) убирают пост из своей темы санкцией `topic_removal` и закрепляют пост в теме `PUT`/`DELETE /api/v1/moderation/posts/{id}/topic-pin` (один на тему, через `IPostModeration.PinAsync`); проверка `TopicAccess` в Moderation: модератор платформы — везде, модератор темы — в своей и без общего бана, иначе 403 `moderation.not_topic_staff`; строки журнала `topic_removal` и `topic_pin` с `topic_id`; `GET /moderation/reasons` открыт вошедшим; автор не снимает закрепление в теме; клиент — пункты меню поста и `TopicRemoveDialog` — предложено
   - [ADR-0185](adr/0185-karma-and-thresholds.md): Карма и пороги действий (#173): карма — сумма рейтингов постов и комментариев автора в `reactions.karma`, пересчёт фоновым проходом `KarmaCalculator` в API раз в `Reactions:Karma:IntervalSeconds`; автор цели — в `reactions.ratings.author_account_id`; пороги `Reactions:Karma:Thresholds:*` через `IAccountKarma`, отказ 403 `karma.too_low` — принято
   - [ADR-0192](adr/0192-moderation-appeals.md): Обжалование (#180): `moderation.appeals` (один раз на `subject_id`), `GET /moderation/appeals/mine` и `POST /moderation/appeals` автору (и забаненному), очередь `GET /moderation/appeals` и `POST …/{id}/decision` (`reports.handle`) без решений самого модератора; `overturned` снимает санкцию или бан в транзакции итога; `AppealDecided` → `moderation_appeal_upheld`/`_overturned`; строка журнала `appeal`; `legal_block` не обжалуется
+  - [ADR-0200](adr/0200-web-push.md): Браузерные push (#189): Web Push с VAPID за `IWebPushSender` (Lib.Net.Http.WebPush, фейк в тестах; `Notifications:WebPush:Provider` — `Off` по умолчанию), подписки в `notifications.push_subscriptions` только по кнопке «Включить», в push — лишь id уведомления, текст и адрес service worker берёт у сайта, 404/410 удаляют подписку — принято
   - [ADR-0199](adr/0199-platform-metrics.md): Сводка метрик (#188, частично): `GET /api/v1/admin/metrics?from=&to=` (`metrics.view`, админ; дни по UTC, по умолчанию 30, не больше 366) — регистрации (`IRegistrationStats` в Identity), посты (`IPublicationStats` в Posts, без репостов, удалённые в счёте), ушло в очередь проверки и решено, время реакции средним и медианой; итоги и каждый день. Временно из данных модулей через контракты: аналитической базы ещё нет (#217); жалоб нет (#161). Админка: раздел «Метрики» — предложено
   - [ADR-0198](adr/0198-moderation-warning.md): Предупреждение от модерации (#187): `posts.moderation_warning` (до 500 символов, переживает снятие с публикации) и `posts.moderation_warned_at`; `PUT`/`DELETE /api/v1/moderation/posts/{id}/warning` (`posts.warn`, повтор текста ничего не меняет, репост — 409) со строкой журнала `warning` (текст в `note`); список `GET /api/v1/moderation/warnings`; `PostView.moderationWarning` — плашка над постом на странице и в карточке (`ModerationWarning.vue`); раздел «Предупреждения» в админке; автора не уведомляют, не обжалуется — предложено
   - [ADR-0197](adr/0197-topic-rules-display.md): Правила темы (#186): `Profile.rules` (у личного блога `null`), на странице темы — свёрнутый «Правила темы»; редактор читает их через `/bff/topic-management` при выборе темы (загрузка, сбой с «Повторить», устаревший ответ отбрасывается) — предложено
@@ -230,9 +231,9 @@
 | Набор | Число тестов |
 | --- | --- |
 | Сервер, модульные | 630 |
-| Сервер, интеграционные | 1836 |
-| Клиент, компонентные | 1777 |
-| Сквозные (в каждом из двух профилей) | 547 прогонов |
+| Сервер, интеграционные | 1856 |
+| Клиент, компонентные | 1792 |
+| Сквозные (в каждом из двух профилей) | 549 прогонов |
 | Админка, модульные и компонентные | 98 |
 | Админка, сквозные (в каждом из двух профилей) | 29 прогонов |
 

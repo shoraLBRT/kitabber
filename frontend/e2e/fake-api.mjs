@@ -647,13 +647,13 @@ async function notificationsRoute(request, response, url) {
 // Notifications:WebPush:Provider=Fake; POST …/me/push-subscriptions saves a browser per client address, POST …/remove
 // deletes it; a subscription without an https: endpoint or keys is the API's 400. The sending itself is the workers'
 // and is tested by the backend (WebPushWorkersTests).
-const pushPublicKey =
+const fakeVapidPoint =
   'BLHZVX9AzejQt21MqC9Dfm6CnP2JNL9KJ2VC9uGk1bZ6DZKfFZu7yMs8V3R9dpUBNuwcQHG2CxLWtE5BV8QrTsY'
 const pushBrowsers = new Map() // client address -> endpoints
 
 async function pushRoute(request, response, url) {
   if (url.pathname === '/api/v1/notifications/push/key')
-    return send(response, 200, { publicKey: pushPublicKey })
+    return send(response, 200, { publicKey: fakeVapidPoint })
   if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
   const body = JSON.parse((await readBody(request)) || '{}')
   const endpoints = pushBrowsers.get(clientOf(request)) ?? new Set()

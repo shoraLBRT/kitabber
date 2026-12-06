@@ -12,12 +12,12 @@ import { useToast } from '../../composables/useToast'
 import { installPushWorker, type PushWorkerScope } from '../../utils/push-worker'
 
 const toast = useToast()
-const key = 'BLHZVX9AzejQt21MqC9Dfm6CnP2JNL9KJ2VC9uGk1bZ6DZKfFZu7yMs8V3R9dpUBNuwcQHG2CxLWtE5BV8QrTsY'
+const sitePoint = 'BLHZVX9AzejQt21MqC9Dfm6CnP2JNL9KJ2VC9uGk1bZ6DZKfFZu7yMs8V3R9dpUBNuwcQHG2CxLWtE5BV8QrTsY'
 const endpoint = 'https://push.example.test/send/1'
 
 function fakeApi(overrides: Partial<PushApi> = {}): PushApi {
   return {
-    key: vi.fn(async () => key),
+    key: vi.fn(async () => sitePoint),
     subscribe: vi.fn(async () => true),
     unsubscribe: vi.fn(async () => true),
     ...overrides,
@@ -97,7 +97,7 @@ describe('usePushSubscription', () => {
     expect(await push.enable()).toBe(true)
 
     expect(browser.requestPermission).toHaveBeenCalledOnce()
-    expect(browser.subscribe).toHaveBeenCalledWith(keyBytes(key))
+    expect(browser.subscribe).toHaveBeenCalledWith(keyBytes(sitePoint))
     expect(api.subscribe).toHaveBeenCalledWith({
       endpoint,
       expirationTime: null,
@@ -231,7 +231,7 @@ describe('what a push shows', () => {
   })
 
   it('turns the key into its 65 bytes', () => {
-    const bytes = keyBytes(key)
+    const bytes = keyBytes(sitePoint)
     expect(bytes).toHaveLength(65)
     expect(bytes[0]).toBe(4)
   })

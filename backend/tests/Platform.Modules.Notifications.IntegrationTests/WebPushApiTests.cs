@@ -154,7 +154,8 @@ public sealed class WebPushOffApiTests(NotificationsApi api) : IClassFixture<Not
         {
             Content = JsonContent.Create(new
             {
-                endpoint = "https://push.example.test/send/1", keys = new { p256dh = "key", auth = "auth" },
+                endpoint = "https://push.example.test/send/1",
+                keys = new { p256dh = "key", auth = "auth" },
             }),
         };
         request.As(Guid.CreateVersion7().ToString("D"));

@@ -1493,6 +1493,19 @@
   (`RealtimeChannel.onReconnect`); рост объявляется живой областью «Новое уведомление. Непрочитанных: N». Фейковый
   API шлёт событие вкладкам адреса и даёт `POST /__notification-arrival`. Не сделано: новые строки в уже открытом
   списке появляются только при следующем открытии.
+- Браузерные push (E12-06, #189, [ADR-0200](adr/0200-web-push.md), FR-NOTIFY): таблица
+  `notifications.push_subscriptions` (браузер — одна строка, переходит к аккаунту, сохранившему её последним; удаляется
+  с аккаунтом). API: `GET /api/v1/notifications/push/key` (404 при выключенном push), `POST
+  /api/v1/notifications/me/push-subscriptions` и `…/remove`, `GET /api/v1/notifications/me/{id}` (одно уведомление
+  получателя). Воркеры: `NotificationsArrivedPushConsumer` по `NotificationsArrived` (теперь с `NotificationIds`)
+  шлёт каждому получателю push `{"id": …}` о самом новом уведомлении во все его браузеры; 404/410 — подписка
+  удаляется, иной сбой — только журнал. `IWebPushSender`: `VapidWebPushSender` (Lib.Net.Http.WebPush) и
+  `FakeWebPushSender`; `Notifications:WebPush:Provider` — `Off` по умолчанию, `Fake` в Development и тестах, `Vapid` с
+  ключами владельца. Сайт: блок «Push-уведомления» над лентой `/notifications` (`PushToggle`,
+  `usePushSubscription`) — разрешение, регистрация `/push-sw.js` и подписка только по «Включить», «Выключить»
+  снимает; service worker (`utils/push-worker.ts`, маршрут `server/routes/push-sw.js.ts`) берёт заголовок, текст и
+  адрес у `/bff/push/notifications/<id>` (как строка ленты; иначе «Новое уведомление» и `/notifications`) и открывает
+  адрес по нажатию. Не сделано: галочки каналов по типам (#202).
 - «Моя лента» (E08-04, #80, [ADR-0089](adr/0089-my-feed.md), FR-FEED): `GET /api/v1/feeds/my` только вошедшему —
   опубликованные посты блогов и тем из `IBlogSubscriptions` и все посты владельцев личных блогов подписки, по дате,
   курсор «Свежего». Исключения читателя — `Posts.Contracts.IFeedExclusionSource` (скрытые посты, блоги и темы,
