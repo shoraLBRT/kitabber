@@ -238,6 +238,32 @@ public sealed class NotificationApiTests(NotificationsApi api) : IClassFixture<N
     }
 
     // Likes of a post from as many people, a minute apart from `fromMinute` on, the oldest first.
+    // E12-06 (ADR-0200): a push opens one notification; it is read alone, with the person who acted, and only by its
+    // recipient.
+    [Fact]
+    public async Task OneNotificationIsReadAloneByItsRecipient()
+    {
+        await NameBlogAsync(_boris, "Борис");
+        var saved = await SaveAsync(_anna, 2);
+        using var client = api.CreateClient();
+
+        using var own = await SendAsync(client, HttpMethod.Get, $"{_feed}/{saved[0].Id}", _anna);
+        using var foreign = await SendAsync(client, HttpMethod.Get, $"{_feed}/{saved[0].Id}", _boris);
+        using var missing = await SendAsync(client, HttpMethod.Get, $"{_feed}/{Guid.CreateVersion7()}", _anna);
+        using var guest = await SendAsync(client, HttpMethod.Get, $"{_feed}/{saved[0].Id}", null);
+
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        var row = await own.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(saved[0].Id, row.GetProperty("id").GetGuid());
+        Assert.Equal("comment_reply", row.GetProperty("type").GetString());
+        Assert.Equal(saved[0].CommentId, row.GetProperty("commentId").GetGuid());
+        Assert.Equal("Борис", row.GetProperty("actor").GetProperty("name").GetString());
+        Assert.False(row.GetProperty("read").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+    }
+
     private async Task<List<Notification>> SaveLikesAsync(Guid recipient, Guid post, int count, int fromMinute)
     {
         var start = api.Time.GetUtcNow();

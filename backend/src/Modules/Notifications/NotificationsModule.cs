@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Http;
 using Platform.Messaging;
+using Platform.Modules.Notifications.Push;
 using Platform.Persistence;
 using Platform.Realtime;
 
@@ -13,7 +14,7 @@ namespace Platform.Modules.Notifications;
 /// The Notifications module in the workers host (ADR-0092): its consumers turn the events of Comments, Reactions and
 /// Blogs into notifications and keep them in the schema <c>notifications</c>. In the API host it gives the feed and the
 /// counter of the unread ones (E12-02, ADR-0093) and tells the reader's open pages that it changed (E12-04, ADR-0123);
-/// the delivery by push and by mail comes with E12-06 and E12-07.
+/// browser push goes to the browsers the person subscribed (E12-06, ADR-0200); the delivery by mail comes with E12-07.
 /// </summary>
 public static class NotificationsModule
 {
@@ -27,6 +28,8 @@ public static class NotificationsModule
         builder.Services.AddModuleDbContext<NotificationsDbContext>(
             builder.Configuration.GetConnectionString(ConnectionStringName)!);
         builder.Services.AddApiEndpoints<NotificationEndpoints>();
+        builder.Services.AddApiEndpoints<PushEndpoints>();
+        builder.Services.AddSingleton(WebPushSettings.Read(builder.Configuration));
         return builder;
     }
 
@@ -41,7 +44,27 @@ public static class NotificationsModule
         services.AddModuleDbContext<NotificationsDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
         services.AddScoped<NotificationWriter>();
         services.AddPlatformRealtimePublisher(configuration);
+        services.AddWebPush(configuration);
         return services;
+    }
+
+    /// <summary>
+    /// The sender of browser push (ADR-0200): the browsers' push services with the VAPID keys, or the fake — which also
+    /// stands while push is off, when the consumer sends nothing.
+    /// </summary>
+    private static void AddWebPush(this IServiceCollection services, IConfiguration configuration)
+    {
+        var settings = WebPushSettings.Read(configuration);
+        services.AddSingleton(settings);
+        if (settings.Provider == WebPushProvider.Vapid)
+        {
+            services.AddHttpClient<IWebPushSender, VapidWebPushSender>(http => http.Timeout = TimeSpan.FromSeconds(15));
+        }
+        else
+        {
+            services.AddSingleton<FakeWebPushSender>();
+            services.AddSingleton<IWebPushSender>(sp => sp.GetRequiredService<FakeWebPushSender>());
+        }
     }
 
     /// <summary>
@@ -71,6 +94,7 @@ public static class NotificationsModule
         bus.AddConsumer<TopicAdministeredNotificationsConsumer, TopicAdministeredNotificationsConsumerDefinition>();
         bus.AddConsumer<AccountDeletedNotificationsConsumer, AccountDeletedNotificationsConsumerDefinition>();
         bus.AddConsumer<NotificationsArrivedRealtimeConsumer>();
+        bus.AddConsumer<NotificationsArrivedPushConsumer>();
         bus.AddEntityFrameworkOutbox<NotificationsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

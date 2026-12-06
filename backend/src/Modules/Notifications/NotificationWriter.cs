@@ -18,10 +18,30 @@ public sealed class NotificationWriter(
     TimeProvider time)
 {
     /// <summary>Adds what is not left out and gives the accounts that got a new notification, each once.</summary>
-    public async Task<IReadOnlyList<Guid>> AddAsync(IReadOnlyList<NotificationDraft> drafts, CancellationToken ct)
+    public async Task<IReadOnlyList<Guid>> AddAsync(IReadOnlyList<NotificationDraft> drafts, CancellationToken ct) =>
+        (await AddNotificationsAsync(drafts, ct)).Recipients;
+
+    /// <summary>
+    /// Adds the drafts inside a consumer and, when anyone got a new notification, publishes
+    /// <see cref="NotificationsArrived"/> through the consumer's outbox: it leaves with the rows' commit (ADR-0123) and
+    /// names the notifications added, for the push (E12-06, ADR-0200).
+    /// </summary>
+    public async Task AddAndAnnounceAsync(ConsumeContext context, IReadOnlyList<NotificationDraft> drafts)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var (recipients, ids) = await AddNotificationsAsync(drafts, context.CancellationToken);
+        if (recipients.Count > 0)
+        {
+            await context.Publish(new NotificationsArrived(recipients, ids), context.CancellationToken);
+        }
+    }
+
+    private async Task<(List<Guid> Recipients, List<Guid> Ids)> AddNotificationsAsync(
+        IReadOnlyList<NotificationDraft> drafts, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(drafts);
         var added = new List<Guid>();
+        var ids = new List<Guid>();
         foreach (var draft in drafts)
         {
             if (await SuppressedAsync(draft, ct))
@@ -36,9 +56,11 @@ public sealed class NotificationWriter(
                 continue;
             }
 
+            var id = Guid.CreateVersion7(time.GetUtcNow());
+            ids.Add(id);
             db.Notifications.Add(new Notification
             {
-                Id = Guid.CreateVersion7(time.GetUtcNow()),
+                Id = id,
                 RecipientAccountId = draft.RecipientAccountId,
                 Type = draft.Type,
                 ActorAccountId = draft.ActorAccountId,
@@ -60,21 +82,7 @@ public sealed class NotificationWriter(
             }
         }
 
-        return added;
-    }
-
-    /// <summary>
-    /// Adds the drafts inside a consumer and, when anyone got a new notification, publishes
-    /// <see cref="NotificationsArrived"/> through the consumer's outbox: it leaves with the rows' commit (ADR-0123).
-    /// </summary>
-    public async Task AddAndAnnounceAsync(ConsumeContext context, IReadOnlyList<NotificationDraft> drafts)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        var recipients = await AddAsync(drafts, context.CancellationToken);
-        if (recipients.Count > 0)
-        {
-            await context.Publish(new NotificationsArrived(recipients), context.CancellationToken);
-        }
+        return (added, ids);
     }
 
     private async Task<bool> SuppressedAsync(NotificationDraft draft, CancellationToken ct)

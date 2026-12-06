@@ -27,7 +27,7 @@ public static class ApiSettings
         .. ObservabilitySettings.All, .. CacheSettings.All, .. RateLimitingSettings.All, .. IdentitySettings.All,
         .. MessagingSettings.All, .. MediaSettings.All, .. CommentsSettings.All, .. PostsSettings.All, .. PollsSettings.All,
         .. BlogsSettings.All, .. AntispamSettings.All, .. SearchModule.ApiSettings,
-        .. Platform.Modules.Reactions.KarmaSettings.All,
+        .. Platform.Modules.Reactions.KarmaSettings.All, .. Platform.Modules.Notifications.Push.WebPushSettings.All,
     ];
 
     /// <summary>

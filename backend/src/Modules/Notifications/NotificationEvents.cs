@@ -10,7 +10,12 @@ namespace Platform.Modules.Notifications;
 /// tells the recipients' open pages. Internal to the module: no other module consumes it.
 /// </summary>
 /// <param name="RecipientAccountIds">The accounts that got at least one new notification, each once.</param>
-public sealed record NotificationsArrived(IReadOnlyList<Guid> RecipientAccountIds);
+/// <param name="NotificationIds">
+/// The notifications added (E12-06): the push goes out for the newest of each recipient; <c>null</c> in a message
+/// published before E12-06, which sends no push.
+/// </param>
+public sealed record NotificationsArrived(
+    IReadOnlyList<Guid> RecipientAccountIds, IReadOnlyList<Guid>? NotificationIds = null);
 
 /// <summary>
 /// The realtime event <c>notifications.changed</c> in the topic <c>account:&lt;id&gt;</c> (E12-04, ADR-0123): the

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Messaging;
+using Platform.Modules.Notifications.Push;
 using Platform.Persistence;
 
 namespace Platform.Modules.Notifications;
@@ -51,6 +52,9 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
 
     public DbSet<Notification> Notifications => Set<Notification>();
 
+    /// <summary>The browsers that take push (E12-06, ADR-0200).</summary>
+    public DbSet<WebPushSubscription> PushSubscriptions => Set<WebPushSubscription>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -77,6 +81,17 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             notification.HasIndex(n => new { n.RecipientAccountId, n.GroupKey, n.CreatedAt })
                 .HasDatabaseName(GroupIndex);
             notification.HasIndex(n => n.ActorAccountId);
+        });
+        modelBuilder.Entity<WebPushSubscription>(browser =>
+        {
+            browser.ToTable("push_subscriptions");
+            browser.HasKey(s => s.Id);
+            browser.Property(s => s.Id).ValueGeneratedNever();
+            browser.Property(s => s.Endpoint).HasMaxLength(WebPushSubscription.EndpointMaxLength);
+            browser.Property(s => s.P256dh).HasMaxLength(WebPushSubscription.KeyMaxLength);
+            browser.Property(s => s.Auth).HasMaxLength(WebPushSubscription.KeyMaxLength);
+            browser.HasIndex(s => s.Endpoint).IsUnique();
+            browser.HasIndex(s => s.AccountId);
         });
     }
 }

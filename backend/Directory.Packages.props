@@ -75,6 +75,11 @@
         <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.1" />
     </ItemGroup>
 
+    <!-- Browser push: the message encrypted for the browser and signed with the VAPID keys, MIT (ADR-0200). -->
+    <ItemGroup>
+        <PackageVersion Include="Lib.Net.Http.WebPush" Version="3.3.1" />
+    </ItemGroup>
+
     <!-- Tests: xUnit v3 through VSTest, Testcontainers, Respawn and a fake clock (ADR-0008). -->
     <ItemGroup>
         <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
