@@ -79,6 +79,7 @@ describe('DialogList', () => {
     expect(rows(w)[0]!.get('[data-testid="dialog-unread"]').text()).toBe('2')
     expect(rows(w)[0]!.text()).toContain('2 непрочитанных')
     expect(rows(w)[0]!.classes()).toContain('dialogs__item--unread')
+    expect(rows(w)[0]!.get('[data-testid="dialog-link"]').attributes('href')).toBe(`/messages/${boris.id}`)
     expect(rows(w)[1]!.text()).toContain('@gleb')
     expect(rows(w)[1]!.get('[data-testid="dialog-preview"]').text()).toBe('Вы: Сообщение 3')
     expect(rows(w)[1]!.find('[data-testid="dialog-unread"]').exists()).toBe(false)

@@ -3,8 +3,8 @@
 // person's avatar and name, the start of the last message («Вы: » before the person's own) and its time, and the number
 // of the unread messages; a row with unread ones has the subtle background. The next page comes with «Показать ещё», by
 // the cursor of the page before. States: a skeleton of five rows, «Диалогов пока нет», a failure with «Повторить». The
-// calls come in as `api` (api/messages.ts), so the list is tested without a server. Opening a dialog comes with its
-// screen (#192).
+// calls come in as `api` (api/messages.ts), so the list is tested without a server. A row opens the dialog's screen
+// at /messages/{id} (E13-03).
 import { computed, onMounted, ref } from 'vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -108,28 +108,30 @@ const hasMore = computed(() => cursor.value !== null)
           data-testid="dialog"
           :data-unread="item.unread"
         >
-          <UiAvatar :name="peerName(item)" :sources="item.peer.avatarSources" decorative />
-          <span class="dialogs__body">
-            <span class="dialogs__head">
-              <strong class="dialogs__name">{{ peerName(item) }}</strong>
-              <time class="dialogs__time" :datetime="item.lastMessageAt">{{
-                timeFormat.format(new Date(item.lastMessageAt))
-              }}</time>
+          <NuxtLink :to="`/messages/${item.id}`" class="dialogs__link" data-testid="dialog-link">
+            <UiAvatar :name="peerName(item)" :sources="item.peer.avatarSources" decorative />
+            <span class="dialogs__body">
+              <span class="dialogs__head">
+                <strong class="dialogs__name">{{ peerName(item) }}</strong>
+                <time class="dialogs__time" :datetime="item.lastMessageAt">{{
+                  timeFormat.format(new Date(item.lastMessageAt))
+                }}</time>
+              </span>
+              <span class="dialogs__head">
+                <span class="dialogs__preview" data-testid="dialog-preview">{{ previewText(item) }}</span>
+                <span
+                  v-if="item.unread > 0"
+                  class="dialogs__badge"
+                  aria-hidden="true"
+                  data-testid="dialog-unread"
+                  >{{ badgeText(item.unread) }}</span
+                >
+                <span v-if="item.unread > 0" class="visually-hidden">{{
+                  t('messages.unread', { count: item.unread })
+                }}</span>
+              </span>
             </span>
-            <span class="dialogs__head">
-              <span class="dialogs__preview" data-testid="dialog-preview">{{ previewText(item) }}</span>
-              <span
-                v-if="item.unread > 0"
-                class="dialogs__badge"
-                aria-hidden="true"
-                data-testid="dialog-unread"
-                >{{ badgeText(item.unread) }}</span
-              >
-              <span v-if="item.unread > 0" class="visually-hidden">{{
-                t('messages.unread', { count: item.unread })
-              }}</span>
-            </span>
-          </span>
+          </NuxtLink>
         </li>
       </ul>
       <div v-if="hasMore || moreFailed" class="dialogs__more">
@@ -158,13 +160,27 @@ const hasMore = computed(() => cursor.value !== null)
 }
 
 .dialogs__item {
+  border-bottom: var(--size-border) solid var(--color-border);
+}
+
+.dialogs__link {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   box-sizing: border-box;
   min-height: var(--size-touch);
   padding: var(--space-3) var(--space-5);
-  border-bottom: var(--size-border) solid var(--color-border);
+  color: inherit;
+  text-decoration: none;
+}
+
+.dialogs__link:hover {
+  background: var(--color-surface-subtle);
+}
+
+.dialogs__link:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--size-focus-ring));
 }
 
 .dialogs__item--unread {
