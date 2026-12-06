@@ -74,6 +74,10 @@ namespace Platform.Modules.Messages.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
                     b.Property<Guid>("DialogId")
                         .HasColumnType("uuid")
                         .HasColumnName("dialog_id");
@@ -94,6 +98,11 @@ namespace Platform.Modules.Messages.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_messages");
+
+                    b.HasIndex("SenderAccountId", "ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_messages_sender_account_id_client_id")
+                        .HasFilter("client_id IS NOT NULL");
 
                     b.HasIndex("DialogId", "SentAt", "Id")
                         .HasDatabaseName("ix_messages_dialog_id_sent_at_id");

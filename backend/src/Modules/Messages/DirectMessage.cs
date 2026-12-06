@@ -17,4 +17,10 @@ public sealed class DirectMessage
     public required string Text { get; init; }
 
     public required DateTimeOffset SentAt { get; init; }
+
+    /// <summary>
+    /// The key the sender's page gave the message (ADR-0203): a repeated send with the same key returns this message
+    /// instead of adding another. Unique per sender; <c>null</c> when the page gave none.
+    /// </summary>
+    public Guid? ClientId { get; init; }
 }
