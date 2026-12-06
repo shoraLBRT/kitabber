@@ -31,7 +31,13 @@ function fakeAccount(feeds: Partial<FeedPreferences> = {}, options: { load?: boo
   const saved: FeedPreferences[] = []
   const api: Pick<PreferencesApi, 'load' | 'saveFeeds'> = {
     load: vi.fn(async (): Promise<Preferences | null> =>
-      options.load === false ? null : { general: { theme: 'system' }, feeds: { ...defaults, ...feeds } },
+      options.load === false
+        ? null
+        : {
+            general: { theme: 'system' },
+            feeds: { ...defaults, ...feeds },
+            messages: { incoming: 'everyone' },
+          },
     ),
     saveFeeds: vi.fn(async (value: FeedPreferences) => {
       if (options.save === false) return false
@@ -151,6 +157,7 @@ describe('FeedSettingsForm', () => {
     vi.mocked(api.load).mockResolvedValueOnce({
       general: { theme: 'system' },
       feeds: { ...defaults, homeFeed: 'fresh' },
+      messages: { incoming: 'everyone' },
     })
     await wrapper.get('button').trigger('click')
     await flushPromises()
@@ -163,6 +170,7 @@ describe('homeFeedPath', () => {
   const of = (homeFeed: string): Preferences => ({
     general: { theme: 'system' },
     feeds: { ...defaults, homeFeed },
+    messages: { incoming: 'everyone' },
   })
 
   it('sends «Свежее» and «Моя лента» to their feeds and keeps «Популярное» on the home page', () => {

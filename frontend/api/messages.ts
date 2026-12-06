@@ -104,7 +104,23 @@ export const messageSentType = 'messages.sent'
 export const dialogReadType = 'dialogs.read'
 
 /** A message on the screen: one the API keeps, or the person's own that is still being sent or failed to send. */
-export type ChatMessage = DirectMessage & { state?: 'sending' | 'failed' }
+export type ChatMessage = DirectMessage & { state?: 'sending' | 'failed' | 'refused' }
+
+/** Why the recipient did not let a message in (E13-08, ADR-0204): sending it again changes nothing. */
+export type SendRefusal = 'blocked' | 'closed' | 'subscriptionsOnly'
+
+const refusals: Record<string, SendRefusal> = {
+  'messages.recipient_blocked': 'blocked',
+  'messages.recipient_closed': 'closed',
+  'messages.recipient_subscriptions_only': 'subscriptionsOnly',
+}
+
+/** The refusal of a send's answer: a 403 with one of the recipient's codes; `null` for anything else. */
+export function sendRefusal(result: DialogsOutcome): SendRefusal | null {
+  if (result.status !== 403) return null
+  const code = (result.body as { code?: unknown } | null | undefined)?.code
+  return typeof code === 'string' ? (refusals[code] ?? null) : null
+}
 
 /** The person's own message before the API answers: shown at once, keyed by the page's key for it. */
 export function pendingMessage(dialogId: string, text: string, clientId: string, now: Date): ChatMessage {
