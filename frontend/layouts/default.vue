@@ -68,6 +68,7 @@ function onAccount(id: string) {
     :user="user"
     :topics="topics"
     :write-button="route.meta.writeButton !== false"
+    :fullscreen="route.meta.fullscreen === true"
     quick-post
     :offline="!online"
     :restrictions="restrictions"

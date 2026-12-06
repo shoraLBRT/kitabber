@@ -22,6 +22,7 @@
 | Тема | [topic.md](topic.md) | FR-TOPIC, FR-SUB |
 | Комментарии | [comments.md](comments.md) | FR-COMMENT, FR-REACT |
 | Уведомления | [notifications.md](notifications.md) | FR-NOTIFY |
+| Сообщения | [messages.md](messages.md) | FR-MSG |
 | Настройки | [settings.md](settings.md) | FR-AUTH, FR-PROFILE, FR-FEED, FR-NOTIFY, FR-UI |
 
 Каждый файл устроен одинаково: назначение и адреса, раздел «1440 px», раздел «390 px», раздел «Состояния» с

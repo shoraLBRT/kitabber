@@ -11,6 +11,8 @@
 // In the phone shell the header hides while the page is scrolled down and comes back when it is scrolled up (E08-14,
 // useHideOnScroll, ADR-0111); `--shell-header-offset` is how much of the screen it covers, so what sticks under it (the
 // «Показать новые» banner, «К следующему новому», «N новых»; each has the class `shell-sticky`) follows it up. A header holding the keyboard's focus stays.
+// `fullscreen` (E13-10, ADR-0205) gives a page the whole screen of a phone: below 925 px the header, the bottom bar and
+// the floating «Написать» leave, and the page brings its own «назад». From 925 px the shell does not change.
 import { computed, nextTick, ref } from 'vue'
 import { useHideOnScroll } from '../../composables/useHideOnScroll'
 import type { NavItem } from '../../utils/navigation'
@@ -39,6 +41,8 @@ const props = withDefaults(
     offline?: boolean
     /** The bans that hold on the account (E15-05, ADR-0171): the bar above the content; a general one closes «Написать». */
     restrictions?: readonly AccountRestriction[]
+    /** The page takes the whole screen of a phone, without the header and the bottom bar (E13-10, ADR-0205). */
+    fullscreen?: boolean
   }>(),
   {
     user: null,
@@ -48,6 +52,7 @@ const props = withDefaults(
     quickPost: false,
     offline: false,
     restrictions: () => [],
+    fullscreen: false,
   },
 )
 const emit = defineEmits<{ search: []; account: [id: string]; write: [] }>()
@@ -72,7 +77,12 @@ function closeSearch() {
 </script>
 
 <template>
-  <div ref="root" class="shell" :class="{ 'shell--header-hidden': header.hidden.value }" data-testid="shell">
+  <div
+    ref="root"
+    class="shell"
+    :class="{ 'shell--header-hidden': header.hidden.value, 'shell--fullscreen': fullscreen }"
+    data-testid="shell"
+  >
     <a href="#content" class="shell__skip">{{ t('shell.skipToContent') }}</a>
     <ShellHeader
       class="shell__header"
@@ -100,7 +110,7 @@ function closeSearch() {
       </div>
     </div>
     <slot v-if="searchOpen" name="search" :close="closeSearch" />
-    <slot name="mobile">
+    <slot v-if="!fullscreen" name="mobile">
       <ShellWriteButton v-if="writeButton" :quick="quickPost" :locked="writeLocked" @write="emit('write')" />
       <ShellTabBar :current-path="currentPath" :counts="counts" />
     </slot>
@@ -195,6 +205,22 @@ function closeSearch() {
 
   .shell--header-hidden:not(:has(.shell__header :focus-visible)) .shell__header {
     transform: translateY(-100%);
+  }
+
+  /*
+   * A full-screen page of a phone (E13-10, ADR-0205): no header, no bottom bar; the page keeps clear of the notch and
+   * of the home indicator only.
+   */
+  .shell--fullscreen {
+    --shell-header-offset: env(safe-area-inset-top);
+  }
+
+  .shell--fullscreen .shell__header {
+    display: none;
+  }
+
+  .shell.shell--fullscreen .shell__body {
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
   }
 }
 
