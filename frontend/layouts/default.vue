@@ -10,6 +10,7 @@ import ShellAside from '~/components/shell/ShellAside.vue'
 import PopularCommentList from '~/components/comments/PopularCommentList.vue'
 import { asideQuery } from '~/composables/useMediaQuery'
 import { useNotificationChanges } from '~/composables/useUnreadNotifications'
+import { useMessageChanges } from '~/composables/useUnreadMessages'
 import PostToc from '~/components/post/PostToc.vue'
 import { goToHeading, postTocKey, type PostTocSlot } from '~/utils/post-toc'
 import { t } from '~/i18n'
@@ -34,8 +35,9 @@ useNotificationChanges(async () => {
   await refreshUnread()
   arrived.value = unread.value > before ? t('notifications.arrived', { count: unread.value }) : ''
 })
-// The counter of «Сообщения» in the left menu and on the phone's tab (E13-02, ADR-0202).
+// The counter of «Сообщения» in the left menu and on the phone's tab (E13-02, ADR-0202), live (E13-03, ADR-0203).
 const { unread: unreadMessages } = useUnreadMessages()
+useMessageChanges()
 const counts = computed(() => ({ notifications: unread.value, messages: unreadMessages.value }))
 // The bans of the account (E15-05, ADR-0171): the bar «Аккаунт ограничен до …» and the closed «Написать».
 const { restrictions } = useAccountRestrictions()

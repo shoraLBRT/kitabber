@@ -3908,6 +3908,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             lastMessageAt: string;
+            peer: components["schemas"]["DialogPeerView"];
         };
         DraftView: {
             /** Format: uuid */
@@ -4216,6 +4217,8 @@ export interface components {
         };
         MessageInput: {
             text: null | string;
+            /** Format: uuid */
+            clientId?: null | string;
         };
         MessageView: {
             /** Format: uuid */
@@ -4227,6 +4230,8 @@ export interface components {
             text: string;
             /** Format: date-time */
             sentAt: string;
+            /** Format: uuid */
+            clientId: null | string;
         };
         MetricsDayView: {
             /** Format: date */
@@ -15784,6 +15789,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageView"];
+                };
+            };
             /** @description Created */
             201: {
                 headers: {
@@ -15822,6 +15836,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15938,6 +15961,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageView"];
+                };
+            };
             /** @description Created */
             201: {
                 headers: {
@@ -15976,6 +16008,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

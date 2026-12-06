@@ -2,7 +2,8 @@
 // a cursor, each row with the other person, the start of the last message and the number of the unread ones; and the
 // number of all the unread messages for the counter of «Сообщения» in the menu. The calls need the person's access
 // token, which only the site's server holds (ADR-0018), so the browser goes through /bff/dialogs
-// (server/routes/bff/dialogs*.ts).
+// (server/routes/bff/dialogs*.ts). The dialog screen (E13-03, ADR-0203) reads a dialog and its messages, sends with a
+// key that makes a repeated send harmless, and marks the dialog read.
 import type { ApiClient } from './client'
 import { outcome, type RegistrationOutcome } from './registration'
 import type { components } from './schema'
@@ -27,12 +28,30 @@ export function ownDialogs(client: ApiClient) {
     load: (cursor?: string | null) =>
       outcome(() => client.GET('/api/v1/dialogs', { params: { query: cursor ? { cursor } : {} } })),
     unread: () => outcome(() => client.GET('/api/v1/dialogs/unread')),
+    dialog: (id: string) => outcome(() => client.GET('/api/v1/dialogs/{id}', { params: { path: { id } } })),
+    messages: (id: string, cursor?: string | null) =>
+      outcome(() =>
+        client.GET('/api/v1/dialogs/{id}/messages', {
+          params: { path: { id }, query: cursor ? { cursor } : {} },
+        }),
+      ),
+    send: (id: string, text: string, clientId: string | null) =>
+      outcome(() =>
+        client.POST('/api/v1/dialogs/{id}/messages', { params: { path: { id } }, body: { text, clientId } }),
+      ),
+    markRead: (id: string) =>
+      outcome(() => client.POST('/api/v1/dialogs/{id}/read', { params: { path: { id } } })),
   }
 }
 
-async function bff(path: string, query: Record<string, string> = {}): Promise<DialogsOutcome> {
+async function bff(
+  path: string,
+  query: Record<string, string> = {},
+  method: 'GET' | 'POST' = 'GET',
+  body?: Record<string, unknown>,
+): Promise<DialogsOutcome> {
   try {
-    const response = await $fetch.raw(path, { method: 'GET', ignoreResponseError: true, query })
+    const response = await $fetch.raw(path, { method, ignoreResponseError: true, query, body })
     return { status: response.status, body: response._data }
   } catch {
     return { status: 0 }
@@ -45,6 +64,103 @@ export function dialogsApi(): DialogsApi {
     load: (cursor) => bff('/bff/dialogs', cursor ? { cursor } : {}),
     unread: () => bff('/bff/dialogs/unread'),
   }
+}
+
+/** A dialog as its screen shows it: the other person in the header (E13-03). */
+export type DialogInfo = components['schemas']['DialogView']
+
+/** A message as the API gives it. */
+export type DirectMessage = components['schemas']['MessageView']
+
+/** A page of a dialog's messages, newest first. */
+export type MessagePage = components['schemas']['CursorPageOfMessageView']
+
+/** The calls of the dialog screen (E13-03, ADR-0203). */
+export interface DialogApi {
+  dialog(id: string): Promise<DialogsOutcome>
+  messages(id: string, cursor?: string | null): Promise<DialogsOutcome>
+  send(id: string, text: string, clientId: string): Promise<DialogsOutcome>
+  markRead(id: string): Promise<DialogsOutcome>
+}
+
+/** The dialog screen's calls as the browser makes them, through /bff/dialogs/{id} (server/routes/bff/dialogs/). */
+export function dialogApi(): DialogApi {
+  const base = (id: string) => `/bff/dialogs/${encodeURIComponent(id)}`
+  return {
+    dialog: (id) => bff(base(id)),
+    messages: (id, cursor) => bff(`${base(id)}/messages`, cursor ? { cursor } : {}),
+    send: (id, text, clientId) => bff(`${base(id)}/messages`, {}, 'POST', { text, clientId }),
+    markRead: (id) => bff(`${base(id)}/read`, {}, 'POST'),
+  }
+}
+
+/** The longest message, in characters (FR-MSG; DirectMessage.TextMaxLength in the API). */
+export const messageMaxLength = 4000
+
+/** The realtime event of a new message in the own account's topic (ADR-0203); its data is a `DirectMessage`. */
+export const messageSentType = 'messages.sent'
+
+/** The realtime event of a dialog read in another tab (ADR-0203): `{ dialogId, unread, dialogs }`. */
+export const dialogReadType = 'dialogs.read'
+
+/** A message on the screen: one the API keeps, or the person's own that is still being sent or failed to send. */
+export type ChatMessage = DirectMessage & { state?: 'sending' | 'failed' }
+
+/** The person's own message before the API answers: shown at once, keyed by the page's key for it. */
+export function pendingMessage(dialogId: string, text: string, clientId: string, now: Date): ChatMessage {
+  return {
+    id: `pending:${clientId}`,
+    dialogId,
+    senderAccountId: '',
+    text,
+    sentAt: now.toISOString(),
+    clientId,
+    state: 'sending',
+  }
+}
+
+/**
+ * The messages shown with `incoming` ones added: oldest first, each once — a message that came both by the API's
+ * answer and by the realtime event, or a page read again after a reconnect, is shown once, and a pending message is
+ * replaced by the kept one with its key. Pending messages stay at the end, in the order they were written.
+ */
+export function mergeMessages(
+  shown: readonly ChatMessage[],
+  incoming: readonly DirectMessage[],
+): ChatMessage[] {
+  const ids = new Set(incoming.map((m) => m.id))
+  const keys = new Set(incoming.flatMap((m) => (m.clientId ? [m.clientId] : [])))
+  const kept = shown.filter((m) => !ids.has(m.id) && !(m.state && m.clientId && keys.has(m.clientId)))
+  const confirmed = [...kept.filter((m) => !m.state), ...incoming].sort(
+    (a, b) => a.sentAt.localeCompare(b.sentAt) || a.id.localeCompare(b.id),
+  )
+  return [...confirmed, ...kept.filter((m) => m.state)]
+}
+
+/** An answer worth sending again with the same key: no answer (the network), a timeout, a throttle or a server error. */
+export function retryableSend(status: number): boolean {
+  return status === 0 || status === 408 || status === 429 || status >= 500
+}
+
+/** The waits before each new try of a send whose answer was lost: about fifteen seconds in all. */
+export const sendRetryDelays = [1_000, 2_000, 4_000, 8_000]
+
+/**
+ * Sends a message, and sends it again with the same key while the answer is lost (ADR-0203): the API keeps it once
+ * however many tries reach it. Gives the last answer: the kept message, the API's refusal, or the last failure.
+ */
+export async function sendWithRetry(
+  call: () => Promise<DialogsOutcome>,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  delays: readonly number[] = sendRetryDelays,
+): Promise<DialogsOutcome> {
+  let result = await call()
+  for (const delay of delays) {
+    if (!retryableSend(result.status)) return result
+    await wait(delay)
+    result = await call()
+  }
+  return result
 }
 
 /** The number of the unread messages of an answer of `unread`; `null` when the call failed. */

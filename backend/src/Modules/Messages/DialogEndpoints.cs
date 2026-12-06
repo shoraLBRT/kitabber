@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Platform.Http;
 using Platform.Http.Pagination;
@@ -10,6 +11,7 @@ using Platform.Http.Problems;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Identity.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Realtime;
 
 namespace Platform.Modules.Messages;
 
@@ -51,7 +53,9 @@ public sealed record DialogCursor(DateTimeOffset LastMessageAt, Guid Id);
 /// <param name="PeerAccountId">The other participant.</param>
 /// <param name="CreatedAt">When the first message made it.</param>
 /// <param name="LastMessageAt">When its latest message was sent.</param>
-public sealed record DialogView(Guid Id, Guid PeerAccountId, DateTimeOffset CreatedAt, DateTimeOffset LastMessageAt);
+/// <param name="Peer">The other participant as the dialog's header shows them (E13-03).</param>
+public sealed record DialogView(
+    Guid Id, Guid PeerAccountId, DateTimeOffset CreatedAt, DateTimeOffset LastMessageAt, DialogPeerView Peer);
 
 /// <summary>A message of a dialog (ADR-0201).</summary>
 /// <param name="Id">The message.</param>
@@ -59,11 +63,17 @@ public sealed record DialogView(Guid Id, Guid PeerAccountId, DateTimeOffset Crea
 /// <param name="SenderAccountId">Who sent it.</param>
 /// <param name="Text">The text, lines ended by <c>\n</c>.</param>
 /// <param name="SentAt">When it was sent.</param>
-public sealed record MessageView(Guid Id, Guid DialogId, Guid SenderAccountId, string Text, DateTimeOffset SentAt);
+/// <param name="ClientId">The key the sender's page gave it (ADR-0203); <c>null</c> without one.</param>
+public sealed record MessageView(
+    Guid Id, Guid DialogId, Guid SenderAccountId, string Text, DateTimeOffset SentAt, Guid? ClientId);
 
 /// <summary>A new message.</summary>
 /// <param name="Text">From 1 to <see cref="DirectMessage.TextMaxLength"/> characters, not counting the space around it.</param>
-public sealed record MessageInput(string? Text);
+/// <param name="ClientId">
+/// A key the page makes once per message and repeats when it sends it again after a network failure (ADR-0203): a send
+/// with a key the sender already used returns that message (<c>200</c>) instead of adding another.
+/// </param>
+public sealed record MessageInput(string? Text, Guid? ClientId = null);
 
 /// <summary>The position of a message in its dialog, newest first.</summary>
 public sealed record MessageCursor(DateTimeOffset SentAt, Guid Id);
@@ -81,6 +91,9 @@ public sealed class DialogEndpoints : IApiEndpoints
 
     /// <summary>The problem code of a recipient that is not an active account.</summary>
     public const string RecipientNotFoundCode = "messages.recipient_not_found";
+
+    /// <summary>The problem code of a message key the sender already used in another dialog.</summary>
+    public const string ClientIdReusedCode = "messages.client_id_reused";
 
     /// <summary>The most characters of the latest message a row of the list carries.</summary>
     public const int PreviewLength = 200;
@@ -115,10 +128,12 @@ public sealed class DialogEndpoints : IApiEndpoints
         dialogs.MapPost("/with/{accountId:guid}/messages", SendToAccountAsync)
             .RequiresUnrestrictedAccount(AccountWrite.Messages)
             .Produces<MessageView>(StatusCodes.Status201Created)
+            .Produces<MessageView>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("SendMessageToAccount")
             .WithSummary("Sends a message to an account, making the dialog of the pair with the first one");
         dialogs.MapGet("/{id:guid}", GetAsync)
@@ -137,10 +152,12 @@ public sealed class DialogEndpoints : IApiEndpoints
         dialogs.MapPost("/{id:guid}/messages", SendToDialogAsync)
             .RequiresUnrestrictedAccount(AccountWrite.Messages)
             .Produces<MessageView>(StatusCodes.Status201Created)
+            .Produces<MessageView>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("SendMessageToDialog")
             .WithSummary("Sends a message to a dialog of the signed-in account");
     }
@@ -164,6 +181,11 @@ public sealed class DialogEndpoints : IApiEndpoints
             problems["text"] = [$"The message is longer than {DirectMessage.TextMaxLength} characters."];
         }
 
+        if (input.ClientId == Guid.Empty)
+        {
+            problems["clientId"] = ["The message key is empty."];
+        }
+
         if (recipient == sender)
         {
             problems["accountId"] = ["A message cannot be sent to oneself."];
@@ -173,7 +195,7 @@ public sealed class DialogEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> GetWithAsync(
-        Guid accountId, ClaimsPrincipal user, MessagesDbContext db, CancellationToken ct)
+        Guid accountId, ClaimsPrincipal user, MessagesDbContext db, IBlogDirectory blogs, CancellationToken ct)
     {
         if (AccountOf(user) is not { } me)
         {
@@ -183,10 +205,11 @@ public sealed class DialogEndpoints : IApiEndpoints
         var (first, second) = Dialog.Pair(me, accountId);
         var dialog = await db.Dialogs.AsNoTracking()
             .SingleOrDefaultAsync(d => d.FirstAccountId == first && d.SecondAccountId == second, ct);
-        return dialog is null ? NotFound() : TypedResults.Ok(View(dialog, me));
+        return dialog is null ? NotFound() : TypedResults.Ok(await ViewAsync(blogs, dialog, me, ct));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, MessagesDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetAsync(
+        Guid id, ClaimsPrincipal user, MessagesDbContext db, IBlogDirectory blogs, CancellationToken ct)
     {
         if (AccountOf(user) is not { } me)
         {
@@ -194,7 +217,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         }
 
         var dialog = await FindOwnAsync(db, id, me, ct);
-        return dialog is null ? NotFound() : TypedResults.Ok(View(dialog, me));
+        return dialog is null ? NotFound() : TypedResults.Ok(await ViewAsync(blogs, dialog, me, ct));
     }
 
     private static async Task<IResult> ListMessagesAsync(
@@ -229,6 +252,8 @@ public sealed class DialogEndpoints : IApiEndpoints
         MessagesDbContext db,
         IAccountDirectory accounts,
         TimeProvider time,
+        IRealtimePublisher realtime,
+        ILogger<DialogEndpoints> logger,
         CancellationToken ct)
     {
         if (AccountOf(user) is not { } me)
@@ -242,6 +267,16 @@ public sealed class DialogEndpoints : IApiEndpoints
         }
 
         var (first, second) = Dialog.Pair(me, accountId);
+        if (await RepeatedAsync(db, me, input, ct) is { } repeated)
+        {
+            return repeated.DialogId == (await db.Dialogs.AsNoTracking()
+                .Where(d => d.FirstAccountId == first && d.SecondAccountId == second)
+                .Select(d => (Guid?)d.Id)
+                .SingleOrDefaultAsync(ct))
+                ? TypedResults.Ok(View(repeated))
+                : ClientIdReused();
+        }
+
         var dialog = await db.Dialogs
             .SingleOrDefaultAsync(d => d.FirstAccountId == first && d.SecondAccountId == second, ct);
         if (dialog is null)
@@ -278,11 +313,18 @@ public sealed class DialogEndpoints : IApiEndpoints
             }
         }
 
-        return await AppendAsync(db, dialog, me, input, time, ct);
+        return await AppendAsync(db, dialog, me, input, time, realtime, logger, ct);
     }
 
     private static async Task<IResult> SendToDialogAsync(
-        Guid id, MessageInput input, ClaimsPrincipal user, MessagesDbContext db, TimeProvider time, CancellationToken ct)
+        Guid id,
+        MessageInput input,
+        ClaimsPrincipal user,
+        MessagesDbContext db,
+        TimeProvider time,
+        IRealtimePublisher realtime,
+        ILogger<DialogEndpoints> logger,
+        CancellationToken ct)
     {
         if (AccountOf(user) is not { } me)
         {
@@ -300,11 +342,30 @@ public sealed class DialogEndpoints : IApiEndpoints
             return ApiProblems.Validation(problems);
         }
 
-        return await AppendAsync(db, dialog, me, input, time, ct);
+        if (await RepeatedAsync(db, me, input, ct) is { } repeated)
+        {
+            return repeated.DialogId == dialog.Id ? TypedResults.Ok(View(repeated)) : ClientIdReused();
+        }
+
+        return await AppendAsync(db, dialog, me, input, time, realtime, logger, ct);
     }
 
+    // The message the sender already sent with this key, if any: the page sends it again when the answer was lost.
+    private static Task<DirectMessage?> RepeatedAsync(
+        MessagesDbContext db, Guid sender, MessageInput input, CancellationToken ct) =>
+        input.ClientId is { } key
+            ? db.Messages.AsNoTracking().SingleOrDefaultAsync(m => m.SenderAccountId == sender && m.ClientId == key, ct)
+            : Task.FromResult<DirectMessage?>(null);
+
     private static async Task<IResult> AppendAsync(
-        MessagesDbContext db, Dialog dialog, Guid sender, MessageInput input, TimeProvider time, CancellationToken ct)
+        MessagesDbContext db,
+        Dialog dialog,
+        Guid sender,
+        MessageInput input,
+        TimeProvider time,
+        IRealtimePublisher realtime,
+        ILogger logger,
+        CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var message = new DirectMessage
@@ -314,6 +375,7 @@ public sealed class DialogEndpoints : IApiEndpoints
             SenderAccountId = sender,
             Text = Normalize(input.Text!),
             SentAt = now,
+            ClientId = input.ClientId,
         };
         db.Messages.Add(message);
         if (dialog.LastMessageAt < now)
@@ -324,8 +386,25 @@ public sealed class DialogEndpoints : IApiEndpoints
         // Who writes has seen the dialog: nothing before their own message stays unread for them.
         dialog.MarkRead(sender, now);
 
-        await db.SaveChangesAsync(ct);
-        return TypedResults.Created($"/api/v1/dialogs/{dialog.Id:D}/messages", View(message));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (input.ClientId is not null && e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+        })
+        {
+            // The same message was sent twice at once (a retry raced the first try): the first one stands.
+            db.ChangeTracker.Clear();
+            return await RepeatedAsync(db, sender, input, ct) is { } first && first.DialogId == dialog.Id
+                ? TypedResults.Ok(View(first))
+                : ClientIdReused();
+        }
+
+        var view = View(message);
+        await MessageEvents.PublishSentAsync(realtime, logger, dialog, view, ct);
+        return TypedResults.Created($"/api/v1/dialogs/{dialog.Id:D}/messages", view);
     }
 
     /// <summary>The start of a message's text as a row of the list shows it.</summary>
@@ -363,10 +442,7 @@ public sealed class DialogEndpoints : IApiEndpoints
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         var peers = result.Items.Select(d => d.PeerOf(me)).Distinct().ToArray();
-        var cards = (await blogs.CardsAsync([], peers, ct))
-            .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
-            .GroupBy(c => c.OwnerAccountId!.Value)
-            .ToDictionary(g => g.Key, g => g.First());
+        var cards = await PeerCardsAsync(blogs, peers, ct);
 
         var items = result.Items.Select(d => new DialogSummaryView(
                 d.Id,
@@ -391,7 +467,12 @@ public sealed class DialogEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> MarkReadAsync(
-        Guid id, ClaimsPrincipal user, MessagesDbContext db, CancellationToken ct)
+        Guid id,
+        ClaimsPrincipal user,
+        MessagesDbContext db,
+        IRealtimePublisher realtime,
+        ILogger<DialogEndpoints> logger,
+        CancellationToken ct)
     {
         if (AccountOf(user) is not { } me)
         {
@@ -406,7 +487,11 @@ public sealed class DialogEndpoints : IApiEndpoints
 
         dialog.MarkRead(me, dialog.LastMessageAt);
         await db.SaveChangesAsync(ct);
-        return TypedResults.Ok(await UnreadSummaryAsync(db, me, ct));
+        var unread = await UnreadSummaryAsync(db, me, ct);
+        // The account's other tabs update their counter (ADR-0203).
+        await MessageEvents.PublishReadAsync(
+            realtime, logger, me, new DialogReadEvent(dialog.Id, unread.Unread, unread.Dialogs), ct);
+        return TypedResults.Ok(unread);
     }
 
     // The messages of the other participants that came after the account's read mark, in all its dialogs.
@@ -436,11 +521,26 @@ public sealed class DialogEndpoints : IApiEndpoints
         db.Dialogs.AsNoTracking()
             .SingleOrDefaultAsync(d => d.Id == id && (d.FirstAccountId == me || d.SecondAccountId == me), ct);
 
-    private static DialogView View(Dialog dialog, Guid me) =>
-        new(dialog.Id, dialog.PeerOf(me), dialog.CreatedAt, dialog.LastMessageAt);
+    // The personal blogs' cards of these accounts, by account.
+    private static async Task<Dictionary<Guid, BlogCard>> PeerCardsAsync(
+        IBlogDirectory blogs, Guid[] accounts, CancellationToken ct) =>
+        (await blogs.CardsAsync([], accounts, ct))
+            .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
+            .GroupBy(c => c.OwnerAccountId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+
+    private static async Task<DialogView> ViewAsync(IBlogDirectory blogs, Dialog dialog, Guid me, CancellationToken ct)
+    {
+        var peer = dialog.PeerOf(me);
+        var cards = await PeerCardsAsync(blogs, [peer], ct);
+        return new(dialog.Id, peer, dialog.CreatedAt, dialog.LastMessageAt, Peer(peer, cards));
+    }
 
     private static MessageView View(DirectMessage message) =>
-        new(message.Id, message.DialogId, message.SenderAccountId, message.Text, message.SentAt);
+        new(message.Id, message.DialogId, message.SenderAccountId, message.Text, message.SentAt, message.ClientId);
+
+    private static IResult ClientIdReused() =>
+        ApiProblems.Conflict(ClientIdReusedCode, "This message key was already used for another message.");
 
     private static IResult NotFound() =>
         ApiProblems.NotFound(DialogNotFoundCode, "There is no such dialog of the signed-in account.");

@@ -2,10 +2,10 @@
 // «Сообщения» (E13-02, FR-MSG, ADR-0202) at /messages: the list of the person's dialogs in the central column, the
 // screen of the left menu's item and of the phone's «Сообщения» tab, both carrying the unread counter. The list is read
 // in the browser through the site's server (server/routes/bff/dialogs*.ts, ADR-0018). A guest signs in first and comes
-// back here. The dialog screen and the two-pane layout come with #192 and #194.
+// back here. A row opens the dialog at /messages/{id} (E13-03); the two-pane layout comes with #194.
 import DialogList from '~/components/messages/DialogList.vue'
 import { dialogsApi } from '~/api/messages'
-import { t } from '../i18n'
+import { t } from '../../i18n'
 
 useHead({ title: t('nav.messages') })
 

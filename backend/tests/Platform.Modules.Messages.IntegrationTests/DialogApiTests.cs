@@ -1,9 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Modules.Identity;
+using Platform.Realtime;
 using Platform.Testing.Api;
 using Platform.Testing.Containers;
+using Platform.Testing.Realtime;
 
 namespace Platform.Modules.Messages.IntegrationTests;
 
@@ -11,7 +15,15 @@ namespace Platform.Modules.Messages.IntegrationTests;
 public sealed class MessagesApi : IntegrationApiFactory
 {
     public MessagesApi(PostgresFixture postgres, RedisFixture redis)
-        : base(postgres, redis) => WithModule(services => services.AddTestAuthentication());
+        : base(postgres, redis) => WithModule(services =>
+        {
+            services.AddTestAuthentication();
+            services.RemoveAll<IRealtimePublisher>();
+            services.AddSingleton<IRealtimePublisher>(Events);
+        });
+
+    /// <summary>The realtime events the module sent, instead of a hub (E13-03).</summary>
+    public RecordingPublisher Events { get; } = new();
 }
 
 /// <summary>E13-01 (ADR-0201): the rules of a new message and of the pair of a dialog.</summary>

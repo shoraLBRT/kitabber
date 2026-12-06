@@ -696,6 +696,112 @@ function dialogsRoute(request, response, url) {
   const nextCursor = end < list.length ? Buffer.from(String(end)).toString('base64url') : null
   return send(response, 200, { items: list.slice(start, end).map((d) => ({ ...d })), nextCursor })
 }
+// The dialog screen (E13-03, ADR-0203): GET /api/v1/dialogs/{id}, GET …/{id}/messages?cursor= (newest first, twenty to
+// a page), POST …/{id}/messages with `{ text, clientId }` and POST …/{id}/read, on the dialogs above. A message sent
+// again with a key already used returns the first one (200), as the API does. Every new message and every read is told
+// to the tabs of the client address (`messages.sent`, `dialogs.read`), as the API does to the account's topic.
+// Control for the tests: POST /__dialog-arrival with the client address in `x-forwarded-for` and `{ text }` puts a
+// message from Борис into his dialog and tells the tabs; POST /__dialog-lose-answers with `{ count }` makes the next
+// sends of that address keep the message but lose the answer (the connection breaks), as a network failure would.
+const dialogMessagePageSize = 20
+const dialogMessages = new Map() // client address + dialog id -> messages, oldest first
+const lostAnswers = new Map() // client address -> sends whose answer is lost
+
+function messagesOfDialog(request, dialog) {
+  const key = `${clientOf(request)} ${dialog.id}`
+  if (!dialogMessages.has(key)) {
+    const last = dialog.lastMessage
+    dialogMessages.set(key, [{ ...last, dialogId: dialog.id, clientId: null }])
+  }
+  return dialogMessages.get(key)
+}
+
+function tellDialogEvent(address, type, data) {
+  const event = { topic: 'account:0195f3a0-0000-7000-8000-000000000001', type, data }
+  for (const connection of connections.values())
+    if (connection.open && connection.address === address)
+      enqueue(connection, { type: 1, target: 'Receive', arguments: [event] })
+}
+
+function addDialogMessage(request, dialog, sender, text, clientId) {
+  const kept = messagesOfDialog(request, dialog)
+  // The seeded messages are dated in the future of a test run's clock: a new one comes after them all.
+  const after = Date.parse(kept.at(-1).sentAt) + 1000
+  const message = {
+    id: randomUUID(),
+    dialogId: dialog.id,
+    senderAccountId: sender,
+    text,
+    sentAt: new Date(Math.max(Date.now(), after)).toISOString(),
+    clientId,
+  }
+  kept.push(message)
+  dialog.lastMessage = { id: message.id, senderAccountId: sender, text, sentAt: message.sentAt }
+  dialog.lastMessageAt = message.sentAt
+  if (sender === dialog.peer.accountId) dialog.unread += 1
+  const list = dialogsOf(request)
+  list.splice(list.indexOf(dialog), 1)
+  list.unshift(dialog)
+  tellDialogEvent(clientOf(request), 'messages.sent', message)
+  return message
+}
+
+function dialogArrival(request, input) {
+  const dialog = dialogsOf(request).find((d) => d.peer.name === 'Борис')
+  return addDialogMessage(request, dialog, dialog.peer.accountId, input.text ?? 'Новое сообщение', null)
+}
+
+async function dialogRoute(request, response, url) {
+  const me = subject(request)
+  if (!me) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const [, id, action] = /^\/api\/v1\/dialogs\/([0-9a-f-]{36})(?:\/(messages|read))?$/.exec(url.pathname)
+  const list = dialogsOf(request)
+  const dialog = list.find((d) => d.id === id)
+  if (!dialog) return send(response, 404, { status: 404, code: 'messages.dialog_not_found' })
+  if (!action) {
+    const createdAt = messagesOfDialog(request, dialog)[0].sentAt
+    const view = { id, peerAccountId: dialog.peer.accountId, createdAt, lastMessageAt: dialog.lastMessageAt }
+    return send(response, 200, { ...view, peer: dialog.peer })
+  }
+  if (action === 'read') {
+    dialog.unread = 0
+    const summary = {
+      unread: list.reduce((sum, d) => sum + d.unread, 0),
+      dialogs: list.filter((d) => d.unread > 0).length,
+    }
+    tellDialogEvent(clientOf(request), 'dialogs.read', { dialogId: id, ...summary })
+    return send(response, 200, summary)
+  }
+  if (request.method === 'GET') {
+    const newest = [...messagesOfDialog(request, dialog)].reverse()
+    const cursor = url.searchParams.get('cursor')
+    const start = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : 0
+    if (!Number.isInteger(start) || start < 0)
+      return send(response, 400, { status: 400, code: 'invalid_cursor' })
+    const end = start + dialogMessagePageSize
+    const nextCursor = end < newest.length ? Buffer.from(String(end)).toString('base64url') : null
+    return send(response, 200, { items: newest.slice(start, end), nextCursor })
+  }
+  const input = JSON.parse((await readBody(request)) || '{}')
+  const text = String(input.text ?? '').trim()
+  if (text === '')
+    return send(response, 400, {
+      status: 400,
+      code: 'validation_failed',
+      errors: { text: ['The message is empty.'] },
+    })
+  const clientId = input.clientId ?? null
+  const repeated = clientId && messagesOfDialog(request, dialog).find((m) => m.clientId === clientId)
+  if (repeated) return send(response, 200, repeated)
+  const message = addDialogMessage(request, dialog, me, text, clientId)
+  const lost = lostAnswers.get(clientOf(request)) ?? 0
+  if (lost > 0) {
+    lostAnswers.set(clientOf(request), lost - 1)
+    return request.socket.destroy()
+  }
+  return send(response, 201, message)
+}
+
 // Browser push (E12-06, ADR-0200): GET /api/v1/notifications/push/key gives the fake's public key, as the API with
 // Notifications:WebPush:Provider=Fake; POST …/me/push-subscriptions saves a browser per client address, POST …/remove
 // deletes it; a subscription without an https: endpoint or keys is the API's 400. The sending itself is the workers'
@@ -4257,6 +4363,12 @@ createServer(async (request, response) => {
 
   if (url.pathname === '/__notification-arrival' && request.method === 'POST')
     return send(response, 201, notificationArrival(request))
+  if (url.pathname === '/__dialog-arrival' && request.method === 'POST')
+    return send(response, 201, dialogArrival(request, JSON.parse((await readBody(request)) || '{}')))
+  if (url.pathname === '/__dialog-lose-answers' && request.method === 'POST') {
+    lostAnswers.set(clientOf(request), Number(JSON.parse((await readBody(request)) || '{}').count ?? 1))
+    return send(response, 200, { lost: lostAnswers.get(clientOf(request)) })
+  }
   if (url.pathname === '/__comment-arrival' && request.method === 'POST')
     return send(response, 201, commentArrival(JSON.parse((await readBody(request)) || '{}')))
   if (url.pathname === '/__held' && request.method === 'POST') {
@@ -4375,6 +4487,8 @@ createServer(async (request, response) => {
     request.method === 'GET'
   )
     return dialogsRoute(request, response, url)
+  if (/^\/api\/v1\/dialogs\/[0-9a-f-]{36}(\/(messages|read))?$/.test(url.pathname))
+    return dialogRoute(request, response, url)
   if (
     (url.pathname === '/api/v1/notifications/push/key' && request.method === 'GET') ||
     (url.pathname === '/api/v1/notifications/me/push-subscriptions' && request.method === 'POST') ||

@@ -32,6 +32,8 @@ public sealed class MessagesDbContext(DbContextOptions<MessagesDbContext> option
             message.Property(m => m.Text).HasMaxLength(DirectMessage.TextMaxLength);
             message.HasOne<Dialog>().WithMany().HasForeignKey(m => m.DialogId).OnDelete(DeleteBehavior.Cascade);
             message.HasIndex(m => new { m.DialogId, m.SentAt, m.Id });
+            // A repeated send of the same message (the network dropped the answer) finds the first one (ADR-0203).
+            message.HasIndex(m => new { m.SenderAccountId, m.ClientId }).IsUnique().HasFilter("client_id IS NOT NULL");
         });
     }
 }
