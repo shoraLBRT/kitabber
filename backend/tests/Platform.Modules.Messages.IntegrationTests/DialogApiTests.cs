@@ -1,0 +1,237 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Platform.Modules.Identity;
+using Platform.Testing.Api;
+using Platform.Testing.Containers;
+
+namespace Platform.Modules.Messages.IntegrationTests;
+
+/// <summary>The Api host on PostgreSQL and Redis in Testcontainers, signed in by the test scheme.</summary>
+public sealed class MessagesApi : IntegrationApiFactory
+{
+    public MessagesApi(PostgresFixture postgres, RedisFixture redis)
+        : base(postgres, redis) => WithModule(services => services.AddTestAuthentication());
+}
+
+/// <summary>E13-01 (ADR-0201): the rules of a new message and of the pair of a dialog.</summary>
+public sealed class DialogRulesTests
+{
+    private static readonly Guid _me = Guid.Parse("00000000-0000-7000-8000-000000000001");
+    private static readonly Guid _peer = Guid.Parse("00000000-0000-7000-8000-000000000002");
+
+    [Fact]
+    public void AMessageOfOneTo4000CharactersToAnotherAccountIsValid()
+    {
+        Assert.Empty(DialogEndpoints.Problems(_me, _peer, new MessageInput(" Привет ")));
+        Assert.Empty(DialogEndpoints.Problems(_me, null, new MessageInput(new string('а', 4000))));
+        Assert.Equal(["text"], DialogEndpoints.Problems(_me, _peer, new MessageInput(" \r\n ")).Keys);
+        Assert.Equal(["text"], DialogEndpoints.Problems(_me, _peer, new MessageInput(null)).Keys);
+        Assert.Equal(["text"], DialogEndpoints.Problems(_me, _peer, new MessageInput(new string('а', 4001))).Keys);
+        Assert.Equal(["accountId"], DialogEndpoints.Problems(_me, _me, new MessageInput("Привет")).Keys);
+    }
+
+    [Fact]
+    public void TheTextKeepsItsLinesWithUnixEndsAndNoSpaceAround() =>
+        Assert.Equal("Раз\n\nДва\nтри", DialogEndpoints.Normalize("\r\n Раз\r\n\r\nДва\rтри \n"));
+
+    [Fact]
+    public void BothOrdersOfAPairAreTheSameDialog()
+    {
+        Assert.Equal(Dialog.Pair(_me, _peer), Dialog.Pair(_peer, _me));
+        var (first, second) = Dialog.Pair(_peer, _me);
+        var dialog = new Dialog
+        {
+            Id = Guid.NewGuid(),
+            FirstAccountId = first,
+            SecondAccountId = second,
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            LastMessageAt = DateTimeOffset.UnixEpoch,
+        };
+        Assert.Equal(_peer, dialog.PeerOf(_me));
+        Assert.Equal(_me, dialog.PeerOf(_peer));
+        Assert.False(dialog.HasParticipant(Guid.Empty));
+    }
+}
+
+/// <summary>
+/// E13-01 (ADR-0201) on a real database: the first message makes the dialog of the pair, later ones from either side go
+/// into the same dialog, the messages are read newest first by cursor, and no one but the two participants sees the
+/// dialog or writes into it.
+/// </summary>
+public sealed class DialogApiTests(MessagesApi api) : IClassFixture<MessagesApi>, IAsyncLifetime
+{
+    private HttpClient _client = null!;
+    private Guid _anna;
+    private Guid _boris;
+    private Guid _vera;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await api.ResetAsync();
+        _client = api.CreateClient();
+        _anna = await SaveAccountAsync(1, "dm-anna@example.com");
+        _boris = await SaveAccountAsync(2, "dm-boris@example.com");
+        _vera = await SaveAccountAsync(3, "dm-vera@example.com");
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _client.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task TheFirstMessageMakesTheDialogAndTheReplyGoesIntoIt()
+    {
+        var before = await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/with/{_boris}", _anna);
+        Assert.Equal(HttpStatusCode.NotFound, before.Status);
+        Assert.Equal(DialogEndpoints.DialogNotFoundCode, before.Body.GetProperty("code").GetString());
+
+        var first = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = " Привет!\r\nКак дела? " });
+        Assert.Equal(HttpStatusCode.Created, first.Status);
+        var dialogId = first.Body.GetProperty("dialogId").GetGuid();
+        Assert.Equal("Привет!\nКак дела?", first.Body.GetProperty("text").GetString());
+        Assert.Equal(_anna, first.Body.GetProperty("senderAccountId").GetGuid());
+
+        api.Time.Advance(TimeSpan.FromMinutes(1));
+        var reply = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_anna}/messages", _boris, new { text = "Отлично" });
+        Assert.Equal(HttpStatusCode.Created, reply.Status);
+        Assert.Equal(dialogId, reply.Body.GetProperty("dialogId").GetGuid());
+
+        api.Time.Advance(TimeSpan.FromMinutes(1));
+        var third = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/messages", _anna, new { text = "Рада слышать" });
+        Assert.Equal(HttpStatusCode.Created, third.Status);
+
+        var byBoris = await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/with/{_anna}", _boris);
+        Assert.Equal(HttpStatusCode.OK, byBoris.Status);
+        Assert.Equal(dialogId, byBoris.Body.GetProperty("id").GetGuid());
+        Assert.Equal(_anna, byBoris.Body.GetProperty("peerAccountId").GetGuid());
+        Assert.Equal(api.Time.GetUtcNow(), byBoris.Body.GetProperty("lastMessageAt").GetDateTimeOffset());
+        var byAnna = await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/{dialogId}", _anna);
+        Assert.Equal(_boris, byAnna.Body.GetProperty("peerAccountId").GetGuid());
+
+        var page = await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/{dialogId}/messages", _boris);
+        Assert.Equal(["Рада слышать", "Отлично", "Привет!\nКак дела?"], Texts(page.Body));
+    }
+
+    [Fact]
+    public async Task TheMessagesComeNewestFirstPageByPageWithoutLossOrRepeat()
+    {
+        Guid dialogId = default;
+        for (var i = 1; i <= 5; i++)
+        {
+            var sent = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = $"№{i}" });
+            dialogId = sent.Body.GetProperty("dialogId").GetGuid();
+            if (i != 3)
+            {
+                // №3 and №4 are sent at the same moment: the id orders them.
+                api.Time.Advance(TimeSpan.FromSeconds(1));
+            }
+        }
+
+        var texts = new List<string>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var path = $"/api/v1/dialogs/{dialogId}/messages?limit=2" + (cursor is null ? string.Empty : $"&cursor={cursor}");
+            var page = await SendAsync(HttpMethod.Get, path, _anna);
+            Assert.Equal(HttpStatusCode.OK, page.Status);
+            texts.AddRange(Texts(page.Body));
+            cursor = page.Body.GetProperty("nextCursor").GetString();
+            pages++;
+        }
+        while (cursor is not null);
+
+        Assert.Equal(3, pages);
+        // №3 and №4 share a moment: their order is that of their random ids, but neither is lost nor repeated.
+        Assert.Equal("№5", texts[0]);
+        Assert.Equal(["№3", "№4"], texts[1..3].Order(StringComparer.Ordinal));
+        Assert.Equal(["№2", "№1"], texts[3..]);
+        var broken = await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/{dialogId}/messages?cursor=nonsense", _anna);
+        Assert.Equal(HttpStatusCode.BadRequest, broken.Status);
+    }
+
+    [Fact]
+    public async Task OnlyTheParticipantsSeeTheDialogOrWriteIntoIt()
+    {
+        var sent = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = "Только нам" });
+        var dialogId = sent.Body.GetProperty("dialogId").GetGuid();
+
+        foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
+                 {
+                     (HttpMethod.Get, $"/api/v1/dialogs/{dialogId}", null),
+                     (HttpMethod.Get, $"/api/v1/dialogs/{dialogId}/messages", null),
+                     (HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/messages", new { text = "Можно к вам?" }),
+                 })
+        {
+            var byOutsider = await SendAsync(method, path, _vera, body);
+            Assert.Equal(HttpStatusCode.NotFound, byOutsider.Status);
+            Assert.Equal(DialogEndpoints.DialogNotFoundCode, byOutsider.Body.GetProperty("code").GetString());
+            var byGuest = await SendAsync(method, path, null, body);
+            Assert.Equal(HttpStatusCode.Unauthorized, byGuest.Status);
+        }
+
+        // Vera's own message to Anna makes another dialog, not an entry into Anna's dialog with Boris.
+        var own = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_anna}/messages", _vera, new { text = "Привет" });
+        Assert.NotEqual(dialogId, own.Body.GetProperty("dialogId").GetGuid());
+        var page = await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/{dialogId}/messages", _anna);
+        Assert.Equal(["Только нам"], Texts(page.Body));
+    }
+
+    [Fact]
+    public async Task AnEmptyOrTooLongMessageAMessageToOneselfOrToNoOneIsRefused()
+    {
+        var empty = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = "  " });
+        Assert.Equal(HttpStatusCode.BadRequest, empty.Status);
+        Assert.True(empty.Body.GetProperty("errors").TryGetProperty("text", out _));
+        var tooLong = await SendAsync(
+            HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = new string('а', 4001) });
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.Status);
+        var toSelf = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_anna}/messages", _anna, new { text = "Себе" });
+        Assert.Equal(HttpStatusCode.BadRequest, toSelf.Status);
+        Assert.True(toSelf.Body.GetProperty("errors").TryGetProperty("accountId", out _));
+        var toNoOne = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{Guid.CreateVersion7()}/messages", _anna, new { text = "Есть кто?" });
+        Assert.Equal(HttpStatusCode.NotFound, toNoOne.Status);
+        Assert.Equal(DialogEndpoints.RecipientNotFoundCode, toNoOne.Body.GetProperty("code").GetString());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/with/{_boris}", _anna)).Status);
+    }
+
+    private static string[] Texts(JsonElement page) =>
+        page.GetProperty("items").EnumerateArray().Select(m => m.GetProperty("text").GetString()!).ToArray();
+
+    private async Task<Guid> SaveAccountAsync(int number, string email)
+    {
+        var account = new Account
+        {
+            Id = Guid.CreateVersion7(api.Time.GetUtcNow().AddSeconds(number)),
+            CreatedAt = api.Time.GetUtcNow(),
+        };
+        account.ConfirmEmail(email, email, api.Time.GetUtcNow());
+        await api.SaveAsync<IdentityDbContext>(account);
+        return account.Id;
+    }
+
+    private async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(
+        HttpMethod method, string path, Guid? account, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        if (account is { } id)
+        {
+            request.As(id.ToString("D"));
+        }
+
+        using var response = await _client.SendAsync(request, Ct);
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        return (response.StatusCode, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone());
+    }
+}

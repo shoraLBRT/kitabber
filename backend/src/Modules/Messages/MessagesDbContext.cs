@@ -1,0 +1,49 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using Platform.Persistence;
+
+namespace Platform.Modules.Messages;
+
+/// <summary>The database of the Messages module: schema <c>messages</c> (ADR-0201).</summary>
+public sealed class MessagesDbContext(DbContextOptions<MessagesDbContext> options)
+    : ModuleDbContext<MessagesDbContext>(options), IModuleDbContext
+{
+    public static string Schema => "messages";
+
+    public DbSet<Dialog> Dialogs => Set<Dialog>();
+
+    public DbSet<DirectMessage> Messages => Set<DirectMessage>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<Dialog>(dialog =>
+        {
+            dialog.ToTable("dialogs");
+            dialog.HasKey(d => d.Id);
+            // One dialog per pair: the pair is kept in one order (Dialog.Pair), so (a, b) and (b, a) are the same row.
+            dialog.HasIndex(d => new { d.FirstAccountId, d.SecondAccountId }).IsUnique();
+            dialog.HasIndex(d => d.SecondAccountId);
+        });
+        modelBuilder.Entity<DirectMessage>(message =>
+        {
+            message.ToTable("messages");
+            message.HasKey(m => m.Id);
+            message.Property(m => m.Text).HasMaxLength(DirectMessage.TextMaxLength);
+            message.HasOne<Dialog>().WithMany().HasForeignKey(m => m.DialogId).OnDelete(DeleteBehavior.Cascade);
+            message.HasIndex(m => new { m.DialogId, m.SentAt, m.Id });
+        });
+    }
+}
+
+/// <summary>For <c>dotnet ef migrations add</c>; no database is contacted.</summary>
+public sealed class MessagesDesignTimeFactory : IDesignTimeDbContextFactory<MessagesDbContext>
+{
+    public MessagesDbContext CreateDbContext(string[] args)
+    {
+        var options = new DbContextOptionsBuilder<MessagesDbContext>();
+        ModuleDatabaseServiceCollectionExtensions.UseModuleDatabase<MessagesDbContext>(
+            options, "Host=localhost;Database=design_time");
+        return new MessagesDbContext(options.Options);
+    }
+}

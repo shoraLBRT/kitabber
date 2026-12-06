@@ -4,6 +4,7 @@ using Platform.Modules.Comments;
 using Platform.Modules.FeatureFlags;
 using Platform.Modules.Identity;
 using Platform.Modules.Media;
+using Platform.Modules.Messages;
 using Platform.Modules.Moderation;
 using Platform.Modules.Notifications;
 using Platform.Modules.Pages;
@@ -37,6 +38,7 @@ public static class ModuleCatalog
         services.AddModuleDbContext<NotificationsDbContext>(connectionString);
         services.AddModuleDbContext<SearchDbContext>(connectionString);
         services.AddModuleDbContext<ModerationDbContext>(connectionString);
+        services.AddModuleDbContext<MessagesDbContext>(connectionString);
         services.AddModuleDbContext<PagesDbContext>(connectionString);
         services.AddFeatureFlags(connectionString);
     }
