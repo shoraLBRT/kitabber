@@ -53,7 +53,9 @@ public sealed record DialogCursor(DateTimeOffset LastMessageAt, Guid Id);
 /// <param name="PeerAccountId">The other participant.</param>
 /// <param name="CreatedAt">When the first message made it.</param>
 /// <param name="LastMessageAt">When its latest message was sent.</param>
-public sealed record DialogView(Guid Id, Guid PeerAccountId, DateTimeOffset CreatedAt, DateTimeOffset LastMessageAt);
+/// <param name="Peer">The other participant as the dialog's header shows them (E13-03).</param>
+public sealed record DialogView(
+    Guid Id, Guid PeerAccountId, DateTimeOffset CreatedAt, DateTimeOffset LastMessageAt, DialogPeerView Peer);
 
 /// <summary>A message of a dialog (ADR-0201).</summary>
 /// <param name="Id">The message.</param>
@@ -193,7 +195,7 @@ public sealed class DialogEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> GetWithAsync(
-        Guid accountId, ClaimsPrincipal user, MessagesDbContext db, CancellationToken ct)
+        Guid accountId, ClaimsPrincipal user, MessagesDbContext db, IBlogDirectory blogs, CancellationToken ct)
     {
         if (AccountOf(user) is not { } me)
         {
@@ -203,10 +205,11 @@ public sealed class DialogEndpoints : IApiEndpoints
         var (first, second) = Dialog.Pair(me, accountId);
         var dialog = await db.Dialogs.AsNoTracking()
             .SingleOrDefaultAsync(d => d.FirstAccountId == first && d.SecondAccountId == second, ct);
-        return dialog is null ? NotFound() : TypedResults.Ok(View(dialog, me));
+        return dialog is null ? NotFound() : TypedResults.Ok(await ViewAsync(blogs, dialog, me, ct));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, MessagesDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetAsync(
+        Guid id, ClaimsPrincipal user, MessagesDbContext db, IBlogDirectory blogs, CancellationToken ct)
     {
         if (AccountOf(user) is not { } me)
         {
@@ -214,7 +217,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         }
 
         var dialog = await FindOwnAsync(db, id, me, ct);
-        return dialog is null ? NotFound() : TypedResults.Ok(View(dialog, me));
+        return dialog is null ? NotFound() : TypedResults.Ok(await ViewAsync(blogs, dialog, me, ct));
     }
 
     private static async Task<IResult> ListMessagesAsync(
@@ -439,10 +442,7 @@ public sealed class DialogEndpoints : IApiEndpoints
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         var peers = result.Items.Select(d => d.PeerOf(me)).Distinct().ToArray();
-        var cards = (await blogs.CardsAsync([], peers, ct))
-            .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
-            .GroupBy(c => c.OwnerAccountId!.Value)
-            .ToDictionary(g => g.Key, g => g.First());
+        var cards = await PeerCardsAsync(blogs, peers, ct);
 
         var items = result.Items.Select(d => new DialogSummaryView(
                 d.Id,
@@ -521,8 +521,20 @@ public sealed class DialogEndpoints : IApiEndpoints
         db.Dialogs.AsNoTracking()
             .SingleOrDefaultAsync(d => d.Id == id && (d.FirstAccountId == me || d.SecondAccountId == me), ct);
 
-    private static DialogView View(Dialog dialog, Guid me) =>
-        new(dialog.Id, dialog.PeerOf(me), dialog.CreatedAt, dialog.LastMessageAt);
+    // The personal blogs' cards of these accounts, by account.
+    private static async Task<Dictionary<Guid, BlogCard>> PeerCardsAsync(
+        IBlogDirectory blogs, Guid[] accounts, CancellationToken ct) =>
+        (await blogs.CardsAsync([], accounts, ct))
+            .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
+            .GroupBy(c => c.OwnerAccountId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+
+    private static async Task<DialogView> ViewAsync(IBlogDirectory blogs, Dialog dialog, Guid me, CancellationToken ct)
+    {
+        var peer = dialog.PeerOf(me);
+        var cards = await PeerCardsAsync(blogs, [peer], ct);
+        return new(dialog.Id, peer, dialog.CreatedAt, dialog.LastMessageAt, Peer(peer, cards));
+    }
 
     private static MessageView View(DirectMessage message) =>
         new(message.Id, message.DialogId, message.SenderAccountId, message.Text, message.SentAt, message.ClientId);

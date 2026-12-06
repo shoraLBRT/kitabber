@@ -130,6 +130,10 @@ public sealed class MessageDeliveryApiTests(MessagesApi api) : IClassFixture<Mes
         var sent = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = "Прочти" });
         var dialogId = sent.Body.GetProperty("dialogId").GetGuid();
         api.Events.Clear();
+        // The dialog's header names the other participant: without a personal blog, by account only.
+        var dialog = await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/{dialogId}", _boris);
+        Assert.Equal(_anna, dialog.Body.GetProperty("peer").GetProperty("accountId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, dialog.Body.GetProperty("peer").GetProperty("name").ValueKind);
 
         var read = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/read", _boris);
         Assert.Equal(HttpStatusCode.OK, read.Status);

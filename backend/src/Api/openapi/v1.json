@@ -16130,7 +16130,8 @@
           "id",
           "peerAccountId",
           "createdAt",
-          "lastMessageAt"
+          "lastMessageAt",
+          "peer"
         ],
         "type": "object",
         "properties": {
@@ -16149,6 +16150,9 @@
           "lastMessageAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/DialogPeerView"
           }
         }
       },
