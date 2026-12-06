@@ -34,7 +34,9 @@ useNotificationChanges(async () => {
   await refreshUnread()
   arrived.value = unread.value > before ? t('notifications.arrived', { count: unread.value }) : ''
 })
-const counts = computed(() => ({ notifications: unread.value }))
+// The counter of «Сообщения» in the left menu and on the phone's tab (E13-02, ADR-0202).
+const { unread: unreadMessages } = useUnreadMessages()
+const counts = computed(() => ({ notifications: unread.value, messages: unreadMessages.value }))
 // The bans of the account (E15-05, ADR-0171): the bar «Аккаунт ограничен до …» and the closed «Написать».
 const { restrictions } = useAccountRestrictions()
 const notifications = notificationsApi()

@@ -1,19 +1,25 @@
 <script setup lang="ts">
 // Left menu of the desktop shell (E02-05, docs/spec.md section 5): feeds, messages, rating, the topic list with
-// "Показать все", service links and the colour theme switch. The current screen is marked with aria-current.
+// "Показать все", service links and the colour theme switch. The current screen is marked with aria-current. An item
+// with something unread carries its counter («99+» above 99), such as «Сообщения» (E13-02, ADR-0202).
 import { isActive, mainNav, newTopicPath, serviceNav, topicsPath, type NavItem } from '../../utils/navigation'
 import ShellThemeSwitch from './ShellThemeSwitch.vue'
 import { t } from '../../i18n'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** Path of the current route. */
     currentPath: string
     /** The menu's topics: the person's subscribed ones or the popular ones (E11-02, ADR-0088); empty while they load. */
     topics?: NavItem[]
+    /** Unread counters by item id, e.g. { messages: 3 }. */
+    counts?: Partial<Record<string, number>>
   }>(),
-  { topics: () => [] },
+  { topics: () => [], counts: () => ({}) },
 )
+
+const countOf = (item: NavItem) => props.counts[item.id] ?? 0
+const badge = (count: number) => (count > 99 ? '99+' : String(count))
 </script>
 
 <template>
@@ -28,6 +34,16 @@ withDefaults(
         >
           <component :is="item.icon" class="shell-nav__icon" aria-hidden="true" />
           {{ item.label }}
+          <span
+            v-if="countOf(item) > 0"
+            class="shell-nav__badge"
+            aria-hidden="true"
+            data-testid="nav-badge"
+            >{{ badge(countOf(item)) }}</span
+          >
+          <span v-if="countOf(item) > 0" class="visually-hidden">{{
+            t('shell.unread', { count: countOf(item) })
+          }}</span>
         </NuxtLink>
       </li>
     </ul>
@@ -93,6 +109,19 @@ withDefaults(
   color: var(--color-text);
   font-weight: var(--font-weight-medium);
   text-decoration: none;
+}
+
+.shell-nav__badge {
+  min-width: var(--space-5);
+  box-sizing: border-box;
+  margin-left: auto;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+  text-align: center;
 }
 
 .shell-nav__link:hover {

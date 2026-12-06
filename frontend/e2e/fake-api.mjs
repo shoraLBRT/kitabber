@@ -643,6 +643,59 @@ async function notificationsRoute(request, response, url) {
   return send(response, 200, { items: list.slice(start, end).map((n) => ({ ...n })), nextCursor })
 }
 
+// The dialogs (E13-02, ADR-0202): GET /api/v1/dialogs?cursor= and GET /api/v1/dialogs/unread. Kept per client address;
+// the fake provider's account starts with three dialogs, the latest activity first, two to a page: Борис with two
+// unread messages, Вера with one, and Глеб, to whom the account wrote last.
+const dialogPageSize = 2
+const ownDialogs = new Map() // client address -> dialogs, the latest activity first
+
+function dialogsOf(request) {
+  const client = clientOf(request)
+  if (!ownDialogs.has(client)) {
+    const peers = [
+      ['Борис', 'boris', 2, 'Как дела?'],
+      ['Вера', 'vera', 1, 'Спасибо за пост!'],
+      ['Глеб', 'gleb', 0, 'До встречи'],
+    ]
+    ownDialogs.set(
+      client,
+      peers.map(([name, nickname, unread, text], i) => {
+        const peer = `0195f3a0-0000-7000-8000-00000000d10${i + 1}`
+        const sentAt = new Date(Date.UTC(2026, 11, 6, 12 - i)).toISOString()
+        return {
+          id: `0195f3a0-0000-7000-8000-00000000d00${i + 1}`,
+          peer: { accountId: peer, blogId: null, name, nickname, avatarSources: [] },
+          lastMessage: {
+            id: `0195f3a0-0000-7000-8000-00000000d20${i + 1}`,
+            // Глеб's dialog ends with the account's own message.
+            senderAccountId: unread > 0 ? peer : '0195f3a0-0000-7000-8000-0000000000aa',
+            text,
+            sentAt,
+          },
+          unread,
+          lastMessageAt: sentAt,
+        }
+      }),
+    )
+  }
+  return ownDialogs.get(client)
+}
+
+function dialogsRoute(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const list = dialogsOf(request)
+  if (url.pathname.endsWith('/unread')) {
+    const unread = list.reduce((sum, d) => sum + d.unread, 0)
+    return send(response, 200, { unread, dialogs: list.filter((d) => d.unread > 0).length })
+  }
+  const cursor = url.searchParams.get('cursor')
+  const start = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : 0
+  if (!Number.isInteger(start) || start < 0)
+    return send(response, 400, { status: 400, code: 'invalid_cursor' })
+  const end = start + dialogPageSize
+  const nextCursor = end < list.length ? Buffer.from(String(end)).toString('base64url') : null
+  return send(response, 200, { items: list.slice(start, end).map((d) => ({ ...d })), nextCursor })
+}
 // Browser push (E12-06, ADR-0200): GET /api/v1/notifications/push/key gives the fake's public key, as the API with
 // Notifications:WebPush:Provider=Fake; POST …/me/push-subscriptions saves a browser per client address, POST …/remove
 // deletes it; a subscription without an https: endpoint or keys is the API's 400. The sending itself is the workers'
@@ -4314,6 +4367,11 @@ createServer(async (request, response) => {
     (/^\/api\/v1\/notifications\/me\/[0-9a-f-]{36}$/.test(url.pathname) && request.method === 'GET')
   )
     return notificationsRoute(request, response, url)
+  if (
+    (url.pathname === '/api/v1/dialogs' || url.pathname === '/api/v1/dialogs/unread') &&
+    request.method === 'GET'
+  )
+    return dialogsRoute(request, response, url)
   if (
     (url.pathname === '/api/v1/notifications/push/key' && request.method === 'GET') ||
     (url.pathname === '/api/v1/notifications/me/push-subscriptions' && request.method === 'POST') ||

@@ -88,7 +88,7 @@ function closeSearch() {
     </ShellHeader>
     <div class="shell__body">
       <div class="shell__menu" data-column="menu">
-        <ShellNav :current-path="currentPath" :topics="topics" />
+        <ShellNav :current-path="currentPath" :topics="topics" :counts="counts" />
       </div>
       <main id="content" class="shell__content" tabindex="-1" data-column="feed">
         <ShellOfflineBanner v-if="offline" />

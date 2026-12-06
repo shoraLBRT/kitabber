@@ -1,6 +1,6 @@
 # Состояние проекта
 
-Обновляется в каждом PR. Последнее обновление: 6 декабря 2026 (#190: личные сообщения — модуль Messages, диалог один на один создаётся первым сообщением, сообщения по курсору, доступ только участникам; ADR-0201).
+Обновляется в каждом PR. Последнее обновление: 6 декабря 2026 (#191: список диалогов `/messages` по активности с последним сообщением и числом непрочитанных, счётчик у «Сообщения» в меню и на вкладке, отметка «прочитано до» у каждого участника; ADR-0202).
 
 ## Текущая веха
 
@@ -177,6 +177,7 @@
   - [ADR-0186](adr/0186-topic-moderator-tools.md): Права модератора темы (#174): владелец и назначенные модераторы темы (`ITopicStaff` в Blogs.Contracts) убирают пост из своей темы санкцией `topic_removal` и закрепляют пост в теме `PUT`/`DELETE /api/v1/moderation/posts/{id}/topic-pin` (один на тему, через `IPostModeration.PinAsync`); проверка `TopicAccess` в Moderation: модератор платформы — везде, модератор темы — в своей и без общего бана, иначе 403 `moderation.not_topic_staff`; строки журнала `topic_removal` и `topic_pin` с `topic_id`; `GET /moderation/reasons` открыт вошедшим; автор не снимает закрепление в теме; клиент — пункты меню поста и `TopicRemoveDialog` — предложено
   - [ADR-0185](adr/0185-karma-and-thresholds.md): Карма и пороги действий (#173): карма — сумма рейтингов постов и комментариев автора в `reactions.karma`, пересчёт фоновым проходом `KarmaCalculator` в API раз в `Reactions:Karma:IntervalSeconds`; автор цели — в `reactions.ratings.author_account_id`; пороги `Reactions:Karma:Thresholds:*` через `IAccountKarma`, отказ 403 `karma.too_low` — принято
   - [ADR-0192](adr/0192-moderation-appeals.md): Обжалование (#180): `moderation.appeals` (один раз на `subject_id`), `GET /moderation/appeals/mine` и `POST /moderation/appeals` автору (и забаненному), очередь `GET /moderation/appeals` и `POST …/{id}/decision` (`reports.handle`) без решений самого модератора; `overturned` снимает санкцию или бан в транзакции итога; `AppealDecided` → `moderation_appeal_upheld`/`_overturned`; строка журнала `appeal`; `legal_block` не обжалуется
+  - [ADR-0202](adr/0202-dialog-list-and-unread.md): Список диалогов и счётчики (#191): отметка «прочитано до» у каждого участника в `messages.dialogs` (`first_read_up_to`, `second_read_up_to`), отправка ставит отметку отправителя; `GET /api/v1/dialogs` (по `last_message_at`, курсор, собеседник через `IBlogDirectory`, 200 символов последнего сообщения, `unread`), `GET /dialogs/unread` (`{ unread, dialogs }`), `POST /dialogs/{id}/read`; страница `/messages`, счётчик у «Сообщения» в левом меню и на вкладке. #207 строит «прочитано» на той же отметке, #192 вызывает `…/read` с экрана диалога.
   - [ADR-0201](adr/0201-direct-messages.md): Личные сообщения (#190): модуль Messages (схема `messages`), диалог — пара аккаунтов (меньший id первым, уникальный индекс), создаётся первым сообщением `POST /api/v1/dialogs/with/{accountId}/messages`; `GET /dialogs/with/{accountId}`, `GET /dialogs/{id}`, `GET`/`POST /dialogs/{id}/messages` (от новых к старым по курсору); текст 1–4000; чужим — 404 `messages.dialog_not_found`, получатель не активен — 404 `messages.recipient_not_found`; отправка под `AccountWrite.Messages`; стирание при удалении аккаунта — #575 — принято
   - [ADR-0200](adr/0200-web-push.md): Браузерные push (#189): Web Push с VAPID за `IWebPushSender` (Lib.Net.Http.WebPush, фейк в тестах; `Notifications:WebPush:Provider` — `Off` по умолчанию), подписки в `notifications.push_subscriptions` только по кнопке «Включить», в push — лишь id уведомления, текст и адрес service worker берёт у сайта, 404/410 удаляют подписку — принято
   - [ADR-0199](adr/0199-platform-metrics.md): Сводка метрик (#188, частично): `GET /api/v1/admin/metrics?from=&to=` (`metrics.view`, админ; дни по UTC, по умолчанию 30, не больше 366) — регистрации (`IRegistrationStats` в Identity), посты (`IPublicationStats` в Posts, без репостов, удалённые в счёте), ушло в очередь проверки и решено, время реакции средним и медианой; итоги и каждый день. Временно из данных модулей через контракты: аналитической базы ещё нет (#217); жалоб нет (#161). Админка: раздел «Метрики» — предложено
@@ -232,9 +233,9 @@
 | Набор | Число тестов |
 | --- | --- |
 | Сервер, модульные | 630 |
-| Сервер, интеграционные | 1863 |
-| Клиент, компонентные | 1792 |
-| Сквозные (в каждом из двух профилей) | 549 прогонов |
+| Сервер, интеграционные | 1867 |
+| Клиент, компонентные | 1798 |
+| Сквозные (в каждом из двух профилей) | 550 прогонов |
 | Админка, модульные и компонентные | 98 |
 | Админка, сквозные (в каждом из двух профилей) | 29 прогонов |
 
