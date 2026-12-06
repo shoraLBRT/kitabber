@@ -1,7 +1,8 @@
 // E13-03 (#192, ADR-0203): the dialog screen — loading, empty, failed and missing states; the messages oldest first
 // with the earlier page by the cursor; a new message from the realtime channel shown once and marking the dialog read;
 // the newest page read again after a reconnect; a send shown at once, sent again with the same key while the answer is
-// lost, kept once, and «Отправить ещё раз» when every try failed — and the live counter of «Сообщения».
+// lost, kept once, and «Отправить ещё раз» when every try failed — and the live counter of «Сообщения». E13-08 (#193,
+// ADR-0204): a message the recipient does not let in is not retried, and the screen says why.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DialogScreen from '../../components/messages/DialogScreen.vue'
@@ -9,6 +10,7 @@ import {
   mergeMessages,
   pendingMessage,
   retryableSend,
+  sendRefusal,
   sendWithRetry,
   type DialogApi,
   type DialogInfo,
@@ -241,6 +243,36 @@ describe('DialogScreen', () => {
     expect(w.findAll('[data-testid="dialog-message"]').at(-1)!.attributes('data-state')).toBe('sent')
   })
 
+  it('does not retry a message the recipient does not let in, and says why', async () => {
+    const send = vi.fn<DialogApi['send']>().mockResolvedValue({
+      status: 403,
+      body: { status: 403, code: 'messages.recipient_blocked' },
+    })
+    const wait = vi.fn(async () => {})
+    const w = await mounted(fakeApi({ send }), { wait })
+
+    await w.get('[data-testid="dialog-text"]').setValue('Привет')
+    await w.get('[data-testid="dialog-composer"]').trigger('submit')
+    await flushPromises()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(wait).not.toHaveBeenCalled()
+    const refused = w.findAll('[data-testid="dialog-message"]').at(-1)!
+    expect(refused.attributes('data-state')).toBe('refused')
+    expect(refused.text()).toContain('Не отправлено.')
+    expect(refused.find('[data-testid="dialog-resend"]').exists()).toBe(false)
+    expect(w.get('[data-testid="dialog-refused"]').text()).toBe(
+      'Пользователь ограничил вам отправку сообщений.',
+    )
+
+    send.mockResolvedValueOnce({ status: 403, body: { code: 'messages.recipient_subscriptions_only' } })
+    await w.get('[data-testid="dialog-text"]').setValue('Ещё')
+    await w.get('[data-testid="dialog-composer"]').trigger('submit')
+    await flushPromises()
+    expect(w.get('[data-testid="dialog-refused"]').text()).toBe(
+      'Пользователь принимает сообщения только от тех, на кого подписан.',
+    )
+  })
+
   it('does not send an empty or too long message', async () => {
     const api = fakeApi()
     const w = await mounted(api)
@@ -261,6 +293,14 @@ describe('message helpers', () => {
     const kept = mergeMessages(merged, [{ ...message(4, me, 'k1'), text: 'Ещё' }])
     expect(kept.map((m) => m.text)).toEqual(['Сообщение 1', 'Сообщение 3', 'Ещё'])
     expect(kept.some((m) => m.state)).toBe(false)
+  })
+
+  it('read the recipient’s refusal from a 403 with its code only', () => {
+    expect(sendRefusal({ status: 403, body: { code: 'messages.recipient_closed' } })).toBe('closed')
+    expect(sendRefusal({ status: 403, body: { code: 'messages.recipient_blocked' } })).toBe('blocked')
+    expect(sendRefusal({ status: 403, body: { code: 'account.restricted' } })).toBeNull()
+    expect(sendRefusal({ status: 404, body: { code: 'messages.recipient_closed' } })).toBeNull()
+    expect(sendRefusal({ status: 0 })).toBeNull()
   })
 
   it('send again only while the answer is lost, then give the last answer', async () => {

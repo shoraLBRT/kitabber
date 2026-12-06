@@ -85,3 +85,42 @@ export async function saveOwnFeeds(
     return 0
   }
 }
+
+/** Who may write to the person in private messages (E13-08, ADR-0204). */
+export const incomingMessages = ['everyone', 'subscriptions', 'nobody'] as const
+export type IncomingMessages = (typeof incomingMessages)[number]
+
+/** PUT /api/v1/preferences/me/messages with the person's token: the API's status, 0 when it could not be reached. */
+export async function saveOwnMessages(client: ApiClient, incoming: string | null): Promise<number> {
+  try {
+    const { response } = await client.PUT('/api/v1/preferences/me/messages', { body: { incoming } })
+    return response.status
+  } catch {
+    return 0
+  }
+}
+
+/** «Кто может писать мне» as the settings read and save it: null when it could not be read, false when not saved. */
+export interface MessagePrivacyApi {
+  load(): Promise<IncomingMessages | null>
+  save(incoming: IncomingMessages): Promise<boolean>
+}
+
+/** The browser's calls, through the site's own server (/bff/preferences). */
+export function messagePrivacyApi(): MessagePrivacyApi {
+  return {
+    load: () =>
+      $fetch<Preferences>('/bff/preferences').then(
+        (saved) =>
+          (incomingMessages as readonly string[]).includes(saved?.messages?.incoming ?? '')
+            ? (saved.messages.incoming as IncomingMessages)
+            : 'everyone',
+        () => null,
+      ),
+    save: (incoming) =>
+      $fetch('/bff/preferences/messages', { method: 'PUT', body: { incoming } }).then(
+        () => true,
+        () => false,
+      ),
+  }
+}

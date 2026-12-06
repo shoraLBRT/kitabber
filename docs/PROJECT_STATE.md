@@ -1,6 +1,6 @@
 # Состояние проекта
 
-Обновляется в каждом PR. Последнее обновление: 6 декабря 2026 (#192: экран диалога `/messages/{id}` — сообщения приходят без перезагрузки (`messages.sent` в теме аккаунта обоих участников), отправка с ключом `clientId` повторяется при обрыве без дублей, открытие отмечает прочтение, счётчик «Сообщения» живой (`dialogs.read`); ADR-0203).
+Обновляется в каждом PR. Последнее обновление: 6 декабря 2026 (#193: блокировка собеседника и «Кто может писать мне» — заблокированный не пишет (403 `messages.recipient_blocked`), настройка «Все / Только мои подписки / Никто» в «Приватность и блокировки» хранится в Preferences и проверяется сервером (403 `messages.recipient_closed`, `messages.recipient_subscriptions_only`), экран диалога не повторяет отказ и объясняет его; ADR-0204).
 
 ## Текущая веха
 
@@ -177,6 +177,7 @@
   - [ADR-0186](adr/0186-topic-moderator-tools.md): Права модератора темы (#174): владелец и назначенные модераторы темы (`ITopicStaff` в Blogs.Contracts) убирают пост из своей темы санкцией `topic_removal` и закрепляют пост в теме `PUT`/`DELETE /api/v1/moderation/posts/{id}/topic-pin` (один на тему, через `IPostModeration.PinAsync`); проверка `TopicAccess` в Moderation: модератор платформы — везде, модератор темы — в своей и без общего бана, иначе 403 `moderation.not_topic_staff`; строки журнала `topic_removal` и `topic_pin` с `topic_id`; `GET /moderation/reasons` открыт вошедшим; автор не снимает закрепление в теме; клиент — пункты меню поста и `TopicRemoveDialog` — предложено
   - [ADR-0185](adr/0185-karma-and-thresholds.md): Карма и пороги действий (#173): карма — сумма рейтингов постов и комментариев автора в `reactions.karma`, пересчёт фоновым проходом `KarmaCalculator` в API раз в `Reactions:Karma:IntervalSeconds`; автор цели — в `reactions.ratings.author_account_id`; пороги `Reactions:Karma:Thresholds:*` через `IAccountKarma`, отказ 403 `karma.too_low` — принято
   - [ADR-0192](adr/0192-moderation-appeals.md): Обжалование (#180): `moderation.appeals` (один раз на `subject_id`), `GET /moderation/appeals/mine` и `POST /moderation/appeals` автору (и забаненному), очередь `GET /moderation/appeals` и `POST …/{id}/decision` (`reports.handle`) без решений самого модератора; `overturned` снимает санкцию или бан в транзакции итога; `AppealDecided` → `moderation_appeal_upheld`/`_overturned`; строка журнала `appeal`; `legal_block` не обжалуется
+  - [ADR-0204](adr/0204-message-blocking-and-incoming-setting.md): Блокировка и входящие (#193): перед новым сообщением `MessageGate` спрашивает `IBlockList` (403 `messages.recipient_blocked`) и `IMessagePrivacy` из Preferences.Contracts (`incoming_messages`: `Everyone`/`Subscriptions`/`Nobody`; 403 `messages.recipient_closed` и `messages.recipient_subscriptions_only`); «подписки» — личные блоги, на которые подписан получатель; повтор по `clientId` отвечает 200 и после закрытия; `PUT /preferences/me/messages`; страница показывает отказ без повтора.
   - [ADR-0203](adr/0203-dialog-screen-realtime-and-retries.md): Экран диалога (#192): `clientId` сообщения — уникальный у отправителя, повтор отвечает 200 тем же сообщением, тот же ключ в другом диалоге — 409 `messages.client_id_reused`; события `messages.sent` (обоим участникам) и `dialogs.read` (прочитавшему) в теме `account:<id>` прямо после коммита; страница повторяет отправку через 1, 2, 4, 8 с, затем «Отправить ещё раз»; после переподключения перечитывает первую страницу.
   - [ADR-0202](adr/0202-dialog-list-and-unread.md): Список диалогов и счётчики (#191): отметка «прочитано до» у каждого участника в `messages.dialogs` (`first_read_up_to`, `second_read_up_to`), отправка ставит отметку отправителя; `GET /api/v1/dialogs` (по `last_message_at`, курсор, собеседник через `IBlogDirectory`, 200 символов последнего сообщения, `unread`), `GET /dialogs/unread` (`{ unread, dialogs }`), `POST /dialogs/{id}/read`; страница `/messages`, счётчик у «Сообщения» в левом меню и на вкладке. #207 строит «прочитано» на той же отметке, #192 вызывает `…/read` с экрана диалога.
   - [ADR-0201](adr/0201-direct-messages.md): Личные сообщения (#190): модуль Messages (схема `messages`), диалог — пара аккаунтов (меньший id первым, уникальный индекс), создаётся первым сообщением `POST /api/v1/dialogs/with/{accountId}/messages`; `GET /dialogs/with/{accountId}`, `GET /dialogs/{id}`, `GET`/`POST /dialogs/{id}/messages` (от новых к старым по курсору); текст 1–4000; чужим — 404 `messages.dialog_not_found`, получатель не активен — 404 `messages.recipient_not_found`; отправка под `AccountWrite.Messages`; стирание при удалении аккаунта — #575 — принято
@@ -234,9 +235,9 @@
 | Набор | Число тестов |
 | --- | --- |
 | Сервер, модульные | 630 |
-| Сервер, интеграционные | 1872 |
-| Клиент, компонентные | 1807 |
-| Сквозные (в каждом из двух профилей) | 552 прогона |
+| Сервер, интеграционные | 1876 |
+| Клиент, компонентные | 1813 |
+| Сквозные (в каждом из двух профилей) | 554 прогона |
 | Админка, модульные и компонентные | 98 |
 | Админка, сквозные (в каждом из двух профилей) | 29 прогонов |
 

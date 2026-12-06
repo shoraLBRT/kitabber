@@ -1526,6 +1526,18 @@
   `…/messages` (GET, POST), `…/read`; фейковый API — сообщения диалогов, `/__dialog-arrival`,
   `/__dialog-lose-answers`. Не сделано: список `/messages` не обновляется вживую, две панели (#194), «прочитано» у
   отправителя (#207), блокировка (#193).
+- Блокировка собеседника и запрет входящих (E13-08, #193, [ADR-0204](adr/0204-message-blocking-and-incoming-setting.md),
+  FR-MSG): `MessageGate` в Messages перед каждым новым сообщением (в том числе в прежний диалог) спрашивает
+  `IBlockList` — получатель заблокировал отправителя: 403 `messages.recipient_blocked` — и настройку получателя через
+  `IMessagePrivacy` (Preferences.Contracts): «Никто» — 403 `messages.recipient_closed`, «Только мои подписки» без
+  подписки получателя на личный блог отправителя — 403 `messages.recipient_subscriptions_only`. Повтор по `clientId`
+  уже сохранённого сообщения — 200 и после закрытия. Столбец `preferences.account_preferences.incoming_messages`
+  (`Everyone` по умолчанию), `PreferencesView.messages.incoming`, `PUT /api/v1/preferences/me/messages`. Сайт: раздел
+  «Личные сообщения» в `/settings/privacy` (`MessagePrivacyForm`: «Все», «Только мои подписки», «Никто», сохранение
+  сразу с тостом, откат при сбое, скелетон и «Повторить»), `/bff/preferences/messages`; на экране диалога отказ —
+  состояние `refused` («Не отправлено.» без повтора) и объяснение над полем (`sendRefusal`). Фейковый API —
+  `messages.incoming` в настройках и `/__dialog-refusal`. Не сделано: поле заранее не блокируется (узнаём при
+  отправке), антиспам для новых аккаунтов.
 - Браузерные push (E12-06, #189, [ADR-0200](adr/0200-web-push.md), FR-NOTIFY): таблица
   `notifications.push_subscriptions` (браузер — одна строка, переходит к аккаунту, сохранившему её последним; удаляется
   с аккаунтом). API: `GET /api/v1/notifications/push/key` (404 при выключенном push), `POST

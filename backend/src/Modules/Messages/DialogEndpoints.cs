@@ -251,6 +251,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         MessagesDbContext db,
         IAccountDirectory accounts,
+        MessageGate gate,
         TimeProvider time,
         IRealtimePublisher realtime,
         ILogger<DialogEndpoints> logger,
@@ -275,6 +276,11 @@ public sealed class DialogEndpoints : IApiEndpoints
                 .SingleOrDefaultAsync(ct))
                 ? TypedResults.Ok(View(repeated))
                 : ClientIdReused();
+        }
+
+        if (await gate.RefusalAsync(me, accountId, ct) is { } refusal)
+        {
+            return MessageGate.Problem(refusal);
         }
 
         var dialog = await db.Dialogs
@@ -321,6 +327,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         MessageInput input,
         ClaimsPrincipal user,
         MessagesDbContext db,
+        MessageGate gate,
         TimeProvider time,
         IRealtimePublisher realtime,
         ILogger<DialogEndpoints> logger,
@@ -345,6 +352,11 @@ public sealed class DialogEndpoints : IApiEndpoints
         if (await RepeatedAsync(db, me, input, ct) is { } repeated)
         {
             return repeated.DialogId == dialog.Id ? TypedResults.Ok(View(repeated)) : ClientIdReused();
+        }
+
+        if (await gate.RefusalAsync(me, dialog.PeerOf(me), ct) is { } refusal)
+        {
+            return MessageGate.Problem(refusal);
         }
 
         return await AppendAsync(db, dialog, me, input, time, realtime, logger, ct);
