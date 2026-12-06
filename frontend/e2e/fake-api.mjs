@@ -875,8 +875,11 @@ function readBody(request) {
   })
 }
 
+// As a real hub, a connection gets nothing before its handshake response: no pings and no events, which the hub only
+// sends to a connection it has added after the handshake (#578). An event told to an address between the negotiate
+// and the handshake (opening /notifications marks rows read at that moment) is not for that tab, as on the server.
 function enqueue(connection, message) {
-  if (!connection.open) return
+  if (!connection.open || !connection.handshake) return
   connection.queue.push(JSON.stringify(message) + separator)
   flush(connection)
 }
