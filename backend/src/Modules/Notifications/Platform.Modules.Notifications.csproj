@@ -16,6 +16,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="Lib.Net.Http.WebPush" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="../../Http/Platform.Http.csproj" />
         <ProjectReference Include="../../Messaging/Platform.Messaging.csproj" />
         <ProjectReference Include="../../Persistence/Platform.Persistence.csproj" />

@@ -114,6 +114,12 @@ public sealed class NotificationEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("GetOwnNotifications")
             .WithSummary("The notification rows of the signed-in account, newest first, page by page with a cursor");
+        own.MapGet("/{id:guid}", GetOneAsync)
+            .Produces<NotificationView>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("GetOwnNotification")
+            .WithSummary("One notification of the signed-in account, alone: what a browser push opens (E12-06)");
         own.MapGet("/unread", GetUnreadAsync)
             .Produces<UnreadNotificationsView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -213,33 +219,65 @@ public sealed class NotificationEndpoints : IApiEndpoints
                 .Select(g => g.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).First())
                 .ToListAsync(ct))
             .ToDictionary(n => n.GroupKey, StringComparer.Ordinal);
-        var cards = await blogs.CardsAsync([], [.. newest.Values.Select(n => n.ActorAccountId).Distinct()], ct);
-        var byOwner = cards
+        var byOwner = await ActorsAsync(blogs, newest.Values.Select(n => n.ActorAccountId), ct);
+        var views = result.Items.Where(g => newest.ContainsKey(g.Key))
+            .Select(g => ViewOf(newest[g.Key], byOwner, g.Unread == 0, g.Key, g.Actors))
+            .ToList();
+        return TypedResults.Ok(new CursorPage<NotificationView>(views, result.NextCursor));
+    }
+
+    // One notification alone, not its row: the service worker builds the text and the address of a push from it, so a
+    // push names the person who acted even when the row has gathered others since.
+    private static async Task<IResult> GetOneAsync(
+        Guid id, ClaimsPrincipal user, HttpContext http, NotificationsDbContext db, IBlogDirectory blogs, CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } recipient)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        http.Response.Headers.CacheControl = "private, no-store";
+        var notification = await db.Notifications.AsNoTracking()
+            .SingleOrDefaultAsync(n => n.Id == id && n.RecipientAccountId == recipient, ct);
+        if (notification is null)
+        {
+            return ApiProblems.NotFound();
+        }
+
+        var byOwner = await ActorsAsync(blogs, [notification.ActorAccountId], ct);
+        return TypedResults.Ok(ViewOf(
+            notification, byOwner, notification.ReadAt is not null, notification.GroupKey, 1));
+    }
+
+    // The personal blogs of the people who acted, by their account.
+    private static async Task<Dictionary<Guid, BlogCard>> ActorsAsync(
+        IBlogDirectory blogs, IEnumerable<Guid> actors, CancellationToken ct)
+    {
+        var cards = await blogs.CardsAsync([], [.. actors.Distinct()], ct);
+        return cards
             .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
             .GroupBy(c => c.OwnerAccountId!.Value)
             .ToDictionary(g => g.Key, g => g.First());
-        var views = result.Items.Where(g => newest.ContainsKey(g.Key)).Select(g =>
-        {
-            var n = newest[g.Key];
-            return new NotificationView(
-                n.Id,
-                TypeName(n.Type),
-                byOwner.TryGetValue(n.ActorAccountId, out var card)
-                    ? new NotificationActorView(n.ActorAccountId, card.Id, card.Name, card.Nickname, card.AvatarSources)
-                    : new NotificationActorView(n.ActorAccountId, null, null, null, []),
-                n.PostId,
-                n.CommentId,
-                n.ReactionKind,
-                n.CreatedAt,
-                g.Unread == 0,
-                n.BlogId,
-                g.Key,
-                g.Actors,
-                n.Sanction is { } sanction ? new NotificationModerationView(sanction, n.Reason, n.ReasonNote, n.Until, n.Rule)
-                    : null);
-        }).ToList();
-        return TypedResults.Ok(new CursorPage<NotificationView>(views, result.NextCursor));
     }
+
+    private static NotificationView ViewOf(
+        Notification n, Dictionary<Guid, BlogCard> byOwner, bool read, string group, int actors) =>
+        new(
+            n.Id,
+            TypeName(n.Type),
+            byOwner.TryGetValue(n.ActorAccountId, out var card)
+                ? new NotificationActorView(n.ActorAccountId, card.Id, card.Name, card.Nickname, card.AvatarSources)
+                : new NotificationActorView(n.ActorAccountId, null, null, null, []),
+            n.PostId,
+            n.CommentId,
+            n.ReactionKind,
+            n.CreatedAt,
+            read,
+            n.BlogId,
+            group,
+            actors,
+            n.Sanction is { } sanction ? new NotificationModerationView(sanction, n.Reason, n.ReasonNote, n.Until, n.Rule)
+                : null);
 
     private static async Task<IResult> GetUnreadAsync(
         ClaimsPrincipal user, HttpContext http, NotificationsDbContext db, CancellationToken ct)

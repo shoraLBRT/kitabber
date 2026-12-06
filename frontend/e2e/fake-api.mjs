@@ -626,6 +626,14 @@ async function notificationsRoute(request, response, url) {
     markNotificationsRead(clientOf(request), list, (n) => ids.includes(n.id))
     return send(response, 200, unread())
   }
+  // One notification alone (E12-06): what a browser push opens.
+  const [, one] = url.pathname.match(/^\/api\/v1\/notifications\/me\/([0-9a-f-]{36})$/) ?? []
+  if (one) {
+    const found = list.find((n) => n.id === one)
+    return found
+      ? send(response, 200, { ...found, actorCount: 1 })
+      : send(response, 404, { status: 404, code: 'not_found' })
+  }
   const cursor = url.searchParams.get('cursor')
   const start = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : 0
   if (!Number.isInteger(start) || start < 0)
@@ -633,6 +641,30 @@ async function notificationsRoute(request, response, url) {
   const end = start + notificationPageSize
   const nextCursor = end < list.length ? Buffer.from(String(end)).toString('base64url') : null
   return send(response, 200, { items: list.slice(start, end).map((n) => ({ ...n })), nextCursor })
+}
+
+// Browser push (E12-06, ADR-0200): GET /api/v1/notifications/push/key gives the fake's public key, as the API with
+// Notifications:WebPush:Provider=Fake; POST …/me/push-subscriptions saves a browser per client address, POST …/remove
+// deletes it; a subscription without an https: endpoint or keys is the API's 400. The sending itself is the workers'
+// and is tested by the backend (WebPushWorkersTests).
+const fakeServerPoint =
+  'BLHZVX9AzejQt21MqC9Dfm6CnP2JNL9KJ2VC9uGk1bZ6DZKfFZu7yMs8V3R9dpUBNuwcQHG2CxLWtE5BV8QrTsY'
+const pushBrowsers = new Map() // client address -> endpoints
+
+async function pushRoute(request, response, url) {
+  if (url.pathname === '/api/v1/notifications/push/key')
+    return send(response, 200, { publicKey: fakeServerPoint })
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const body = JSON.parse((await readBody(request)) || '{}')
+  const endpoints = pushBrowsers.get(clientOf(request)) ?? new Set()
+  pushBrowsers.set(clientOf(request), endpoints)
+  if (typeof body.endpoint !== 'string' || !body.endpoint.startsWith('https://'))
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { endpoint: ['invalid'] } })
+  if (url.pathname.endsWith('/remove')) endpoints.delete(body.endpoint)
+  else if (!body.keys?.p256dh || !body.keys?.auth)
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { keys: ['invalid'] } })
+  else endpoints.add(body.endpoint)
+  return send(response, 204)
 }
 
 // The suggestions of the header's search (E14-02, ADR-0097): GET /api/v1/search/suggestions?q=. Blogs and topics of
@@ -4278,9 +4310,16 @@ createServer(async (request, response) => {
     (url.pathname === '/api/v1/notifications/me' && request.method === 'GET') ||
     (url.pathname === '/api/v1/notifications/me/unread' && request.method === 'GET') ||
     (url.pathname === '/api/v1/notifications/me/read' && request.method === 'POST') ||
-    (url.pathname === '/api/v1/notifications/me/read-all' && request.method === 'POST')
+    (url.pathname === '/api/v1/notifications/me/read-all' && request.method === 'POST') ||
+    (/^\/api\/v1\/notifications\/me\/[0-9a-f-]{36}$/.test(url.pathname) && request.method === 'GET')
   )
     return notificationsRoute(request, response, url)
+  if (
+    (url.pathname === '/api/v1/notifications/push/key' && request.method === 'GET') ||
+    (url.pathname === '/api/v1/notifications/me/push-subscriptions' && request.method === 'POST') ||
+    (url.pathname === '/api/v1/notifications/me/push-subscriptions/remove' && request.method === 'POST')
+  )
+    return pushRoute(request, response, url)
   if (url.pathname === '/api/v1/moderation/reasons' && request.method === 'GET')
     return bearer(request)
       ? send(response, 200, sanctionReasons)

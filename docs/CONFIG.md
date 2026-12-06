@@ -398,6 +398,21 @@ openssl rand -base64 32                                                         
 | `Search:Provider` | `Search__Provider` | нет | нет | `OpenSearch` | поисковый движок: `OpenSearch` или `InMemory` (фейк для тестов, индексы в памяти) |
 | `Search:OpenSearch:Url` | `Search__OpenSearch__Url` | нет | нет | `http://localhost:9200` | REST API OpenSearch: по умолчанию — сервис `opensearch` из `compose.yaml`; на стенде — `http://opensearch:9200` |
 
+### Браузерные push: модуль Notifications в API и воркерах
+
+Web Push с ключами VAPID ([ADR-0200](adr/0200-web-push.md)). API отдаёт публичный ключ и сохраняет подписки браузеров,
+воркеры отправляют push; оба процесса читают одни и те же настройки. В `appsettings.Development.json` обоих — `Fake`.
+
+| Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
+| --- | --- | --- | --- | --- | --- |
+| `Notifications:WebPush:Provider` | `Notifications__WebPush__Provider` | нет | нет | `Off` | доставка push: `Off` — выключено, ключ не выдаётся, кнопки «Включить» нет; `Vapid` — настоящие push-сервисы браузеров с ключами владельца; `Fake` — фейк для тестов и машины разработчика: подписки сохраняются, ничего не отправляется |
+| `Notifications:WebPush:PublicKey` | `Notifications__WebPush__PublicKey` | нет | при `Vapid` | — | публичный ключ VAPID: base64url несжатой точки P-256 (65 байт) |
+| `Notifications:WebPush:PrivateKey` | `Notifications__WebPush__PrivateKey` | да | при `Vapid` | — | закрытый ключ VAPID той же пары: base64url скаляра P-256 (32 байта) |
+| `Notifications:WebPush:Subject` | `Notifications__WebPush__Subject` | нет | при `Vapid` | — | контакт оператора для push-сервисов: `mailto:адрес` или адрес `https:` |
+
+Пару ключей создаёт владелец один раз, например `npx web-push generate-vapid-keys`. Смена пары делает недействительными
+все подписки: браузерам придётся подписаться заново.
+
 ## Мигратор (`backend/src/Migrator`)
 
 | Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
