@@ -1493,6 +1493,16 @@
   (`RealtimeChannel.onReconnect`); рост объявляется живой областью «Новое уведомление. Непрочитанных: N». Фейковый
   API шлёт событие вкладкам адреса и даёт `POST /__notification-arrival`. Не сделано: новые строки в уже открытом
   списке появляются только при следующем открытии.
+- Личные сообщения (E13-01, #190, [ADR-0201](adr/0201-direct-messages.md), FR-MSG): модуль Messages, схема
+  `messages` — `dialogs` (пара аккаунтов, меньший id первым, уникальный индекс, `last_message_at`) и `messages`
+  (id версии 7, текст 1–4000 символов, концы строк `
+`). API `/api/v1/dialogs` вошедшим: `POST
+  /dialogs/with/{accountId}/messages` (первое сообщение создаёт диалог, получатель проверяется через
+  `IAccountDirectory`, 404 `messages.recipient_not_found`, себе — 400), `GET /dialogs/with/{accountId}`, `GET
+  /dialogs/{id}`, `GET /dialogs/{id}/messages` (от новых к старым, курсор `(sentAt, id)`), `POST /dialogs/{id}/messages`;
+  чужому — 404 `messages.dialog_not_found`; отправка под `RequiresUnrestrictedAccount(AccountWrite.Messages)`. Не
+  сделано: список диалогов и счётчики (#191), экран и реальное время (#192), блокировка (#193), стирание при удалении
+  аккаунта (#575, ждёт решения).
 - Браузерные push (E12-06, #189, [ADR-0200](adr/0200-web-push.md), FR-NOTIFY): таблица
   `notifications.push_subscriptions` (браузер — одна строка, переходит к аккаунту, сохранившему её последним; удаляется
   с аккаунтом). API: `GET /api/v1/notifications/push/key` (404 при выключенном push), `POST

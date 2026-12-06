@@ -9,6 +9,7 @@ using Platform.Modules.Editor;
 using Platform.Modules.FeatureFlags;
 using Platform.Modules.Identity.SignIn;
 using Platform.Modules.Media;
+using Platform.Modules.Messages;
 using Platform.Modules.Moderation;
 using Platform.Modules.Notifications;
 using Platform.Modules.Pages;
@@ -38,6 +39,7 @@ builder.AddMediaModule();
 builder.AddSearchModule();
 builder.AddFeatureFlagsModule();
 builder.AddModerationModule();
+builder.AddMessagesModule();
 builder.AddPagesModule();
 builder.Services.AddPlatformMessaging(
     builder.Configuration,

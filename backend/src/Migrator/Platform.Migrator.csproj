@@ -23,6 +23,7 @@
         <ProjectReference Include="../Modules/Media/Platform.Modules.Media.csproj" />
         <ProjectReference Include="../Modules/Identity/Platform.Modules.Identity.csproj" />
         <ProjectReference Include="../Modules/Moderation/Platform.Modules.Moderation.csproj" />
+        <ProjectReference Include="../Modules/Messages/Platform.Modules.Messages.csproj" />
         <ProjectReference Include="../Modules/Pages/Platform.Modules.Pages.csproj" />
         <ProjectReference Include="../Modules/Polls/Platform.Modules.Polls.csproj" />
         <ProjectReference Include="../Modules/Posts/Platform.Modules.Posts.csproj" />
