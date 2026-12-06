@@ -704,15 +704,16 @@ function dialogsRoute(request, response, url) {
 // message from Борис into his dialog and tells the tabs; POST /__dialog-lose-answers with `{ count }` makes the next
 // sends of that address keep the message but lose the answer (the connection breaks), as a network failure would.
 const dialogMessagePageSize = 20
-const dialogMessages = new Map() // dialog id -> messages, oldest first
+const dialogMessages = new Map() // client address + dialog id -> messages, oldest first
 const lostAnswers = new Map() // client address -> sends whose answer is lost
 
-function messagesOfDialog(dialog) {
-  if (!dialogMessages.has(dialog.id)) {
+function messagesOfDialog(request, dialog) {
+  const key = `${clientOf(request)} ${dialog.id}`
+  if (!dialogMessages.has(key)) {
     const last = dialog.lastMessage
-    dialogMessages.set(dialog.id, [{ ...last, dialogId: dialog.id, clientId: null }])
+    dialogMessages.set(key, [{ ...last, dialogId: dialog.id, clientId: null }])
   }
-  return dialogMessages.get(dialog.id)
+  return dialogMessages.get(key)
 }
 
 function tellDialogEvent(address, type, data) {
@@ -723,15 +724,18 @@ function tellDialogEvent(address, type, data) {
 }
 
 function addDialogMessage(request, dialog, sender, text, clientId) {
+  const kept = messagesOfDialog(request, dialog)
+  // The seeded messages are dated in the future of a test run's clock: a new one comes after them all.
+  const after = Date.parse(kept.at(-1).sentAt) + 1000
   const message = {
     id: randomUUID(),
     dialogId: dialog.id,
     senderAccountId: sender,
     text,
-    sentAt: new Date().toISOString(),
+    sentAt: new Date(Math.max(Date.now(), after)).toISOString(),
     clientId,
   }
-  messagesOfDialog(dialog).push(message)
+  kept.push(message)
   dialog.lastMessage = { id: message.id, senderAccountId: sender, text, sentAt: message.sentAt }
   dialog.lastMessageAt = message.sentAt
   if (sender === dialog.peer.accountId) dialog.unread += 1
@@ -755,7 +759,7 @@ async function dialogRoute(request, response, url) {
   const dialog = list.find((d) => d.id === id)
   if (!dialog) return send(response, 404, { status: 404, code: 'messages.dialog_not_found' })
   if (!action) {
-    const createdAt = messagesOfDialog(dialog)[0].sentAt
+    const createdAt = messagesOfDialog(request, dialog)[0].sentAt
     const view = { id, peerAccountId: dialog.peer.accountId, createdAt, lastMessageAt: dialog.lastMessageAt }
     return send(response, 200, { ...view, peer: dialog.peer })
   }
@@ -769,7 +773,7 @@ async function dialogRoute(request, response, url) {
     return send(response, 200, summary)
   }
   if (request.method === 'GET') {
-    const newest = [...messagesOfDialog(dialog)].reverse()
+    const newest = [...messagesOfDialog(request, dialog)].reverse()
     const cursor = url.searchParams.get('cursor')
     const start = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : 0
     if (!Number.isInteger(start) || start < 0)
@@ -787,7 +791,7 @@ async function dialogRoute(request, response, url) {
       errors: { text: ['The message is empty.'] },
     })
   const clientId = input.clientId ?? null
-  const repeated = clientId && messagesOfDialog(dialog).find((m) => m.clientId === clientId)
+  const repeated = clientId && messagesOfDialog(request, dialog).find((m) => m.clientId === clientId)
   if (repeated) return send(response, 200, repeated)
   const message = addDialogMessage(request, dialog, me, text, clientId)
   const lost = lostAnswers.get(clientOf(request)) ?? 0

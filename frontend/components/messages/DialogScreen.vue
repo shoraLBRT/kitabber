@@ -268,7 +268,7 @@ const hasOlder = computed(() => cursor.value !== null)
           :data-state="message.state ?? 'sent'"
           :data-own="own(message)"
         >
-          <p class="dialog__text" dir="auto">{{ message.text }}</p>
+          <p class="dialog__text" dir="auto" data-testid="dialog-message-text">{{ message.text }}</p>
           <span class="dialog__meta">
             <template v-if="message.state === 'sending'">{{ t('messages.dialog.sending') }}</template>
             <template v-else-if="message.state === 'failed'">

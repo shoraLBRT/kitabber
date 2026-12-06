@@ -4,7 +4,8 @@
 //
 // Live (E13-03, ADR-0203): the account's topic brings `messages.sent` — a new message, in any dialog — and every open
 // tab asks for the number again; `dialogs.read` — a dialog read in some tab — carries the new number; a tab that
-// reconnects after a break, whose events are lost, asks again too.
+// reconnects after a break, whose events are lost, asks again too. A number set meanwhile (a dialog read while the
+// question was on its way) wins over the answer, which may predate the read.
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { dialogReadType, dialogsApi, messageSentType, unreadMessagesOf } from '../api/messages'
 import type { RealtimeChannel } from '../realtime/channel'
@@ -23,10 +24,19 @@ export function useUnreadMessages() {
     () => refresh(),
   )
   const unread = computed(() => (account.value.signedIn ? (data.value ?? 0) : 0))
+  // Counts the numbers set: an answer to a question asked before the last one was set is stale and is dropped.
+  const generation = useState(`${unreadMessagesKey}:generation`, () => 0)
   function set(count: number) {
+    generation.value += 1
     data.value = count
   }
-  return { unread, set, refresh }
+  async function ask() {
+    if (!account.value.signedIn) return
+    const asked = generation.value
+    const count = unreadMessagesOf(await dialogsApi().unread())
+    if (count !== null && generation.value === asked) data.value = count
+  }
+  return { unread, set, refresh, ask }
 }
 
 /**
@@ -54,10 +64,10 @@ export function followMessageChanges(
 /** Keeps the counter of «Сообщения» live while the component (the layout) is mounted. */
 export function useMessageChanges(): void {
   const channel = useRealtime()
-  const { refresh, set } = useUnreadMessages()
+  const { ask, set } = useUnreadMessages()
   let off: (() => void) | null = null
   onMounted(() => {
-    if (channel) off = followMessageChanges(channel, () => void refresh(), set)
+    if (channel) off = followMessageChanges(channel, () => void ask(), set)
   })
   onBeforeUnmount(() => off?.())
 }
