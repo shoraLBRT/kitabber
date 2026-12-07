@@ -3,11 +3,16 @@
 // this browser; "system" removes the attribute so prefers-color-scheme decides. Signed in, the account's saved choice
 // wins over the browser's when the site starts (adoptAccountTheme), and a new choice is also saved to the account
 // through the saver that plugins/preferences.client.ts sets; a failed save puts the previous choice back.
-import { ref, type Ref } from 'vue'
+// The theme is on the page before its first paint (E02-08, ADR-0210): the server renders the account's
+// (plugins/theme.server.ts), an inline script applies the browser's (utils/theme-script.ts); this file takes over then.
+import { hasInjectionContext, inject, ref, type InjectionKey, type Ref } from 'vue'
 
 export type ThemeChoice = 'system' | 'light' | 'dark'
 export const themeChoices: readonly ThemeChoice[] = ['system', 'light', 'dark']
 export const themeStorageKey = 'theme'
+
+/** The theme of the page being rendered on the server, where one process renders the pages of many people. */
+export const themeKey: InjectionKey<Ref<ThemeChoice>> = Symbol('theme')
 
 const choice = ref<ThemeChoice>('system')
 let loaded = false
@@ -34,6 +39,24 @@ export function loadTheme(): void {
   loaded = true
   choice.value = read()
   apply(choice.value)
+}
+
+/** The page came with the account's theme: the switch shows it from the first render in the browser. */
+export function startWithTheme(value: ThemeChoice): void {
+  loaded = true
+  choice.value = value
+}
+
+/** Follows a choice made in another tab of this browser. Returns the stop. */
+export function followOtherTabs(): () => void {
+  const follow = (event: StorageEvent) => {
+    // `null`: the whole storage was cleared.
+    if (event.key !== themeStorageKey && event.key !== null) return
+    choice.value = read()
+    apply(choice.value)
+  }
+  window.addEventListener('storage', follow)
+  return () => window.removeEventListener('storage', follow)
 }
 
 function choose(value: ThemeChoice): void {
@@ -73,7 +96,7 @@ export function saveThemeWith(save: ((value: ThemeChoice) => Promise<boolean>) |
 }
 
 export function useTheme(): { theme: Readonly<Ref<ThemeChoice>>; setTheme: typeof setTheme } {
-  return { theme: choice, setTheme }
+  return { theme: hasInjectionContext() ? inject(themeKey, choice) : choice, setTheme }
 }
 
 /** Test hook: forget the loaded state and the saver between tests. */

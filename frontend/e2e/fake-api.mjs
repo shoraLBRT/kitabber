@@ -30,7 +30,7 @@ const resendSeconds = Number(process.env.FAKE_RESEND_SECONDS ?? 60)
 
 const cors = {
   'access-control-allow-headers':
-    'authorization, content-type, x-requested-with, x-signalr-user-agent, x-e2e-client, x-forwarded-for, traceparent',
+    'authorization, content-type, x-requested-with, x-signalr-user-agent, x-e2e-client, x-fake-account, x-forwarded-for, traceparent',
   'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'access-control-allow-credentials': 'true',
 }

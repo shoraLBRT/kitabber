@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
 import type { Browser, Page } from '@playwright/test'
 
@@ -13,8 +14,11 @@ function newClient(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page, client: string): Promise<void> {
-  await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
+async function signIn(page: Page, client: string, account?: string): Promise<void> {
+  await page.setExtraHTTPHeaders({
+    'x-forwarded-for': client,
+    ...(account ? { 'x-fake-account': account } : {}),
+  })
   await page.goto(isTouch() ? '/menu' : '/')
   const login = isTouch()
     ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
@@ -111,7 +115,9 @@ test.describe('разделы настроек', () => {
     baseURL,
   }) => {
     const client = newClient()
-    await signIn(page, client)
+    // The site's server remembers the theme per account (ADR-0210): an account of its own, away from parallel tests.
+    const account = randomUUID()
+    await signIn(page, client, account)
     await page.goto('/settings/general')
     await waitForHydration(page)
     const form = page.getByTestId('general-settings')
@@ -123,7 +129,7 @@ test.describe('разделы настроек', () => {
 
     const phone = await otherDevice(browser, baseURL!)
     try {
-      await signIn(phone, client)
+      await signIn(phone, client, account)
       await expect(phone.locator('html')).toHaveAttribute('data-theme', 'dark')
       await phone.goto('/settings/general')
       await expect(phone.getByTestId('general-settings').getByRole('radio', { name: 'Тёмная' })).toBeChecked()
