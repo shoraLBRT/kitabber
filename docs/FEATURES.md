@@ -1613,7 +1613,15 @@
   на сайте, но принимаемое по push пишется с `on_site = false`: вне ленты, групп и счётчика. Клиент:
   `NotificationSettingsForm.vue`, `api/notification-settings.ts`, BFF `notifications/settings.*.ts`, «Настроить» на
   `/notifications`. Тесты: `NotificationSettingsRulesTests`, `NotificationSettingsApiTests`, `WebPushWorkersTests`,
-  `tests/settings/NotificationSettingsForm.spec.ts`, `e2e/notification-settings.spec.ts`. Не сделано: столбец «Почта» (#203).
+  `tests/settings/NotificationSettingsForm.spec.ts`, `e2e/notification-settings.spec.ts`. Столбец «Почта» — E12-07, ADR-0213.
+- Письма об уведомлениях и подборка недели (E12-07, #203, [ADR-0213](adr/0213-notification-mails-and-digest.md), предложено,
+  FR-NOTIFY): папка `Mails` модуля Notifications в воркерах. `NotificationWriter` ставит уведомление в `waiting_mails`;
+  `NotificationMailService` раз в минуту зовёт `NotificationMailPass`: `InstantMails` — одно письмо о непрочитанном (через
+  15 минут, не чаще раза в 3 часа), `DigestMails` — подборка по субботам тем, кто её включил (`IPostDigest` модуля Posts).
+  Оба письма уходят через `NotificationLetters` и `SendAccountEmail`; адрес находит `SendAccountEmailConsumer` модуля Identity.
+  Шаблоны `notifications` и `digest` со списками `{{#…}}`. Включаются настройкой `Notifications:Mail:SiteUrl`. Клиент: столбец
+  «Почта» и строка «Подборка постов недели». Тесты: `InstantMailTests`, `DigestMailTests`, `NotificationMailRulesTests`, снимки в
+  `Platform.Mail.Tests`. Не сделано: отписка одним нажатием и `List-Unsubscribe` (#204).
 - «Моя лента» (E08-04, #80, [ADR-0089](adr/0089-my-feed.md), FR-FEED): `GET /api/v1/feeds/my` только вошедшему —
   опубликованные посты блогов и тем из `IBlogSubscriptions` и все посты владельцев личных блогов подписки, по дате,
   курсор «Свежего». Исключения читателя — `Posts.Contracts.IFeedExclusionSource` (скрытые посты, блоги и темы,
