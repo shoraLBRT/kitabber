@@ -407,6 +407,20 @@ async function goFromSheet(id: string) {
       :mentions="found.post.mentions"
       :embedded-posts="found.post.embeddedPosts"
     />
+    <!-- Drawn last (it sticks to the bottom of the window), but before the comments for Tab and a screen reader: a post
+      with a thousand comments would put its «Нравится» behind all of them. -->
+    <PostActions
+      v-if="!preview"
+      class="post__actions"
+      :path="found.path"
+      :title="found.post.title"
+      :post-id="publishedId"
+      :own="found.own"
+      :likes="likes"
+      :bookmarks="bookmarks"
+      :contents="toc.length > 0 && !asideShown"
+      @contents="tocOpen = true"
+    />
     <div v-if="!preview" id="comments" class="post__comments">
       <PostComments
         v-if="found.post.status === 'published'"
@@ -429,17 +443,6 @@ async function goFromSheet(id: string) {
       class="post__replies"
       :post-id="publishedId"
     />
-    <PostActions
-      v-if="!preview"
-      :path="found.path"
-      :title="found.post.title"
-      :post-id="publishedId"
-      :own="found.own"
-      :likes="likes"
-      :bookmarks="bookmarks"
-      :contents="toc.length > 0 && !asideShown"
-      @contents="tocOpen = true"
-    />
     <UiSheet v-if="toc.length > 0" v-model:open="tocOpen" :title="t('post.toc')">
       <PostToc :entries="toc" :active="active" @go="goFromSheet" />
     </UiSheet>
@@ -455,6 +458,10 @@ async function goFromSheet(id: string) {
   padding: var(--space-5);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+}
+
+.post__actions {
+  order: 1;
 }
 
 .post__message {

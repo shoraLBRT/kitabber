@@ -131,7 +131,7 @@ async function offer() {
         >
         <UiButton
           variant="secondary"
-          :disabled="busy === 'offer'"
+          :busy="busy === 'offer'"
           data-testid="transfer-decline"
           @click="run('offer', { action: 'withdraw' }, t('topicManage.declined'))"
           >{{ t('topicManage.decline') }}</UiButton
@@ -215,7 +215,7 @@ async function offer() {
             v-if="owner"
             variant="ghost"
             size="sm"
-            :disabled="busy === 'moderators'"
+            :busy="busy === 'moderators'"
             :aria-label="t('topicManage.removeModerator', { name: memberName(moderator) })"
             data-testid="manage-moderator-remove"
             @click="run('moderators', { action: 'remove-moderator', accountId: moderator.accountId })"

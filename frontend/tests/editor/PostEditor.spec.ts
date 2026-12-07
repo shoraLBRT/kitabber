@@ -173,7 +173,7 @@ describe('PostEditor', () => {
     await mountEditor(publish, null, 'subscribers')
 
     expect(page().get('[data-testid="editor-comments"] button').attributes('aria-label')).toBe(
-      'Кто может комментировать: подписчики',
+      'Комментарии: подписчики. Кто может комментировать',
     )
     await type('Пост для подписчиков')
     await clickPublish()
@@ -291,9 +291,7 @@ describe('PostEditor', () => {
     expect(help.attributes('data-platform')).toBe('other')
     expect(help.text()).toContain('##')
     expect(help.get('[data-testid="shortcuts-blocks"]').text()).toContain('Заголовок')
-    const combos = help
-      .findAll('[data-testid="shortcut-combo"]')
-      .map((combo) => combo.attributes('aria-label'))
+    const combos = help.findAll('[data-testid="shortcut-words"]').map((combo) => combo.text())
     expect(combos).toContain('Ctrl+Alt+2')
     expect(combos).toContain('Ctrl+Shift+8')
     expect(combos).toContain('Ctrl+/')
@@ -312,9 +310,7 @@ describe('PostEditor', () => {
       await flushPromises()
       const mac = page().get('[data-testid="editor-shortcuts"]')
       expect(mac.attributes('data-platform')).toBe('mac')
-      const labels = mac
-        .findAll('[data-testid="shortcut-combo"]')
-        .map((combo) => combo.attributes('aria-label'))
+      const labels = mac.findAll('[data-testid="shortcut-words"]').map((combo) => combo.text())
       expect(labels).toContain('Cmd+Option+2')
       expect(mac.text()).toContain('⌘')
     } finally {

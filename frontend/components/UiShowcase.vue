@@ -94,6 +94,7 @@ function save() {
       <div class="showcase__row">
         <UiButton size="sm">Маленькая</UiButton>
         <UiButton disabled>Недоступна</UiButton>
+        <UiButton variant="secondary" busy>Ждёт ответа</UiButton>
         <UiButton :loading="loading" @click="save">{{ loading ? 'Сохраняем…' : 'Сохранить' }}</UiButton>
         <UiButton variant="ghost" aria-label="Написать"
           ><template #icon><Pencil aria-hidden="true" /></template

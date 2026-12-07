@@ -145,7 +145,7 @@ describe('BlogCommentList', () => {
       { status: 'found', comments: [comment()], hasMore: true },
       { loadingMore: true },
     )
-    expect(loading.get('[data-testid="blog-comments-more"]').attributes('disabled')).toBeDefined()
+    expect(loading.get('[data-testid="blog-comments-more"]').attributes('aria-disabled')).toBe('true')
   })
 })
 

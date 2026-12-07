@@ -83,7 +83,7 @@ describe('BlogRating', () => {
     const buttons = w.findAll('[data-testid="rated-blog-subscribe"]')
     expect(buttons.map((b) => b.text())).toEqual(['Подписаться', 'Вы подписаны'])
     expect(buttons[1]!.attributes('aria-pressed')).toBe('true')
-    expect(buttons[1]!.attributes('disabled')).toBeDefined()
+    expect(buttons[1]!.attributes('aria-disabled')).toBe('true')
     await buttons[0]!.trigger('click')
     expect(w.emitted('toggle')).toEqual([[anna]])
   })

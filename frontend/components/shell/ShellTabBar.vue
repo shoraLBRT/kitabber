@@ -22,7 +22,8 @@ const badge = (count: number) => (count > 99 ? '99+' : String(count))
 function onClick(item: NavItem, event: MouseEvent) {
   if (!isActive(item, props.currentPath)) return
   event.preventDefault()
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
 }
 </script>
 

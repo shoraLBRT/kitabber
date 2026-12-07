@@ -176,7 +176,7 @@ watch(tab, (now) => {
               v-if="next"
               variant="ghost"
               size="sm"
-              :disabled="loadingMore"
+              :busy="loadingMore"
               data-testid="gif-picker-more"
               @click="load(true)"
               >{{ t('gifs.more') }}</UiButton

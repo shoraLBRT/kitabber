@@ -91,7 +91,7 @@ const emptyText = computed(() =>
             :variant="card.subscribed ? 'secondary' : 'primary'"
             size="sm"
             :aria-pressed="card.subscribed ? 'true' : 'false'"
-            :disabled="busy.includes(card.id)"
+            :busy="busy.includes(card.id)"
             data-testid="subscription-card-button"
             @click="emit('toggle', card)"
           >

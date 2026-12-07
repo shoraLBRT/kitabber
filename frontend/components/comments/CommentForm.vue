@@ -28,6 +28,7 @@ import CommentMentionSuggest from './CommentMentionSuggest.vue'
 import { composeMentions, splitMentions } from '../../utils/comment-mentions'
 import type { MentionSuggestion } from '../../api/comment-mentions'
 import { gifPreviewPath, type GifView } from '../../api/gifs'
+import { keepFocus } from '../../utils/focus'
 import { apiBaseKey } from '../../utils/post-blocks'
 import { t } from '../../i18n'
 
@@ -58,6 +59,7 @@ const open = ref(
     text.value !== '' ||
     (props.inviting && tree.signedIn.value),
 )
+const root = ref<HTMLElement>()
 const field = ref<HTMLTextAreaElement>()
 const attachments = ref<CommentAttachmentDraft[]>(failure.value?.attachments ?? [])
 const uploading = computed(() => attachments.value.some((draft) => draft.status === 'uploading'))
@@ -184,7 +186,10 @@ function submit() {
   mentioned = new Map()
   attachments.value = []
   if (reply.value) emit('close')
-  else open.value = false
+  else {
+    open.value = false
+    void keepFocus(root.value, '.comment-form__folded')
+  }
 }
 
 async function insertMention(item: MentionSuggestion, start: number, end: number) {
@@ -214,7 +219,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="comment-form" :class="{ 'comment-form--reply': reply }" data-testid="comment-form">
+  <div ref="root" class="comment-form" :class="{ 'comment-form--reply': reply }" data-testid="comment-form">
     <button
       v-if="!open"
       type="button"

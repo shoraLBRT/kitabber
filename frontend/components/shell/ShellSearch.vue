@@ -25,6 +25,7 @@ import {
   rememberSearch,
   searchHistoryKey,
 } from '../../utils/search-history'
+import { trapTab } from '../../utils/focus'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
@@ -172,22 +173,6 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-// The search is a modal dialog: Tab stays inside it.
-function trapTab(event: KeyboardEvent) {
-  if (event.key !== 'Tab' || !panel.value) return
-  const focusable = [...panel.value.querySelectorAll<HTMLElement>('input, button:not([tabindex="-1"])')]
-  const first = focusable[0]
-  const last = focusable.at(-1)
-  if (!first || !last) return
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first.focus()
-  }
-}
-
 function retry() {
   if (query.value && !tooLong.value) void suggest(query.value)
 }
@@ -212,7 +197,7 @@ onBeforeUnmount(() => {
       role="dialog"
       aria-modal="true"
       :aria-label="t('search.label')"
-      @keydown="trapTab"
+      @keydown="panel && trapTab($event, panel)"
     >
       <div class="shell-search__bar">
         <Search class="shell-search__icon" aria-hidden="true" />

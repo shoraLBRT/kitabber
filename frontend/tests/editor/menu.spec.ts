@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { filterMenu, matchesQuery, searchOnPhone } from '../../editor/menu'
+import { filterMenu, matchesQuery, watchMenu } from '../../editor/menu'
 
 // The search of the block menu on a phone (E05-07, #41).
 
@@ -73,11 +73,11 @@ describe('filterMenu', () => {
   })
 })
 
-describe('searchOnPhone', () => {
+describe('watchMenu', () => {
   it('adds the search to the open menu on a phone, filters it and adds the first block found on Enter', async () => {
     phone(true)
     const holder = holderWithMenu(false)
-    stop = searchOnPhone(holder, 'Поиск')
+    stop = watchMenu(holder, 'Поиск', 'Добавить блок')
     holder.querySelector('.ce-popover')!.classList.add('ce-popover--opened')
     await flush()
 
@@ -100,7 +100,7 @@ describe('searchOnPhone', () => {
   it('opens the menu again with all its blocks and an empty field', async () => {
     phone(true)
     const holder = holderWithMenu(true)
-    stop = searchOnPhone(holder, 'Поиск')
+    stop = watchMenu(holder, 'Поиск', 'Добавить блок')
     holder.querySelector('.ce-popover__items')!.append(document.createElement('span'))
     await flush()
     const input = holder.querySelector<HTMLInputElement>('.block-menu-search input')!
@@ -118,9 +118,31 @@ describe('searchOnPhone', () => {
   it('leaves the desktop menu to Editor.js, which has its own search', async () => {
     phone(false)
     const holder = holderWithMenu(false)
-    stop = searchOnPhone(holder, 'Поиск')
+    stop = watchMenu(holder, 'Поиск', 'Добавить блок')
     holder.querySelector('.ce-popover')!.classList.add('ce-popover--opened')
     await flush()
     expect(holder.querySelector('.block-menu-search')).toBeNull()
+  })
+
+  it('tells a screen reader the list of blocks and the one the arrows are on', async () => {
+    phone(true)
+    const holder = holderWithMenu(true)
+    stop = watchMenu(holder, 'Поиск', 'Добавить блок')
+    const items = holder.querySelectorAll('.ce-popover-item')
+    items[1]!.classList.add('ce-popover-item--focused')
+    await flush()
+    const list = holder.querySelector('.ce-popover__items')!
+    const input = holder.querySelector('.block-menu-search input')!
+    expect(list.getAttribute('role')).toBe('listbox')
+    expect(list.getAttribute('aria-label')).toBe('Добавить блок')
+    expect(input.getAttribute('role')).toBe('combobox')
+    expect(input.getAttribute('aria-controls')).toBe(list.id)
+    expect(input.getAttribute('aria-activedescendant')).toBe(items[1]!.id)
+    expect(items[1]!.getAttribute('aria-selected')).toBe('true')
+
+    items[1]!.classList.remove('ce-popover-item--focused')
+    await flush()
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false)
+    expect(items[1]!.getAttribute('aria-selected')).toBe('false')
   })
 })

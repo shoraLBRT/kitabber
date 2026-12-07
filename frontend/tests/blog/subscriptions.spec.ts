@@ -140,6 +140,6 @@ describe('BlogSubscription', () => {
     const wrapper = mount(BlogSubscription, {
       props: { state: { subscriberCount: 1, subscribed: true, notifyNewPosts: false }, busy: true },
     })
-    expect(wrapper.get('[data-testid="subscribe-button"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="subscribe-button"]').attributes('aria-disabled')).toBe('true')
   })
 })

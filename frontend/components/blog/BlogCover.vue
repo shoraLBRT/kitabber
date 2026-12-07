@@ -247,13 +247,7 @@ async function remove() {
 
     <div v-if="actions" class="cover__actions" role="group" :aria-label="t('blog.cover')">
       <template v-if="editing">
-        <UiButton
-          variant="secondary"
-          size="sm"
-          :disabled="busy"
-          data-testid="blog-cover-cancel"
-          @click="cancel"
-        >
+        <UiButton variant="secondary" size="sm" :busy="busy" data-testid="blog-cover-cancel" @click="cancel">
           {{ t('blog.coverCancel') }}
         </UiButton>
         <UiButton size="sm" :loading="busy" data-testid="blog-cover-save" @click="save">
@@ -264,7 +258,7 @@ async function remove() {
         <UiButton
           variant="secondary"
           size="sm"
-          :disabled="busy"
+          :busy="busy"
           data-testid="blog-cover-move"
           @click="startMoving"
         >
@@ -273,7 +267,7 @@ async function remove() {
         <UiButton
           variant="secondary"
           size="sm"
-          :disabled="busy"
+          :busy="busy"
           data-testid="blog-cover-replace"
           @click="chooseFile"
         >

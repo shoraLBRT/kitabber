@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Button (E02-04, ADR-0013). A native <button>: Enter and Space work without extra code. While loading it stays
-// focusable, announces aria-busy and ignores clicks. An icon-only button needs an aria-label from the caller.
+// focusable, announces aria-busy and ignores clicks. `busy` is the same without the spinner, for a button that has
+// already changed (a subscription) or whose neighbour is at work: `disabled` would drop the keyboard's focus (E02-11).
+// An icon-only button needs an aria-label from the caller.
 import { LoaderCircle } from 'lucide-vue-next'
 
 const props = withDefaults(
@@ -10,6 +12,7 @@ const props = withDefaults(
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
     loading?: boolean
+    busy?: boolean
     block?: boolean
   }>(),
   { variant: 'primary', size: 'md', type: 'button' },
@@ -18,7 +21,7 @@ const props = withDefaults(
 const emit = defineEmits<{ click: [event: MouseEvent] }>()
 
 function onClick(event: MouseEvent) {
-  if (props.loading) {
+  if (props.loading || props.busy) {
     event.preventDefault()
     return
   }
@@ -33,7 +36,7 @@ function onClick(event: MouseEvent) {
     :class="[`ui-button--${variant}`, `ui-button--${size}`, { 'ui-button--block': block }]"
     :disabled="disabled"
     :aria-busy="loading ? 'true' : undefined"
-    :aria-disabled="loading ? 'true' : undefined"
+    :aria-disabled="loading || busy ? 'true' : undefined"
     @click="onClick"
   >
     <LoaderCircle v-if="loading" class="ui-button__spinner" aria-hidden="true" />
@@ -107,6 +110,11 @@ function onClick(event: MouseEvent) {
 .ui-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.ui-button[aria-disabled='true']:not([aria-busy='true']) {
+  opacity: 0.5;
+  cursor: progress;
 }
 
 .ui-button[aria-busy='true'] {

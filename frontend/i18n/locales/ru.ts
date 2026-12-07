@@ -80,6 +80,7 @@ export default {
     account: 'Аккаунт',
     accountMenu: 'Меню профиля: {name}',
     skipToContent: 'Перейти к содержимому',
+    homeLink: '{brand} — на главную',
     mainNav: 'Основное меню',
     offline: 'Нет подключения. Покажем новое, когда сеть вернётся.',
     tabBar: 'Нижняя панель',
@@ -748,7 +749,7 @@ export default {
     coverChosen: 'Обложка выбрана',
     coverHint: 'Обложка видна в ленте и в превью ссылки.',
     comments: 'Комментарии: {name}',
-    commentsLabel: 'Кто может комментировать: {name}',
+    commentsLabel: 'Комментарии: {name}. Кто может комментировать',
     commentPolicy: {
       everyone: 'все',
       subscribers: 'подписчики',

@@ -7,7 +7,7 @@ import type { Caret } from './history'
 import { HeaderTool } from './header'
 import { cleanPastedHtml } from './inline'
 import { ListTool } from './list'
-import { searchOnPhone } from './menu'
+import { watchMenu } from './menu'
 import { markdownShortcuts } from './shortcuts'
 import { moveBlocks } from './move'
 import { ImageTool, type ImageToolConfig, type ImageUpload } from './image'
@@ -275,7 +275,7 @@ export const createEditorJs: CreateEngine = async ({
   const stopPlacing = placeToolbarAbove(holder)
   const stopRemoving = removeSelectedDelimiter(holder, editor)
   const stopMoving = moveBlocks(holder, editor)
-  const stopSearching = searchOnPhone(holder, messages.ui.popover.Filter)
+  const stopSearching = watchMenu(holder, messages.ui.popover.Filter, t('editor.addBlock'))
   const stopMarking = markAtCaret(holder)
   // Markdown shortcuts and the block hotkeys, E05-25 (shortcuts.ts, ADR-0161).
   const stopShortcuts = markdownShortcuts(holder, editor, beforeShortcut)

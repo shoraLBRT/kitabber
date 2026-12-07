@@ -61,7 +61,7 @@ describe('SubscriptionList', () => {
     const buttons = w.findAll('[data-testid="subscription-card-button"]')
     await buttons[0]!.trigger('click')
     expect(w.emitted('toggle')).toEqual([[anna]])
-    expect(buttons[1]!.attributes('disabled')).toBeDefined()
+    expect(buttons[1]!.attributes('aria-disabled')).toBe('true')
     await w.get('[data-testid="subscription-list-more"]').trigger('click')
     expect(w.emitted('more')).toHaveLength(1)
   })

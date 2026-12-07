@@ -10,6 +10,7 @@ import { locale } from '../i18n'
 const openMenu = '.ce-toolbox .ce-popover--opened'
 const searchClass = 'cdx-search-field'
 const hiddenItem = 'ce-popover-item--hidden'
+const focusedItem = 'ce-popover-item--focused'
 const nothingFoundShown = 'ce-popover__nothing-found-message--displayed'
 
 const searchIcon =
@@ -34,8 +35,45 @@ export function filterMenu(container: HTMLElement, query: string) {
     ?.classList.toggle(nothingFoundShown, found === 0)
 }
 
-/** Adds the search to the phone's block menu in the editor at holder; returns the function that stops it. */
-export function searchOnPhone(holder: HTMLElement, placeholder: string): () => void {
+let menus = 0
+
+/**
+ * Says to a screen reader what the open menu shows (E02-11): Editor.js draws it of plain elements and marks the block the
+ * arrows are on with a class alone, while the focus stays in the search. So the search is a combobox over a list of
+ * options, and the marked one is its active option.
+ */
+export function describeMenu(container: HTMLElement, label: string) {
+  const list = container.querySelector<HTMLElement>('.ce-popover__items')
+  if (!list) return
+  if (!list.id) {
+    list.id = `block-menu-${++menus}`
+    list.setAttribute('role', 'listbox')
+    list.setAttribute('aria-label', label)
+  }
+  let active = ''
+  list.querySelectorAll<HTMLElement>('.ce-popover-item').forEach((item, index) => {
+    const focused = item.classList.contains(focusedItem)
+    item.id ||= `${list.id}-${index}`
+    item.setAttribute('role', 'option')
+    item.setAttribute('aria-selected', String(focused))
+    if (focused) active = item.id
+  })
+  const input = container.querySelector<HTMLInputElement>(`.${searchClass}__input`)
+  if (!input) return
+  input.setAttribute('role', 'combobox')
+  input.setAttribute('aria-label', input.placeholder)
+  input.setAttribute('aria-autocomplete', 'list')
+  input.setAttribute('aria-expanded', 'true')
+  input.setAttribute('aria-controls', list.id)
+  if (active) input.setAttribute('aria-activedescendant', active)
+  else input.removeAttribute('aria-activedescendant')
+}
+
+/**
+ * Adds the search to the phone's block menu in the editor at holder and describes the menu to screen readers at every
+ * width; returns the function that stops it.
+ */
+export function watchMenu(holder: HTMLElement, placeholder: string, label: string): () => void {
   const isPhone = () => window.matchMedia('(max-width: 650px)').matches
 
   const build = (container: HTMLElement) => {
@@ -65,6 +103,7 @@ export function searchOnPhone(holder: HTMLElement, placeholder: string): () => v
     const opened = !!holder.querySelector(openMenu)
     const field = container.querySelector<HTMLInputElement>(`.block-menu-search input`)
     if (opened && isPhone() && !field) build(container)
+    if (opened) describeMenu(container, label)
     // A closed menu opens next time with all its blocks and an empty field.
     if (!opened && field && (field.value !== '' || container.querySelector(`.${hiddenItem}`))) {
       field.value = ''

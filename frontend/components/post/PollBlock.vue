@@ -11,6 +11,7 @@
 import { computed, inject, onMounted, ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import { pollShares, type PollLookup, type PollView, type PollVoteResult } from '../../api/polls'
+import { keepFocus } from '../../utils/focus'
 import type { PollData } from '../../utils/polls'
 import { postPreviewKey } from '../../utils/post-preview'
 import { t } from '../../i18n'
@@ -27,6 +28,9 @@ const view = ref<PollView | null>(null)
 const picked = ref<string[]>([])
 const changing = ref(false)
 const busy = ref(false)
+// The results and the options take each other's place, and the pressed button goes with them.
+const figure = ref<HTMLElement>()
+const controls = 'button:not(:disabled), input:checked, input'
 
 const id = computed(() => props.poll.poll)
 const voted = computed(() => (view.value?.mine.length ?? 0) > 0)
@@ -73,6 +77,7 @@ async function send(options: string[]) {
     view.value = result.view
     picked.value = [...result.view.mine]
     changing.value = false
+    void keepFocus(figure.value, controls)
     return
   }
   if (result.status === 'unauthorized') {
@@ -89,16 +94,19 @@ function vote() {
 function change() {
   picked.value = [...(view.value?.mine ?? [])]
   changing.value = true
+  void keepFocus(figure.value, controls)
 }
 
 function cancel() {
   picked.value = [...(view.value?.mine ?? [])]
   changing.value = false
+  void keepFocus(figure.value, controls)
 }
 </script>
 
 <template>
   <figure
+    ref="figure"
     class="poll-block"
     data-testid="post-block-poll"
     :data-state="state"
@@ -146,7 +154,7 @@ function cancel() {
             variant="ghost"
             size="sm"
             data-testid="poll-change"
-            :disabled="busy"
+            :busy="busy"
             @click="change"
           >
             {{ t('post.pollChange') }}
@@ -156,12 +164,12 @@ function cancel() {
             variant="ghost"
             size="sm"
             data-testid="poll-retract"
-            :disabled="busy"
+            :busy="busy"
             @click="send([])"
           >
             {{ t('post.pollRetract') }}
           </UiButton>
-          <UiButton v-else variant="secondary" size="sm" data-testid="poll-start" @click="changing = true">
+          <UiButton v-else variant="secondary" size="sm" data-testid="poll-start" @click="change">
             {{ t('post.pollVote') }}
           </UiButton>
         </span>

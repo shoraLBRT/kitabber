@@ -1,4 +1,5 @@
 // Keyboard focus helpers for the UI components (E02-04, ADR-0013).
+import { nextTick } from 'vue'
 
 const selector = [
   'a[href]',
@@ -10,11 +11,36 @@ const selector = [
   '[contenteditable="true"]',
 ].join(',')
 
-/** Elements inside the container that Tab reaches, in document order. */
+/** Tab comes to the chosen one of a group of radio buttons and passes the others by. */
+function skippedRadio(el: HTMLElement, all: HTMLElement[]): boolean {
+  if (!(el instanceof HTMLInputElement) || el.type !== 'radio' || el.checked) return false
+  return all.some((other) => other instanceof HTMLInputElement && other.name === el.name && other.checked)
+}
+
+/**
+ * Elements inside the container that Tab reaches, in document order. One that is not drawn (a button of the phone's
+ * layout on a desktop) is not among them: as the last of a dialog it would let Tab out to the page behind.
+ */
 export function focusableIn(container: HTMLElement): HTMLElement[] {
-  return [...container.querySelectorAll<HTMLElement>(selector)].filter(
-    (el) => !el.closest('[hidden], [inert]') && el.tabIndex >= 0,
+  const all = [...container.querySelectorAll<HTMLElement>(selector)]
+  return all.filter(
+    (el) =>
+      !el.closest('[hidden], [inert]') &&
+      (el.tabIndex >= 0 || el.isContentEditable) &&
+      el.checkVisibility?.({ visibilityProperty: true }) !== false &&
+      !skippedRadio(el, all),
   )
+}
+
+/**
+ * Gives the focus to the first match when the change just made took the focused control away (a button that
+ * folds its own branch, a form that closes): otherwise it falls to the page and the person starts from its top. A
+ * focus that is somewhere already is left there. Called right after the change; the redraw is awaited here.
+ */
+export async function keepFocus(root: Element | null | undefined, selector: string): Promise<void> {
+  await nextTick()
+  if (document.activeElement && document.activeElement !== document.body) return
+  root?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
 }
 
 /** Keeps Tab and Shift+Tab inside the container (modal dialog focus trap). */

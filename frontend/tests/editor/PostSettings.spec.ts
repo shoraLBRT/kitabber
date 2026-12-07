@@ -68,7 +68,7 @@ describe('PostSettings', () => {
   it('chooses who may comment: everyone, the subscribers or no one', async () => {
     wrapper = mountSettings()
     const menu = () => wrapper.get('[data-testid="editor-comments"] button')
-    expect(menu().attributes('aria-label')).toBe('Кто может комментировать: все')
+    expect(menu().attributes('aria-label')).toBe('Комментарии: все. Кто может комментировать')
 
     await menu().trigger('click')
     await flushPromises()
@@ -78,7 +78,7 @@ describe('PostSettings', () => {
     await flushPromises()
 
     expect(wrapper.emitted('update:comments')).toEqual([['nobody']])
-    expect(menu().attributes('aria-label')).toBe('Кто может комментировать: никто')
+    expect(menu().attributes('aria-label')).toBe('Комментарии: никто. Кто может комментировать')
   })
 
   it('shows a cover kept on the server from its sources, and no button without an upload', () => {

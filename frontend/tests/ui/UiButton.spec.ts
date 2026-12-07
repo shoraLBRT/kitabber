@@ -29,6 +29,23 @@ describe('UiButton', () => {
     expect(wrapper.emitted('click')).toBeUndefined()
   })
 
+  it('while busy keeps its look and the focus and ignores clicks', async () => {
+    const wrapper = mount(UiButton, {
+      props: { busy: true },
+      slots: { default: 'Вы подписаны' },
+      attachTo: document.body,
+    })
+    const button = wrapper.get('button')
+    button.element.focus()
+    expect(document.activeElement).toBe(button.element)
+    expect(button.attributes('aria-disabled')).toBe('true')
+    expect(button.attributes('aria-busy')).toBeUndefined()
+    expect(wrapper.find('.ui-button__spinner').exists()).toBe(false)
+    await button.trigger('click')
+    expect(wrapper.emitted('click')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('when disabled is a disabled native button', () => {
     const wrapper = mount(UiButton, { props: { disabled: true } })
     expect(wrapper.get('button').element.disabled).toBe(true)

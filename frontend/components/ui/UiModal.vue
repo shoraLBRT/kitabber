@@ -32,6 +32,9 @@ const panel = ref<HTMLElement>()
 const content = ref<HTMLElement>()
 const closeButton = ref<HTMLButtonElement>()
 const titleId = useId()
+// A window of text alone (the editor's hotkeys) has nothing to bring its lower part into view: its content takes the
+// focus itself, and the arrows scroll it.
+const scrolls = ref(false)
 let returnTo: HTMLElement | null = null
 let locked = false
 
@@ -64,6 +67,8 @@ watch(
       returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null
       setLocked(true)
       await nextTick()
+      scrolls.value = content.value !== undefined && focusableIn(content.value).length === 0
+      if (scrolls.value) await nextTick()
       const target =
         panel.value?.querySelector<HTMLElement>('[data-autofocus]') ??
         (content.value ? focusableIn(content.value)[0] : undefined) ??
@@ -117,7 +122,15 @@ let lockCount = 0
             <X aria-hidden="true" />
           </button>
         </header>
-        <div ref="content" class="ui-dialog__content"><slot /></div>
+        <div
+          ref="content"
+          class="ui-dialog__content"
+          :role="scrolls ? 'region' : undefined"
+          :aria-labelledby="scrolls ? titleId : undefined"
+          :tabindex="scrolls ? 0 : undefined"
+        >
+          <slot />
+        </div>
         <footer v-if="$slots.footer" class="ui-dialog__footer"><slot name="footer" /></footer>
       </div>
     </div>
@@ -157,6 +170,10 @@ let lockCount = 0
 
 .ui-dialog__panel:focus-visible {
   outline: 0;
+}
+
+.ui-dialog__content:focus-visible {
+  outline-offset: calc(-1 * var(--size-focus-ring));
 }
 
 .ui-dialog--sheet {

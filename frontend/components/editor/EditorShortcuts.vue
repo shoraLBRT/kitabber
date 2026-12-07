@@ -63,11 +63,11 @@ const platformText = (text: string) =>
         <dl class="editor-shortcuts__list">
           <div v-for="item in group.items" :key="item.label" class="editor-shortcuts__row">
             <dt class="editor-shortcuts__label">{{ item.label }}</dt>
-            <dd
-              class="editor-shortcuts__keys"
-              :aria-label="comboText(item.combo, mac)"
-              data-testid="shortcut-combo"
-            >
+            <dd class="editor-shortcuts__keys" data-testid="shortcut-combo">
+              <!-- The keys in words for a screen reader; a <dd> takes no aria-label. -->
+              <span class="visually-hidden" data-testid="shortcut-words">{{
+                comboText(item.combo, mac)
+              }}</span>
               <kbd
                 v-for="key in comboKeys(item.combo, mac)"
                 :key="key"

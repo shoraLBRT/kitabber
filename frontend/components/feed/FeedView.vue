@@ -104,12 +104,7 @@ onMounted(() => {
       <div v-if="state.status === 'found' && state.hasMore" class="feed__more">
         <template v-if="moreFailed">
           <p class="feed__muted" role="alert">{{ t('feed.moreFailed') }}</p>
-          <UiButton
-            variant="secondary"
-            :disabled="loadingMore"
-            data-testid="feed-more"
-            @click="$emit('more')"
-          >
+          <UiButton variant="secondary" :busy="loadingMore" data-testid="feed-more" @click="$emit('more')">
             {{ loadingMore ? t('feed.loadingShort') : t('common.retry') }}
           </UiButton>
         </template>
