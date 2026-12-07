@@ -19,6 +19,18 @@ public sealed class HostConfigurationTests
     }
 
     [Fact]
+    public void WorkersHostBuildsInDevelopment()
+    {
+        // Development validates the container on build (ValidateOnBuild, ValidateScopes): every registered service
+        // must be resolvable in the workers host, with the workers' own Development settings (#581).
+        var builder = WorkerHost.CreateBuilder(HostSettings.Workers("--environment", PlatformEnvironments.Development));
+
+        using var host = builder.Build();
+
+        Assert.NotNull(host.Services);
+    }
+
+    [Fact]
     public void WorkersHostDoesNotStartWithoutSmtpSettingsAndNamesThem()
     {
         var e = Assert.Throws<InvalidConfigurationException>(() => WorkerHost.CreateBuilder(

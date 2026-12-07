@@ -40,6 +40,9 @@ public static class BlogsModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         AddServices(builder.Services, builder.Configuration);
+
+        // The directory shows blogs with their avatars from the Media library, which only the API host has (#581).
+        builder.Services.AddScoped<IBlogDirectory, BlogDirectory>();
         builder.Services.AddApiEndpoints<ProfileEndpoints>();
         builder.Services.AddApiEndpoints<OnboardingEndpoints>();
         builder.Services.TryAddSingleton(BlogsSettings.ReadLimits(builder.Configuration));
@@ -95,7 +98,6 @@ public static class BlogsModule
     {
         services.AddModuleDbContext<BlogsDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
         services.AddScoped<PersonalBlogs>();
-        services.AddScoped<IBlogDirectory, BlogDirectory>();
         services.AddScoped<IBlogOwners, BlogOwners>();
         services.AddScoped<ITopicStaff, Topics.TopicStaffDirectory>();
         services.AddScoped<Profiles.GuestPrivacyCache>();

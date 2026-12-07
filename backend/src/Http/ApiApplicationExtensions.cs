@@ -31,17 +31,21 @@ public static class ApiApplicationExtensions
         // Routing and auth explicitly after the error handling: left to WebApplication they run first, and an
         // empty 401 or 403 would bypass the status code pages.
         app.UseRouting();
-        if (app.Services.GetService<IAuthenticationSchemeProvider>() is not null)
+
+        // Asked whether a service is registered, not resolved: the authorization handlers are scoped, and resolving
+        // their provider from the root fails the scope validation of the Development environment (#581).
+        var registered = app.Services.GetRequiredService<IServiceProviderIsService>();
+        if (registered.IsService(typeof(IAuthenticationSchemeProvider)))
         {
             app.UseAuthentication();
         }
 
-        if (app.Services.GetService<IAuthorizationHandlerProvider>() is not null)
+        if (registered.IsService(typeof(IAuthorizationHandlerProvider)))
         {
             app.UseAuthorization();
         }
 
-        if (app.Services.GetService<RateLimitPolicyRegistry>() is not null)
+        if (registered.IsService(typeof(RateLimitPolicyRegistry)))
         {
             app.UseMiddleware<RateLimitingMiddleware>();
         }
