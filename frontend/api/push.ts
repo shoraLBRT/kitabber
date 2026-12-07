@@ -1,7 +1,7 @@
 // Browser push (E12-06, FR-NOTIFY, ADR-0200, docs/ui/notifications.md): the public VAPID key, saving and removing the
 // subscription of this browser, and what a push shows. The API calls with the person's token are made by the site's
 // server (server/routes/bff/push, ADR-0018); the browser calls the site. A push carries only the id of the notification:
-// the service worker (public/push-sw.js) asks /bff/push/notifications/<id> for the text and the address, built here by
+// the service worker (/push-sw.js) asks /bff/push/notifications/<id> for the text and the address, built here by
 // the same rules as the feed's row, so the push service sees no content.
 import type { ApiClient } from './client'
 import { actionText, actorName, notificationLink, type Notification } from './notifications'

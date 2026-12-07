@@ -1,15 +1,15 @@
-// The picture of a link to a page without its own (E17-01, ADR-0207): the mark of brand/brand.json on its accent colour,
-// 1200 by 630 pixels. Link previews read no SVG, so it is a PNG; it is drawn from brand.json when first asked for,
-// never kept as a file, so a new mark or palette changes it with everything else (ADR-0011).
+// The mark of brand/brand.json on its accent colour as a PNG: the picture of a link to a page without its own (E17-01,
+// ADR-0207), 1200 by 630 pixels, and the icons of the installed app (E17-03, ADR-0209). Link previews and home screens
+// read no SVG; the pictures are drawn from brand.json when first asked for, never kept as files, so a new mark or
+// palette changes them with everything else (ADR-0011).
 import { crc32, deflateSync } from 'node:zlib'
 import brand from '../../../brand/brand.json'
-import { shareImageHeight as height, shareImageWidth as width } from '../../utils/seo'
+import { shareImageHeight, shareImageWidth } from '../../utils/seo'
 
 type Point = [number, number]
 type Segment = [Point, Point]
 
-// The size of the mark on the picture, and the width of its lines as the favicon and the logo draw them.
-const side = 480
+// The width of the mark's lines, as the favicon and the logo draw them.
 const strokeWidth = 3
 
 /** The straight lines of an SVG path of M, L, H and V, absolute or relative, all the brand's mark uses. */
@@ -57,8 +57,17 @@ function chunk(type: string, data: Buffer): Buffer {
   return out
 }
 
-/** The picture as a PNG file. */
-export function drawShareImage(): Buffer {
+/** The picture of a link. */
+export const drawShareImage = () => drawMark(shareImageWidth, shareImageHeight, 480)
+
+/**
+ * The icon of the installed app: a square filled to its edges, the mark drawn as on the favicon. Android and iOS cut the
+ * corners themselves, and Android may cut a circle: the mark stays inside it (tests/pwa/manifest.spec.ts).
+ */
+export const drawAppIcon = (size: number) => drawMark(size, size, size)
+
+/** The mark, `side` pixels big, in the middle of a picture as a PNG file. */
+function drawMark(width: number, height: number, side: number): Buffer {
   const { mark, palette } = brand
   const [minX, minY, boxWidth, boxHeight] = mark.viewBox.split(' ').map(Number) as [
     number,
