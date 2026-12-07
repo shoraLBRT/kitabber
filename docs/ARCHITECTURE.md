@@ -80,7 +80,8 @@ Chromium) — в `e2e/` и `playwright.config.ts` каждого пакета; �
 
 Рейтинг блогов (E14-04, ADR-0206): служба `BlogRatingService` в воркерах при старте и раз в 10 минут запускает
 `BlogRatingCalculator` модуля Posts. Он складывает рейтинги постов из `posts.post_hotness` по авторам, исключения берёт у
-`Blogs.Contracts.IBlogRatingRules` и заменяет места в `posts.blog_ratings`; их отдаёт `GET /api/v1/rating/blogs`.
+`Blogs.Contracts.IBlogRatingRules`, а посты, скрытые модерацией из лент, — у `IFeedExclusionSource` модуля Moderation
+(#589), и заменяет места в `posts.blog_ratings`; их отдаёт `GET /api/v1/rating/blogs`.
 
 Карма (E10-06, ADR-0185): фоновая служба `KarmaService` в API раз в минуту запускает `KarmaCalculator` модуля Reactions
 под advisory-блокировкой PostgreSQL. Он суммирует `reactions.ratings` по автору цели в `reactions.karma`; авторов

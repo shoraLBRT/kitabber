@@ -1543,8 +1543,9 @@
   (`components/rating/`, `api/blog-rating.ts`, `/bff/blog-rating`); с `?q=` — прежний поиск. Формула: сумма рейтингов
   постов автора за период, прошлое место — та же формула за предыдущий период. Считает `BlogRatingCalculator` в воркерах
   при старте и раз в `Posts:BlogRating:IntervalSeconds` (600) в таблицу `posts.blog_ratings` (100 мест на период); кого
-  не считать — `IBlogRatingRules` модуля Blogs. API: `GET /api/v1/rating/blogs`. Не сделано: список тем (E14-05, #209) и
-  рекомендованные посты раздела.
+  не считать — `IBlogRatingRules` модуля Blogs, а посты, удержанные антиспамом, скрытые по закону и убранные из лент, —
+  `IFeedExclusionSource` модуля Moderation (#589). API: `GET /api/v1/rating/blogs`. Не сделано: список тем (E14-05, #209)
+  и рекомендованные посты раздела.
 - Мета-теги, Open Graph и микроразметка (E17-01, #196, [ADR-0207](adr/0207-seo-markup.md), spec §6): пост отдаёт `title`, `description`,
   `og:*`, `article:*` и JSON-LD `Article` или `ScholarlyArticle` (есть заголовок и источник со ссылкой в сносках) с
   автором и издателем; блог и тема — `description` и `og:*` (`utils/seo.ts`, `useBlogSeo`). Картинка ссылки: обложка или
