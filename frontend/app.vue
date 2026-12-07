@@ -2,9 +2,14 @@
 import { cookieSettingsPath } from './utils/navigation'
 import { isClosedPage } from './utils/indexing'
 import { canonicalUrl } from './utils/share'
+import { themeColorMeta } from './utils/web-manifest'
 import { bookmarksKey, useBookmarks } from './composables/useBookmarks'
 
 const route = useRoute()
+
+// The colour of the phone's status bar and of the installed app's title bar (E17-03, ADR-0209) follows the theme.
+const { theme } = useTheme()
+useHead(() => ({ meta: themeColorMeta(theme.value) }))
 
 // One store of the person's bookmarks for every page (E10-07, ADR-0113): a bookmark put on a post's page shows on its
 // feed card back in the feed without another read.

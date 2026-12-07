@@ -1567,6 +1567,12 @@
   925 px шапка скрыта, нижней панели и плавающей «Написать» нет, поля — только безопасные зоны; её ставит диалог,
   который на телефоне заполняет высоту экрана с полем у нижнего края и «←» к списку. Не сделано: две панели рядом на
   широком экране (не требуется ТЗ, см. ADR).
+- Сайт как приложение (E17-03, #198, [ADR-0209](adr/0209-pwa.md), spec §5, §6): манифест `/manifest.webmanifest` и теги iOS
+  (`utils/web-manifest.ts`), значки `/app-icons/{180,192,512}.png` из `brand.json` (`server/utils/share-image.ts`), `theme-color`
+  по выбранной теме (`app.vue`). Сервис-воркер один — `/push-sw.js`: push (`utils/push-worker.ts`) и страница «Нет подключения»
+  (`utils/shell-worker.ts`, `server/utils/offline-page.ts`, `/offline.html`); регистрирует `plugins/service-worker.client.ts`. Хранится
+  только эта страница, остальное всегда из сети. Новый воркер ждёт закрытия вкладок старого. Не сделано: баннер «В
+  приложение» (#591).
 - Браузерные push (E12-06, #189, [ADR-0200](adr/0200-web-push.md), FR-NOTIFY): таблица
   `notifications.push_subscriptions` (браузер — одна строка, переходит к аккаунту, сохранившему её последним; удаляется
   с аккаунтом). API: `GET /api/v1/notifications/push/key` (404 при выключенном push), `POST
@@ -1576,7 +1582,7 @@
   удаляется, иной сбой — только журнал. `IWebPushSender`: `VapidWebPushSender` (Lib.Net.Http.WebPush) и
   `FakeWebPushSender`; `Notifications:WebPush:Provider` — `Off` по умолчанию, `Fake` в Development и тестах, `Vapid` с
   ключами владельца. Сайт: блок «Push-уведомления» над лентой `/notifications` (`PushToggle`,
-  `usePushSubscription`) — разрешение, регистрация `/push-sw.js` и подписка только по «Включить», «Выключить»
+  `usePushSubscription`) — разрешение и подписка только по «Включить», «Выключить»
   снимает; service worker (`utils/push-worker.ts`, маршрут `server/routes/push-sw.js.ts`) берёт заголовок, текст и
   адрес у `/bff/push/notifications/<id>` (как строка ленты; иначе «Новое уведомление» и `/notifications`) и открывает
   адрес по нажатию. Не сделано: галочки каналов по типам (#202).

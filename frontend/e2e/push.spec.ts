@@ -90,8 +90,8 @@ test.describe('push-уведомления', () => {
     const toggle = page.getByTestId('push-toggle')
     await expect(toggle).toHaveAttribute('data-state', 'off')
     await expect(toggle).toContainText('Получайте уведомления в этом браузере, даже когда сайт закрыт.')
-    // Opening the page asked the browser for nothing.
-    expect(await calls(page)).toEqual({ permission: 0, register: 0, subscribe: 0, unsubscribe: 0 })
+    // Opening the page registered the worker of the offline page (E17-03) and asked the person for nothing.
+    expect(await calls(page)).toEqual({ permission: 0, register: 1, subscribe: 0, unsubscribe: 0 })
     await expectNoHorizontalScroll(page)
 
     const saved = page.waitForResponse((r) => r.url().endsWith('/bff/push/subscribe'))
@@ -104,7 +104,7 @@ test.describe('push-уведомления', () => {
     })
     await expect(toggle).toHaveAttribute('data-state', 'on')
     await expect(toggle).toContainText('Push-уведомления включены в этом браузере.')
-    expect(await calls(page)).toEqual({ permission: 1, register: 1, subscribe: 1, unsubscribe: 0 })
+    expect(await calls(page)).toEqual({ permission: 1, register: 2, subscribe: 1, unsubscribe: 0 })
 
     const removed = page.waitForResponse((r) => r.url().endsWith('/bff/push/unsubscribe'))
     await press(toggle.getByRole('button', { name: 'Выключить' }))

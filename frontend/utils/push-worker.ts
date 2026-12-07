@@ -1,5 +1,6 @@
 // The service worker of browser push (E12-06, FR-NOTIFY, ADR-0200), served as /push-sw.js by
-// server/routes/push-sw.js.ts. It does nothing but push: no cache, no fetch handler. A push carries only the id of the
+// server/routes/push-sw.js.ts together with the offline page's part (utils/shell-worker.ts, ADR-0209): a scope has one
+// service worker. This part does nothing but push: no cache, no fetch handler. A push carries only the id of the
 // notification; the worker asks the site (/bff/push/notifications/<id>, with the person's session) for the title, the
 // text and the address, and shows them. Signed out, another account or the site down: «Новое уведомление» that opens
 // the feed. A click opens the address — a tab already there is focused instead. Only a path of the site is opened.

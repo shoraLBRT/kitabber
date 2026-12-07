@@ -96,6 +96,11 @@ export default {
     failed: 'Не удалось загрузить страницу.',
     updated: 'Обновлено {date}',
   },
+  // The page the service worker shows when the site cannot be reached (E17-03, ADR-0209).
+  offlinePage: {
+    title: 'Нет подключения',
+    text: 'Страница не открылась: нет связи с сайтом. Проверьте интернет и попробуйте ещё раз. Когда сеть вернётся, страница загрузится сама.',
+  },
   errorPage: {
     notFound: 'Страница не найдена',
     notFoundText: 'Возможно, адрес набран с ошибкой или страница удалена.',
@@ -1237,7 +1242,7 @@ export default {
     },
     readAll: 'Прочитать все',
     readAllFailed: 'Не удалось отметить уведомления прочитанными. Попробуйте ещё раз.',
-    // Browser push (E12-06, ADR-0200). The service worker public/push-sw.js keeps its own copy of «Новое уведомление».
+    // Browser push (E12-06, ADR-0200). The service worker /push-sw.js gets «Новое уведомление» from here.
     push: {
       title: 'Push-уведомления',
       offText: 'Получайте уведомления в этом браузере, даже когда сайт закрыт.',

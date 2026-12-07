@@ -143,6 +143,8 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 - **Фикстуры.** `frontend/e2e/fixtures.ts`: тест падает на ошибке скрипта или консоли (в том числе на ошибке
   гидратации); ожидаемо отсутствующие файлы перечисляются опцией `missingResources`. Там же помощники:
   `press` (касание в mobile, щелчок в desktop), `expectNoHorizontalScroll`, `makeScrollable`, `waitForHydration`.
+- **Сервис-воркер выключен** (`serviceWorkers: 'block'`): он скрывал бы открытие страниц от `page.route()`. Тест, которому
+  он нужен, включает его сам, как `e2e/pwa.spec.ts` (ADR-0209).
 - **DOM меняется только после гидратации.** `page.goto` возвращается по событию load, а Nuxt может ещё
   гидратировать страницу; правка DOM в этот момент — несовпадение гидратации, и Vue перерисовывает поддерево,
   выбрасывая правку (#300). Перед `page.evaluate`, меняющим разметку, вызывайте `waitForHydration(page)`

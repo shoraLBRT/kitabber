@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import brand from '../brand/brand.json'
 import { faviconHref } from '../brand/favicon'
 import { locale } from './i18n/config'
+import { appIconPath, manifestPath } from './utils/web-manifest'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
@@ -29,8 +30,15 @@ export default defineNuxtConfig({
       meta: [
         { name: 'description', content: brand.tagline },
         { property: 'og:site_name', content: brand.name },
+        // The name under the icon on the home screen of iOS (E17-03, ADR-0209).
+        { name: 'apple-mobile-web-app-title', content: brand.name },
       ],
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: faviconHref() }],
+      // The site installs as an app: the manifest for Android and desktops, the icon iOS takes (E17-03, ADR-0209).
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: faviconHref() },
+        { rel: 'manifest', href: manifestPath },
+        { rel: 'apple-touch-icon', sizes: '180x180', href: appIconPath(180) },
+      ],
     },
   },
   // The API origin for plugins/api.ts: apiBase (NUXT_API_BASE) for server rendering, which reaches the API inside
