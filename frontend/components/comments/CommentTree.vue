@@ -344,6 +344,13 @@ const sortable = computed(() => props.state.status !== 'found' || roots.value.le
   transition: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .comments__next-new,
+  .comments__arrived {
+    transition: none;
+  }
+}
+
 .comments__arrived-button {
   display: inline-flex;
   align-items: center;

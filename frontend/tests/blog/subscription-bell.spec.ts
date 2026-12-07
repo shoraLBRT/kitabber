@@ -109,6 +109,6 @@ describe('BlogSubscription with the bell', () => {
     const busy = mount(BlogSubscription, {
       props: { state: { subscriberCount: 1, subscribed: true, notifyNewPosts: false }, busy: true },
     })
-    expect(busy.get('[data-testid="subscription-bell"]').attributes('disabled')).toBeDefined()
+    expect(busy.get('[data-testid="subscription-bell"]').attributes('aria-disabled')).toBe('true')
   })
 })

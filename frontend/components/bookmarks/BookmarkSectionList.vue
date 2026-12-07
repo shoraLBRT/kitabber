@@ -150,15 +150,9 @@ const postTitle = (comment: BlogComment) => comment.postTitle ?? t('blogComments
       <span v-if="loadingMore" class="visually-hidden" role="status">{{
         t('bookmarkSection.loadingMore')
       }}</span>
-      <UiButton
-        variant="secondary"
-        :disabled="loadingMore"
-        data-testid="bookmarks-more"
-        @click="$emit('more')"
-        >{{
-          loadingMore ? t('feed.loadingShort') : moreFailed ? t('common.retry') : t('actions.showMore')
-        }}</UiButton
-      >
+      <UiButton variant="secondary" :busy="loadingMore" data-testid="bookmarks-more" @click="$emit('more')">{{
+        loadingMore ? t('feed.loadingShort') : moreFailed ? t('common.retry') : t('actions.showMore')
+      }}</UiButton>
     </div>
   </div>
 </template>

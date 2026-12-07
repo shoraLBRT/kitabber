@@ -100,7 +100,7 @@ const subscriptions = computed(() =>
         :variant="state.subscribed ? 'secondary' : 'primary'"
         size="sm"
         :aria-pressed="state.subscribed ? 'true' : 'false'"
-        :disabled="busy"
+        :busy="busy"
         data-testid="subscribe-button"
         @click="$emit('toggle')"
       >
@@ -114,7 +114,7 @@ const subscriptions = computed(() =>
         :aria-pressed="state.notifyNewPosts ? 'true' : 'false'"
         :aria-label="bellLabel"
         :title="bellLabel"
-        :disabled="busy"
+        :busy="busy"
         data-testid="subscription-bell"
         @click="$emit('bell')"
       >

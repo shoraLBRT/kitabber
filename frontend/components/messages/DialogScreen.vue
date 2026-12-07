@@ -65,6 +65,7 @@ const refusalText: Record<SendRefusal, string> = {
 }
 const tooLong = computed(() => text.value.trim().length > messageMaxLength)
 const end = ref<HTMLElement | null>(null)
+const field = ref<HTMLTextAreaElement | null>(null)
 const fieldId = `dialog-text-${props.dialogId}`
 
 const timeFormat = new Intl.DateTimeFormat(locale, {
@@ -178,6 +179,8 @@ async function submit() {
   const pending = pendingMessage(props.dialogId, value, props.newKey(), new Date())
   messages.value = [...messages.value, pending]
   text.value = ''
+  // «Отправить» is disabled over the empty field; the person goes on writing.
+  field.value?.focus()
   await toEnd()
   await deliver(pending)
 }
@@ -185,6 +188,7 @@ async function submit() {
 async function resend(message: ChatMessage) {
   const sending = { ...message, state: 'sending' as const }
   messages.value = messages.value.map((m) => (m.id === message.id ? sending : m))
+  field.value?.focus()
   await deliver(sending)
 }
 
@@ -266,37 +270,34 @@ const hasOlder = computed(() => cursor.value !== null)
       <UiState v-if="messages.length === 0" data-testid="dialog-empty">
         {{ t('messages.dialog.empty') }}
       </UiState>
-      <ol
-        v-else
-        class="dialog__messages"
-        role="log"
-        :aria-label="t('messages.dialog.log')"
-        data-testid="dialog-messages"
-      >
-        <li
-          v-for="message in messages"
-          :key="message.id"
-          :class="['dialog__message', { 'dialog__message--own': own(message) }]"
-          data-testid="dialog-message"
-          :data-state="message.state ?? 'sent'"
-          :data-own="own(message)"
-        >
-          <p class="dialog__text" dir="auto" data-testid="dialog-message-text">{{ message.text }}</p>
-          <span class="dialog__meta">
-            <template v-if="message.state === 'sending'">{{ t('messages.dialog.sending') }}</template>
-            <span v-else-if="message.state === 'refused'" class="dialog__failed">
-              {{ t('messages.dialog.notSent') }}
+      <!-- The live region is around the list: role="log" on the <ol> itself would leave its items without a list. -->
+      <div v-else role="log" :aria-label="t('messages.dialog.log')">
+        <ol class="dialog__messages" data-testid="dialog-messages">
+          <li
+            v-for="message in messages"
+            :key="message.id"
+            :class="['dialog__message', { 'dialog__message--own': own(message) }]"
+            data-testid="dialog-message"
+            :data-state="message.state ?? 'sent'"
+            :data-own="own(message)"
+          >
+            <p class="dialog__text" dir="auto" data-testid="dialog-message-text">{{ message.text }}</p>
+            <span class="dialog__meta">
+              <template v-if="message.state === 'sending'">{{ t('messages.dialog.sending') }}</template>
+              <span v-else-if="message.state === 'refused'" class="dialog__failed">
+                {{ t('messages.dialog.notSent') }}
+              </span>
+              <template v-else-if="message.state === 'failed'">
+                <span class="dialog__failed" role="alert">{{ t('messages.dialog.notSent') }}</span>
+                <UiButton variant="ghost" size="sm" data-testid="dialog-resend" @click="resend(message)">
+                  {{ t('messages.dialog.resend') }}
+                </UiButton>
+              </template>
+              <time v-else :datetime="message.sentAt">{{ timeFormat.format(new Date(message.sentAt)) }}</time>
             </span>
-            <template v-else-if="message.state === 'failed'">
-              <span class="dialog__failed" role="alert">{{ t('messages.dialog.notSent') }}</span>
-              <UiButton variant="ghost" size="sm" data-testid="dialog-resend" @click="resend(message)">
-                {{ t('messages.dialog.resend') }}
-              </UiButton>
-            </template>
-            <time v-else :datetime="message.sentAt">{{ timeFormat.format(new Date(message.sentAt)) }}</time>
-          </span>
-        </li>
-      </ol>
+          </li>
+        </ol>
+      </div>
       <div ref="end" aria-hidden="true" />
 
       <p v-if="refusal" class="dialog__error" role="alert" data-testid="dialog-refused">
@@ -306,6 +307,7 @@ const hasOlder = computed(() => cursor.value !== null)
         <label :for="fieldId" class="visually-hidden">{{ t('messages.dialog.text') }}</label>
         <textarea
           :id="fieldId"
+          ref="field"
           v-model="text"
           class="dialog__field"
           dir="auto"

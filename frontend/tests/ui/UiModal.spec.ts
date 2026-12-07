@@ -48,6 +48,8 @@ describe('UiModal', () => {
     const title = wrapper.get(`[id="${dialog().attributes('aria-labelledby')}"]`)
     expect(title.text()).toBe('Удалить черновик?')
     expect(dialog().element.contains(document.activeElement)).toBe(true)
+    // Its text has no control of its own, so the content takes the focus for the arrows to scroll it.
+    expect(wrapper.get('.ui-dialog__content').attributes('tabindex')).toBe('0')
     expect(document.body.style.overflow).toBe('hidden')
   })
 

@@ -112,7 +112,7 @@ const postTitle = (comment: BlogComment) => comment.postTitle ?? t('blogComments
       }}</span>
       <UiButton
         variant="secondary"
-        :disabled="loadingMore"
+        :busy="loadingMore"
         data-testid="blog-comments-more"
         @click="$emit('more')"
         >{{

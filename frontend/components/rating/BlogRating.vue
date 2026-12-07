@@ -119,7 +119,7 @@ function changeText(blog: RatedBlog): string {
             :variant="blog.subscribed ? 'secondary' : 'primary'"
             size="sm"
             :aria-pressed="blog.subscribed ? 'true' : 'false'"
-            :disabled="busy.includes(blog.id)"
+            :busy="busy.includes(blog.id)"
             data-testid="rated-blog-subscribe"
             @click="emit('toggle', blog)"
           >

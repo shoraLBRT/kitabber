@@ -157,7 +157,7 @@ describe('FeedView', () => {
       { status: 'found', posts: [titled], hasMore: true },
       { loadingMore: true, moreFailed: true },
     )
-    expect(wrapper.get('[data-testid="feed-more"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="feed-more"]').attributes('aria-disabled')).toBe('true')
   })
 
   it('asks for the next page by a button where the browser cannot watch the list', async () => {

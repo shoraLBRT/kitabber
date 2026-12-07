@@ -23,7 +23,10 @@ const mountHeader = (user: { name: string; avatar?: string } | null, unread = 0)
 describe('ShellHeader', () => {
   it('has the home link, search and "Написать" for everyone', () => {
     const w = mountHeader(null)
-    expect(w.get('a[aria-label="На главную"]').attributes('href')).toBe('/')
+    // The name has the visible word of the logo in it, so a person who says what they see finds the link (WCAG 2.5.3).
+    const home = w.get('.shell-header__home')
+    expect(home.attributes('href')).toBe('/')
+    expect(home.attributes('aria-label')).toBe(`${home.text()} — на главную`)
     expect(w.get('button[aria-label="Поиск"]').attributes('type')).toBe('button')
     const write = w.get('[data-nav="write"]')
     expect(write.text()).toBe('Написать')

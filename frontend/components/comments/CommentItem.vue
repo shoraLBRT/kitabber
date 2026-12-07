@@ -27,6 +27,7 @@ import { bookmarksKey } from '../../composables/useBookmarks'
 import { noBookmark } from '../../api/bookmarks'
 import { locale, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
+import { keepFocus } from '../../utils/focus'
 import { commentTextParts } from '../../utils/comment-mentions'
 import { useToast } from '../../composables/useToast'
 
@@ -115,6 +116,9 @@ const reactions = computed(() => tree.likes.value?.reactions('comment', comment.
 const chooseReaction = (kind: ReactionKind) => tree.likes.value?.choose('comment', comment.value.id, kind)
 const likeBusy = computed(() => tree.likes.value?.isBusy('comment', comment.value.id) === true)
 
+// What a press takes away with its own button gives the focus to what comes in its place (E02-11, keepFocus).
+const item = ref<HTMLElement>()
+
 function startReply() {
   if (tree.signedIn.value) replying.value = true
   else tree.signIn(comment.value.id)
@@ -124,6 +128,23 @@ function startReply() {
 function closeReply() {
   replying.value = false
   expanded.value = true
+  void keepFocus(item.value, ':scope > .comment__actions > .comment__link')
+}
+
+// The line that folds the branch and «Развернуть» take each other's place, so the focus goes over with the press.
+function fold(away: boolean) {
+  expanded.value = !away
+  void keepFocus(item.value, away ? ':scope > .comment__link' : ':scope > .comment__branch > .comment__line')
+}
+
+function closeEdit() {
+  editing.value = false
+  void keepFocus(item.value, ':scope > .comment__head .comment-menu button')
+}
+
+function reveal() {
+  revealed.value = true
+  void keepFocus(item.value, ':scope > .comment__head a')
 }
 watch(
   () => tree.failures.value[comment.value.id],
@@ -162,6 +183,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
 
 <template>
   <li
+    ref="item"
     class="comment"
     :class="{ 'comment--sending': sending, 'comment--highlighted': highlighted, 'comment--new': fresh }"
     :aria-level="comment.depth"
@@ -255,11 +277,11 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
       :comment-id="comment.id"
       :text="comment.text"
       :mentions="comment.mentions"
-      @close="editing = false"
+      @close="closeEdit"
     />
     <p v-else-if="folded" class="comment__folded" data-testid="comment-folded">
       {{ t('comments.blockedAuthor') }}
-      <button type="button" class="comment__link" data-testid="comment-reveal" @click="revealed = true">
+      <button type="button" class="comment__link" data-testid="comment-reveal" @click="reveal">
         {{ t('comments.show') }}
       </button>
     </p>
@@ -319,7 +341,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         aria-expanded="true"
         :aria-label="t('comments.collapse', { replies: repliesText(comment.replies) })"
         data-testid="comment-collapse"
-        @click="expanded = false"
+        @click="fold(true)"
       />
       <ul class="comment__replies">
         <CommentItem v-for="reply in node.replies" :key="reply.comment.id" :node="reply" />
@@ -331,7 +353,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
       class="comment__link"
       aria-expanded="false"
       data-testid="comment-expand"
-      @click="expanded = true"
+      @click="fold(false)"
     >
       {{ t('comments.expand', { replies: repliesText(comment.replies) }) }}
     </button>

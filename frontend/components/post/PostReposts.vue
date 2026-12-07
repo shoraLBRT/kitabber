@@ -100,7 +100,7 @@ function cancel() {
         <UiButton type="submit" size="sm" :loading="sending" data-testid="repost-submit">
           {{ t('reposts.submit') }}
         </UiButton>
-        <UiButton variant="ghost" size="sm" :disabled="sending" @click="cancel">
+        <UiButton variant="ghost" size="sm" :busy="sending" @click="cancel">
           {{ t('actions.cancel') }}
         </UiButton>
       </div>

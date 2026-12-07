@@ -78,7 +78,7 @@ onBeforeUnmount(() => {
 <template>
   <header class="shell-header" data-testid="shell-header">
     <div class="shell-header__inner">
-      <NuxtLink to="/" class="shell-header__home" :aria-label="t('common.home')"><BrandLogo /></NuxtLink>
+      <NuxtLink to="/" class="shell-header__home" :aria-label="t('shell.homeLink')"><BrandLogo /></NuxtLink>
       <button
         type="button"
         class="shell-header__icon-button shell-header__search"

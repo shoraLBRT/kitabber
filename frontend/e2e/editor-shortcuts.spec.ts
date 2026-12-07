@@ -141,7 +141,9 @@ test('lists the hotkeys in «Горячие клавиши» from «?» and by C
   await expect(help).toBeVisible()
   await expect(help.getByTestId('shortcuts-markdown')).toContainText('##')
   const heading = help.getByTestId('shortcuts-blocks').getByTestId('shortcut-combo').nth(1)
-  await expect(heading).toHaveAttribute('aria-label', key === 'Meta' ? 'Cmd+Option+2' : 'Ctrl+Alt+2')
+  await expect(heading.getByTestId('shortcut-words')).toHaveText(
+    key === 'Meta' ? 'Cmd+Option+2' : 'Ctrl+Alt+2',
+  )
   await page.keyboard.press('Escape')
   await expect(help).toBeHidden()
   // The editor window stays open under it.

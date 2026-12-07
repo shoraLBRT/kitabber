@@ -269,11 +269,11 @@ async function finish() {
     </section>
 
     <div class="onboarding__actions">
-      <UiButton v-if="index > 0" variant="ghost" :disabled="saving" @click="go(steps[index - 1]!)">
+      <UiButton v-if="index > 0" variant="ghost" :busy="saving" @click="go(steps[index - 1]!)">
         {{ t('onboarding.back') }}
       </UiButton>
       <span class="onboarding__spacer" />
-      <UiButton variant="secondary" :disabled="saving" @click="skip">{{ t('onboarding.skip') }}</UiButton>
+      <UiButton variant="secondary" :busy="saving" @click="skip">{{ t('onboarding.skip') }}</UiButton>
       <UiButton type="submit" :loading="saving">
         {{ last ? t('onboarding.finish') : t('onboarding.next') }}
       </UiButton>

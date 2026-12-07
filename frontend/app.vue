@@ -30,6 +30,7 @@ useHead(() => ({ link: closed.value ? [] : [{ rel: 'canonical', href: canonicalU
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>
+  <ShellRouteAnnouncer />
   <UiToaster />
   <AuthWindowHost />
   <FeedQuickPostSheet />

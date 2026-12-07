@@ -69,4 +69,10 @@ defineEmits<{ show: [] }>()
 .new-posts__count {
   font-size: var(--font-size-sm);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .new-posts {
+    transition: none;
+  }
+}
 </style>
