@@ -42,8 +42,15 @@ async function connected(request: APIRequestContext, client: Client, count = 1):
     .toBe(count)
 }
 
-async function openDialog(page: Page): Promise<Locator> {
-  await page.goto(boris)
+// Through the menu, without a reload: the tab keeps its one realtime connection.
+async function openList(page: Page): Promise<void> {
+  await waitForHydration(page)
+  await press(page.getByTestId(isTouch() ? 'tab-bar' : 'shell-nav').locator('[data-nav="messages"]'))
+  await page.waitForURL((url) => url.pathname === '/messages')
+}
+
+async function openDialog(page: Page, path = boris): Promise<Locator> {
+  await page.goto(path)
   await waitForHydration(page)
   const screen = page.getByTestId('dialog-screen')
   await expect(screen.getByTestId('dialog-message').first()).toBeVisible()
@@ -88,7 +95,10 @@ test.describe('действия с сообщением', () => {
   }) => {
     const client = newClient()
     await signIn(page, client)
-    const screen = await openDialog(page)
+    await openList(page)
+    await press(page.getByTestId('dialog-link').filter({ hasText: 'Борис' }))
+    const screen = page.getByTestId('dialog-screen')
+    await expect(screen.getByTestId('dialog-message')).toHaveCount(1)
     const other = await context.newPage()
     await other.setExtraHTTPHeaders({ 'x-forwarded-for': client.address, 'x-e2e-client': client.id })
     const otherScreen = await openDialog(other)
@@ -127,8 +137,7 @@ test.describe('действия с сообщением', () => {
   test('правка и удаление собеседника приходят в диалог и в открытый список', async ({ page, request }) => {
     const client = newClient()
     await signIn(page, client)
-    await page.goto('/messages')
-    await waitForHydration(page)
+    await openList(page)
     const row = page.getByTestId('dialog').filter({ hasText: 'Борис' })
     await expect(row.getByTestId('dialog-preview')).toHaveText('Как дела?')
     await connected(request, client)
@@ -201,13 +210,14 @@ test.describe('действия с сообщением', () => {
 
 // The refusal reaches the browser as 403, which it logs.
 test.describe('отказ в правке', () => {
-  test.use({ missingResources: ['/messages/'] })
+  test.use({ missingResources: ['/messages/0195f3a0-0000-7000-8000-00000000d203'] })
 
   test('причина остаётся под полем вместе с написанным', async ({ page, request }) => {
     const client = newClient()
     await signIn(page, client)
-    const screen = await openDialog(page)
-    const message = await write(screen, 'До отказа')
+    // Глеб's dialog ends with the person's own message.
+    const screen = await openDialog(page, '/messages/0195f3a0-0000-7000-8000-00000000d003')
+    const message = screen.getByTestId('dialog-message').last()
     await request.post(`${api}/__dialog-refusal`, {
       headers: { 'x-forwarded-for': client.address },
       data: { code: 'messages.edit_closed' },
@@ -220,6 +230,6 @@ test.describe('отказ в правке', () => {
     )
     await expect(screen.getByTestId('message-edit-text')).toHaveValue('После отказа')
     await press(screen.getByTestId('message-edit-cancel'))
-    await expect(screen.getByTestId('dialog-message-text').last()).toHaveText('До отказа')
+    await expect(screen.getByTestId('dialog-message-text').last()).toHaveText('До встречи')
   })
 })

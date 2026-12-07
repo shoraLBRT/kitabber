@@ -1541,6 +1541,11 @@
   `MessageImages.vue` с просмотрщиком, «Прикрепить фото» в `DialogScreen.vue`, `/bff/dialogs/images` и
   `/bff/dialogs/{id}/images/{image}`. Тесты: `MessageImageApiTests`, `PrivateImageApiTests`, `MediaCleanupTests`,
   `tests/messages/MessageImages.spec.ts`, `e2e/message-images.spec.ts`.
+- Правка, удаление и копирование сообщения (E13-05, #206, [ADR-0216](adr/0216-message-edit-and-delete.md), предложено, FR-MSG).
+  Messages: `MessageActionEndpoints` (`PATCH` и `DELETE /api/v1/dialogs/{id}/messages/{messageId}`), `edited_at`, таблица
+  `deleted_message_keys`, события `messages.edited` и `messages.deleted`. Сайт: `MessageMenu.vue` («…», шторка, долгое нажатие —
+  `useLongPress`), `MessageEdit.vue`, подтверждение удаления и догон после обрыва в `DialogScreen.vue`, живой `DialogList.vue`,
+  `utils/clipboard.ts`. Тесты: `MessageActionApiTests`, `tests/messages/MessageActions.spec.ts`, `e2e/message-actions.spec.ts`.
 - Блокировка собеседника и запрет входящих (E13-08, #193, [ADR-0204](adr/0204-message-blocking-and-incoming-setting.md),
   FR-MSG): `MessageGate` в Messages перед каждым новым сообщением (в том числе в прежний диалог) спрашивает
   `IBlockList` — получатель заблокировал отправителя: 403 `messages.recipient_blocked` — и настройку получателя через

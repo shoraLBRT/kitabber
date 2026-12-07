@@ -71,8 +71,9 @@ async function choose(id: string) {
 </template>
 
 <style scoped>
+/* The button's touch area reaches into the padding of the bubble, so the bubble stays low. */
 .message-menu {
-  margin-left: auto;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) auto;
 }
 
 .message-menu__trigger {

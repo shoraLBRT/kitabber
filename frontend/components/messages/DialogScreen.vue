@@ -512,7 +512,6 @@ const hasOlder = computed(() => cursor.value !== null)
             @pointermove="press.move"
             @pointerup="press.end"
             @pointercancel="press.end"
-            @click.capture="press.click"
             @contextmenu="press.contextmenu"
           >
             <MessageImages v-if="message.images.length > 0" :dialog-id="dialogId" :images="message.images" />

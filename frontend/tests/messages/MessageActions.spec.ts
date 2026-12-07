@@ -211,7 +211,18 @@ describe('the menu of a message', () => {
 
     await item(w, 1).trigger('pointerdown', finger)
     await vi.advanceTimersByTimeAsync(600)
-    expect(document.querySelector('[data-testid="message-menu-sheet"]')).not.toBeNull()
+    const sheet = () => document.querySelector('[data-testid="message-menu-sheet"]')
+    expect(sheet()).not.toBeNull()
+    // The click of the lifted finger presses nothing; a later one does.
+    const backdrop = document.querySelector<HTMLElement>('[data-testid="dialog-backdrop"]')!
+    await item(w, 1).trigger('pointerup', finger)
+    backdrop.click()
+    await flushPromises()
+    expect(sheet()).not.toBeNull()
+    await vi.advanceTimersByTimeAsync(150)
+    backdrop.click()
+    await flushPromises()
+    expect(sheet()).toBeNull()
   })
 })
 
