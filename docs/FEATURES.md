@@ -1605,7 +1605,15 @@
   `usePushSubscription`) — разрешение и подписка только по «Включить», «Выключить»
   снимает; service worker (`utils/push-worker.ts`, маршрут `server/routes/push-sw.js.ts`) берёт заголовок, текст и
   адрес у `/bff/push/notifications/<id>` (как строка ленты; иначе «Новое уведомление» и `/notifications`) и открывает
-  адрес по нажатию. Не сделано: галочки каналов по типам (#202).
+  адрес по нажатию. Галочки каналов по типам — E12-05, ADR-0212.
+- Настройки уведомлений (E12-05, #202, [ADR-0212](adr/0212-notification-settings.md), предложено, FR-NOTIFY): таблица
+  `notifications.channel_choices` хранит только тронутые галочки, остальное — `NotificationSettingsRules` (10 событий, значения
+  по умолчанию, что нельзя отключить на сайте). `GET` и `PUT /api/v1/notifications/me/settings` (`PUT` — одна галочка).
+  `NotificationWriter` спрашивает о сайте, `NotificationsArrivedPushConsumer` — о push через `NotificationChoices`. Отключённое
+  на сайте, но принимаемое по push пишется с `on_site = false`: вне ленты, групп и счётчика. Клиент:
+  `NotificationSettingsForm.vue`, `api/notification-settings.ts`, BFF `notifications/settings.*.ts`, «Настроить» на
+  `/notifications`. Тесты: `NotificationSettingsRulesTests`, `NotificationSettingsApiTests`, `WebPushWorkersTests`,
+  `tests/settings/NotificationSettingsForm.spec.ts`, `e2e/notification-settings.spec.ts`. Не сделано: столбец «Почта» (#203).
 - «Моя лента» (E08-04, #80, [ADR-0089](adr/0089-my-feed.md), FR-FEED): `GET /api/v1/feeds/my` только вошедшему —
   опубликованные посты блогов и тем из `IBlogSubscriptions` и все посты владельцев личных блогов подписки, по дате,
   курсор «Свежего». Исключения читателя — `Posts.Contracts.IFeedExclusionSource` (скрытые посты, блоги и темы,
@@ -1731,7 +1739,7 @@
   `PUT /api/v1/preferences/me/general` (тема `system`, `light`, `dark`); браузер ходит через `/bff/preferences`.
   Плагин `preferences.client.ts` у вошедшего применяет тему аккаунта при старте, выбор в «Основных» и в переключателе
   левого меню сохраняется в аккаунт, сбой — тост и прежняя тема. Нет здесь: «Скрывать просмотренные» в «Лентах» (E08-10; остальное
-  в «Лентах» — E08-13, ADR-0110) и «Уведомления» (E12-05) — пока только место раздела; тема без мигания при первой отрисовке — E02-08,
+  в «Лентах» — E08-13, ADR-0110); «Уведомления» — E12-05, ADR-0212; тема без мигания при первой отрисовке — E02-08,
   ADR-0210; «Приватность и блокировки» появится в списке со своей задачей.
 - Размытое превью и доминирующий цвет (E06-03, #68, [ADR-0067](adr/0067-image-preview-and-dominant-color.md),
   FR-MEDIA): при загрузке картинки `ImagePreviews` (SkiaSharp, MIT; JPEG и WebP декодируются сразу уменьшенными,
