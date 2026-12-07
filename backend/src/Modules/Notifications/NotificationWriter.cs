@@ -5,6 +5,7 @@ using Platform.Modules.Notifications.Contracts;
 using Platform.Modules.Notifications.Mails;
 using Platform.Modules.Notifications.Push;
 using Platform.Modules.Notifications.Settings;
+using Platform.Modules.Notifications.Threads;
 
 namespace Platform.Modules.Notifications;
 
@@ -18,7 +19,8 @@ namespace Platform.Modules.Notifications;
 /// The recipient's settings decide the rest (E12-05, ADR-0212): what they turned off on the site is kept off the feed
 /// when push will deliver it — they take it by push and have a browser for it — or when a mail will (E12-07, ADR-0213) —
 /// they take it by mail and have an address for it — and is not written otherwise. What they take by mail also waits for
-/// its letter (<see cref="WaitingMail"/>).
+/// its letter (<see cref="WaitingMail"/>). A comment of a thread the recipient unsubscribed from adds nothing in any channel
+/// (E12-08, ADR-0214).
 /// </summary>
 public sealed class NotificationWriter(
     NotificationsDbContext db,
@@ -54,8 +56,14 @@ public sealed class NotificationWriter(
         var added = new List<Guid>();
         var ids = new List<Guid>();
         var choices = await NotificationChoices.ReadAsync(db, drafts.Select(d => d.RecipientAccountId), ct);
+        var muted = await MutedThreads.ReadAsync(db, drafts.Select(d => (d.RecipientAccountId, d.Type, d.PostId)), ct);
         foreach (var draft in drafts)
         {
+            if (muted.Silence(draft.RecipientAccountId, draft.Type, draft.PostId))
+            {
+                continue;
+            }
+
             var onSite = choices.IsOn(draft.RecipientAccountId, draft.Type, NotificationChannel.Site);
             var byMail = mail.Enabled && choices.IsOn(draft.RecipientAccountId, draft.Type, NotificationChannel.Mail);
             if (!onSite && byMail)

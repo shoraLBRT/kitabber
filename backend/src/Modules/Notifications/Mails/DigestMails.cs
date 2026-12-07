@@ -73,6 +73,7 @@ public sealed class DigestMails(
         await letters.SendAsync(
             account,
             Template,
+            MailList.Digest,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["first"] = NotificationMailText.OneLine(posts[0].Title)!,

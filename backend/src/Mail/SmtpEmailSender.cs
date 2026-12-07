@@ -18,6 +18,16 @@ public sealed class SmtpEmailSender(SmtpMailOptions options, TimeProvider time) 
         message.Subject = email.Subject;
         message.Date = time.GetUtcNow();
         message.MessageId = $"{email.Id:N}@{options.FromAddress[(options.FromAddress.IndexOf('@', StringComparison.Ordinal) + 1)..]}";
+        if (email.UnsubscribeUrl is { } unsubscribe)
+        {
+            message.Headers.Add(HeaderId.ListUnsubscribe, $"<{unsubscribe}>");
+            // One click (RFC 8058) is a promise about an https address only.
+            if (unsubscribe.StartsWith("https://", StringComparison.Ordinal))
+            {
+                message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+            }
+        }
+
         message.Body = new BodyBuilder { TextBody = email.TextBody, HtmlBody = email.HtmlBody }.ToMessageBody();
 
         using var client = new SmtpClient();

@@ -6,6 +6,7 @@ using Platform.Modules.Identity.Contracts;
 using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Notifications.Contracts;
 using Platform.Modules.Notifications.Settings;
+using Platform.Modules.Notifications.Threads;
 using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Notifications.Mails;
@@ -13,7 +14,8 @@ namespace Platform.Modules.Notifications.Mails;
 /// <summary>
 /// The instant mails (E12-07, FR-NOTIFY, ADR-0213): what a person did not read on the site within
 /// <see cref="NotificationMailRules.Delay"/> comes as one letter, at most one per <see cref="NotificationMailRules.Gap"/>.
-/// Everything is asked again at the moment of sending: whether it was read, whether the person still takes it by mail,
+/// Everything is asked again at the moment of sending: whether it was read, whether the person still takes it by mail
+/// and did not unsubscribe from its thread,
 /// whether they blocked its actor, whether the post and the comment are still shown, whether there is an address.
 /// </summary>
 public sealed class InstantMails(
@@ -93,6 +95,7 @@ public sealed class InstantMails(
         return letters.SendAsync(
             account,
             Template,
+            MailList.Notifications,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["title"] = rows.Count == 1
@@ -119,6 +122,9 @@ public sealed class InstantMails(
                 .ToListAsync(ct))
             .Where(n => choices.IsOn(account, n.Type, NotificationChannel.Mail))
             .ToList();
+        // A thread unsubscribed from while its letter waited (E12-08, ADR-0214).
+        var muted = await MutedThreads.ReadAsync(db, unread.Select(n => (n.RecipientAccountId, n.Type, n.PostId)), ct);
+        unread.RemoveAll(n => muted.Silence(n.RecipientAccountId, n.Type, n.PostId));
         if (unread.Count == 0)
         {
             return [];

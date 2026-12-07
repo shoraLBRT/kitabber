@@ -41,11 +41,13 @@ public sealed class TemplateTests
                 ["title"] = "Новых уведомлений: 12",
                 ["notifications_url"] = "https://example.test/notifications",
                 ["settings_url"] = "https://example.test/settings/notifications",
+                ["unsubscribe_url"] = "https://example.test/unsubscribe?token=signed",
             },
             ["digest"] = new Dictionary<string, string>
             {
                 ["first"] = "Как я переехал в горы",
                 ["settings_url"] = "https://example.test/settings/notifications",
+                ["unsubscribe_url"] = "https://example.test/unsubscribe?token=signed",
             },
         };
 

@@ -9928,6 +9928,261 @@
         }
       }
     },
+    "/api/v1/notifications/me/muted-threads/{postId}": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Whether the signed-in account unsubscribed from the comments of a post",
+        "operationId": "GetOwnMutedThread",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadMuteView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Unsubscribes the signed-in account from the comments of a published post",
+        "operationId": "MuteOwnThread",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadMuteView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Brings the notifications of the comments of a post back to the signed-in account",
+        "operationId": "UnmuteOwnThread",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadMuteView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/unsubscribe/check": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "What the unsubscribe link of a letter turns off; changes nothing",
+        "operationId": "CheckUnsubscribeLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsubscribeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeLinkView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/unsubscribe": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Turns off the letters the unsubscribe link of a letter names, without a sign-in",
+        "operationId": "UnsubscribeByLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsubscribeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribedView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/unsubscribe/undo": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Turns back on what an unsubscription by a link turned off, within an hour of it",
+        "operationId": "UndoUnsubscribeByLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsubscribeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeLinkView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/gifs/status": {
       "get": {
         "tags": [
@@ -18235,6 +18490,12 @@
                 "$ref": "#/components/schemas/NotificationModerationView"
               }
             ]
+          },
+          "threadMuted": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -20776,6 +21037,17 @@
           }
         }
       },
+      "ThreadMuteView": {
+        "required": [
+          "muted"
+        ],
+        "type": "object",
+        "properties": {
+          "muted": {
+            "type": "boolean"
+          }
+        }
+      },
       "TopicCard": {
         "required": [
           "id",
@@ -21105,6 +21377,53 @@
           "unread": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "UnsubscribedView": {
+        "required": [
+          "list",
+          "undo"
+        ],
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "string"
+          },
+          "undo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "UnsubscribeInput": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "UnsubscribeLinkView": {
+        "required": [
+          "list",
+          "subscribed"
+        ],
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "string"
+          },
+          "subscribed": {
+            "type": "boolean"
           }
         }
       },

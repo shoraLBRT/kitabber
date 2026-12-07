@@ -2,6 +2,7 @@ using System.Text.Json;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Platform.Modules.Notifications.Settings;
+using Platform.Modules.Notifications.Threads;
 
 namespace Platform.Modules.Notifications.Push;
 
@@ -26,11 +27,14 @@ public sealed class NotificationsArrivedPushConsumer(
         var ct = context.CancellationToken;
         var added = await db.Notifications.AsNoTracking()
             .Where(n => ids.Contains(n.Id))
-            .Select(n => new { n.Id, n.RecipientAccountId, n.Type, n.CreatedAt })
+            .Select(n => new { n.Id, n.RecipientAccountId, n.Type, n.PostId, n.CreatedAt })
             .ToListAsync(ct);
         var choices = await NotificationChoices.ReadAsync(db, added.Select(n => n.RecipientAccountId), ct);
+        // A push that was retried may come after the person unsubscribed from its thread (E12-08, ADR-0214).
+        var muted = await MutedThreads.ReadAsync(db, added.Select(n => (n.RecipientAccountId, n.Type, n.PostId)), ct);
         var newest = added
-            .Where(n => choices.IsOn(n.RecipientAccountId, n.Type, NotificationChannel.Push))
+            .Where(n => choices.IsOn(n.RecipientAccountId, n.Type, NotificationChannel.Push)
+                && !muted.Silence(n.RecipientAccountId, n.Type, n.PostId))
             .GroupBy(n => n.RecipientAccountId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).First().Id);
         var recipients = newest.Keys.ToList();

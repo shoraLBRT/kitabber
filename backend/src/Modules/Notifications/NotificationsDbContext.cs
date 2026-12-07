@@ -4,6 +4,7 @@ using Platform.Messaging;
 using Platform.Modules.Notifications.Mails;
 using Platform.Modules.Notifications.Push;
 using Platform.Modules.Notifications.Settings;
+using Platform.Modules.Notifications.Threads;
 using Platform.Persistence;
 
 namespace Platform.Modules.Notifications;
@@ -65,6 +66,9 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
 
     /// <summary>When the last letters to an account were written (E12-07, ADR-0213).</summary>
     public DbSet<MailState> MailStates => Set<MailState>();
+
+    /// <summary>The threads people unsubscribed from (E12-08, ADR-0214).</summary>
+    public DbSet<MutedThread> MutedThreads => Set<MutedThread>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -130,6 +134,12 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             state.ToTable("mail_states");
             state.HasKey(s => s.AccountId);
             state.Property(s => s.AccountId).ValueGeneratedNever();
+        });
+        modelBuilder.Entity<MutedThread>(thread =>
+        {
+            thread.ToTable("muted_threads");
+            // The endpoint writes the row with ON CONFLICT on this key (MutedThreadEndpoints).
+            thread.HasKey(m => new { m.AccountId, m.PostId });
         });
     }
 }

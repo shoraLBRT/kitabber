@@ -17,6 +17,7 @@ public sealed class PushApi : IntegrationApiFactory
     {
         WithSetting(WebPushSettings.ProviderKey, nameof(WebPushProvider.Fake));
         WithSetting(Mails.NotificationMailSettings.SiteUrlKey, "https://example.test");
+        WithSetting(Mails.UnsubscribeTokens.KeyKey, NotificationMailHost.UnsubscribeKey);
         WithModule(services => services.AddTestAuthentication());
     }
 }

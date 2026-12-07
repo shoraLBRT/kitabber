@@ -9,6 +9,7 @@ using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Identity.Contracts;
 using Platform.Modules.Notifications.Contracts;
+using Platform.Modules.Notifications.Threads;
 using Platform.Modules.Reactions.Contracts;
 using Platform.Realtime;
 using Platform.Testing.Containers;
@@ -398,6 +399,62 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         Assert.Equal(third, kept.ActorAccountId);
     }
 
+    // E12-08, ADR-0214: after «Отписаться от треда» the comments under the post notify of nothing — a reply, a comment on
+    // the post, a mention, one added by an edit; a reaction, another post and another person are as before, and the
+    // notifications come again once the mute is gone.
+    [Fact]
+    public async Task AMutedThreadNotifiesOfNoNewComment()
+    {
+        var reader = NewAccount();
+        var other = NewAccount();
+        var actor = NewAccount();
+        var post = Guid.CreateVersion7(_at);
+        var otherPost = Guid.CreateVersion7(_at);
+        await MuteAsync(new MutedThread { AccountId = reader, PostId = post, MutedAt = _at });
+
+        await PublishAsync(Posted(post, postAuthor: reader));
+        await PublishAsync(Posted(post, postAuthor: other, parentAuthor: reader));
+        await PublishAsync(Posted(post, postAuthor: other, mentioned: reader));
+        await PublishAsync(new CommentMentionsAdded(Guid.CreateVersion7(_at), post, actor, [reader], _at));
+        Assert.Empty(await NotificationsOfAsync(reader));
+        Assert.Equal(2, (await NotificationsOfAsync(other)).Count);
+
+        await PublishAsync(new ReactionPut("post", post, post, reader, actor, "like", _at));
+        await PublishAsync(Posted(otherPost, postAuthor: reader));
+        Assert.Equal(
+            [(NotificationType.PostComment, otherPost), (NotificationType.Reaction, post)],
+            (await NotificationsOfAsync(reader)).Select(n => (n.Type, n.PostId!.Value)).Order());
+
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().MutedThreads.ExecuteDeleteAsync(Ct);
+        }
+
+        await PublishAsync(Posted(post, postAuthor: reader));
+        Assert.Contains(await NotificationsOfAsync(reader), n => n.Type == NotificationType.PostComment && n.PostId == post);
+
+        CommentPosted Posted(Guid under, Guid postAuthor, Guid? parentAuthor = null, Guid? mentioned = null) =>
+            new(Guid.CreateVersion7(_at), under, postAuthor, actor, parentAuthor is null ? null : Guid.CreateVersion7(_at),
+                parentAuthor, mentioned is { } m ? [m] : [], _at);
+    }
+
+    [Fact]
+    public async Task DeletedAccountLosesItsMutedThreads()
+    {
+        var deleted = NewAccount();
+        var other = NewAccount();
+        var post = Guid.CreateVersion7(_at);
+        await MuteAsync(
+            new MutedThread { AccountId = deleted, PostId = post, MutedAt = _at },
+            new MutedThread { AccountId = other, PostId = post, MutedAt = _at });
+
+        await PublishAsync(new AccountDeleted(deleted, _at.AddDays(1)));
+
+        await using var scope = _host.Services.CreateAsyncScope();
+        var left = await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().MutedThreads.ToListAsync(Ct);
+        Assert.Equal(other, Assert.Single(left).AccountId);
+    }
+
     // E12-04, ADR-0123: once the notifications of a comment are committed, each recipient's open pages hear
     // `notifications.changed` in their own account topic; the person who acted, who got nothing, hears nothing.
     [Fact]
@@ -421,6 +478,14 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
     }
 
     private static Guid NewAccount() => Guid.NewGuid();
+
+    private async Task MuteAsync(params MutedThread[] threads)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+        db.MutedThreads.AddRange(threads);
+        await db.SaveChangesAsync(Ct);
+    }
 
     // Waits until the account's topic has heard that its notifications changed.
     private async Task ChangedAsync(Guid account)

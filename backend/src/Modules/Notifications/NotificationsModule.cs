@@ -7,6 +7,7 @@ using Platform.Messaging;
 using Platform.Modules.Notifications.Mails;
 using Platform.Modules.Notifications.Push;
 using Platform.Modules.Notifications.Settings;
+using Platform.Modules.Notifications.Threads;
 using Platform.Persistence;
 using Platform.Realtime;
 
@@ -18,7 +19,8 @@ namespace Platform.Modules.Notifications;
 /// counter of the unread ones (E12-02, ADR-0093) and tells the reader's open pages that it changed (E12-04, ADR-0123);
 /// browser push goes to the browsers the person subscribed (E12-06, ADR-0200); the person
 /// chooses the events of each channel (E12-05, ADR-0212); what they did not
-/// read comes by mail, with a weekly digest for who asked for it (E12-07, ADR-0213).
+/// read comes by mail, with a weekly digest for who asked for it (E12-07, ADR-0213);
+/// they unsubscribe from a thread, and from the letters by a link in them (E12-08, ADR-0214).
 /// </summary>
 public static class NotificationsModule
 {
@@ -34,8 +36,11 @@ public static class NotificationsModule
         builder.Services.AddApiEndpoints<NotificationEndpoints>();
         builder.Services.AddApiEndpoints<PushEndpoints>();
         builder.Services.AddApiEndpoints<NotificationSettingsEndpoints>();
+        builder.Services.AddApiEndpoints<MutedThreadEndpoints>();
+        builder.Services.AddApiEndpoints<UnsubscribeEndpoints>();
         builder.Services.AddSingleton(WebPushSettings.Read(builder.Configuration));
         builder.Services.AddSingleton(NotificationMailSettings.Read(builder.Configuration));
+        builder.Services.AddSingleton(UnsubscribeTokens.Read(builder.Configuration));
         return builder;
     }
 
@@ -52,6 +57,7 @@ public static class NotificationsModule
         services.AddPlatformRealtimePublisher(configuration);
         services.AddWebPush(configuration);
         services.AddSingleton(NotificationMailSettings.Read(configuration));
+        services.AddSingleton(UnsubscribeTokens.Read(configuration));
         services.AddScoped<NotificationLetters>();
         services.AddScoped<InstantMails>();
         services.AddScoped<DigestMails>();

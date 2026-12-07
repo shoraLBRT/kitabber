@@ -19,10 +19,11 @@ public sealed record NotificationMailSettings(string? SiteUrl, TimeSpan Interval
     /// <summary>Whether the mails are on: they are written, and the settings show the column «Почта».</summary>
     public bool Enabled => SiteUrl is not null;
 
-    /// <summary>The settings of the API host, which only tells whether the mails are on.</summary>
+    /// <summary>The settings of the API host, which tells whether the mails are on and takes their unsubscribe links.</summary>
     public static IReadOnlyList<Setting> Api { get; } =
     [
         new(SiteUrlKey, "address of the site for the links of the notification mails, for example https://example.org; without it neither these mails nor the digest are sent"),
+        .. UnsubscribeTokens.Settings,
     ];
 
     /// <summary>The settings of the workers, which send.</summary>

@@ -96,6 +96,42 @@ public sealed class DeliveryTests(MailpitFixture mailpit)
         await host.StopAsync(ct);
     }
 
+    // E12-08, ADR-0214, RFC 8058: the headers of one click for an https address; a code or a security letter has none.
+    [Theory]
+    [InlineData("https://platform.test/unsubscribe?token=", true)]
+    [InlineData("http://localhost:3000/unsubscribe?token=", false)]
+    [InlineData(null, false)]
+    public async Task TheUnsubscribeAddressIsInTheHeaders(string? address, bool oneClick)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var recipient = $"{Guid.NewGuid():N}@example.org";
+        var url = address is null ? null : address + new string('a', 66);
+        var sender = new SmtpEmailSender(
+            new SmtpMailOptions(
+                mailpit.SmtpHost, mailpit.SmtpMappedPort, SmtpSecurity.None, null, null, "noreply@platform.test", "Platform"),
+            TimeProvider.System);
+
+        await sender.SendAsync(new SendEmail(Guid.NewGuid(), "digest", recipient, "Тема", "Текст", "<p>Текст</p>", url), ct);
+
+        using var client = mailpit.CreateClient();
+        var headers = await client.HeadersAsync((await client.WaitForAsync(recipient, _timeout, ct)).Id, ct);
+        Assert.Equal(url is null ? null : $"<{url}>", headers.GetValueOrDefault("List-Unsubscribe")?.Single());
+        Assert.Equal(
+            oneClick ? "List-Unsubscribe=One-Click" : null, headers.GetValueOrDefault("List-Unsubscribe-Post")?.Single());
+    }
+
+    // A letter queued by the version before E12-08 has no such field and is still delivered.
+    [Fact]
+    public void AMessageQueuedBeforeTheHeaderIsRead()
+    {
+        var email = System.Text.Json.JsonSerializer.Deserialize<SendEmail>(
+            """{"id":"0190f3c0-0000-7000-8000-000000000001","template":"digest","to":"a@example.org","subject":"s","textBody":"t","htmlBody":"h"}""",
+            System.Text.Json.JsonSerializerOptions.Web);
+
+        Assert.Equal("a@example.org", email?.To);
+        Assert.Null(email?.UnsubscribeUrl);
+    }
+
     [Fact]
     public async Task SenderNameIsSetBySettings()
     {

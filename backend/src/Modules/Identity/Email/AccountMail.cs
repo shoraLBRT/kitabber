@@ -50,7 +50,8 @@ public sealed partial class SendAccountEmailConsumer(
         }
 
         await sender.SendAsync(
-            new SendEmail(letter.Id, letter.Template, address, letter.Subject, letter.TextBody, letter.HtmlBody),
+            new SendEmail(
+                letter.Id, letter.Template, address, letter.Subject, letter.TextBody, letter.HtmlBody, letter.UnsubscribeUrl),
             context.CancellationToken);
         LogSent(logger, letter.Template, letter.Id);
     }

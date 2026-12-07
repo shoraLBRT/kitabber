@@ -13,7 +13,9 @@ Subject: Новых уведомлений: 12
 
 Все уведомления: https://example.test/notifications
 
-Выбрать, о чём присылать письма, или отключить их: https://example.test/settings/notifications
+Выбрать, о чём присылать письма: https://example.test/settings/notifications
+
+Отписаться от писем об уведомлениях: https://example.test/unsubscribe?token=signed
 
 --
 Платформа
@@ -39,7 +41,7 @@ Subject: Новых уведомлений: 12
 <p style="margin:0 0 12px;"><a href="https://example.test/u/-/3" style="color:#0B6E5B;">Глеб упомянул вас в посте</a></p>
 <p style="margin:0 0 12px;">И ещё уведомлений: 10.</p>
 <p style="margin:16px 0;"><a href="https://example.test/notifications" style="color:#0B6E5B;">Все уведомления</a></p>
-<p style="margin:0;font-size:13px;color:#5A6069;">Письма приходят по настройкам уведомлений вашего аккаунта. <a href="https://example.test/settings/notifications" style="color:#5A6069;">Настроить или отключить письма</a></p>
+<p style="margin:0;font-size:13px;color:#5A6069;">Письма приходят по настройкам уведомлений вашего аккаунта. <a href="https://example.test/settings/notifications" style="color:#5A6069;">Настроить письма</a> · <a href="https://example.test/unsubscribe?token=signed" style="color:#5A6069;">Отписаться от писем</a></p>
 </td></tr>
 </table>
 <p style="max-width:560px;margin:16px auto 0;font-size:13px;color:#5A6069;">Это письмо отправлено автоматически, отвечать на него не нужно.</p>
