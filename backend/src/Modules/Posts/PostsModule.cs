@@ -59,6 +59,7 @@ public static class PostsModule
         builder.Services.AddApiEndpoints<BookmarkFeedEndpoints>();
         builder.Services.AddApiEndpoints<RepostEndpoints>();
         builder.Services.AddApiEndpoints<PostReplyEndpoints>();
+        builder.Services.AddApiEndpoints<PostRecommendationEndpoints>();
         builder.Services.AddApiEndpoints<PinEndpoints>();
         builder.Services.AddApiEndpoints<DraftListEndpoints>();
         return builder;

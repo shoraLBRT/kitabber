@@ -38,6 +38,11 @@ const screens: Screen[] = [
   { name: 'пост с таблицей', path: post('cf'), shows: 'post-blocks' },
   { name: 'пост с оглавлением', path: post('e9'), shows: 'post-blocks' },
   { name: 'пост с опросом', path: '/u/boris/0195f3a0-0000-7000-8000-0000000000cc', shows: 'poll-vote' },
+  {
+    name: 'пост с рекомендациями',
+    path: '/u/boris/0195f3a0-0000-7000-8000-0000000002c0',
+    shows: 'recommendations',
+  },
   { name: 'чужой блог', path: '/u/boris', shows: 'subscribe-button' },
   { name: 'свой блог', path: '/u/anna', shows: 'feed-card' },
   { name: 'комментарии блога', path: '/u/anna/comments', shows: 'blog' },

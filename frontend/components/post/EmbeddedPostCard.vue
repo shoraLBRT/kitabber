@@ -14,7 +14,14 @@ import { locale, t } from '../../i18n'
 
 type EmbeddedPost = components['schemas']['EmbeddedPostView']
 
-const props = withDefaults(defineProps<{ card?: EmbeddedPost | null }>(), { card: null })
+const props = withDefaults(
+  defineProps<{
+    card?: EmbeddedPost | null
+    /** How wide the picture is drawn, for the browser's choice of a source; the width of the post by default. */
+    imageSizes?: string
+  }>(),
+  { card: null, imageSizes: '(min-width: 720px) 680px, 100vw' },
+)
 
 const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -49,7 +56,7 @@ const topic = computed(() => (shown.value?.blog?.type === 'topic' ? blogTitle(sh
       class="embedded-post__image"
       :sources="shown.image.sources"
       :preview="shown.image.preview"
-      sizes="(min-width: 720px) 680px, 100vw"
+      :sizes="imageSizes"
       :width="1200"
       :height="630"
       alt=""

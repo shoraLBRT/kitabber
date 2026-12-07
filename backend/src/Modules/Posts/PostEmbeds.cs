@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Platform.Modules.Blogs.Contracts;
+using Platform.Modules.Media.Contracts;
 
 namespace Platform.Modules.Posts;
 
@@ -143,6 +144,26 @@ internal static class PostEmbeds
             Excerpt(PostText.Of(JsonNode.Parse(post.Body)!.AsObject()).ReplaceLineEndings(" ")),
             post.PublishedAt,
             post.AuthorAccountId);
+    }
+
+    /// <summary>The cards of <paramref name="posts"/> in their order, the blogs and the pictures read at once.</summary>
+    public static async Task<IReadOnlyList<EmbeddedPostView>> CardsAsync(
+        IReadOnlyCollection<Post> posts, IBlogDirectory blogs, IMediaLibrary media, CancellationToken ct)
+    {
+        if (posts.Count == 0)
+        {
+            return [];
+        }
+
+        var found = await blogs.CardsAsync(
+            [.. posts.Select(p => p.BlogId).Distinct()], [.. posts.Select(p => p.AuthorAccountId).Distinct()], ct);
+        var blogsById = found.DistinctBy(c => c.Id).ToDictionary(c => c.Id);
+        var personalByOwner = found
+            .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
+            .GroupBy(c => c.OwnerAccountId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+        var images = await PostImages.CoversAsync(posts.Select(ImageOf).OfType<Guid>(), media, ct);
+        return [.. posts.Select(p => Card(p, blogsById, personalByOwner, images))];
     }
 
     /// <summary>

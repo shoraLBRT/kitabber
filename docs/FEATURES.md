@@ -522,6 +522,14 @@
   (имя или переадресация внутрь в том числе) — 422 `media_url_unavailable`. Для модулей — `IMediaImports.ImportFromUrlAsync`
   (`Media.Contracts`). Не сделано: кнопка «Вставить по ссылке» в блоке «Фото» (интерфейс), подключение к блоку
   «Ссылка-карточка» (#133).
+- «Читайте также» под постом (E07-12, #201, [ADR-0211](adr/0211-post-recommendations.md), предложено, FR-POST):
+  `GET /api/v1/posts/{id}/recommendations` (`PostRecommendationEndpoints`, `PostRecommendationsView { items }`) — от 3 до 6
+  карточек `EmbeddedPostView` или пусто, `private, no-store`. Выбор — `RecommendationRules`: баллы за тему, общие хэштеги и
+  автора, затем «горячесть»; добор до трёх популярными. Без открытых читателем (`viewed_posts`) и его собственных, без
+  всего, что называет `ReaderExclusions`, без репостов, ответов и исходного. Миграций нет. Клиент:
+  `PostRecommendations.vue` в конце страницы поста, BFF `recommendations.get.ts`, читается у экрана. Тесты:
+  `RecommendationRulesTests`, `PostRecommendationApiTests`, `tests/post/recommendations.spec.ts`,
+  `e2e/recommendations.spec.ts`. Не сделано: текст страницы «Правила рекомендаций» (владелец).
 - Пост-ответ (E07-10, #155, [ADR-0163](adr/0163-reply-posts.md), предложено, FR-POST): колонка
   `posts.reply_to_post_id` (миграция `AddReplyPosts`, индекс с `published_at`). `POST /api/v1/posts` принимает
   `replyToPostId` — опубликованный пост (репост заменяется оригиналом; черновик, удалённый, неизвестный — 400 по полю

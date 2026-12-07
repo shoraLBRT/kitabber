@@ -433,6 +433,11 @@ export default {
     signedOut: 'Войдите снова, чтобы отписаться.',
     guest: 'Войдите, чтобы видеть свои подписки.',
   },
+  recommendations: {
+    title: 'Читайте также',
+    loading: 'Загружаем рекомендации',
+    loadFailed: 'Не удалось загрузить рекомендации.',
+  },
   replies: {
     title: 'Ответы',
     titleCount: 'Ответы ({count})',
