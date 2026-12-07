@@ -1,0 +1,10 @@
+<p style="margin:0 0 16px;">Здравствуйте!</p>
+<p style="margin:0 0 16px;">Вот что вы ещё не видели на сайте {{product}}:</p>
+{{#rows}}
+<p style="margin:0 0 12px;"><a href="{{url}}" style="color:{{color.accent}};">{{text}}</a></p>
+{{/rows}}
+{{#more}}
+<p style="margin:0 0 12px;">И ещё уведомлений: {{count}}.</p>
+{{/more}}
+<p style="margin:16px 0;"><a href="{{notifications_url}}" style="color:{{color.accent}};">Все уведомления</a></p>
+<p style="margin:0;font-size:13px;color:{{color.muted}};">Письма приходят по настройкам уведомлений вашего аккаунта. <a href="{{settings_url}}" style="color:{{color.muted}};">Настроить или отключить письма</a></p>

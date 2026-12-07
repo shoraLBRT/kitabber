@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Http;
 using Platform.Messaging;
+using Platform.Modules.Notifications.Mails;
 using Platform.Modules.Notifications.Push;
 using Platform.Modules.Notifications.Settings;
 using Platform.Persistence;
@@ -16,7 +17,8 @@ namespace Platform.Modules.Notifications;
 /// Blogs into notifications and keep them in the schema <c>notifications</c>. In the API host it gives the feed and the
 /// counter of the unread ones (E12-02, ADR-0093) and tells the reader's open pages that it changed (E12-04, ADR-0123);
 /// browser push goes to the browsers the person subscribed (E12-06, ADR-0200); the person
-/// chooses the events of each channel (E12-05, ADR-0212); the delivery by mail comes with E12-07.
+/// chooses the events of each channel (E12-05, ADR-0212); what they did not
+/// read comes by mail, with a weekly digest for who asked for it (E12-07, ADR-0213).
 /// </summary>
 public static class NotificationsModule
 {
@@ -33,6 +35,7 @@ public static class NotificationsModule
         builder.Services.AddApiEndpoints<PushEndpoints>();
         builder.Services.AddApiEndpoints<NotificationSettingsEndpoints>();
         builder.Services.AddSingleton(WebPushSettings.Read(builder.Configuration));
+        builder.Services.AddSingleton(NotificationMailSettings.Read(builder.Configuration));
         return builder;
     }
 
@@ -48,6 +51,12 @@ public static class NotificationsModule
         services.AddScoped<NotificationWriter>();
         services.AddPlatformRealtimePublisher(configuration);
         services.AddWebPush(configuration);
+        services.AddSingleton(NotificationMailSettings.Read(configuration));
+        services.AddScoped<NotificationLetters>();
+        services.AddScoped<InstantMails>();
+        services.AddScoped<DigestMails>();
+        services.AddSingleton<NotificationMailPass>();
+        services.AddHostedService<NotificationMailService>();
         return services;
     }
 
@@ -98,11 +107,7 @@ public static class NotificationsModule
         bus.AddConsumer<AccountDeletedNotificationsConsumer, AccountDeletedNotificationsConsumerDefinition>();
         bus.AddConsumer<NotificationsArrivedRealtimeConsumer>();
         bus.AddConsumer<NotificationsArrivedPushConsumer>();
-        bus.AddEntityFrameworkOutbox<NotificationsDbContext>(outbox =>
-        {
-            outbox.UseModulePostgres();
-            outbox.DuplicateDetectionWindow = TimeSpan.FromDays(1);
-        });
-        return bus;
+        // The letters are written outside a consumer, so the module has its whole outbox in this host (ADR-0213).
+        return bus.AddModuleOutbox<NotificationsDbContext>();
     }
 }

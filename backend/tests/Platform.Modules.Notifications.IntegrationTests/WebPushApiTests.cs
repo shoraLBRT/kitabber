@@ -16,6 +16,7 @@ public sealed class PushApi : IntegrationApiFactory
         : base(postgres, redis)
     {
         WithSetting(WebPushSettings.ProviderKey, nameof(WebPushProvider.Fake));
+        WithSetting(Mails.NotificationMailSettings.SiteUrlKey, "https://example.test");
         WithModule(services => services.AddTestAuthentication());
     }
 }

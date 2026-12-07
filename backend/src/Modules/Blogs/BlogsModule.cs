@@ -100,6 +100,7 @@ public static class BlogsModule
         services.AddModuleDbContext<BlogsDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
         services.AddScoped<PersonalBlogs>();
         services.AddScoped<IBlogOwners, BlogOwners>();
+        services.AddScoped<IBlogNames, BlogNames>();
         services.AddScoped<IBlogRatingRules, BlogRatingRules>();
         services.AddScoped<ITopicStaff, Topics.TopicStaffDirectory>();
         services.AddScoped<Profiles.GuestPrivacyCache>();

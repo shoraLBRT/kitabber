@@ -419,6 +419,19 @@ Web Push с ключами VAPID ([ADR-0200](adr/0200-web-push.md)). API отд�
 | `Notifications:WebPush:PrivateKey` | `Notifications__WebPush__PrivateKey` | да | при `Vapid` | — | закрытый ключ VAPID той же пары: base64url скаляра P-256 (32 байта) |
 | `Notifications:WebPush:Subject` | `Notifications__WebPush__Subject` | нет | при `Vapid` | — | контакт оператора для push-сервисов: `mailto:адрес` или адрес `https:` |
 
+### Письма об уведомлениях и подборка: модуль Notifications в API и воркерах
+
+Письма о непрочитанном и еженедельная подборка ([ADR-0213](adr/0213-notification-mails-and-digest.md)). API по адресу сайта
+решает, показывать ли столбец «Почта» в настройках; воркеры отправляют письма через `Mail:*`. В
+`appsettings.Development.json` обоих — `http://localhost:3000`, на стенде — `SITE_URL`.
+
+| Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
+| --- | --- | --- | --- | --- | --- |
+| `Notifications:Mail:SiteUrl` | `Notifications__Mail__SiteUrl` | нет | нет | — | адрес сайта без пути для ссылок в письмах, например `https://example.org`. Без него эти письма и подборка выключены; письма с кодами входа от него не зависят |
+| `Notifications:Mail:IntervalSeconds` | `Notifications__Mail__IntervalSeconds` | нет | нет | `60` | только воркеры: как часто искать письма к отправке, в секундах; `0` — не искать на этом экземпляре |
+
+### Ключи VAPID
+
 Пару ключей создаёт владелец один раз, например `npx web-push generate-vapid-keys`. Смена пары делает недействительными
 все подписки: браузерам придётся подписаться заново.
 

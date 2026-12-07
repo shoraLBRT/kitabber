@@ -5,14 +5,15 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Platform.Http;
 using Platform.Http.Problems;
+using Platform.Modules.Notifications.Mails;
 using Platform.Modules.Notifications.Push;
 
 namespace Platform.Modules.Notifications.Settings;
 
 /// <summary>The matrix «событие × канал» of the signed-in account (E12-05, ADR-0212).</summary>
 /// <param name="Channels">
-/// The channels that deliver now, in the order of the columns: <c>site</c>, and <c>push</c> when push is on at the site;
-/// a client shows no others. <c>mail</c> joins them with E12-07.
+/// The channels that deliver now, in the order of the columns: <c>site</c>, <c>push</c> when push is on at the site and
+/// <c>mail</c> when the mails are (E12-07); a client shows no others.
 /// </param>
 /// <param name="Events">The rows in the order of the screen; a client leaves out a row it does not know.</param>
 public sealed record NotificationSettingsView(
@@ -21,14 +22,16 @@ public sealed record NotificationSettingsView(
 /// <summary>One row of the matrix.</summary>
 /// <param name="Event">
 /// <c>comment_replies</c>, <c>post_comments</c>, <c>post_replies</c>, <c>mentions</c>, <c>subscription_posts</c>,
-/// <c>reactions</c>, <c>reposts</c>, <c>subscribers</c>, <c>topics</c> or <c>moderation</c>.
+/// <c>reactions</c>, <c>reposts</c>, <c>subscribers</c>, <c>topics</c>, <c>moderation</c> or, while the mails are on,
+/// <c>digest</c>.
 /// </param>
 /// <param name="Site">Whether it comes to the feed of the site.</param>
 /// <param name="Push">Whether it comes to the person's browsers.</param>
-/// <param name="Mail">Whether it comes by mail, once mails are sent.</param>
+/// <param name="Mail">Whether it comes by mail when it was not read on the site; for <c>digest</c>, every week.</param>
 /// <param name="Required">The channels it cannot be turned off in; empty for most rows.</param>
+/// <param name="Channels">The channels the row has a checkbox in: all of them, only <c>mail</c> for <c>digest</c>.</param>
 public sealed record NotificationEventSettingsView(
-    string Event, bool Site, bool Push, bool Mail, IReadOnlyList<string> Required);
+    string Event, bool Site, bool Push, bool Mail, IReadOnlyList<string> Required, IReadOnlyList<string> Channels);
 
 /// <summary>One checkbox: the others stay, so two open pages do not undo each other.</summary>
 /// <param name="Event">The row, as the view names it.</param>
@@ -75,6 +78,10 @@ public sealed class NotificationSettingsEndpoints : IApiEndpoints
         {
             problems["channel"] = ["Канал — site, push или mail."];
         }
+        else if (row is { } chosen && !NotificationSettingsRules.Has(chosen, channel.Value))
+        {
+            problems["channel"] = ["Подборка приходит только по почте."];
+        }
 
         if (input.Enabled is null)
         {
@@ -89,7 +96,7 @@ public sealed class NotificationSettingsEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> GetAsync(
-        ClaimsPrincipal user, HttpContext http, NotificationsDbContext db, WebPushSettings push, CancellationToken ct)
+        ClaimsPrincipal user, HttpContext http, NotificationsDbContext db, WebPushSettings push, NotificationMailSettings mail, CancellationToken ct)
     {
         if (AccountOf(user) is not { } account)
         {
@@ -97,7 +104,7 @@ public sealed class NotificationSettingsEndpoints : IApiEndpoints
         }
 
         http.Response.Headers.CacheControl = "private, no-store";
-        return TypedResults.Ok(await ViewAsync(account, db, push, ct));
+        return TypedResults.Ok(await ViewAsync(account, db, push, mail, ct));
     }
 
     private static async Task<IResult> PutAsync(
@@ -105,6 +112,7 @@ public sealed class NotificationSettingsEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         NotificationsDbContext db,
         WebPushSettings push,
+        NotificationMailSettings mail,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -129,20 +137,26 @@ public sealed class NotificationSettingsEndpoints : IApiEndpoints
              DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at
              """,
             ct);
-        return TypedResults.Ok(await ViewAsync(account, db, push, ct));
+        return TypedResults.Ok(await ViewAsync(account, db, push, mail, ct));
     }
 
     private static async Task<NotificationSettingsView> ViewAsync(
-        Guid account, NotificationsDbContext db, WebPushSettings push, CancellationToken ct)
+        Guid account, NotificationsDbContext db, WebPushSettings push, NotificationMailSettings mail, CancellationToken ct)
     {
         var choices = await NotificationChoices.ReadAsync(db, [account], ct);
-        // Mail joins with E12-07: until then its checkboxes would do nothing.
-        NotificationChannel[] delivering =
-            push.Enabled ? [NotificationChannel.Site, NotificationChannel.Push] : [NotificationChannel.Site];
+        // A channel that is off on the stand has no column: its checkboxes would do nothing.
+        var delivering = Enum.GetValues<NotificationChannel>()
+            .Where(c => c switch
+            {
+                NotificationChannel.Push => push.Enabled,
+                NotificationChannel.Mail => mail.Enabled,
+                _ => true,
+            })
+            .ToList();
         return new NotificationSettingsView(
             [.. delivering.Select(NotificationSettingsRules.NameOf)],
             [
-                .. NotificationSettingsRules.Events.Select(row => new NotificationEventSettingsView(
+                .. NotificationSettingsRules.Events.Where(row => delivering.Any(c => NotificationSettingsRules.Has(row, c))).Select(row => new NotificationEventSettingsView(
                     NotificationSettingsRules.NameOf(row),
                     choices.IsOn(account, row, NotificationChannel.Site),
                     choices.IsOn(account, row, NotificationChannel.Push),
@@ -150,6 +164,11 @@ public sealed class NotificationSettingsEndpoints : IApiEndpoints
                     [
                         .. Enum.GetValues<NotificationChannel>()
                             .Where(c => NotificationSettingsRules.IsRequired(row, c))
+                            .Select(NotificationSettingsRules.NameOf),
+                    ],
+                    [
+                        .. Enum.GetValues<NotificationChannel>()
+                            .Where(c => NotificationSettingsRules.Has(row, c))
                             .Select(NotificationSettingsRules.NameOf),
                     ])),
             ]);

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Messaging;
+using Platform.Modules.Notifications.Mails;
 using Platform.Modules.Notifications.Push;
 using Platform.Modules.Notifications.Settings;
 using Platform.Persistence;
@@ -59,6 +60,12 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
     /// <summary>The checkboxes of the settings people touched (E12-05, ADR-0212).</summary>
     public DbSet<NotificationChoice> Choices => Set<NotificationChoice>();
 
+    /// <summary>The notifications waiting for a mail (E12-07, ADR-0213).</summary>
+    public DbSet<WaitingMail> WaitingMails => Set<WaitingMail>();
+
+    /// <summary>When the last letters to an account were written (E12-07, ADR-0213).</summary>
+    public DbSet<MailState> MailStates => Set<MailState>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -106,6 +113,23 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             choice.HasKey(c => new { c.AccountId, c.Event, c.Channel });
             choice.Property(c => c.Event).HasConversion<string>().HasMaxLength(32);
             choice.Property(c => c.Channel).HasConversion<string>().HasMaxLength(16);
+            // The digest walks the accounts that turned it on (ADR-0213).
+            choice.HasIndex(c => new { c.Event, c.Channel, c.AccountId });
+        });
+        modelBuilder.Entity<WaitingMail>(waiting =>
+        {
+            waiting.ToTable("waiting_mails");
+            waiting.HasKey(w => w.NotificationId);
+            waiting.Property(w => w.NotificationId).ValueGeneratedNever();
+            waiting.HasOne<Notification>().WithOne().HasForeignKey<WaitingMail>(w => w.NotificationId)
+                .OnDelete(DeleteBehavior.Cascade);
+            waiting.HasIndex(w => new { w.AccountId, w.CreatedAt });
+        });
+        modelBuilder.Entity<MailState>(state =>
+        {
+            state.ToTable("mail_states");
+            state.HasKey(s => s.AccountId);
+            state.Property(s => s.AccountId).ValueGeneratedNever();
         });
     }
 }

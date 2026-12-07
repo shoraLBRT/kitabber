@@ -28,6 +28,7 @@ public static class ApiSettings
         .. MessagingSettings.All, .. MediaSettings.All, .. CommentsSettings.All, .. PostsSettings.All, .. PollsSettings.All,
         .. BlogsSettings.All, .. AntispamSettings.All, .. SearchModule.ApiSettings,
         .. Platform.Modules.Reactions.KarmaSettings.All, .. Platform.Modules.Notifications.Push.WebPushSettings.All,
+        .. Platform.Modules.Notifications.Mails.NotificationMailSettings.Api,
     ];
 
     /// <summary>

@@ -15,7 +15,8 @@ public sealed class NotificationSettingsRulesTests
     {
         var rows = Enum.GetValues<NotificationType>().Select(NotificationSettingsRules.EventOf).Distinct().Order();
 
-        Assert.Equal(NotificationSettingsRules.Events, rows);
+        // The digest is a row of its own without a notification (E12-07, ADR-0213).
+        Assert.Equal(NotificationSettingsRules.Events, rows.Append(NotificationEvent.Digest));
         Assert.All(NotificationSettingsRules.Events, row =>
             Assert.Equal(row, NotificationSettingsRules.ParseEvent(NotificationSettingsRules.NameOf(row))));
         Assert.All(Enum.GetValues<NotificationChannel>(), channel =>
@@ -40,6 +41,19 @@ public sealed class NotificationSettingsRulesTests
         Assert.True(untouched.IsOn(_account, row, NotificationChannel.Site));
         Assert.Equal(push, untouched.IsOn(_account, row, NotificationChannel.Push));
         Assert.Equal(mail, untouched.IsOn(_account, row, NotificationChannel.Mail));
+    }
+
+    // Nobody gets a selection they did not ask for (ADR-0213).
+    [Fact]
+    public void TheDigestComesOnlyByMailAndOnlyWhenAskedFor()
+    {
+        var untouched = new NotificationChoices([]);
+
+        Assert.All(Enum.GetValues<NotificationChannel>(), channel =>
+            Assert.False(untouched.IsOn(_account, NotificationEvent.Digest, channel)));
+        Assert.Empty(NotificationSettingsEndpoints.Problems(new("digest", "mail", true)));
+        Assert.Equal(["channel"], NotificationSettingsEndpoints.Problems(new("digest", "site", true)).Keys);
+        Assert.Equal(["channel"], NotificationSettingsEndpoints.Problems(new("digest", "push", false)).Keys);
     }
 
     // A row added later is one nobody has touched: the choices made before it change nothing for it.

@@ -33,14 +33,19 @@ public sealed class NotificationSettingsApiTests(PushApi api) : IClassFixture<Pu
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("no-store", response.Headers.CacheControl?.ToString() ?? string.Empty, StringComparison.Ordinal);
         var view = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        // Mail is not offered until it is sent (E12-07).
-        Assert.Equal(["site", "push"], view.GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
+        Assert.Equal(["site", "push", "mail"], view.GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
         Assert.Equal(
             ["comment_replies", "post_comments", "post_replies", "mentions", "subscription_posts", "reactions", "reposts",
-                "subscribers", "topics", "moderation"],
+                "subscribers", "topics", "moderation", "digest"],
             view.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("event").GetString()));
         Assert.Equal((true, false, false), Row(view, "reactions"));
         Assert.Equal((true, true, true), Row(view, "mentions"));
+        // The digest is asked for, and only by mail (E12-07, ADR-0213).
+        Assert.Equal((false, false, false), Row(view, "digest"));
+        Assert.Equal(
+            ["mail"],
+            view.GetProperty("events").EnumerateArray().Single(e => e.GetProperty("event").GetString() == "digest")
+                .GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
         Assert.Equal(
             ["topics", "moderation"],
             view.GetProperty("events").EnumerateArray()
@@ -199,7 +204,7 @@ public sealed class NotificationSettingsApiTests(PushApi api) : IClassFixture<Pu
     }
 }
 
-/// <summary>E12-05 (ADR-0212): with push off at the site, its column is not offered.</summary>
+/// <summary>E12-05 (ADR-0212): with push and the mails off at the site, their columns are not offered, nor the digest (E12-07).</summary>
 public sealed class NotificationSettingsWithoutPushApiTests(NotificationsApi api)
     : IClassFixture<NotificationsApi>, IAsyncLifetime
 {
@@ -217,5 +222,7 @@ public sealed class NotificationSettingsWithoutPushApiTests(NotificationsApi api
 
         var view = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
         Assert.Equal(["site"], view.GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
+        Assert.DoesNotContain(
+            "digest", view.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("event").GetString()));
     }
 }

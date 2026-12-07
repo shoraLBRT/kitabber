@@ -9,7 +9,7 @@ public enum NotificationChannel
     /// <summary>The browsers the person turned push on in (E12-06, ADR-0200).</summary>
     Push = 2,
 
-    /// <summary>Instant mails; nothing is sent until E12-07, the choice is kept already.</summary>
+    /// <summary>The mails of what was not read on the site, and the digest (E12-07, ADR-0213).</summary>
     Mail = 3,
 }
 
@@ -29,6 +29,9 @@ public enum NotificationEvent
     Subscribers = 8,
     Topics = 9,
     Moderation = 10,
+
+    /// <summary>The weekly digest (E12-07, ADR-0213): no notification, so it has only the mail.</summary>
+    Digest = 11,
 }
 
 /// <summary>
@@ -67,6 +70,10 @@ public static class NotificationSettingsRules
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "The type has no row in the settings."),
     };
 
+    /// <summary>The channels a row has: the digest comes only by mail.</summary>
+    public static bool Has(NotificationEvent row, NotificationChannel channel) =>
+        row != NotificationEvent.Digest || channel == NotificationChannel.Mail;
+
     /// <summary>
     /// What cannot be turned off: on the site, the decisions about the person's own content, account and topics — they
     /// have a right to know of them, and an offer of a topic waits for their answer.
@@ -77,10 +84,11 @@ public static class NotificationSettingsRules
     /// <summary>
     /// What is on until the person chooses: everything on the site; push for what is addressed to them or asked for with
     /// the bell, not for the frequent reactions, reposts and subscribers; mail only for what they would not want to miss
-    /// while away.
+    /// while away. The digest is off: no one gets a selection they did not ask for.
     /// </summary>
     public static bool Default(NotificationEvent row, NotificationChannel channel) => channel switch
     {
+        _ when !Has(row, channel) => false,
         NotificationChannel.Site => true,
         NotificationChannel.Push => row is not (
             NotificationEvent.Reactions or NotificationEvent.Reposts or NotificationEvent.Subscribers),
@@ -105,6 +113,7 @@ public static class NotificationSettingsRules
         NotificationEvent.Subscribers => "subscribers",
         NotificationEvent.Topics => "topics",
         NotificationEvent.Moderation => "moderation",
+        NotificationEvent.Digest => "digest",
         _ => throw new ArgumentOutOfRangeException(nameof(row), row, "The row has no name."),
     };
 

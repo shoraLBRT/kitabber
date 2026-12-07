@@ -52,6 +52,9 @@ public static class PreferencesModule
         ArgumentNullException.ThrowIfNull(configuration);
         AddDatabase(services, configuration);
         services.AddScoped<INotificationSuppression, BlockedNotificationSuppression>();
+        // What the person keeps out of the feeds stays out of the weekly digest too (E12-07, ADR-0213).
+        services.AddScoped<IFeedExclusionSource, BlockList>();
+        services.AddScoped<IFeedExclusionSource, HiddenFromFeeds>();
         return services;
     }
 
