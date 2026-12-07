@@ -1520,7 +1520,7 @@
   ещё», «Вы: » перед своим сообщением, число непрочитанных, «99+»), счётчик у «Сообщения» в левом меню (`ShellNav`
   получил `counts`) и на вкладке (`useUnreadMessages`, `/bff/dialogs`, `/bff/dialogs/unread`); фейковый API — три
   диалога, по два на страницу. Строка открывает диалог и `…/read` вызывает экран диалога — #192. Не сделано: раскладка
-  в две панели (#194), «прочитано» у отправителя (#207), поиск диалогов (#215).
+  в две панели (#194), поиск диалогов (#215).
 - Экран диалога и реальное время (E13-03, #192, [ADR-0203](adr/0203-dialog-screen-realtime-and-retries.md), FR-MSG):
   `MessageInput.clientId` — ключ сообщения от страницы, столбец `messages.messages.client_id` с уникальным частичным
   индексом `(sender_account_id, client_id)`; повтор с тем же ключом — 200 с тем же сообщением, тот же ключ в другом
@@ -1532,8 +1532,8 @@
   ключом (`sendWithRetry`), прочтение при открытии и при новом сообщении, перечитывание после переподключения; строка
   списка — ссылка; счётчик «Сообщения» живой (`useMessageChanges`, устаревший ответ отбрасывается); `/bff/dialogs/{id}`,
   `…/messages` (GET, POST), `…/read`; фейковый API — сообщения диалогов, `/__dialog-arrival`,
-  `/__dialog-lose-answers`. Не сделано: список `/messages` не обновляется вживую, две панели (#194), «прочитано» у
-  отправителя (#207), блокировка (#193).
+  `/__dialog-lose-answers`. Не сделано: список `/messages` не обновляется вживую, две панели (#194),
+  блокировка (#193).
 - Изображения в сообщениях (E13-04, #205, [ADR-0215](adr/0215-message-images.md), предложено, FR-MSG). Media:
   `POST /api/v1/media/private` (`MediaUploads.UploadPrivateImageAsync`), `MediaFile.IsPrivate`, контракт `IPrivateImages`;
   в `IMediaLibrary` закрытых файлов нет. Messages: `MessageImage` (`message_images`), поле `images` сообщения,
@@ -1546,6 +1546,11 @@
   `deleted_message_keys`, события `messages.edited` и `messages.deleted`. Сайт: `MessageMenu.vue` («…», шторка, долгое нажатие —
   `useLongPress`), `MessageEdit.vue`, подтверждение удаления и догон после обрыва в `DialogScreen.vue`, живой `DialogList.vue`,
   `utils/clipboard.ts`. Тесты: `MessageActionApiTests`, `tests/messages/MessageActions.spec.ts`, `e2e/message-actions.spec.ts`.
+- Отметки прочтения (E13-06, #207, [ADR-0217](adr/0217-message-read-marks.md), предложено, FR-MSG). Messages:
+  `DialogView.peerReadUpTo`, событие `messages.read` собеседнику, когда `POST /dialogs/{id}/read` сдвинул отметку. Сайт:
+  «· доставлено» и «· прочитано» у своих сообщений в `DialogScreen.vue` (`deliveryOf`), скрытая вкладка не отмечает
+  прочтение; фейковый API — `/__dialog-peer-read`. Тесты: `MessageDeliveryApiTests`, `tests/messages/DialogScreen.spec.ts`,
+  `e2e/dialog.spec.ts`.
 - Блокировка собеседника и запрет входящих (E13-08, #193, [ADR-0204](adr/0204-message-blocking-and-incoming-setting.md),
   FR-MSG): `MessageGate` в Messages перед каждым новым сообщением (в том числе в прежний диалог) спрашивает
   `IBlockList` — получатель заблокировал отправителя: 403 `messages.recipient_blocked` — и настройку получателя через
