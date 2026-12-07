@@ -4428,6 +4428,7 @@ export interface components {
             push: boolean;
             mail: boolean;
             required: string[];
+            channels: string[];
         };
         NotificationModerationView: {
             sanction: string;

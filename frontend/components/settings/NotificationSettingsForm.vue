@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The table «событие × канал» of the notification settings (E12-05, FR-NOTIFY, docs/ui/settings.md, ADR-0212): a
 // checkbox per event and channel. The columns are the channels the API delivers through, so a channel that sends
-// nothing has no checkboxes. What cannot be turned off is checked and disabled, with the reason under the table. A
+// nothing has no checkboxes; a row without a channel has an empty cell in its column (the digest comes only by mail,
+// E12-07, ADR-0213). What cannot be turned off is checked and disabled, with the reason under the table. A
 // choice is saved at once; «Изменения сохранены» confirms it, a failure puts the previous choice back with a toast. A
 // skeleton until the settings are read, «Повторить» when they could not be.
 import { computed, onMounted, ref, useId } from 'vue'
@@ -95,7 +96,7 @@ function choose(row: Row, event: NotificationEvent, channel: NotificationChannel
               {{ t(`settings.notify.events.${event}`) }}
             </th>
             <td v-for="channel in channels" :key="channel" class="notify__channel">
-              <label class="notify__cell">
+              <label v-if="row.channels.includes(channel)" class="notify__cell">
                 <input
                   type="checkbox"
                   class="notify__control"
@@ -117,6 +118,10 @@ function choose(row: Row, event: NotificationEvent, channel: NotificationChannel
       <p v-if="channels.includes('push')" class="notify__hint" data-testid="notify-push-hint">
         {{ t('settings.notify.pushHint') }}
         <NuxtLink to="/notifications" class="notify__link">{{ t('settings.notify.pushLink') }}</NuxtLink>
+      </p>
+      <p v-if="channels.includes('mail')" class="notify__hint" data-testid="notify-mail-hint">
+        {{ t('settings.notify.mailHint') }}
+        <NuxtLink to="/settings/account" class="notify__link">{{ t('settings.notify.mailLink') }}</NuxtLink>
       </p>
     </div>
   </section>

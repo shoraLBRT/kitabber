@@ -22,6 +22,7 @@ export const notificationEvents = [
   'subscribers',
   'topics',
   'moderation',
+  'digest',
 ] as const
 export type NotificationEvent = (typeof notificationEvents)[number]
 
