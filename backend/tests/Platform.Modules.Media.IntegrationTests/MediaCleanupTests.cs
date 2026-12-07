@@ -165,7 +165,11 @@ public sealed class MediaCleanupTests(PostgresFixture postgres) : IAsyncLifetime
         var (first, second) = Dialog.Pair(Guid.CreateVersion7(_old), Guid.CreateVersion7(_old));
         var dialog = new Dialog
         {
-            Id = Guid.CreateVersion7(_old), FirstAccountId = first, SecondAccountId = second, CreatedAt = _old, LastMessageAt = _old,
+            Id = Guid.CreateVersion7(_old),
+            FirstAccountId = first,
+            SecondAccountId = second,
+            CreatedAt = _old,
+            LastMessageAt = _old,
         };
         var message = Guid.CreateVersion7(_old);
         await using var scope = _host.Services.CreateAsyncScope();
