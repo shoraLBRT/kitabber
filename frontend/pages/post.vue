@@ -11,7 +11,7 @@ import type { SanctionReason } from '~/api/topic-moderation'
 import type { ManagementLookup } from '~/api/topic-management'
 import { bookmarksKey } from '~/composables/useBookmarks'
 import { t } from '../i18n'
-import { postJsonLd } from '../utils/post-json-ld'
+import { postMarkup, postMeta, postTitle } from '../utils/seo'
 
 definePageMeta({
   path: '/u/:blog/:post([0-9a-fA-F]{8}-[^/]*)',
@@ -183,59 +183,58 @@ function onUpdated(post: Post) {
   clearNuxtData((key) => key.startsWith('feed:'))
 }
 
+// What search engines and link previews read (E05-24, ADR-0150; E17-01, ADR-0207), rendered on the server where they
+// look: the title, the description, the Open Graph tags and the schema.org markup of a published post (utils/seo.ts). A
+// post that is a draft, gone, blocked or kept from guests has only the title of its state and asks not to be indexed.
+const shared = computed(() =>
+  state.value.status === 'found' && state.value.post.status === 'published' ? state.value : null,
+)
+const origin = useRequestURL().origin
+const meta = computed(() => (shared.value ? postMeta(shared.value, origin) : null))
+
+const stateTitles: Partial<Record<PostLookup['status'] | 'loading', string>> = {
+  'not-found': t('post.notFound'),
+  'sign-in': t('post.signInRequired'),
+  gone: t('post.gone'),
+  blocked: t('post.blocked'),
+}
 useHead(() => ({
   title:
     state.value.status === 'found'
-      ? (state.value.post.title ?? t('post.post'))
-      : state.value.status === 'not-found'
-        ? t('post.notFound')
-        : state.value.status === 'sign-in'
-          ? t('post.signInRequired')
-          : state.value.status === 'gone'
-            ? t('post.gone')
-            : state.value.status === 'blocked'
-              ? t('post.blocked')
-              : t('post.post'),
+      ? postTitle(state.value.post)
+      : (stateTitles[state.value.status] ?? t('post.post')),
 }))
 
-// The preview of a link to the post (E05-24, ADR-0150): rendered on the server, where link readers look. The cover
-// is the picture, a 1200 by 630 JPEG on an absolute imgproxy link; a post without one has no og:image.
-const shared = computed(() =>
-  state.value.status === 'found' && state.value.post.status === 'published' ? state.value.post : null,
-)
-const origin = useRequestURL().origin
 useSeoMeta({
-  ogType: () => (shared.value ? 'article' : undefined),
-  ogTitle: () => (shared.value ? (shared.value.title ?? t('post.post')) : undefined),
-  ogUrl: () => (shared.value && data.value?.status === 'found' ? `${origin}${data.value.path}` : undefined),
-  ogImage: () => shared.value?.cover?.openGraphImage,
-  ogImageWidth: () => (shared.value?.cover ? 1200 : undefined),
-  ogImageHeight: () => (shared.value?.cover ? 630 : undefined),
-  twitterCard: () => (shared.value?.cover ? 'summary_large_image' : undefined),
+  robots: () => (shared.value || state.value.status === 'loading' ? undefined : 'noindex'),
+  description: () => meta.value?.description,
+  ogType: () => meta.value?.ogType,
+  ogTitle: () => meta.value?.ogTitle,
+  ogDescription: () => meta.value?.ogDescription,
+  ogUrl: () => meta.value?.ogUrl,
+  ogImage: () => meta.value?.ogImage,
+  ogImageWidth: () => meta.value?.ogImageWidth,
+  ogImageHeight: () => meta.value?.ogImageHeight,
+  articlePublishedTime: () => meta.value?.articlePublishedTime,
+  articleModifiedTime: () => meta.value?.articleModifiedTime,
+  articleAuthor: () => meta.value?.articleAuthor,
+  twitterCard: () => meta.value?.twitterCard,
 })
 
-// The schema.org Article of a published post, the sources of its footnotes as `citation` (E05-27, ADR-0152). A data
-// script: the CSP plugin gives it the page's nonce (ADR-0141), and postJsonLd escapes `<`, so no text ends it.
-useHead(() => {
-  const post = shared.value
-  if (!post || data.value?.status !== 'found') return {}
-  return {
-    script: [
-      {
-        key: 'post-json-ld',
-        type: 'application/ld+json',
-        innerHTML: postJsonLd({
-          title: post.title ?? t('post.post'),
-          url: `${origin}${data.value.path}`,
-          document: post.body,
-          publishedAt: post.publishedAt,
-          updatedAt: post.updatedAt,
-          image: post.cover?.openGraphImage,
-        }),
-      },
-    ],
-  }
-})
+// A data script: the CSP plugin gives it the page's nonce (ADR-0141), and postJsonLd escapes `<`, so no text ends it.
+useHead(() =>
+  shared.value
+    ? {
+        script: [
+          {
+            key: 'post-json-ld',
+            type: 'application/ld+json',
+            innerHTML: postMarkup(shared.value, origin),
+          },
+        ],
+      }
+    : {},
+)
 </script>
 
 <template>

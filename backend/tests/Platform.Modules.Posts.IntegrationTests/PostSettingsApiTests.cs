@@ -60,6 +60,29 @@ public sealed class PostSettingsApiTests(PostsApi api) : IClassFixture<PostsApi>
         Assert.StartsWith(PlatformApiFactory.ImgproxyBaseUrl, preview, StringComparison.Ordinal);
         Assert.Contains("/rs:fill:1200:630:0/g:ce/", preview, StringComparison.Ordinal);
         Assert.EndsWith(".jpg", preview, StringComparison.Ordinal);
+        // The picture of a link to the post (E17-01, ADR-0207) is the cover.
+        Assert.Equal(preview, view.GetProperty("openGraphImage").GetString());
+    }
+
+    [Fact]
+    public async Task ThePictureOfALinkIsTheCoverOrElseTheFirstPictureOfThePost()
+    {
+        var cover = await UploadAsync(_author, "cover.png");
+        var first = await UploadAsync(_author, "first.png");
+        var second = await UploadAsync(_author, "second.png");
+
+        var plain = await OpenGraphImageAsync(null);
+        var own = await OpenGraphImageAsync(cover);
+        var pictured = await OpenGraphImageAsync(null, first, second);
+        var same = await OpenGraphImageAsync(first);
+        var both = await OpenGraphImageAsync(cover, first);
+
+        Assert.Null(plain);
+        Assert.NotNull(own);
+        Assert.Equal(own, both);
+        Assert.Equal(same, pictured);
+        Assert.Contains("/rs:fill:1200:630:0/g:ce/", pictured, StringComparison.Ordinal);
+        Assert.EndsWith(".jpg", pictured, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -130,6 +153,23 @@ public sealed class PostSettingsApiTests(PostsApi api) : IClassFixture<PostsApi>
         Assert.Equal("nobody", (await plain.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("comments").GetString());
         Assert.Equal("everyone", (await chosen.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("comments").GetString());
         Assert.Equal("everyone", (await stranger.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("comments").GetString());
+    }
+
+    // The link the API gives for a new post with the pictures in its text.
+    private async Task<string?> OpenGraphImageAsync(Guid? cover, params Guid[] pictures)
+    {
+        var blocks = pictures
+            .Select((media, i) => (object)new
+            {
+                id = $"img{i}",
+                type = "image",
+                data = new { media, width = 800, height = 600 },
+            })
+            .Prepend(new { id = "text", type = "paragraph", data = new { text = "Текст." } });
+        var input = JsonSerializer.Serialize(new { title = "Заголовок", body = new { version = 1, blocks }, cover });
+        using var created = await SendAsync(HttpMethod.Post, "/api/v1/posts", input, _author);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        return (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("openGraphImage").GetString();
     }
 
     private static string Input(Guid? cover = null, string? comments = null) =>

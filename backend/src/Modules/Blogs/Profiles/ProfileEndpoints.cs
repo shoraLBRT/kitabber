@@ -70,6 +70,10 @@ namespace Platform.Modules.Blogs.Profiles;
 /// The rules of a topic (E11-10, ADR-0197): plain text of at most 2000 characters that its owner sets on the management
 /// page; the topic's page and the editor show them. <c>null</c> when the topic has none and for a personal blog.
 /// </param>
+/// <param name="OpenGraphImage">
+/// The picture of a link to the blog (E17-01, ADR-0207), what <c>og:image</c> names: the absolute link of the avatar as a
+/// JPEG square of <see cref="ProfileEndpoints.OpenGraphSide"/> pixels; <c>null</c> when there is no avatar.
+/// </param>
 public sealed record Profile(
     Guid Id,
     string Type,
@@ -91,7 +95,8 @@ public sealed record Profile(
     bool OnboardingPending = false,
     bool NotifyNewPosts = false,
     bool Hidden = false,
-    string? Rules = null);
+    string? Rules = null,
+    Uri? OpenGraphImage = null);
 
 /// <summary>The privacy of the own personal blog (E04-10, FR-PROFILE, ADR-0128).</summary>
 /// <param name="HiddenProfile">
@@ -176,7 +181,12 @@ public sealed class ProfileEndpoints : IApiEndpoints
     /// </summary>
     public static readonly IReadOnlyList<int> AvatarSides = [64, AvatarSide, 192];
 
+    /// <summary>The side of the avatar as the preview of a link shows it (E17-01, ADR-0207), in JPEG as ADR-0150 has it.</summary>
+    public const int OpenGraphSide = 512;
+
     private static readonly ImageVariant _avatar = ImageVariant.Square(AvatarSide, ImageFormat.WebP);
+
+    private static readonly ImageVariant _openGraph = ImageVariant.Square(OpenGraphSide, ImageFormat.Jpeg);
 
     internal static readonly IReadOnlyList<ImageVariant> AvatarSourceVariants =
         [.. AvatarSides.Select(side => ImageVariant.Square(side, ImageFormat.WebP))];
@@ -677,14 +687,15 @@ public sealed class ProfileEndpoints : IApiEndpoints
             blog.Description,
             own ? blog.CreatedAt : null,
             blog.AvatarMediaId,
-            await AvatarUrlAsync(blog.AvatarMediaId, media, ct),
+            await AvatarUrlAsync(blog.AvatarMediaId, _avatar, media, ct),
             await AvatarSourcesAsync(blog.AvatarMediaId, media, ct),
             await CoverAsync(blog, media, ct),
             NicknameChangeableFrom: own && blog.Type == SubsiteType.Personal ? blog.NicknameChangeableFrom : null,
             AccountId: blog.Type == SubsiteType.Personal ? blog.OwnerAccountId : null,
             OnboardingPending: own && blog.OnboardingPending,
             Hidden: blog.HiddenProfile,
-            Rules: blog.Type == SubsiteType.Topic ? blog.Rules : null);
+            Rules: blog.Type == SubsiteType.Topic ? blog.Rules : null,
+            OpenGraphImage: await AvatarUrlAsync(blog.AvatarMediaId, _openGraph, media, ct));
     }
 
     // A file that is no longer an image of the media library shows no cover rather than a broken picture.
@@ -701,8 +712,9 @@ public sealed class ProfileEndpoints : IApiEndpoints
     }
 
     // A file that is no longer an image of the media library shows no avatar rather than a broken picture.
-    private static async Task<Uri?> AvatarUrlAsync(Guid? avatarId, IMediaLibrary media, CancellationToken ct) =>
-        avatarId is { } id && (await media.ImageUrlsAsync([id], _avatar, ct)).TryGetValue(id, out var url) ? url : null;
+    private static async Task<Uri?> AvatarUrlAsync(
+        Guid? avatarId, ImageVariant variant, IMediaLibrary media, CancellationToken ct) =>
+        avatarId is { } id && (await media.ImageUrlsAsync([id], variant, ct)).TryGetValue(id, out var url) ? url : null;
 
     private static async Task<IReadOnlyList<ImageSource>> AvatarSourcesAsync(
         Guid? avatarId, IMediaLibrary media, CancellationToken ct) =>

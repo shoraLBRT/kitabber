@@ -96,6 +96,7 @@ useHead(() => ({
         ? t('blog.notFound')
         : t('blog.blog'),
 }))
+useBlogSeo(() => (state.value.status === 'found' ? state.value.profile : null))
 </script>
 
 <template>

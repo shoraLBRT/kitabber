@@ -18894,6 +18894,13 @@
               "null",
               "string"
             ]
+          },
+          "openGraphImage": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uri"
           }
         }
       },
@@ -19090,6 +19097,13 @@
               "null",
               "string"
             ]
+          },
+          "openGraphImage": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uri"
           }
         }
       },

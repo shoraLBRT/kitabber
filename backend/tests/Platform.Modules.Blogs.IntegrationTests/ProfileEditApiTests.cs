@@ -58,6 +58,10 @@ public sealed class ProfileEditApiTests(ProfilesApi api) : IClassFixture<Profile
         }
 
         Assert.Equal(seen.GetProperty("avatarUrl").GetString(), sources[1].GetProperty("url").GetString());
+        // The picture of a link to the blog (E17-01, ADR-0207): a JPEG square.
+        var shared = seen.GetProperty("openGraphImage").GetString()!;
+        Assert.Contains("/rs:fill:512:512:0/g:ce/", shared, StringComparison.Ordinal);
+        Assert.EndsWith(".jpg", shared, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -69,6 +73,7 @@ public sealed class ProfileEditApiTests(ProfilesApi api) : IClassFixture<Profile
 
         Assert.Equal(JsonValueKind.Null, seen.GetProperty("avatarUrl").ValueKind);
         Assert.Equal(0, seen.GetProperty("avatarSources").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, seen.GetProperty("openGraphImage").ValueKind);
     }
 
     [Fact]

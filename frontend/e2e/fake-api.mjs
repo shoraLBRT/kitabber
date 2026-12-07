@@ -1283,9 +1283,17 @@ function post(request, response, url) {
   // A post its author took off (E07-08, ADR-0155) is gone for everyone else.
   if (found?.status === 'draft' && found.publishedAt && found.authorAccountId !== subject(request))
     return send(response, 410, { status: 410, code: 'posts.post_unpublished' })
+  // A draft is its author's alone (ADR-0029).
+  if (found?.status === 'draft' && !own)
+    return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  // The posts of a hidden profile without «Показывать посты всем» are kept from guests (E04-10, ADR-0128).
+  const { hiddenProfile, showPostsToEveryone } = privacyOf(request)
+  if (found?.authorAccountId === owner && hiddenProfile && !showPostsToEveryone && !subject(request))
+    return send(response, 403, { status: 403, code: 'posts.sign_in_required' })
   return found
     ? send(response, 200, {
         ...pinnedView(request, found),
+        openGraphImage: openGraphImageOf(found),
         embeddedPosts: embeddedOf(found.body, found.replyToPostId),
         underReview: own && ((hold?.posts ?? []).includes(found.id) || premoderated),
         premoderated: own && premoderated,
@@ -2011,6 +2019,12 @@ const coverOf = (media) =>
         openGraphImage: `http://127.0.0.1:${port}/__images/${media}-og.jpg`,
       }
     : null
+
+// The picture of a link to a post (E17-01, ADR-0207): the cover, or else the first picture of the body.
+const openGraphImageOf = (found) => {
+  const [first] = Object.keys(imagesOf(found.body))
+  return found.cover?.openGraphImage ?? coverOf(first)?.openGraphImage ?? null
+}
 
 // Who may comment under a written post (E05-24, ADR-0150): the author always; `nobody` closes it to everyone else and
 // `subscribers` to everyone else here (the fake keeps no subscriptions of the account that reads).
