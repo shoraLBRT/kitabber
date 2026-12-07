@@ -37,6 +37,7 @@ function fakeAccount(theme: ThemeChoice, options: { load?: boolean; save?: boole
         : {
             general: { theme },
             feeds: { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false },
+            messages: { incoming: 'everyone' },
           },
     ),
     saveFeeds: vi.fn(async () => true),
@@ -117,6 +118,7 @@ describe('GeneralSettingsForm', () => {
     vi.mocked(api.load).mockResolvedValueOnce({
       general: { theme: 'dark' },
       feeds: { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false },
+      messages: { incoming: 'everyone' },
     })
     await wrapper.get('button').trigger('click')
     await flushPromises()

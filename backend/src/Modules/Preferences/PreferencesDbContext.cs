@@ -35,6 +35,7 @@ public sealed class PreferencesDbContext(DbContextOptions<PreferencesDbContext> 
             preferences.HasKey(p => p.AccountId);
             preferences.Property(p => p.Theme).HasConversion<string>().HasMaxLength(16);
             preferences.Property(p => p.HomeFeed).HasConversion<string>().HasMaxLength(16);
+            preferences.Property(p => p.IncomingMessages).HasConversion<string>().HasMaxLength(16);
         });
         modelBuilder.Entity<BlockedAccount>(blocked =>
         {

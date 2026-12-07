@@ -1,3 +1,5 @@
+using Platform.Modules.Preferences.Contracts;
+
 namespace Platform.Modules.Preferences;
 
 /// <summary>The colour theme of the interface (FR-UI): the system's choice, light or dark.</summary>
@@ -45,6 +47,11 @@ public sealed class AccountPreferences
     /// </summary>
     public bool HideViewed { get; set; }
 
+    /// <summary>
+    /// Who may write to the person in private messages (E13-08, ADR-0204); everyone until the person narrows it.
+    /// </summary>
+    public IncomingMessages IncomingMessages { get; set; } = IncomingMessages.Everyone;
+
     public DateTimeOffset UpdatedAt { get; set; }
 
     /// <summary>What an account has before it changes anything.</summary>
@@ -81,6 +88,23 @@ public static class PreferenceRules
         HomeFeed.Fresh => "fresh",
         HomeFeed.My => "my",
         _ => "popular",
+    };
+
+    /// <summary>Who may write, for its API name (case-insensitive), or <c>null</c> for anything else.</summary>
+    public static IncomingMessages? ParseIncomingMessages(string? name) => name?.Trim().ToLowerInvariant() switch
+    {
+        "everyone" => IncomingMessages.Everyone,
+        "subscriptions" => IncomingMessages.Subscriptions,
+        "nobody" => IncomingMessages.Nobody,
+        _ => null,
+    };
+
+    /// <summary>The API name of who may write.</summary>
+    public static string NameOf(IncomingMessages incoming) => incoming switch
+    {
+        IncomingMessages.Subscriptions => "subscriptions",
+        IncomingMessages.Nobody => "nobody",
+        _ => "everyone",
     };
 
     /// <summary>The API name of a theme.</summary>

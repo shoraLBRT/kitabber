@@ -75,8 +75,9 @@ test.describe('диалог', () => {
 
     const screen = await openBoris(page)
     await expect(screen.getByTestId('dialog-message-text')).toHaveText(['Как дела?'])
-    // Opening the dialog read Борис's two messages: Вера's one is left.
-    await expect(badge(page)).toHaveText('1')
+    // Opening the dialog read Борис's two messages: Вера's one is left. A phone's dialog takes the whole screen without
+    // the bottom bar (E13-10, ADR-0205), so there the counter is read on the list at the end.
+    if (!isTouch()) await expect(badge(page)).toHaveText('1')
     await connected(request, client)
 
     await request.post(`${api}/__dialog-arrival`, {
@@ -87,9 +88,13 @@ test.describe('диалог', () => {
     const messages = screen.getByTestId('dialog-message')
     await expect(messages.getByTestId('dialog-message-text')).toHaveText(['Как дела?', 'Ты тут?'])
     await expect(messages.last()).toHaveAttribute('data-own', 'false')
-    // The screen marks the new message read at once: the counter stays at Вера's one.
-    await expect(badge(page)).toHaveText('1')
     await expectNoHorizontalScroll(page)
+    // The screen marks the new message read at once: the counter stays at Вера's one.
+    if (isTouch()) {
+      await press(screen.getByTestId('dialog-back'))
+      await page.waitForURL((url) => url.pathname === '/messages')
+    }
+    await expect(badge(page)).toHaveText('1')
   })
 
   test.describe('обрыв сети', () => {

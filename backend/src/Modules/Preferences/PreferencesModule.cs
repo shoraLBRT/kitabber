@@ -37,6 +37,8 @@ public static class PreferencesModule
         builder.Services.AddApiEndpoints<HiddenEndpoints>();
         builder.Services.AddScoped<IFeedExclusionSource, HiddenFromFeeds>();
         builder.Services.AddScoped<IViewedPostsPreference, ViewedPostsPreference>();
+        // «Кто может писать мне» for the Messages module (E13-08, ADR-0204).
+        builder.Services.AddScoped<IMessagePrivacy, MessagePrivacy>();
         return builder;
     }
 

@@ -7,7 +7,9 @@
 //
 // Sending: the message shows at once as «Отправляется» with a key made for it; when the answer is lost (no network, a
 // server error) it is sent again with the same key, and the API keeps it once. When every try failed it stays as «Не
-// отправлено» with «Отправить ещё раз», which sends it again with the same key. States: a skeleton while loading,
+// отправлено» with «Отправить ещё раз», which sends it again with the same key. A message the recipient does not let in
+// (E13-08, ADR-0204: they blocked the person or narrowed who may write) is not retried: it stays «Не отправлено» with no
+// button, and a notice above the field says why. States: a skeleton while loading,
 // «Сообщений пока нет», a failure with «Повторить», a dialog that is not the person's. The calls and the channel come
 // in as props, so the screen is tested without a server.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -22,6 +24,7 @@ import {
   messageSentType,
   peerName,
   pendingMessage,
+  sendRefusal,
   sendWithRetry,
   unreadMessagesOf,
   type ChatMessage,
@@ -29,6 +32,7 @@ import {
   type DialogInfo,
   type DirectMessage,
   type MessagePage,
+  type SendRefusal,
 } from '../../api/messages'
 import type { RealtimeChannel } from '../../realtime/channel'
 import { locale, t } from '../../i18n'
@@ -53,6 +57,12 @@ const cursor = ref<string | null>(null)
 const loadingOlder = ref(false)
 const olderFailed = ref(false)
 const text = ref('')
+const refusal = ref<SendRefusal | null>(null)
+const refusalText: Record<SendRefusal, string> = {
+  blocked: t('messages.dialog.refusedBlocked'),
+  closed: t('messages.dialog.refusedClosed'),
+  subscriptionsOnly: t('messages.dialog.refusedSubscriptionsOnly'),
+}
 const tooLong = computed(() => text.value.trim().length > messageMaxLength)
 const end = ref<HTMLElement | null>(null)
 const fieldId = `dialog-text-${props.dialogId}`
@@ -151,12 +161,15 @@ async function deliver(pending: ChatMessage) {
   const key = pending.clientId!
   const result = await sendWithRetry(() => props.api.send(props.dialogId, pending.text, key), props.wait)
   if (result.status === 200 || result.status === 201) {
+    refusal.value = null
     messages.value = mergeMessages(messages.value, [result.body as DirectMessage])
-  } else {
-    messages.value = messages.value.map((m) =>
-      m.clientId === key && m.state ? { ...m, state: 'failed' } : m,
-    )
+    return
   }
+  const refused = sendRefusal(result)
+  if (refused) refusal.value = refused
+  messages.value = messages.value.map((m) =>
+    m.clientId === key && m.state ? { ...m, state: refused ? 'refused' : 'failed' } : m,
+  )
 }
 
 async function submit() {
@@ -271,6 +284,9 @@ const hasOlder = computed(() => cursor.value !== null)
           <p class="dialog__text" dir="auto" data-testid="dialog-message-text">{{ message.text }}</p>
           <span class="dialog__meta">
             <template v-if="message.state === 'sending'">{{ t('messages.dialog.sending') }}</template>
+            <span v-else-if="message.state === 'refused'" class="dialog__failed">
+              {{ t('messages.dialog.notSent') }}
+            </span>
             <template v-else-if="message.state === 'failed'">
               <span class="dialog__failed" role="alert">{{ t('messages.dialog.notSent') }}</span>
               <UiButton variant="ghost" size="sm" data-testid="dialog-resend" @click="resend(message)">
@@ -283,6 +299,9 @@ const hasOlder = computed(() => cursor.value !== null)
       </ol>
       <div ref="end" aria-hidden="true" />
 
+      <p v-if="refusal" class="dialog__error" role="alert" data-testid="dialog-refused">
+        {{ refusalText[refusal] }}
+      </p>
       <form class="dialog__composer" data-testid="dialog-composer" @submit.prevent="submit()">
         <label :for="fieldId" class="visually-hidden">{{ t('messages.dialog.text') }}</label>
         <textarea

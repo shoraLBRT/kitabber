@@ -703,7 +703,10 @@ function dialogsRoute(request, response, url) {
 // Control for the tests: POST /__dialog-arrival with the client address in `x-forwarded-for` and `{ text }` puts a
 // message from Борис into his dialog and tells the tabs; POST /__dialog-lose-answers with `{ count }` makes the next
 // sends of that address keep the message but lose the answer (the connection breaks), as a network failure would.
+// POST /__dialog-refusal with `{ code }` makes the next sends of that address answer 403 with that code, as the API does
+// when the recipient blocked the person or narrowed who may write (E13-08, ADR-0204); `{ code: null }` lets them in.
 const dialogMessagePageSize = 20
+const dialogRefusals = new Map() // client address -> the problem code of a refused send
 const dialogMessages = new Map() // client address + dialog id -> messages, oldest first
 const lostAnswers = new Map() // client address -> sends whose answer is lost
 
@@ -793,6 +796,8 @@ async function dialogRoute(request, response, url) {
   const clientId = input.clientId ?? null
   const repeated = clientId && messagesOfDialog(request, dialog).find((m) => m.clientId === clientId)
   if (repeated) return send(response, 200, repeated)
+  const refusal = dialogRefusals.get(clientOf(request))
+  if (refusal) return send(response, 403, { status: 403, code: refusal })
   const message = addDialogMessage(request, dialog, me, text, clientId)
   const lost = lostAnswers.get(clientOf(request)) ?? 0
   if (lost > 0) {
@@ -3782,13 +3787,26 @@ const preferences = new Map() // client address -> { theme }
 const feedPreferences = new Map()
 const feedDefaults = { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false }
 const homeFeeds = ['popular', 'fresh', 'my']
+// client address -> who may write (E13-08, ADR-0204, PUT /api/v1/preferences/me/messages)
+const messagePreferences = new Map()
+const incomingChoices = ['everyone', 'subscriptions', 'nobody']
 const themes = ['system', 'light', 'dark']
 
 function preferencesOf(request) {
   return {
     general: preferences.get(clientOf(request)) ?? { theme: 'system' },
     feeds: feedPreferences.get(clientOf(request)) ?? feedDefaults,
+    messages: { incoming: messagePreferences.get(clientOf(request)) ?? 'everyone' },
   }
+}
+
+async function saveMessagePreferences(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const input = JSON.parse((await readBody(request)) || '{}')
+  if (!incomingChoices.includes(input.incoming))
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { incoming: ['invalid'] } })
+  messagePreferences.set(clientOf(request), input.incoming)
+  return send(response, 200, preferencesOf(request))
 }
 
 function ownPreferences(request, response) {
@@ -4365,6 +4383,10 @@ createServer(async (request, response) => {
     return send(response, 201, notificationArrival(request))
   if (url.pathname === '/__dialog-arrival' && request.method === 'POST')
     return send(response, 201, dialogArrival(request, JSON.parse((await readBody(request)) || '{}')))
+  if (url.pathname === '/__dialog-refusal' && request.method === 'POST') {
+    dialogRefusals.set(clientOf(request), JSON.parse((await readBody(request)) || '{}').code ?? null)
+    return send(response, 200, { code: dialogRefusals.get(clientOf(request)) })
+  }
   if (url.pathname === '/__dialog-lose-answers' && request.method === 'POST') {
     lostAnswers.set(clientOf(request), Number(JSON.parse((await readBody(request)) || '{}').count ?? 1))
     return send(response, 200, { lost: lostAnswers.get(clientOf(request)) })
@@ -4528,6 +4550,8 @@ createServer(async (request, response) => {
     return saveGeneral(request, response)
   if (url.pathname === '/api/v1/preferences/me/feeds' && request.method === 'PUT')
     return saveFeeds(request, response)
+  if (url.pathname === '/api/v1/preferences/me/messages' && request.method === 'PUT')
+    return saveMessagePreferences(request, response)
   if (url.pathname === '/api/v1/profiles/me' && request.method === 'PUT')
     return editProfile(request, response)
   if (url.pathname === '/api/v1/profiles/me/privacy' && ['GET', 'PUT'].includes(request.method))

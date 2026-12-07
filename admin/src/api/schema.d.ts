@@ -2251,6 +2251,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/preferences/me/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes the section «Сообщения» of the signed-in account's settings: who may write to it */
+        put: operations["PutOwnMessagePreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/preferences/me/blocks": {
         parameters: {
             query?: never;
@@ -4220,6 +4237,12 @@ export interface components {
             /** Format: uuid */
             clientId?: null | string;
         };
+        MessagePreferencesInput: {
+            incoming: null | string;
+        };
+        MessagePreferencesView: {
+            incoming: string;
+        };
         MessageView: {
             /** Format: uuid */
             id: string;
@@ -4575,6 +4598,7 @@ export interface components {
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];
             feeds: components["schemas"]["FeedPreferencesView"];
+            messages: components["schemas"]["MessagePreferencesView"];
         };
         ProblemDetails: {
             type?: null | string;
@@ -11953,6 +11977,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FeedPreferencesInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferencesView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PutOwnMessagePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessagePreferencesInput"];
             };
         };
         responses: {
