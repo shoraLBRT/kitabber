@@ -23,6 +23,22 @@ namespace Platform.Modules.Messages.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Platform.Modules.Messages.DeletedMessageKey", b =>
+                {
+                    b.Property<Guid>("SenderAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sender_account_id");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.HasKey("SenderAccountId", "ClientId")
+                        .HasName("pk_deleted_message_keys");
+
+                    b.ToTable("deleted_message_keys", "messages");
+                });
+
             modelBuilder.Entity("Platform.Modules.Messages.Dialog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -81,6 +97,10 @@ namespace Platform.Modules.Messages.Migrations
                     b.Property<Guid>("DialogId")
                         .HasColumnType("uuid")
                         .HasColumnName("dialog_id");
+
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_at");
 
                     b.Property<Guid>("SenderAccountId")
                         .HasColumnType("uuid")
