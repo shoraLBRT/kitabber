@@ -42,6 +42,8 @@ function message(n: number, sender = peer, clientId: string | null = null): Dire
     sentAt: `2026-12-06T10:0${n}:00Z`,
     clientId,
     images: [],
+    editedAt: null,
+    editableUntil: `2026-12-07T10:0${n}:00Z`,
   }
 }
 
@@ -59,6 +61,8 @@ function fakeApi(overrides: Partial<DialogApi> = {}): DialogApi {
     })),
     markRead: vi.fn(async () => ({ status: 200, body: { unread: 0, dialogs: 0 } })),
     upload: vi.fn(async () => ({ status: 'error' as const })),
+    edit: vi.fn(async () => ({ status: 0 })),
+    remove: vi.fn(async () => ({ status: 0 })),
     ...overrides,
   }
 }
@@ -170,11 +174,11 @@ describe('DialogScreen', () => {
     // After a break the newest page is read again: what was said meanwhile shows.
     vi.mocked(api.messages).mockResolvedValueOnce({
       status: 200,
-      body: { items: [message(7), message(4), message(3)], nextCursor: 'c1' },
+      body: { items: [message(7), message(4), message(3), message(2, me), message(1)], nextCursor: 'c1' },
     })
     channel.reconnect()
     await flushPromises()
-    expect(texts(w)).toEqual(['Сообщение 2', 'Сообщение 3', 'Сообщение 4', 'Сообщение 7'])
+    expect(texts(w).slice(1)).toEqual(['Сообщение 2', 'Сообщение 3', 'Сообщение 4', 'Сообщение 7'])
     expect(api.markRead).toHaveBeenCalledTimes(2)
 
     w.unmount()
@@ -318,7 +322,7 @@ describe('message helpers', () => {
     expect(refused).toHaveBeenCalledTimes(1)
   })
 
-  it('keep the counter of «Сообщения» live: a new message asks again, a read dialog gives the number', () => {
+  it('keep the counter of «Сообщения» live: a new or deleted message asks again, a read dialog gives the number', () => {
     const channel = fakeChannel()
     const changed = vi.fn()
     const read = vi.fn()
@@ -328,9 +332,11 @@ describe('message helpers', () => {
     channel.emit({ topic: 'post:0195f3a0-0000-7000-8000-000000000123', type: 'messages.sent', data: null })
     channel.reconnect()
     expect(changed).toHaveBeenCalledTimes(2)
+    channel.emit({ topic: `account:${me}`, type: 'messages.deleted', data: { dialogId, id: message(1).id } })
+    expect(changed).toHaveBeenCalledTimes(3)
     expect(read).toHaveBeenCalledWith(2)
     stop()
     channel.emit({ topic: `account:${me}`, type: 'messages.sent', data: message(1) })
-    expect(changed).toHaveBeenCalledTimes(2)
+    expect(changed).toHaveBeenCalledTimes(3)
   })
 })

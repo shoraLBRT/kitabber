@@ -9,6 +9,9 @@ namespace Platform.Modules.Messages;
 /// <list type="bullet">
 /// <item><c>messages.sent</c> — a new message (<see cref="MessageView"/>), to both participants: the peer sees it
 /// without reloading, the sender's other tabs see it too;</item>
+/// <item><c>messages.edited</c> — the text of a message changed (<see cref="MessageView"/>), to both participants
+/// (E13-05, ADR-0216);</item>
+/// <item><c>messages.deleted</c> — a message is gone (<see cref="MessageDeletedEvent"/>), to both participants;</item>
 /// <item><c>dialogs.read</c> — the account read a dialog (<see cref="DialogReadEvent"/>), to that account only: its
 /// other tabs update the unread counter.</item>
 /// </list>
@@ -18,14 +21,28 @@ namespace Platform.Modules.Messages;
 public static partial class MessageEvents
 {
     public const string SentType = "messages.sent";
+    public const string EditedType = "messages.edited";
+    public const string DeletedType = "messages.deleted";
     public const string ReadType = "dialogs.read";
 
-    internal static async Task PublishSentAsync(
-        IRealtimePublisher publisher, ILogger logger, Dialog dialog, MessageView message, CancellationToken ct)
+    internal static Task PublishSentAsync(
+        IRealtimePublisher publisher, ILogger logger, Dialog dialog, MessageView message, CancellationToken ct) =>
+        PublishToBothAsync(publisher, logger, dialog, SentType, message, ct);
+
+    internal static Task PublishEditedAsync(
+        IRealtimePublisher publisher, ILogger logger, Dialog dialog, MessageView message, CancellationToken ct) =>
+        PublishToBothAsync(publisher, logger, dialog, EditedType, message, ct);
+
+    internal static Task PublishDeletedAsync(
+        IRealtimePublisher publisher, ILogger logger, Dialog dialog, Guid message, CancellationToken ct) =>
+        PublishToBothAsync(publisher, logger, dialog, DeletedType, new MessageDeletedEvent(dialog.Id, message), ct);
+
+    private static async Task PublishToBothAsync(
+        IRealtimePublisher publisher, ILogger logger, Dialog dialog, string type, object data, CancellationToken ct)
     {
         foreach (var account in new[] { dialog.FirstAccountId, dialog.SecondAccountId })
         {
-            await PublishAsync(publisher, logger, account, SentType, message, ct);
+            await PublishAsync(publisher, logger, account, type, data, ct);
         }
     }
 
@@ -49,6 +66,11 @@ public static partial class MessageEvents
     [LoggerMessage(Level = LogLevel.Warning, Message = "The event {Type} was not sent to the pages of {AccountId}")]
     private static partial void NotPublished(ILogger logger, Exception exception, string type, Guid accountId);
 }
+
+/// <summary>The data of <c>messages.deleted</c> (E13-05, ADR-0216): only which message is gone, nothing of it.</summary>
+/// <param name="DialogId">The dialog it was in.</param>
+/// <param name="Id">The message.</param>
+public sealed record MessageDeletedEvent(Guid DialogId, Guid Id);
 
 /// <summary>The data of <c>dialogs.read</c>: the dialog read and the account's unread messages after it.</summary>
 /// <param name="DialogId">The dialog marked read.</param>

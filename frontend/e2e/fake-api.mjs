@@ -748,11 +748,19 @@ const dialogRefusals = new Map() // client address -> the problem code of a refu
 const dialogMessages = new Map() // client address + dialog id -> messages, oldest first
 const lostAnswers = new Map() // client address -> sends whose answer is lost
 
+// Seeded and new messages may be changed for a day from now (E13-05): the seeded ones are dated apart from the clock.
+const dialogEditing = () => ({
+  editedAt: null,
+  editableUntil: new Date(Date.now() + 24 * 3600_000).toISOString(),
+})
+
 function messagesOfDialog(request, dialog) {
   const key = `${clientOf(request)} ${dialog.id}`
   if (!dialogMessages.has(key)) {
     const last = dialog.lastMessage
-    dialogMessages.set(key, [{ ...last, dialogId: dialog.id, clientId: null, images: [] }])
+    dialogMessages.set(key, [
+      { ...last, dialogId: dialog.id, clientId: null, images: [], ...dialogEditing() },
+    ])
   }
   return dialogMessages.get(key)
 }
@@ -817,10 +825,76 @@ function dialogImage(request, response, url) {
   return response.end(image.bytes)
 }
 
+// The row of the list after a new, a changed or a deleted message.
+function showLastMessage(request, dialog) {
+  const last = messagesOfDialog(request, dialog).at(-1)
+  dialog.lastMessage = last
+    ? {
+        id: last.id,
+        senderAccountId: last.senderAccountId,
+        text: last.text,
+        sentAt: last.sentAt,
+        images: last.images.length,
+      }
+    : null
+  if (last) dialog.lastMessageAt = last.sentAt
+}
+
+function changeDialogMessage(request, dialog, message, text) {
+  Object.assign(message, { text, editedAt: new Date().toISOString() })
+  showLastMessage(request, dialog)
+  tellDialogEvent(clientOf(request), 'messages.edited', message)
+}
+
+function deleteDialogMessage(request, dialog, message) {
+  const kept = messagesOfDialog(request, dialog)
+  kept.splice(kept.indexOf(message), 1)
+  if (message.senderAccountId === dialog.peer.accountId && dialog.unread > 0) dialog.unread -= 1
+  showLastMessage(request, dialog)
+  tellDialogEvent(clientOf(request), 'messages.deleted', { dialogId: dialog.id, id: message.id })
+}
+
+// PATCH and DELETE /api/v1/dialogs/{id}/messages/{message} (E13-05, ADR-0216) for the account's own messages. Control for
+// the tests: POST /__dialog-peer-action with the client address and `{ text }` makes Борис change his last message,
+// without `text` delete it. The rules of who and when are the backend's (MessageActionApiTests).
+async function dialogMessageRoute(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const [, id, messageId] = /^\/api\/v1\/dialogs\/([0-9a-f-]{36})\/messages\/([0-9a-f-]{36})$/.exec(
+    url.pathname,
+  )
+  const dialog = dialogsOf(request).find((d) => d.id === id)
+  if (!dialog) return send(response, 404, { status: 404, code: 'messages.dialog_not_found' })
+  const message = messagesOfDialog(request, dialog).find((m) => m.id === messageId)
+  if (!message) return send(response, 404, { status: 404, code: 'messages.message_not_found' })
+  if (message.senderAccountId === dialog.peer.accountId)
+    return send(response, 403, { status: 403, code: 'messages.not_author' })
+  if (request.method === 'DELETE') {
+    deleteDialogMessage(request, dialog, message)
+    return send(response, 204)
+  }
+  const refusal = dialogRefusals.get(clientOf(request))
+  if (refusal) return send(response, 403, { status: 403, code: refusal })
+  const text = String(JSON.parse((await readBody(request)) || '{}').text ?? '').trim()
+  if (text === '' && message.images.length === 0)
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { text: ['Empty.'] } })
+  changeDialogMessage(request, dialog, message, text)
+  return send(response, 200, message)
+}
+
+function dialogPeerAction(request, { text }) {
+  const dialog = dialogsOf(request).find((d) => d.peer.name === 'Борис')
+  const message = messagesOfDialog(request, dialog).findLast(
+    (m) => m.senderAccountId === dialog.peer.accountId,
+  )
+  if (text) changeDialogMessage(request, dialog, message, text)
+  else deleteDialogMessage(request, dialog, message)
+  return { id: message.id }
+}
+
 function addDialogMessage(request, dialog, sender, text, clientId, images = []) {
   const kept = messagesOfDialog(request, dialog)
   // The seeded messages are dated in the future of a test run's clock: a new one comes after them all.
-  const after = Date.parse(kept.at(-1).sentAt) + 1000
+  const after = Date.parse(kept.at(-1)?.sentAt ?? dialog.lastMessageAt) + 1000
   const message = {
     id: randomUUID(),
     dialogId: dialog.id,
@@ -829,16 +903,10 @@ function addDialogMessage(request, dialog, sender, text, clientId, images = []) 
     sentAt: new Date(Math.max(Date.now(), after)).toISOString(),
     clientId,
     images,
+    ...dialogEditing(),
   }
   kept.push(message)
-  dialog.lastMessage = {
-    id: message.id,
-    senderAccountId: sender,
-    text,
-    sentAt: message.sentAt,
-    images: images.length,
-  }
-  dialog.lastMessageAt = message.sentAt
+  showLastMessage(request, dialog)
   if (sender === dialog.peer.accountId) dialog.unread += 1
   const list = dialogsOf(request)
   list.splice(list.indexOf(dialog), 1)
@@ -871,7 +939,7 @@ async function dialogRoute(request, response, url) {
   const dialog = list.find((d) => d.id === id)
   if (!dialog) return send(response, 404, { status: 404, code: 'messages.dialog_not_found' })
   if (!action) {
-    const createdAt = messagesOfDialog(request, dialog)[0].sentAt
+    const createdAt = messagesOfDialog(request, dialog)[0]?.sentAt ?? dialog.lastMessageAt
     const view = { id, peerAccountId: dialog.peer.accountId, createdAt, lastMessageAt: dialog.lastMessageAt }
     return send(response, 200, { ...view, peer: dialog.peer })
   }
@@ -4653,6 +4721,8 @@ createServer(async (request, response) => {
     return send(response, 201, notificationArrival(request))
   if (url.pathname === '/__dialog-arrival' && request.method === 'POST')
     return send(response, 201, dialogArrival(request, JSON.parse((await readBody(request)) || '{}')))
+  if (url.pathname === '/__dialog-peer-action' && request.method === 'POST')
+    return send(response, 200, dialogPeerAction(request, JSON.parse((await readBody(request)) || '{}')))
   if (url.pathname === '/__dialog-refusal' && request.method === 'POST') {
     dialogRefusals.set(clientOf(request), JSON.parse((await readBody(request)) || '{}').code ?? null)
     return send(response, 200, { code: dialogRefusals.get(clientOf(request)) })
@@ -4785,6 +4855,8 @@ createServer(async (request, response) => {
     return uploadPrivateImage(request, response)
   if (/^\/api\/v1\/dialogs\/[0-9a-f-]{36}\/images\/[0-9a-f-]{36}$/.test(url.pathname))
     return dialogImage(request, response, url)
+  if (/^\/api\/v1\/dialogs\/[0-9a-f-]{36}\/messages\/[0-9a-f-]{36}$/.test(url.pathname))
+    return dialogMessageRoute(request, response, url)
   if (/^\/api\/v1\/dialogs\/[0-9a-f-]{36}(\/(messages|read))?$/.test(url.pathname))
     return dialogRoute(request, response, url)
   if (

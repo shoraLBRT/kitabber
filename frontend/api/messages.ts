@@ -43,6 +43,17 @@ export function ownDialogs(client: ApiClient) {
           body: { text, clientId, images },
         }),
       ),
+    edit: (id: string, messageId: string, text: string) =>
+      outcome(() =>
+        client.PATCH('/api/v1/dialogs/{id}/messages/{messageId}', {
+          params: { path: { id, messageId } },
+          body: { text },
+        }),
+      ),
+    remove: (id: string, messageId: string) =>
+      outcome(() =>
+        client.DELETE('/api/v1/dialogs/{id}/messages/{messageId}', { params: { path: { id, messageId } } }),
+      ),
     markRead: (id: string) =>
       outcome(() => client.POST('/api/v1/dialogs/{id}/read', { params: { path: { id } } })),
   }
@@ -51,7 +62,7 @@ export function ownDialogs(client: ApiClient) {
 async function bff(
   path: string,
   query: Record<string, string> = {},
-  method: 'GET' | 'POST' = 'GET',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = 'GET',
   body?: Record<string, unknown>,
 ): Promise<DialogsOutcome> {
   try {
@@ -87,6 +98,10 @@ export interface DialogApi {
   /** Uploads a picture for a message (E13-04, ADR-0215): private, for the dialog's two participants only. */
   upload(file: File): Promise<MediaUpload>
   markRead(id: string): Promise<DialogsOutcome>
+  /** Changes the text of the person's own message (E13-05, ADR-0216). */
+  edit(id: string, message: string, text: string): Promise<DialogsOutcome>
+  /** Deletes the person's own message for both people. */
+  remove(id: string, message: string): Promise<DialogsOutcome>
 }
 
 /** The dialog screen's calls as the browser makes them, through /bff/dialogs/{id} (server/routes/bff/dialogs/). */
@@ -104,6 +119,9 @@ export function dialogApi(): DialogApi {
       }))
     },
     markRead: (id) => bff(`${base(id)}/read`, {}, 'POST'),
+    edit: (id, message, text) =>
+      bff(`${base(id)}/messages/${encodeURIComponent(message)}`, {}, 'PATCH', { text }),
+    remove: (id, message) => bff(`${base(id)}/messages/${encodeURIComponent(message)}`, {}, 'DELETE'),
   }
 }
 
@@ -138,6 +156,18 @@ export async function fetchMessageImage(
 /** The realtime event of a new message in the own account's topic (ADR-0203); its data is a `DirectMessage`. */
 export const messageSentType = 'messages.sent'
 
+/** The realtime event of a changed text in the own account's topic (E13-05, ADR-0216); its data is a `DirectMessage`. */
+export const messageEditedType = 'messages.edited'
+
+/** The realtime event of a deleted message (E13-05, ADR-0216): `{ dialogId, id }`. */
+export const messageDeletedType = 'messages.deleted'
+
+/** The data of `messages.deleted`. */
+export interface DeletedMessage {
+  dialogId: string
+  id: string
+}
+
 /** The realtime event of a dialog read in another tab (ADR-0203): `{ dialogId, unread, dialogs }`. */
 export const dialogReadType = 'dialogs.read'
 
@@ -156,11 +186,25 @@ const refusals: Record<string, SendRefusal> = {
   'messages.recipient_subscriptions_only': 'subscriptionsOnly',
 }
 
-/** The refusal of a send's answer: a 403 with one of the recipient's codes; `null` for anything else. */
-export function sendRefusal(result: DialogsOutcome): SendRefusal | null {
-  if (result.status !== 403) return null
+/** The problem code of an answer; `null` without one. */
+export function problemCode(result: DialogsOutcome): string | null {
   const code = (result.body as { code?: unknown } | null | undefined)?.code
-  return typeof code === 'string' ? (refusals[code] ?? null) : null
+  return typeof code === 'string' ? code : null
+}
+
+/** The refusal of a send's or an edit's answer: a 403 with one of the recipient's codes; `null` for anything else. */
+export function sendRefusal(result: DialogsOutcome): SendRefusal | null {
+  return result.status === 403 ? (refusals[problemCode(result) ?? ''] ?? null) : null
+}
+
+/** The message is gone: deleted in another tab, or by a first try whose answer was lost (E13-05, ADR-0216). */
+export function messageGone(result: DialogsOutcome): boolean {
+  return result.status === 404 && problemCode(result) === 'messages.message_not_found'
+}
+
+/** A repeated send whose message was kept by an earlier try and deleted since (E13-05): it does not come back. */
+export function sendDeleted(result: DialogsOutcome): boolean {
+  return result.status === 410
 }
 
 /** The person's own message before the API answers: shown at once, keyed by the page's key for it. */
@@ -179,25 +223,37 @@ export function pendingMessage(
     sentAt: now.toISOString(),
     clientId,
     images,
+    editedAt: null,
+    editableUntil: now.toISOString(),
     state: 'sending',
   }
 }
 
 /**
+ * The version changed last (E13-05, ADR-0216): an event and a page read earlier may come in any order. The API gives every
+ * change a later time than the one before, always in one format, so the strings compare as the times do.
+ */
+export function laterVersion<T extends DirectMessage>(known: T | undefined, incoming: T): T {
+  return known && (known.editedAt ?? '') > (incoming.editedAt ?? '') ? known : incoming
+}
+
+/**
  * The messages shown with `incoming` ones added: oldest first, each once — a message that came both by the API's
  * answer and by the realtime event, or a page read again after a reconnect, is shown once, and a pending message is
- * replaced by the kept one with its key. Pending messages stay at the end, in the order they were written.
+ * replaced by the kept one with its key. Of two versions the one changed last stays. Pending messages stay at the end, in the order they were written.
  */
 export function mergeMessages(
   shown: readonly ChatMessage[],
   incoming: readonly DirectMessage[],
 ): ChatMessage[] {
+  const known = new Map(shown.map((m) => [m.id, m]))
   const ids = new Set(incoming.map((m) => m.id))
   const keys = new Set(incoming.flatMap((m) => (m.clientId ? [m.clientId] : [])))
   const kept = shown.filter((m) => !ids.has(m.id) && !(m.state && m.clientId && keys.has(m.clientId)))
-  const confirmed = [...kept.filter((m) => !m.state), ...incoming].sort(
-    (a, b) => a.sentAt.localeCompare(b.sentAt) || a.id.localeCompare(b.id),
-  )
+  const confirmed = [
+    ...kept.filter((m) => !m.state),
+    ...incoming.map((m) => laterVersion<ChatMessage>(known.get(m.id), m)),
+  ].sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.id.localeCompare(b.id))
   return [...confirmed, ...kept.filter((m) => m.state)]
 }
 
@@ -238,10 +294,13 @@ export function peerName(dialog: Pick<DialogSummary, 'peer'>): string {
   return dialog.peer.name || (dialog.peer.nickname ? `@${dialog.peer.nickname}` : t('messages.someone'))
 }
 
-/** The start of the last message, or «Фото» for pictures without text; the person's own one begins with «Вы: ». */
+/**
+ * The start of the last message, or «Фото» for pictures without text; the person's own one begins with «Вы: ». «Сообщений
+ * нет» once every message of the dialog was deleted (E13-05).
+ */
 export function previewText(dialog: Pick<DialogSummary, 'peer' | 'lastMessage'>): string {
   const last = dialog.lastMessage
-  if (!last) return ''
+  if (!last) return t('messages.noMessages')
   const text = last.text || (last.images > 0 ? t('messages.photos', { count: last.images }) : '')
   return last.senderAccountId === dialog.peer.accountId ? text : t('messages.own') + text
 }

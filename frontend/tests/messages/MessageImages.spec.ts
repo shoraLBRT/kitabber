@@ -59,10 +59,14 @@ function fakeApi(overrides: Partial<DialogApi> = {}): DialogApi {
         sentAt: '2026-12-08T10:00:00Z',
         clientId,
         images: images.map((id) => ({ ...image(1), id })),
+        editedAt: null,
+        editableUntil: '2026-12-09T10:00:00Z',
       } satisfies DirectMessage,
     })),
     markRead: vi.fn(async () => ({ status: 200, body: { unread: 0, dialogs: 0 } })),
     upload: vi.fn(async () => uploaded(++next)),
+    edit: vi.fn(async () => ({ status: 0 })),
+    remove: vi.fn(async () => ({ status: 0 })),
     ...overrides,
   }
 }

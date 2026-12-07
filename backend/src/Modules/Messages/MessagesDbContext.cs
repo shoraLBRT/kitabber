@@ -20,6 +20,9 @@ public sealed class MessagesDbContext(DbContextOptions<MessagesDbContext> option
     /// <summary>The pictures of the messages (E13-04, ADR-0215).</summary>
     public DbSet<MessageImage> Images => Set<MessageImage>();
 
+    /// <summary>The keys of the deleted messages (E13-05, ADR-0216).</summary>
+    public DbSet<DeletedMessageKey> DeletedKeys => Set<DeletedMessageKey>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -36,10 +39,16 @@ public sealed class MessagesDbContext(DbContextOptions<MessagesDbContext> option
             message.ToTable("messages");
             message.HasKey(m => m.Id);
             message.Property(m => m.Text).HasMaxLength(DirectMessage.TextMaxLength);
+            message.Ignore(m => m.EditableUntil);
             message.HasOne<Dialog>().WithMany().HasForeignKey(m => m.DialogId).OnDelete(DeleteBehavior.Cascade);
             message.HasIndex(m => new { m.DialogId, m.SentAt, m.Id });
             // A repeated send of the same message (the network dropped the answer) finds the first one (ADR-0203).
             message.HasIndex(m => new { m.SenderAccountId, m.ClientId }).IsUnique().HasFilter("client_id IS NOT NULL");
+        });
+        modelBuilder.Entity<DeletedMessageKey>(key =>
+        {
+            key.ToTable("deleted_message_keys");
+            key.HasKey(k => new { k.SenderAccountId, k.ClientId });
         });
         modelBuilder.Entity<MessageImage>(image =>
         {

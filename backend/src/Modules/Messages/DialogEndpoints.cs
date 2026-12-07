@@ -78,6 +78,8 @@ public sealed record MessageImageView(Guid Id, int Width, int Height, bool Avail
 /// <param name="SentAt">When it was sent.</param>
 /// <param name="ClientId">The key the sender's page gave it (ADR-0203); <c>null</c> without one.</param>
 /// <param name="Images">Its pictures in their order (E13-04, ADR-0215); empty without any.</param>
+/// <param name="EditedAt">When its text was last changed (E13-05, ADR-0216); <c>null</c> if never.</param>
+/// <param name="EditableUntil">Until when its sender may change the text.</param>
 public sealed record MessageView(
     Guid Id,
     Guid DialogId,
@@ -85,7 +87,9 @@ public sealed record MessageView(
     string Text,
     DateTimeOffset SentAt,
     Guid? ClientId,
-    IReadOnlyList<MessageImageView> Images);
+    IReadOnlyList<MessageImageView> Images,
+    DateTimeOffset? EditedAt,
+    DateTimeOffset EditableUntil);
 
 /// <summary>A new message.</summary>
 /// <param name="Text">From 1 to <see cref="DirectMessage.TextMaxLength"/> characters, not counting the space around it; may be empty with pictures.</param>
@@ -118,6 +122,9 @@ public sealed class DialogEndpoints : IApiEndpoints
 
     /// <summary>The problem code of a message key the sender already used in another dialog.</summary>
     public const string ClientIdReusedCode = "messages.client_id_reused";
+
+    /// <summary>The problem code of a send repeated after its message was deleted (E13-05, ADR-0216).</summary>
+    public const string DeletedCode = "messages.deleted";
 
     /// <summary>The problem code of a picture that is not in the caller's dialog or can no longer be shown.</summary>
     public const string ImageNotFoundCode = "messages.image_not_found";
@@ -161,6 +168,7 @@ public sealed class DialogEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status410Gone)
             .WithName("SendMessageToAccount")
             .WithSummary("Sends a message to an account, making the dialog of the pair with the first one");
         dialogs.MapGet("/{id:guid}", GetAsync)
@@ -185,6 +193,7 @@ public sealed class DialogEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status410Gone)
             .WithName("SendMessageToDialog")
             .WithSummary("Sends a message to a dialog of the signed-in account");
         dialogs.MapGet("/{id:guid}/images/{imageId:guid}", GetImageAsync)
@@ -422,15 +431,20 @@ public sealed class DialogEndpoints : IApiEndpoints
     }
 
     // The answer to a send repeated with a key the sender already used (the page sends again when the answer was lost):
-    // the message kept then, or a refusal when it went to someone else; null for a new message.
+    // the message kept then, or a refusal when it went to someone else or was deleted since; null for a new message.
     private static async Task<IResult?> RepeatedAsync(
         MessagesDbContext db, IPrivateImages pictures, Guid sender, Guid peer, MessageInput input, CancellationToken ct)
     {
-        if (input.ClientId is not { } key
-            || await db.Messages.AsNoTracking().Include(m => m.Images)
-                .SingleOrDefaultAsync(m => m.SenderAccountId == sender && m.ClientId == key, ct) is not { } message)
+        if (input.ClientId is not { } key)
         {
             return null;
+        }
+
+        if (await db.Messages.AsNoTracking().Include(m => m.Images)
+                .SingleOrDefaultAsync(m => m.SenderAccountId == sender && m.ClientId == key, ct) is not { } message)
+        {
+            // Asked after the message: a deletion removes it and keeps its key in one transaction.
+            return await IsDeletedAsync(db, sender, key, ct) ? Deleted() : null;
         }
 
         var (first, second) = Dialog.Pair(sender, peer);
@@ -471,9 +485,18 @@ public sealed class DialogEndpoints : IApiEndpoints
         // Who writes has seen the dialog: nothing before their own message stays unread for them.
         dialog.MarkRead(sender, now);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
             await db.SaveChangesAsync(ct);
+            // A slow retry may come here after the first try was kept and then deleted: the row it would have collided
+            // with is gone, but its key is kept by then.
+            if (input.ClientId is { } key && await IsDeletedAsync(db, sender, key, ct))
+            {
+                return Deleted();
+            }
+
+            await transaction.CommitAsync(ct);
         }
         catch (DbUpdateException e) when (e.InnerException is PostgresException
         {
@@ -490,6 +513,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         })
         {
             // The same message was sent twice at once (a retry raced the first try): the first one stands.
+            await transaction.RollbackAsync(ct);
             db.ChangeTracker.Clear();
             return await RepeatedAsync(db, pictures, sender, dialog.PeerOf(sender), input, ct) ?? ClientIdReused();
         }
@@ -617,7 +641,7 @@ public sealed class DialogEndpoints : IApiEndpoints
             ? new DialogPeerView(account, card.Id, card.Name, card.Nickname, card.AvatarSources)
             : new DialogPeerView(account, null, null, null, []);
 
-    private static Task<Dialog?> FindOwnAsync(MessagesDbContext db, Guid id, Guid me, CancellationToken ct) =>
+    internal static Task<Dialog?> FindOwnAsync(MessagesDbContext db, Guid id, Guid me, CancellationToken ct) =>
         db.Dialogs.AsNoTracking()
             .SingleOrDefaultAsync(d => d.Id == id && (d.FirstAccountId == me || d.SecondAccountId == me), ct);
 
@@ -692,7 +716,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         ["images"] = ["There is no such picture among the sender's unsent uploads for a message."],
     });
 
-    private static async Task<MessageView> ViewAsync(IPrivateImages pictures, DirectMessage message, CancellationToken ct) =>
+    internal static async Task<MessageView> ViewAsync(IPrivateImages pictures, DirectMessage message, CancellationToken ct) =>
         View(message, await pictures.FindAsync([.. message.Images.Select(i => i.MediaId)], ct));
 
     private static MessageView View(DirectMessage message, IReadOnlyDictionary<Guid, PrivateImage> pictures) => new(
@@ -704,16 +728,24 @@ public sealed class DialogEndpoints : IApiEndpoints
         message.ClientId,
         [.. message.Images.OrderBy(i => i.Position).Select(i => pictures.TryGetValue(i.MediaId, out var p)
             ? new MessageImageView(i.MediaId, p.Width, p.Height, p.State == PrivateImageState.Shown, p.Preview)
-            : new MessageImageView(i.MediaId, 1, 1, false, null))]);
+            : new MessageImageView(i.MediaId, 1, 1, false, null))],
+        message.EditedAt,
+        message.EditableUntil);
+
+    private static Task<bool> IsDeletedAsync(MessagesDbContext db, Guid sender, Guid key, CancellationToken ct) =>
+        db.DeletedKeys.AnyAsync(k => k.SenderAccountId == sender && k.ClientId == key, ct);
+
+    private static IResult Deleted() =>
+        ApiProblems.Problem(StatusCodes.Status410Gone, DeletedCode, "Gone", "The message sent with this key was deleted.");
 
     private static IResult ClientIdReused() =>
         ApiProblems.Conflict(ClientIdReusedCode, "This message key was already used for another message.");
 
-    private static IResult NotFound() =>
+    internal static IResult NotFound() =>
         ApiProblems.NotFound(DialogNotFoundCode, "There is no such dialog of the signed-in account.");
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
-    private static Guid? AccountOf(ClaimsPrincipal user) =>
+    internal static Guid? AccountOf(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true
         && Guid.TryParse((user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier))?.Value, out var id)
             ? id
