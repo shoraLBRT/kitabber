@@ -7,6 +7,7 @@ using Platform.Modules.Blogs;
 using Platform.Modules.Comments;
 using Platform.Modules.Identity.Email;
 using Platform.Modules.Media;
+using Platform.Modules.Messages;
 using Platform.Modules.Moderation;
 using Platform.Modules.Notifications;
 using Platform.Modules.Polls;
@@ -48,6 +49,7 @@ public static class WorkerHost
         builder.Services.AddMediaWorkers(builder.Configuration);
         builder.Services.AddCommentsWorkers(builder.Configuration);
         builder.Services.AddReactionsWorkers(builder.Configuration);
+        builder.Services.AddMessagesWorkers(builder.Configuration);
         Configure(builder.Services, builder.Configuration, bus =>
         {
             AddModules(bus);

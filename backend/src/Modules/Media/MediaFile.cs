@@ -45,6 +45,18 @@ public sealed class MediaFile
     /// <summary>The tiny WebP an image is shown blurred as until it loads (ADR-0067); <c>null</c> like <see cref="PreviewColor"/>.</summary>
     public byte[]? PreviewImage { get; init; }
 
+    /// <summary>
+    /// Whether the file is a picture of a private message (E13-04, ADR-0215): it has no public link, no other content may
+    /// name it, and only the module that keeps the message serves it, to those who may read the message.
+    /// </summary>
+    public bool IsPrivate { get; init; }
+
+    /// <summary>The width of a private picture in pixels, as it is stored; <c>null</c> for other files.</summary>
+    public int? Width { get; init; }
+
+    /// <summary>The height of a private picture in pixels, as it is stored; <c>null</c> for other files.</summary>
+    public int? Height { get; init; }
+
     /// <summary>The antivirus check (E06-12, ADR-0182): <see cref="ScanStatus.Pending"/> from the upload until the worker answers.</summary>
     public ScanStatus Scan { get; private set; }
 
@@ -128,7 +140,8 @@ public sealed class MediaFile
 
     /// <summary>
     /// A file of <paramref name="ownerAccountId"/>, saved under <paramref name="storageKey"/> at
-    /// <paramref name="createdAt"/>, with the <paramref name="preview"/> of an image when it has one.
+    /// <paramref name="createdAt"/>, with the <paramref name="preview"/> of an image when it has one;
+    /// with a <paramref name="privateSize"/> it is a picture of a private message of that size (<see cref="IsPrivate"/>).
     /// </summary>
     public static MediaFile Create(
         Guid ownerAccountId,
@@ -137,7 +150,8 @@ public sealed class MediaFile
         string storageKey,
         string? fileName,
         DateTimeOffset createdAt,
-        ImagePreviewData? preview = null)
+        ImagePreviewData? preview = null,
+        (int Width, int Height)? privateSize = null)
     {
         ArgumentNullException.ThrowIfNull(format);
         ArgumentException.ThrowIfNullOrWhiteSpace(storageKey);
@@ -162,6 +176,9 @@ public sealed class MediaFile
             CreatedAt = createdAt,
             PreviewColor = preview?.Color,
             PreviewImage = preview?.Image,
+            IsPrivate = privateSize is not null,
+            Width = privateSize?.Width,
+            Height = privateSize?.Height,
             Scan = ScanStatus.Pending,
             ImageCheck = format.Kind == MediaKind.Image ? ImageCheckStatus.Pending : ImageCheckStatus.None,
         };

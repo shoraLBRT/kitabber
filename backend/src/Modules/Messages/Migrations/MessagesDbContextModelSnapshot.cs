@@ -110,6 +110,29 @@ namespace Platform.Modules.Messages.Migrations
                     b.ToTable("messages", "messages");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Messages.MessageImage", b =>
+                {
+                    b.Property<Guid>("MediaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("media_id");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.HasKey("MediaId")
+                        .HasName("pk_message_images");
+
+                    b.HasIndex("MessageId")
+                        .HasDatabaseName("ix_message_images_message_id");
+
+                    b.ToTable("message_images", "messages");
+                });
+
             modelBuilder.Entity("Platform.Modules.Messages.DirectMessage", b =>
                 {
                     b.HasOne("Platform.Modules.Messages.Dialog", null)
@@ -118,6 +141,21 @@ namespace Platform.Modules.Messages.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_messages_dialogs_dialog_id");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Messages.MessageImage", b =>
+                {
+                    b.HasOne("Platform.Modules.Messages.DirectMessage", null)
+                        .WithMany("Images")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_images_messages_message_id");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Messages.DirectMessage", b =>
+                {
+                    b.Navigation("Images");
                 });
 #pragma warning restore 612, 618
         }

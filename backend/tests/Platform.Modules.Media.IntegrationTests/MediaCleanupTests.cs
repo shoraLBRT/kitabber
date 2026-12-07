@@ -10,6 +10,7 @@ using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Media.Uploads;
 using Platform.Modules.Media.Videos;
+using Platform.Modules.Messages;
 using Platform.Modules.Posts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Testing.Containers;
@@ -48,6 +49,7 @@ public sealed class MediaCleanupTests(PostgresFixture postgres) : IAsyncLifetime
                 await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Database.MigrateAsync(Ct);
                 await scope.ServiceProvider.GetRequiredService<BlogsDbContext>().Database.MigrateAsync(Ct);
                 await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().Database.MigrateAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<MessagesDbContext>().Database.MigrateAsync(Ct);
             }
 
             await _host.StartAsync(Ct);
@@ -152,6 +154,41 @@ public sealed class MediaCleanupTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(kept.Select(f => f.Id).Order(), (await FileIdsAsync()).Order());
         Assert.Equal(kept.Select(f => f.StorageKey).Order(StringComparer.Ordinal), Storage.Keys.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(unused.StorageKey, Storage.Keys);
+    }
+
+    /// <summary>E13-04 (ADR-0215): a picture lives as long as its message; one never sent, or left without it, goes.</summary>
+    [Fact]
+    public async Task APictureIsKeptWhileItsMessageIs()
+    {
+        var sent = await StoreAsync(_old);
+        var unsent = await StoreAsync(_old);
+        var (first, second) = Dialog.Pair(Guid.CreateVersion7(_old), Guid.CreateVersion7(_old));
+        var dialog = new Dialog
+        {
+            Id = Guid.CreateVersion7(_old), FirstAccountId = first, SecondAccountId = second, CreatedAt = _old, LastMessageAt = _old,
+        };
+        var message = Guid.CreateVersion7(_old);
+        await using var scope = _host.Services.CreateAsyncScope();
+        var messages = scope.ServiceProvider.GetRequiredService<MessagesDbContext>();
+        messages.Dialogs.Add(dialog);
+        messages.Messages.Add(new DirectMessage
+        {
+            Id = message,
+            DialogId = dialog.Id,
+            SenderAccountId = first,
+            Text = string.Empty,
+            SentAt = _old,
+            Images = [new MessageImage { MediaId = sent.Id, MessageId = message, Position = 0 }],
+        });
+        await messages.SaveChangesAsync(Ct);
+
+        Assert.Equal(1, (await RunAsync()).Removed);
+        Assert.Equal([sent.StorageKey], Storage.Keys);
+        Assert.DoesNotContain(unsent.Id, await FileIdsAsync());
+
+        await messages.Messages.Where(m => m.Id == message).ExecuteDeleteAsync(Ct);
+        Assert.Equal(1, (await RunAsync()).Removed);
+        Assert.Empty(Storage.Keys);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 using Npgsql;
 using Platform.Http;
 using Platform.Http.Pagination;
@@ -29,7 +30,8 @@ public sealed record DialogPeerView(
 /// <param name="SenderAccountId">Who sent it.</param>
 /// <param name="Text">The start of its text: at most <see cref="DialogEndpoints.PreviewLength"/> characters.</param>
 /// <param name="SentAt">When it was sent.</param>
-public sealed record LastMessageView(Guid Id, Guid SenderAccountId, string Text, DateTimeOffset SentAt);
+/// <param name="Images">How many pictures it has (E13-04): the row of one without text says so.</param>
+public sealed record LastMessageView(Guid Id, Guid SenderAccountId, string Text, DateTimeOffset SentAt, int Images);
 
 /// <summary>A row of the list of dialogs (E13-02, ADR-0202).</summary>
 /// <param name="Id">The dialog.</param>
@@ -57,23 +59,45 @@ public sealed record DialogCursor(DateTimeOffset LastMessageAt, Guid Id);
 public sealed record DialogView(
     Guid Id, Guid PeerAccountId, DateTimeOffset CreatedAt, DateTimeOffset LastMessageAt, DialogPeerView Peer);
 
+/// <summary>
+/// A picture of a message (E13-04, ADR-0215). It has no link of its own: <c>GET /dialogs/{dialogId}/images/{id}</c> gives
+/// its bytes to the two participants only.
+/// </summary>
+/// <param name="Id">The picture.</param>
+/// <param name="Width">Its width in pixels.</param>
+/// <param name="Height">Its height in pixels.</param>
+/// <param name="Available">Whether it can be shown; <c>false</c> for one held for a moderator, rejected or infected.</param>
+/// <param name="Preview">What stands in its place until it loads (ADR-0067); <c>null</c> without one.</param>
+public sealed record MessageImageView(Guid Id, int Width, int Height, bool Available, ImagePreview? Preview);
+
 /// <summary>A message of a dialog (ADR-0201).</summary>
 /// <param name="Id">The message.</param>
 /// <param name="DialogId">Its dialog.</param>
 /// <param name="SenderAccountId">Who sent it.</param>
-/// <param name="Text">The text, lines ended by <c>\n</c>.</param>
+/// <param name="Text">The text, lines ended by <c>\n</c>; empty only with pictures.</param>
 /// <param name="SentAt">When it was sent.</param>
 /// <param name="ClientId">The key the sender's page gave it (ADR-0203); <c>null</c> without one.</param>
+/// <param name="Images">Its pictures in their order (E13-04, ADR-0215); empty without any.</param>
 public sealed record MessageView(
-    Guid Id, Guid DialogId, Guid SenderAccountId, string Text, DateTimeOffset SentAt, Guid? ClientId);
+    Guid Id,
+    Guid DialogId,
+    Guid SenderAccountId,
+    string Text,
+    DateTimeOffset SentAt,
+    Guid? ClientId,
+    IReadOnlyList<MessageImageView> Images);
 
 /// <summary>A new message.</summary>
-/// <param name="Text">From 1 to <see cref="DirectMessage.TextMaxLength"/> characters, not counting the space around it.</param>
+/// <param name="Text">From 1 to <see cref="DirectMessage.TextMaxLength"/> characters, not counting the space around it; may be empty with pictures.</param>
 /// <param name="ClientId">
 /// A key the page makes once per message and repeats when it sends it again after a network failure (ADR-0203): a send
 /// with a key the sender already used returns that message (<c>200</c>) instead of adding another.
 /// </param>
-public sealed record MessageInput(string? Text, Guid? ClientId = null);
+/// <param name="Images">
+/// Up to <see cref="DirectMessage.MaxImages"/> pictures (E13-04, ADR-0215), in their order: the sender's own uploads of
+/// <c>POST /media/private</c>, none of them in another message.
+/// </param>
+public sealed record MessageInput(string? Text, Guid? ClientId = null, IReadOnlyList<Guid>? Images = null);
 
 /// <summary>The position of a message in its dialog, newest first.</summary>
 public sealed record MessageCursor(DateTimeOffset SentAt, Guid Id);
@@ -94,6 +118,9 @@ public sealed class DialogEndpoints : IApiEndpoints
 
     /// <summary>The problem code of a message key the sender already used in another dialog.</summary>
     public const string ClientIdReusedCode = "messages.client_id_reused";
+
+    /// <summary>The problem code of a picture that is not in the caller's dialog or can no longer be shown.</summary>
+    public const string ImageNotFoundCode = "messages.image_not_found";
 
     /// <summary>The most characters of the latest message a row of the list carries.</summary>
     public const int PreviewLength = 200;
@@ -160,6 +187,12 @@ public sealed class DialogEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("SendMessageToDialog")
             .WithSummary("Sends a message to a dialog of the signed-in account");
+        dialogs.MapGet("/{id:guid}/images/{imageId:guid}", GetImageAsync)
+            .Produces(StatusCodes.Status200OK, contentType: "image/webp")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("GetDialogImage")
+            .WithSummary("The bytes of a picture of a dialog of the signed-in account");
     }
 
     /// <summary>The text as it is kept: lines ended by <c>\n</c>, no space around it.</summary>
@@ -172,13 +205,23 @@ public sealed class DialogEndpoints : IApiEndpoints
         ArgumentNullException.ThrowIfNull(input);
         var problems = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var text = Normalize(input.Text ?? string.Empty);
-        if (text.Length == 0)
+        var images = input.Images ?? [];
+        if (text.Length == 0 && images.Count == 0)
         {
             problems["text"] = ["The message is empty."];
         }
         else if (text.Length > DirectMessage.TextMaxLength)
         {
             problems["text"] = [$"The message is longer than {DirectMessage.TextMaxLength} characters."];
+        }
+
+        if (images.Count > DirectMessage.MaxImages)
+        {
+            problems["images"] = [$"A message takes at most {DirectMessage.MaxImages} pictures."];
+        }
+        else if (images.Distinct().Count() != images.Count)
+        {
+            problems["images"] = ["The same picture is attached twice."];
         }
 
         if (input.ClientId == Guid.Empty)
@@ -221,7 +264,12 @@ public sealed class DialogEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> ListMessagesAsync(
-        Guid id, [AsParameters] PageQuery query, ClaimsPrincipal user, MessagesDbContext db, CancellationToken ct)
+        Guid id,
+        [AsParameters] PageQuery query,
+        ClaimsPrincipal user,
+        MessagesDbContext db,
+        IPrivateImages pictures,
+        CancellationToken ct)
     {
         if (AccountOf(user) is not { } me)
         {
@@ -235,14 +283,16 @@ public sealed class DialogEndpoints : IApiEndpoints
         }
 
         var after = page.After;
-        var rows = await db.Messages.AsNoTracking()
+        var rows = await db.Messages.AsNoTracking().Include(m => m.Images)
             .Where(m => m.DialogId == id)
             .Where(m => after == null || m.SentAt < after.SentAt || (m.SentAt == after.SentAt && m.Id < after.Id))
             .OrderByDescending(m => m.SentAt).ThenByDescending(m => m.Id)
             .Take(page.FetchCount)
             .ToListAsync(ct);
         var result = page.ToPage(rows, m => new MessageCursor(m.SentAt, m.Id));
-        return TypedResults.Ok(new CursorPage<MessageView>(result.Items.Select(View).ToArray(), result.NextCursor));
+        var found = await pictures.FindAsync([.. result.Items.SelectMany(m => m.Images).Select(i => i.MediaId)], ct);
+        return TypedResults.Ok(
+            new CursorPage<MessageView>(result.Items.Select(m => View(m, found)).ToArray(), result.NextCursor));
     }
 
     private static async Task<IResult> SendToAccountAsync(
@@ -252,6 +302,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         MessagesDbContext db,
         IAccountDirectory accounts,
         MessageGate gate,
+        IPrivateImages pictures,
         TimeProvider time,
         IRealtimePublisher realtime,
         ILogger<DialogEndpoints> logger,
@@ -268,19 +319,20 @@ public sealed class DialogEndpoints : IApiEndpoints
         }
 
         var (first, second) = Dialog.Pair(me, accountId);
-        if (await RepeatedAsync(db, me, input, ct) is { } repeated)
+        if (await RepeatedAsync(db, pictures, me, accountId, input, ct) is { } repeated)
         {
-            return repeated.DialogId == (await db.Dialogs.AsNoTracking()
-                .Where(d => d.FirstAccountId == first && d.SecondAccountId == second)
-                .Select(d => (Guid?)d.Id)
-                .SingleOrDefaultAsync(ct))
-                ? TypedResults.Ok(View(repeated))
-                : ClientIdReused();
+            return repeated;
         }
 
         if (await gate.RefusalAsync(me, accountId, ct) is { } refusal)
         {
             return MessageGate.Problem(refusal);
+        }
+
+        if (!await CanAttachAsync(db, pictures, me, input, ct))
+        {
+            // A retry that raced the first try finds its pictures already sent, by that very message.
+            return await RepeatedAsync(db, pictures, me, accountId, input, ct) ?? ImagesNotFound();
         }
 
         var dialog = await db.Dialogs
@@ -319,7 +371,7 @@ public sealed class DialogEndpoints : IApiEndpoints
             }
         }
 
-        return await AppendAsync(db, dialog, me, input, time, realtime, logger, ct);
+        return await AppendAsync(db, dialog, me, input, pictures, time, realtime, logger, ct);
     }
 
     private static async Task<IResult> SendToDialogAsync(
@@ -328,6 +380,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         MessagesDbContext db,
         MessageGate gate,
+        IPrivateImages pictures,
         TimeProvider time,
         IRealtimePublisher realtime,
         ILogger<DialogEndpoints> logger,
@@ -349,9 +402,9 @@ public sealed class DialogEndpoints : IApiEndpoints
             return ApiProblems.Validation(problems);
         }
 
-        if (await RepeatedAsync(db, me, input, ct) is { } repeated)
+        if (await RepeatedAsync(db, pictures, me, dialog.PeerOf(me), input, ct) is { } repeated)
         {
-            return repeated.DialogId == dialog.Id ? TypedResults.Ok(View(repeated)) : ClientIdReused();
+            return repeated;
         }
 
         if (await gate.RefusalAsync(me, dialog.PeerOf(me), ct) is { } refusal)
@@ -359,35 +412,55 @@ public sealed class DialogEndpoints : IApiEndpoints
             return MessageGate.Problem(refusal);
         }
 
-        return await AppendAsync(db, dialog, me, input, time, realtime, logger, ct);
+        if (!await CanAttachAsync(db, pictures, me, input, ct))
+        {
+            // A retry that raced the first try finds its pictures already sent, by that very message.
+            return await RepeatedAsync(db, pictures, me, dialog.PeerOf(me), input, ct) ?? ImagesNotFound();
+        }
+
+        return await AppendAsync(db, dialog, me, input, pictures, time, realtime, logger, ct);
     }
 
-    // The message the sender already sent with this key, if any: the page sends it again when the answer was lost.
-    private static Task<DirectMessage?> RepeatedAsync(
-        MessagesDbContext db, Guid sender, MessageInput input, CancellationToken ct) =>
-        input.ClientId is { } key
-            ? db.Messages.AsNoTracking().SingleOrDefaultAsync(m => m.SenderAccountId == sender && m.ClientId == key, ct)
-            : Task.FromResult<DirectMessage?>(null);
+    // The answer to a send repeated with a key the sender already used (the page sends again when the answer was lost):
+    // the message kept then, or a refusal when it went to someone else; null for a new message.
+    private static async Task<IResult?> RepeatedAsync(
+        MessagesDbContext db, IPrivateImages pictures, Guid sender, Guid peer, MessageInput input, CancellationToken ct)
+    {
+        if (input.ClientId is not { } key
+            || await db.Messages.AsNoTracking().Include(m => m.Images)
+                .SingleOrDefaultAsync(m => m.SenderAccountId == sender && m.ClientId == key, ct) is not { } message)
+        {
+            return null;
+        }
+
+        var (first, second) = Dialog.Pair(sender, peer);
+        var sameDialog = await db.Dialogs.AnyAsync(
+            d => d.Id == message.DialogId && d.FirstAccountId == first && d.SecondAccountId == second, ct);
+        return sameDialog ? TypedResults.Ok(await ViewAsync(pictures, message, ct)) : ClientIdReused();
+    }
 
     private static async Task<IResult> AppendAsync(
         MessagesDbContext db,
         Dialog dialog,
         Guid sender,
         MessageInput input,
+        IPrivateImages pictures,
         TimeProvider time,
         IRealtimePublisher realtime,
         ILogger logger,
         CancellationToken ct)
     {
         var now = time.GetUtcNow();
+        var id = Guid.CreateVersion7(now);
         var message = new DirectMessage
         {
-            Id = Guid.CreateVersion7(now),
+            Id = id,
             DialogId = dialog.Id,
             SenderAccountId = sender,
-            Text = Normalize(input.Text!),
+            Text = Normalize(input.Text ?? string.Empty),
             SentAt = now,
             ClientId = input.ClientId,
+            Images = [.. (input.Images ?? []).Select((image, i) => new MessageImage { MediaId = image, MessageId = id, Position = i })],
         };
         db.Messages.Add(message);
         if (dialog.LastMessageAt < now)
@@ -402,6 +475,15 @@ public sealed class DialogEndpoints : IApiEndpoints
         {
             await db.SaveChangesAsync(ct);
         }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: MessagesDbContext.ImageKey,
+        })
+        {
+            // Another message took the picture at the same moment.
+            return ImagesNotFound();
+        }
         catch (DbUpdateException e) when (input.ClientId is not null && e.InnerException is PostgresException
         {
             SqlState: PostgresErrorCodes.UniqueViolation,
@@ -409,12 +491,10 @@ public sealed class DialogEndpoints : IApiEndpoints
         {
             // The same message was sent twice at once (a retry raced the first try): the first one stands.
             db.ChangeTracker.Clear();
-            return await RepeatedAsync(db, sender, input, ct) is { } first && first.DialogId == dialog.Id
-                ? TypedResults.Ok(View(first))
-                : ClientIdReused();
+            return await RepeatedAsync(db, pictures, sender, dialog.PeerOf(sender), input, ct) ?? ClientIdReused();
         }
 
-        var view = View(message);
+        var view = await ViewAsync(pictures, message, ct);
         await MessageEvents.PublishSentAsync(realtime, logger, dialog, view, ct);
         return TypedResults.Created($"/api/v1/dialogs/{dialog.Id:D}/messages", view);
     }
@@ -448,6 +528,12 @@ public sealed class DialogEndpoints : IApiEndpoints
             .GroupBy(m => m.DialogId)
             .Select(g => g.OrderByDescending(m => m.SentAt).ThenByDescending(m => m.Id).First())
             .ToDictionaryAsync(m => m.DialogId, ct);
+        var lastIds = last.Values.Select(m => m.Id).ToArray();
+        var images = await db.Images.AsNoTracking()
+            .Where(i => lastIds.Contains(i.MessageId))
+            .GroupBy(i => i.MessageId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         var unread = await UnreadOf(db, me)
             .Where(m => ids.Contains(m.DialogId))
             .GroupBy(m => m.DialogId)
@@ -459,7 +545,9 @@ public sealed class DialogEndpoints : IApiEndpoints
         var items = result.Items.Select(d => new DialogSummaryView(
                 d.Id,
                 Peer(d.PeerOf(me), cards),
-                last.TryGetValue(d.Id, out var m) ? new LastMessageView(m.Id, m.SenderAccountId, Preview(m.Text), m.SentAt) : null,
+                last.TryGetValue(d.Id, out var m)
+                    ? new LastMessageView(m.Id, m.SenderAccountId, Preview(m.Text), m.SentAt, images.GetValueOrDefault(m.Id))
+                    : null,
                 unread.GetValueOrDefault(d.Id),
                 d.LastMessageAt))
             .ToArray();
@@ -548,8 +636,75 @@ public sealed class DialogEndpoints : IApiEndpoints
         return new(dialog.Id, peer, dialog.CreatedAt, dialog.LastMessageAt, Peer(peer, cards));
     }
 
-    private static MessageView View(DirectMessage message) =>
-        new(message.Id, message.DialogId, message.SenderAccountId, message.Text, message.SentAt, message.ClientId);
+    // The bytes of a picture for a participant of its dialog (ADR-0215); anyone else gets the same 404 as for a picture
+    // that does not exist. The browser may keep the bytes but asks again before every showing (no-cache with a tag), so
+    // after signing out, or once the picture is removed, the kept copy is not shown; shared caches keep nothing.
+    private static async Task<IResult> GetImageAsync(
+        Guid id,
+        Guid imageId,
+        ClaimsPrincipal user,
+        HttpContext http,
+        MessagesDbContext db,
+        IPrivateImages pictures,
+        CancellationToken ct)
+    {
+        var headers = http.Response.Headers;
+        headers.CacheControl = "private, no-cache";
+        if (AccountOf(user) is not { } me)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var readable = await FindOwnAsync(db, id, me, ct) is not null
+            && await db.Images.AnyAsync(
+                i => i.MediaId == imageId && db.Messages.Any(m => m.Id == i.MessageId && m.DialogId == id), ct);
+        if (!readable || await pictures.OpenAsync(imageId, ct) is not { } picture)
+        {
+            return ApiProblems.NotFound(ImageNotFoundCode, "There is no such picture in the dialogs of the signed-in account.");
+        }
+
+        headers.XContentTypeOptions = "nosniff";
+        headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
+        headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        return TypedResults.Stream(
+            picture.Content, picture.ContentType, entityTag: new EntityTagHeaderValue($"\"{imageId:N}\""));
+    }
+
+    // Every picture is the sender's own private upload, not refused by a check, and in no message yet.
+    private static async Task<bool> CanAttachAsync(
+        MessagesDbContext db, IPrivateImages pictures, Guid sender, MessageInput input, CancellationToken ct)
+    {
+        if (input.Images is not { Count: > 0 } ids)
+        {
+            return true;
+        }
+
+        var found = await pictures.FindAsync(ids, ct);
+        return ids.All(id => found.TryGetValue(id, out var image)
+                && image.OwnerAccountId == sender
+                && image.State != PrivateImageState.Removed)
+            && !await db.Images.AnyAsync(i => ids.Contains(i.MediaId), ct);
+    }
+
+    // One answer for a missing picture, another account's and one already sent: it tells nothing of other people's files.
+    private static IResult ImagesNotFound() => ApiProblems.Validation(new Dictionary<string, string[]>
+    {
+        ["images"] = ["There is no such picture among the sender's unsent uploads for a message."],
+    });
+
+    private static async Task<MessageView> ViewAsync(IPrivateImages pictures, DirectMessage message, CancellationToken ct) =>
+        View(message, await pictures.FindAsync([.. message.Images.Select(i => i.MediaId)], ct));
+
+    private static MessageView View(DirectMessage message, IReadOnlyDictionary<Guid, PrivateImage> pictures) => new(
+        message.Id,
+        message.DialogId,
+        message.SenderAccountId,
+        message.Text,
+        message.SentAt,
+        message.ClientId,
+        [.. message.Images.OrderBy(i => i.Position).Select(i => pictures.TryGetValue(i.MediaId, out var p)
+            ? new MessageImageView(i.MediaId, p.Width, p.Height, p.State == PrivateImageState.Shown, p.Preview)
+            : new MessageImageView(i.MediaId, 1, 1, false, null))]);
 
     private static IResult ClientIdReused() =>
         ApiProblems.Conflict(ClientIdReusedCode, "This message key was already used for another message.");

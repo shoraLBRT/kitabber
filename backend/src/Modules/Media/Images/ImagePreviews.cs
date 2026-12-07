@@ -12,6 +12,12 @@ namespace Platform.Modules.Media.Images;
 /// <param name="Image">The tiny WebP.</param>
 public sealed record ImagePreviewData(string Color, byte[] Image);
 
+/// <summary>An image re-encoded by <see cref="ImagePreviews.RenderSized"/>.</summary>
+/// <param name="WebP">The bytes.</param>
+/// <param name="Width">The width in pixels.</param>
+/// <param name="Height">The height in pixels.</param>
+public sealed record RenderedImage(byte[] WebP, int Width, int Height);
+
 /// <summary>
 /// Computes an <see cref="ImagePreviewData"/> from an uploaded image (ADR-0067) with Skia. The picture is decoded at a
 /// reduced scale where the format allows it (JPEG, WebP), turned upright by its EXIF orientation, like imgproxy does
@@ -74,7 +80,10 @@ public static class ImagePreviews
     /// <paramref name="side"/> pixels on its longer side, as a WebP of <paramref name="quality"/>; <c>null</c> when Skia
     /// cannot decode it. The moderator sees a held image so (E15-19, ADR-0187): re-encoded, never the uploaded bytes.
     /// </summary>
-    public static byte[]? Render(Stream content, int side, int quality)
+    public static byte[]? Render(Stream content, int side, int quality) => RenderSized(content, side, quality)?.WebP;
+
+    /// <summary>The same as <see cref="Render"/>, with the size of the result.</summary>
+    public static RenderedImage? RenderSized(Stream content, int side, int quality)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentOutOfRangeException.ThrowIfLessThan(side, 1);
@@ -102,7 +111,16 @@ public static class ImagePreviews
         using var small = scale < 1 ? bitmap.Resize(info, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)) : null;
         using var image = SKImage.FromBitmap(small ?? bitmap);
         using var webp = image.Encode(SKEncodedImageFormat.Webp, quality);
-        return webp?.ToArray();
+        return webp is null ? null : new RenderedImage(webp.ToArray(), image.Width, image.Height);
+    }
+
+    /// <summary>The size in pixels the header of the image in <paramref name="content"/> declares, or <c>null</c>.</summary>
+    public static (int Width, int Height)? SizeOf(Stream content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        using var stream = new SKManagedStream(content, disposeManagedStream: false);
+        using var codec = SKCodec.Create(stream);
+        return codec is { Info: { Width: > 0, Height: > 0 } info } ? (info.Width, info.Height) : null;
     }
 
     /// <summary>

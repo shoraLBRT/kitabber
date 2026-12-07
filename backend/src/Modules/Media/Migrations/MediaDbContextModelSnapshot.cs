@@ -426,6 +426,10 @@ namespace Platform.Modules.Media.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("file_name");
 
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
                     b.Property<string>("ImageCheck")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -435,6 +439,10 @@ namespace Platform.Modules.Media.Migrations
                     b.Property<DateTimeOffset?>("ImageCheckedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("image_checked_at");
+
+                    b.Property<bool>("IsPrivate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_private");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -487,6 +495,10 @@ namespace Platform.Modules.Media.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("threat");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
 
                     b.HasKey("Id")
                         .HasName("pk_media_files");

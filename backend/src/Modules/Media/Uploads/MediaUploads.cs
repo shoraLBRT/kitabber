@@ -25,6 +25,11 @@ public sealed partial class MediaUploads(
     TimeProvider time,
     ILogger<MediaUploads> logger)
 {
+    /// <summary>The longer side a picture of a private message is stored with, in pixels (ADR-0215).</summary>
+    public const int PrivateSide = 1920;
+
+    private const int _privateQuality = 82;
+
     /// <summary>
     /// Uploads <paramref name="content"/> (a readable, seekable stream of <paramref name="size"/> bytes) for
     /// <paramref name="ownerAccountId"/>.
@@ -49,11 +54,72 @@ public sealed partial class MediaUploads(
             size = scrubbed.Length;
         }
 
-        var preview = check.Format.Kind == MediaKind.Image ? Preview(content) : null;
+        return await StoreAsync(ownerAccountId, fileName, content, size, check, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Uploads a picture of a private message (E13-04, ADR-0215) for <paramref name="ownerAccountId"/>: the same checks of
+    /// the content and the size, but only an image Skia can read. What is stored is not the uploaded file but an upright
+    /// WebP of at most <see cref="PrivateSide"/> pixels on its longer side, without any of the file's metadata; an animated
+    /// GIF, which has no EXIF, is stored as it is. The file is marked private (<see cref="MediaFile.IsPrivate"/>).
+    /// </summary>
+    public async Task<UploadResult> UploadPrivateImageAsync(
+        Guid ownerAccountId, string? fileName, Stream content, long size, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var header = new byte[FileFormats.HeaderLength];
+        var read = await content.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken);
+        var check = UploadRules.Check(fileName, header.AsSpan(0, read), size, limits);
+        if (check.Format is { } format && format.Kind != MediaKind.Image)
+        {
+            check = new UploadCheck(null, UploadRefusal.UnsupportedType);
+        }
+
+        if (!check.Accepted)
+        {
+            return new UploadResult(null, check);
+        }
+
+        if (check.Format == FileFormats.Gif && IsAnimated(content))
+        {
+            content.Position = 0;
+            return ImagePreviews.SizeOf(content) is { } frame
+                ? await StoreAsync(ownerAccountId, null, content, size, check, frame, cancellationToken)
+                : Unreadable();
+        }
+
+        if (Render(content) is not { } picture)
+        {
+            return Unreadable();
+        }
+
+        await using var webp = new MemoryStream(picture.WebP, writable: false);
+        return await StoreAsync(
+            ownerAccountId,
+            null,
+            webp,
+            webp.Length,
+            check with { Format = FileFormats.WebP },
+            (picture.Width, picture.Height),
+            cancellationToken);
+
+        static UploadResult Unreadable() => new(null, new UploadCheck(null, UploadRefusal.UnsupportedType));
+    }
+
+    private async Task<UploadResult> StoreAsync(
+        Guid ownerAccountId,
+        string? fileName,
+        Stream content,
+        long size,
+        UploadCheck check,
+        (int Width, int Height)? privateSize,
+        CancellationToken cancellationToken)
+    {
+        var preview = check.Format!.Kind == MediaKind.Image ? Preview(content) : null;
         content.Position = 0;
         var key = StorageKeys.NewOriginal();
         await storage.PutAsync(key, content, check.Format.ContentType, cancellationToken);
-        var file = MediaFile.Create(ownerAccountId, check.Format, size, key, fileName, time.GetUtcNow(), preview);
+        var file = MediaFile.Create(ownerAccountId, check.Format, size, key, fileName, time.GetUtcNow(), preview, privateSize);
         db.Files.Add(file);
 
         // The antivirus checks every upload in the workers (ADR-0182): the request does not wait for it.
@@ -72,8 +138,9 @@ public sealed partial class MediaUploads(
             db.Videos.Add(video);
             await outbox.Publish(new TranscodeVideo(file.Id), cancellationToken);
         }
-        else if (file.ContentType == FileFormats.Gif.ContentType && IsAnimated(content))
+        else if (!file.IsPrivate && file.ContentType == FileFormats.Gif.ContentType && IsAnimated(content))
         {
+            // The loop is public, so a picture of a private message gets none (ADR-0215).
             // An animated GIF gets its looping video the same way (ADR-0164); a single frame stays an image.
             db.Loops.Add(MediaLoop.Queue(file.Id, file.CreatedAt));
             await outbox.Publish(new ConvertGifToVideo(file.Id), cancellationToken);
@@ -101,6 +168,23 @@ public sealed partial class MediaUploads(
         return LocationScrubber.Scrub(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)) is { } cleaned
             ? new MemoryStream(cleaned, writable: false)
             : null;
+    }
+
+    // The picture a private message keeps; null when Skia cannot read the upload.
+    private RenderedImage? Render(Stream content)
+    {
+        content.Position = 0;
+        try
+        {
+            return ImagePreviews.RenderSized(content, PrivateSide, _privateQuality);
+        }
+#pragma warning disable CA1031 // A picture the decoder fails on is refused, like any content that is not an image.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            LogPreviewFailed(logger, e);
+            return null;
+        }
     }
 
     // Two frames tell an animation; the worker reads the whole GIF for its limits (ADR-0164).

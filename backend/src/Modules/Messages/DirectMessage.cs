@@ -6,6 +6,9 @@ public sealed class DirectMessage
     /// <summary>The longest text, in characters (FR-MSG: the limit of a message's length).</summary>
     public const int TextMaxLength = 4000;
 
+    /// <summary>The most pictures a message takes (E13-04, ADR-0215).</summary>
+    public const int MaxImages = 4;
+
     /// <summary>A version 7 id: it grows with the time of sending.</summary>
     public required Guid Id { get; init; }
 
@@ -13,7 +16,7 @@ public sealed class DirectMessage
 
     public required Guid SenderAccountId { get; init; }
 
-    /// <summary>The text: no space around it, lines ended by <c>\n</c>.</summary>
+    /// <summary>The text: no space around it, lines ended by <c>\n</c>; empty only in a message with pictures.</summary>
     public required string Text { get; init; }
 
     public required DateTimeOffset SentAt { get; init; }
@@ -23,4 +26,7 @@ public sealed class DirectMessage
     /// instead of adding another. Unique per sender; <c>null</c> when the page gave none.
     /// </summary>
     public Guid? ClientId { get; init; }
+
+    /// <summary>The pictures (E13-04, ADR-0215), by <see cref="MessageImage.Position"/>; read only when included.</summary>
+    public List<MessageImage> Images { get; init; } = [];
 }

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Http;
+using Platform.Modules.Media.Contracts;
 using Platform.Persistence;
 
 namespace Platform.Modules.Messages;
@@ -21,5 +22,18 @@ public static class MessagesModule
         // Who may write to whom: the black list and «Кто может писать мне» (E13-08, ADR-0204).
         builder.Services.AddScoped<MessageGate>();
         return builder;
+    }
+
+    /// <summary>
+    /// The module in the workers host (E13-04, ADR-0215): its database and the files its messages name, so the cleanup of
+    /// unused files (ADR-0193) keeps them.
+    /// </summary>
+    public static IServiceCollection AddMessagesWorkers(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddModuleDbContext<MessagesDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
+        services.AddScoped<IMediaReferences, MessageMediaReferences>();
+        return services;
     }
 }
