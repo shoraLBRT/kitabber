@@ -4185,6 +4185,8 @@ export interface components {
             /** Format: date-time */
             lastMessageAt: string;
             peer: components["schemas"]["DialogPeerView"];
+            /** Format: date-time */
+            peerReadUpTo: null | string;
         };
         DraftView: {
             /** Format: uuid */

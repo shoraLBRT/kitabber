@@ -2,11 +2,13 @@
 // with the earlier page by the cursor; a new message from the realtime channel shown once and marking the dialog read;
 // the newest page read again after a reconnect; a send shown at once, sent again with the same key while the answer is
 // lost, kept once, and «Отправить ещё раз» when every try failed — and the live counter of «Сообщения». E13-08 (#193,
-// ADR-0204): a message the recipient does not let in is not retried, and the screen says why.
+// ADR-0204): a message the recipient does not let in is not retried, and the screen says why. E13-06 (#207, ADR-0217): the
+// own messages are «доставлено» or «прочитано», and a hidden tab reads nothing.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DialogScreen from '../../components/messages/DialogScreen.vue'
 import {
+  deliveryOf,
   mergeMessages,
   pendingMessage,
   retryableSend,
@@ -31,6 +33,7 @@ const info: DialogInfo = {
   createdAt: '2026-12-06T10:00:00Z',
   lastMessageAt: '2026-12-06T10:02:00Z',
   peer: { accountId: peer, blogId: null, name: 'Борис', nickname: 'boris', avatarSources: [] },
+  peerReadUpTo: null,
 }
 
 function message(n: number, sender = peer, clientId: string | null = null): DirectMessage {
@@ -93,6 +96,7 @@ let wrapper: VueWrapper | undefined
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
+  vi.restoreAllMocks()
 })
 
 async function mounted(api: DialogApi, extra: Record<string, unknown> = {}) {
@@ -288,6 +292,87 @@ describe('DialogScreen', () => {
     expect(w.get('[role="alert"]').text()).toMatch(/^Сообщение длиннее 4\s?000 символов\.$/u)
     await w.get('[data-testid="dialog-composer"]').trigger('submit')
     expect(api.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('the marks of the own messages', () => {
+  const marks = (w: VueWrapper) => w.findAll('[data-testid="dialog-message-status"]').map((m) => m.text())
+  const read = (readUpTo: string, dialog = dialogId) => ({
+    topic: `account:${me}`,
+    type: 'messages.read',
+    data: { dialogId: dialog, readUpTo },
+  })
+  const page = (...items: DirectMessage[]) =>
+    vi.fn(async () => ({ status: 200, body: { items, nextCursor: null } }))
+
+  it('say «доставлено», then «прочитано» once the other person opens the dialog; theirs have none', async () => {
+    const channel = fakeChannel()
+    const api = fakeApi({ messages: page(message(4, me), message(3), message(2, me)) })
+    const w = await mounted(api, { channel })
+    expect(marks(w)).toEqual(['· доставлено', '· доставлено'])
+
+    channel.emit(read(message(4).sentAt, '0195f3a0-0000-7000-8000-00000000d002'))
+    await flushPromises()
+    expect(marks(w)).toEqual(['· доставлено', '· доставлено'])
+    channel.emit(read(message(2).sentAt))
+    await flushPromises()
+    expect(marks(w)).toEqual(['· прочитано', '· доставлено'])
+    channel.emit(read(message(4).sentAt))
+    // An event that came late takes nothing back.
+    channel.emit(read(message(2).sentAt))
+    await flushPromises()
+    expect(marks(w)).toEqual(['· прочитано', '· прочитано'])
+  })
+
+  it('come with the dialog, with an answer and after a break of the channel', async () => {
+    const channel = fakeChannel()
+    const dialog = vi.fn(async () => ({ status: 200, body: { ...info, peerReadUpTo: message(1).sentAt } }))
+    const items = [message(5, me), message(3, me), message(1, me)]
+    const w = await mounted(fakeApi({ dialog, messages: page(...items) }), { channel })
+    expect(marks(w)).toEqual(['· прочитано', '· доставлено', '· доставлено'])
+
+    channel.emit({ topic: `account:${me}`, type: 'messages.sent', data: message(4) })
+    await flushPromises()
+    expect(marks(w)).toEqual(['· прочитано', '· прочитано', '· доставлено'])
+
+    dialog.mockResolvedValue({ status: 200, body: { ...info, peerReadUpTo: message(5).sentAt } })
+    channel.reconnect()
+    await flushPromises()
+    expect(marks(w)).toEqual(['· прочитано', '· прочитано', '· прочитано'])
+  })
+
+  it('are not on a message that is still being sent or was not', async () => {
+    const send = vi.fn(async (): Promise<DialogsOutcome> => ({ status: 400 }))
+    const w = await mounted(fakeApi({ send, messages: page() }))
+    await w.get('[data-testid="dialog-text"]').setValue('Привет')
+    await w.get('[data-testid="dialog-composer"]').trigger('submit')
+    expect(marks(w)).toEqual([])
+    await flushPromises()
+    expect(w.get('[data-testid="dialog-message"]').attributes('data-state')).toBe('failed')
+    expect(marks(w)).toEqual([])
+  })
+
+  it('are not given by a hidden tab: the dialog is read when the tab is looked at', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const channel = fakeChannel()
+    const api = fakeApi()
+    const w = await mounted(api, { channel })
+    channel.emit({ topic: `account:${me}`, type: 'messages.sent', data: message(4) })
+    await flushPromises()
+    expect(texts(w)).toContain('Сообщение 4')
+    expect(api.markRead).not.toHaveBeenCalled()
+
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(api.markRead).toHaveBeenCalledTimes(1)
+  })
+
+  it('compare times: the fraction of a second may be longer in one of them', () => {
+    expect(deliveryOf('2026-12-06T10:00:00.1234567Z', '2026-12-06T10:00:00.123456Z')).toBe('read')
+    expect(deliveryOf('2026-12-06T10:00:00.5Z', '2026-12-06T10:00:00Z')).toBe('delivered')
+    expect(deliveryOf('2026-12-06T10:00:00Z', null)).toBe('delivered')
   })
 })
 

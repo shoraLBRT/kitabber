@@ -17117,7 +17117,8 @@
           "peerAccountId",
           "createdAt",
           "lastMessageAt",
-          "peer"
+          "peer",
+          "peerReadUpTo"
         ],
         "type": "object",
         "properties": {
@@ -17139,6 +17140,13 @@
           },
           "peer": {
             "$ref": "#/components/schemas/DialogPeerView"
+          },
+          "peerReadUpTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import { axeProblems } from './accessibility'
 import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
 
 // The dialog screen (E13-03, FR-MSG, ADR-0203) in both profiles against the fake API (e2e/fake-api.mjs), which keeps
 // three dialogs per client address — Борис with two unread messages first — and tells the tabs of the address
 // `messages.sent` and `dialogs.read`, as the API does to the account's topic. A message from Борис comes without a
-// reload; a send whose answer is lost is sent again with the same key and kept once. Who gets the events and the
+// reload; a send whose answer is lost is sent again with the same key and kept once; the own message is «доставлено», then
+// «прочитано» when Борис opens the dialog (E13-06, ADR-0217). Who gets the events and the
 // keeping by key are the backend's and are tested there (MessageDeliveryApiTests).
 const api = 'http://127.0.0.1:3102'
 
@@ -95,6 +97,36 @@ test.describe('диалог', () => {
       await page.waitForURL((url) => url.pathname === '/messages')
     }
     await expect(badge(page)).toHaveText('1')
+  })
+
+  test('своё сообщение доставлено, а прочитано — когда собеседник открыл диалог', async ({
+    page,
+    request,
+  }) => {
+    const client = newClient()
+    await signIn(page, client)
+    const screen = await openBoris(page)
+    await connected(request, client)
+    const status = (root: Locator) =>
+      root.getByTestId('dialog-message').filter({ hasText: 'Прочти' }).getByTestId('dialog-message-status')
+
+    await screen.getByTestId('dialog-text').fill('Прочти')
+    await press(screen.getByTestId('dialog-send'))
+    await expect(status(screen)).toHaveText('· доставлено')
+    // The other person's message has no mark.
+    await expect(screen.getByTestId('dialog-message-status')).toHaveCount(1)
+
+    await request.post(`${api}/__dialog-peer-read`, { headers: { 'x-forwarded-for': client.address } })
+    await expect(status(screen)).toHaveText('· прочитано')
+    await expectNoHorizontalScroll(page)
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      expect(await axeProblems(page), colorScheme).toEqual([])
+    }
+
+    await page.reload()
+    await waitForHydration(page)
+    await expect(status(page.getByTestId('dialog-screen'))).toHaveText('· прочитано')
   })
 
   test.describe('обрыв сети', () => {

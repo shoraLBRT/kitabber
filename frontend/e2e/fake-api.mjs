@@ -743,6 +743,8 @@ function dialogsRoute(request, response, url) {
 // sends of that address keep the message but lose the answer (the connection breaks), as a network failure would.
 // POST /__dialog-refusal with `{ code }` makes the next sends of that address answer 403 with that code, as the API does
 // when the recipient blocked the person or narrowed who may write (E13-08, ADR-0204); `{ code: null }` lets them in.
+// POST /__dialog-peer-read makes Борис open his dialog (E13-06, ADR-0217): `peerReadUpTo` moves to its last message and the
+// tabs get `messages.read`.
 const dialogMessagePageSize = 20
 const dialogRefusals = new Map() // client address -> the problem code of a refused send
 const dialogMessages = new Map() // client address + dialog id -> messages, oldest first
@@ -907,12 +909,23 @@ function addDialogMessage(request, dialog, sender, text, clientId, images = []) 
   }
   kept.push(message)
   showLastMessage(request, dialog)
-  if (sender === dialog.peer.accountId) dialog.unread += 1
+  if (sender === dialog.peer.accountId) {
+    dialog.unread += 1
+    dialog.peerReadUpTo = message.sentAt
+  }
   const list = dialogsOf(request)
   list.splice(list.indexOf(dialog), 1)
   list.unshift(dialog)
   tellDialogEvent(clientOf(request), 'messages.sent', message)
   return message
+}
+
+function dialogPeerRead(request) {
+  const dialog = dialogsOf(request).find((d) => d.peer.name === 'Борис')
+  dialog.peerReadUpTo = dialog.lastMessageAt
+  const read = { dialogId: dialog.id, readUpTo: dialog.peerReadUpTo }
+  tellDialogEvent(clientOf(request), 'messages.read', read)
+  return read
 }
 
 function dialogArrival(request, input) {
@@ -941,7 +954,7 @@ async function dialogRoute(request, response, url) {
   if (!action) {
     const createdAt = messagesOfDialog(request, dialog)[0]?.sentAt ?? dialog.lastMessageAt
     const view = { id, peerAccountId: dialog.peer.accountId, createdAt, lastMessageAt: dialog.lastMessageAt }
-    return send(response, 200, { ...view, peer: dialog.peer })
+    return send(response, 200, { ...view, peer: dialog.peer, peerReadUpTo: dialog.peerReadUpTo ?? null })
   }
   if (action === 'read') {
     dialog.unread = 0
@@ -4721,6 +4734,8 @@ createServer(async (request, response) => {
     return send(response, 201, notificationArrival(request))
   if (url.pathname === '/__dialog-arrival' && request.method === 'POST')
     return send(response, 201, dialogArrival(request, JSON.parse((await readBody(request)) || '{}')))
+  if (url.pathname === '/__dialog-peer-read' && request.method === 'POST')
+    return send(response, 200, dialogPeerRead(request))
   if (url.pathname === '/__dialog-peer-action' && request.method === 'POST')
     return send(response, 200, dialogPeerAction(request, JSON.parse((await readBody(request)) || '{}')))
   if (url.pathname === '/__dialog-refusal' && request.method === 'POST') {
