@@ -10,28 +10,43 @@
 // отправлено» with «Отправить ещё раз», which sends it again with the same key. A message the recipient does not let in
 // (E13-08, ADR-0204: they blocked the person or narrowed who may write) is not retried: it stays «Не отправлено» with no
 // button, and a notice above the field says why. Up to four pictures go with a message, or without any text (E13-04,
-// ADR-0215): each is uploaded as soon as it is picked and waits under the field with «Убрать фото». States: a skeleton while loading,
+// ADR-0215): each is uploaded as soon as it is picked and waits under the field with «Убрать фото».
+//
+// A message's «…» or a long press on it (E13-05, ADR-0216): copy its text, change or delete the own one. A change and a
+// deletion come to both people by `messages.edited` and `messages.deleted`; what is deleted stays off the screen whatever
+// answer comes later. After a break of the channel every page shown is read again: a message missing from it was deleted
+// meanwhile. States: a skeleton while loading,
 // «Сообщений пока нет», a failure with «Повторить», a dialog that is not the person's. The calls and the channel come
 // in as props, so the screen is tested without a server.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import MessageEdit from './MessageEdit.vue'
 import MessageImages from './MessageImages.vue'
+import MessageMenu from './MessageMenu.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
+import UiModal from '../ui/UiModal.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
 import {
   dialogReadType,
+  laterVersion,
   maxMessageImages,
   mergeMessages,
+  messageDeletedType,
+  messageEditedType,
+  messageGone,
   messageMaxLength,
   messageSentType,
   peerName,
   pendingMessage,
+  problemCode,
+  sendDeleted,
   sendRefusal,
   sendWithRetry,
   unreadMessagesOf,
   type ChatImage,
   type ChatMessage,
+  type DeletedMessage,
   type DialogApi,
   type DialogInfo,
   type DirectMessage,
@@ -39,8 +54,13 @@ import {
   type SendRefusal,
 } from '../../api/messages'
 import type { RealtimeChannel } from '../../realtime/channel'
+import { useLongPress } from '../../composables/useLongPress'
+import { phoneQuery, useMediaQuery } from '../../composables/useMediaQuery'
+import { useToast } from '../../composables/useToast'
+import { copyText } from '../../utils/clipboard'
 import { uploadMessage } from '../../utils/comment-attachments'
 import { keepFocus } from '../../utils/focus'
+import { messageMenuItems, type MessageMenuAction } from '../../utils/message-menu'
 import { locale, t } from '../../i18n'
 
 const props = withDefaults(
@@ -140,9 +160,22 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
   minute: '2-digit',
 })
 
+const timeOf = (at: string) => timeFormat.format(new Date(at))
+
 function pageOf(body: unknown): MessagePage | null {
   const page = body as MessagePage | undefined
   return Array.isArray(page?.items) ? page : null
+}
+
+const root = ref<HTMLElement | null>(null)
+const toast = useToast()
+// What is deleted never comes back, and a change is not undone, by an answer that was on its way meanwhile.
+const gone = new Set<string>()
+const edits = new Map<string, DirectMessage>()
+
+function add(incoming: readonly DirectMessage[]) {
+  const latest = incoming.map((m) => laterVersion(edits.get(m.id), m))
+  messages.value = mergeMessages(messages.value, latest).filter((m) => !gone.has(m.id))
 }
 
 function own(message: ChatMessage): boolean {
@@ -175,10 +208,8 @@ async function load() {
     return
   }
   dialog.value = info.body as DialogInfo
-  messages.value = mergeMessages(
-    messages.value.filter((m) => m.state),
-    items.items,
-  )
+  messages.value = messages.value.filter((m) => m.state)
+  add(items.items)
   cursor.value = items.nextCursor ?? null
   olderFailed.value = false
   state.value = 'ready'
@@ -197,28 +228,137 @@ async function loadOlder() {
     return
   }
   olderFailed.value = false
-  messages.value = mergeMessages(messages.value, page.items)
+  add(page.items)
   cursor.value = page.nextCursor ?? null
 }
 
-// After a break the events said meanwhile are lost: the newest page is read again and merged in.
+// After a break the events said meanwhile are lost: the pages are read again back to the oldest message shown. One shown
+// before the reading and missing from it was deleted meanwhile.
 async function catchUp() {
   if (state.value !== 'ready') return
-  const page = pageOf((await props.api.messages(props.dialogId)).body)
-  if (!page) return
-  const before = messages.value.length
-  messages.value = mergeMessages(messages.value, page.items)
-  if (messages.value.length > before) {
+  const before = messages.value.filter((m) => !m.state)
+  const oldest = before[0] ? Date.parse(before[0].sentAt) : Infinity
+  const fresh: DirectMessage[] = []
+  let next: string | null = null
+  let whole = true
+  do {
+    const result = await props.api.messages(props.dialogId, next)
+    const page = result.status === 200 ? pageOf(result.body) : null
+    if (!page) {
+      whole = false
+      break
+    }
+    fresh.push(...page.items)
+    next = page.nextCursor ?? null
+  } while (next && Date.parse(fresh.at(-1)?.sentAt ?? '') >= oldest)
+  if (whole) {
+    const kept = new Set(fresh.map((m) => m.id))
+    for (const message of before) if (!kept.has(message.id)) forget(message.id)
+    cursor.value = next
+  }
+  const known = new Set(messages.value.map((m) => m.id))
+  const last = messages.value.findLast((m) => !m.state)
+  add(fresh)
+  if (fresh.some((m) => !known.has(m.id) && !gone.has(m.id) && (!last || m.sentAt > last.sentAt))) {
     await toEnd()
     await markRead()
+  }
+}
+
+function change(message: DirectMessage) {
+  if (message.dialogId !== props.dialogId) return
+  edits.set(message.id, laterVersion(edits.get(message.id), message))
+  // One of an earlier page that is not read yet comes with that page.
+  if (messages.value.some((m) => m.id === message.id)) add([message])
+}
+
+// Takes a deleted message off the screen. The focus it held goes to the message next to it, else to the field.
+function forget(id: string) {
+  gone.add(id)
+  edits.delete(id)
+  const index = messages.value.findIndex((m) => m.id === id)
+  if (index < 0) return
+  const held =
+    confirming.value === id ||
+    sheetFor.value === id ||
+    root.value?.querySelector(`[data-id="${id}"]`)?.contains(document.activeElement)
+  messages.value = messages.value.filter((m) => m.id !== id)
+  if (confirming.value === id) confirming.value = null
+  if (sheetFor.value === id) sheetFor.value = null
+  if (editing.value === id) editing.value = null
+  const near = messages.value[index] ?? messages.value[index - 1]
+  if (held) void focusMenu(near?.id)
+}
+
+async function focusMenu(id: string | undefined) {
+  if (id) await keepFocus(root.value, `[data-id="${id}"] .message-menu button`)
+  await keepFocus(root.value, '.dialog__field')
+}
+
+/** The message whose sheet is open, whose text is being changed, and whose deletion is being confirmed. */
+const sheetFor = ref<string | null>(null)
+const editing = ref<string | null>(null)
+const confirming = ref<string | null>(null)
+const removing = ref(false)
+const isPhone = useMediaQuery(phoneQuery)
+const press = useLongPress<ChatMessage>((message) => {
+  if (!isPhone.value || editing.value === message.id) return
+  if (messageMenuItems(message, own(message), Date.now()).length > 0) sheetFor.value = message.id
+})
+
+async function act(message: ChatMessage, action: MessageMenuAction) {
+  if (action === 'edit') editing.value = message.id
+  else if (action === 'delete') confirming.value = message.id
+  else if (await copyText(message.text)) toast.show(t('messages.actions.copied'), { tone: 'success' })
+  else toast.show(t('messages.actions.copyFailed'), { tone: 'error' })
+}
+
+/** Saves the new text; gives the reason when it was not taken. */
+async function saveEdit(id: string, value: string): Promise<string | null> {
+  const result = await props.api.edit(props.dialogId, id, value)
+  if (result.status === 200) {
+    change(result.body as DirectMessage)
+    return null
+  }
+  if (messageGone(result)) {
+    forget(id)
+    toast.show(t('messages.actions.alreadyDeleted'), { tone: 'error' })
+    return null
+  }
+  const refused = sendRefusal(result)
+  if (refused) return refusalText[refused]
+  return problemCode(result) === 'messages.edit_closed'
+    ? t('messages.actions.editClosed')
+    : t('messages.actions.editFailed')
+}
+
+function closeEdit(id: string) {
+  if (editing.value !== id) return
+  editing.value = null
+  void focusMenu(id)
+}
+
+async function confirmRemove() {
+  const id = confirming.value
+  if (!id || removing.value) return
+  removing.value = true
+  try {
+    const result = await props.api.remove(props.dialogId, id)
+    // Already gone: another tab deleted it, or an earlier try whose answer was lost.
+    if (result.status === 204 || messageGone(result)) {
+      forget(id)
+      toast.show(t('messages.actions.deleted'))
+    } else toast.show(t('messages.actions.deleteFailed'), { tone: 'error' })
+  } finally {
+    removing.value = false
   }
 }
 
 async function receive(message: DirectMessage) {
   if (state.value !== 'ready' || message.dialogId !== props.dialogId) return
   const known = messages.value.some((m) => m.id === message.id)
-  messages.value = mergeMessages(messages.value, [message])
-  if (known) return
+  add([message])
+  if (known || gone.has(message.id)) return
   await toEnd()
   if (message.senderAccountId === dialog.value?.peerAccountId) await markRead()
 }
@@ -232,7 +372,11 @@ async function deliver(pending: ChatMessage) {
   )
   if (result.status === 200 || result.status === 201) {
     refusal.value = null
-    messages.value = mergeMessages(messages.value, [result.body as DirectMessage])
+    add([result.body as DirectMessage])
+    return
+  }
+  if (sendDeleted(result)) {
+    messages.value = messages.value.filter((m) => !(m.state && m.clientId === key))
     return
   }
   const refused = sendRefusal(result)
@@ -275,7 +419,11 @@ onMounted(() => {
     const offEvent = props.channel.on((event) => {
       if (!event.topic.startsWith('account:')) return
       if (event.type === messageSentType) void receive(event.data as DirectMessage)
-      else if (event.type === dialogReadType) {
+      else if (event.type === messageEditedType) change(event.data as DirectMessage)
+      else if (event.type === messageDeletedType) {
+        const deleted = event.data as DeletedMessage
+        if (deleted.dialogId === props.dialogId) forget(deleted.id)
+      } else if (event.type === dialogReadType) {
         const unread = (event.data as { unread?: unknown } | null)?.unread
         if (typeof unread === 'number') emit('read', unread)
       }
@@ -298,7 +446,7 @@ const hasOlder = computed(() => cursor.value !== null)
 </script>
 
 <template>
-  <div class="dialog" data-testid="dialog-screen" :aria-busy="state === 'loading'">
+  <div ref="root" class="dialog" data-testid="dialog-screen" :aria-busy="state === 'loading'">
     <header class="dialog__header">
       <NuxtLink to="/messages" class="dialog__back" data-testid="dialog-back">
         <span aria-hidden="true">←</span>
@@ -349,13 +497,32 @@ const hasOlder = computed(() => cursor.value !== null)
           <li
             v-for="message in messages"
             :key="message.id"
-            :class="['dialog__message', { 'dialog__message--own': own(message) }]"
+            :class="[
+              'dialog__message',
+              {
+                'dialog__message--own': own(message),
+                'dialog__message--editing': editing === message.id,
+              },
+            ]"
+            :data-id="message.id"
             data-testid="dialog-message"
             :data-state="message.state ?? 'sent'"
             :data-own="own(message)"
+            @pointerdown="press.down($event, message)"
+            @pointermove="press.move"
+            @pointerup="press.end"
+            @pointercancel="press.end"
+            @click.capture="press.click"
+            @contextmenu="press.contextmenu"
           >
             <MessageImages v-if="message.images.length > 0" :dialog-id="dialogId" :images="message.images" />
-            <p v-if="message.text" class="dialog__text" dir="auto" data-testid="dialog-message-text">
+            <MessageEdit
+              v-if="editing === message.id"
+              :message="message"
+              :save="(value) => saveEdit(message.id, value)"
+              @close="closeEdit(message.id)"
+            />
+            <p v-else-if="message.text" class="dialog__text" dir="auto" data-testid="dialog-message-text">
               {{ message.text }}
             </p>
             <span class="dialog__meta">
@@ -369,12 +536,47 @@ const hasOlder = computed(() => cursor.value !== null)
                   {{ t('messages.dialog.resend') }}
                 </UiButton>
               </template>
-              <time v-else :datetime="message.sentAt">{{ timeFormat.format(new Date(message.sentAt)) }}</time>
+              <time v-else :datetime="message.sentAt">{{ timeOf(message.sentAt) }}</time>
+              <span
+                v-if="message.editedAt"
+                :title="t('messages.actions.editedAt', { time: timeOf(message.editedAt) })"
+                data-testid="dialog-message-edited"
+                >{{ t('messages.actions.edited') }}</span
+              >
+              <MessageMenu
+                v-if="editing !== message.id"
+                :message="message"
+                :own="own(message)"
+                :time="timeOf(message.sentAt)"
+                :sheet="sheetFor === message.id"
+                @update:sheet="sheetFor = $event ? message.id : null"
+                @select="act(message, $event)"
+              />
             </span>
           </li>
         </ol>
       </div>
       <div ref="end" aria-hidden="true" />
+      <UiModal
+        :open="confirming !== null"
+        :title="t('messages.actions.deleteConfirm')"
+        @update:open="confirming = null"
+      >
+        <p class="dialog__confirm">{{ t('messages.actions.deleteConfirmText') }}</p>
+        <template #footer>
+          <UiButton variant="secondary" data-autofocus @click="confirming = null">
+            {{ t('actions.cancel') }}
+          </UiButton>
+          <UiButton
+            variant="danger"
+            :loading="removing"
+            data-testid="message-delete-confirm"
+            @click="confirmRemove()"
+          >
+            {{ t('actions.delete') }}
+          </UiButton>
+        </template>
+      </UiModal>
 
       <p v-if="refusal" class="dialog__error" role="alert" data-testid="dialog-refused">
         {{ refusalText[refusal] }}
@@ -533,6 +735,20 @@ const hasOlder = computed(() => cursor.value !== null)
   background: var(--color-surface);
 }
 
+.dialog__message--editing {
+  align-self: stretch;
+  max-width: none;
+}
+
+/* A long press on a phone opens the message's menu, where «Скопировать текст» is, instead of selecting the text. */
+@media (max-width: 639px) {
+  .dialog__message:not(.dialog__message--editing) {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+.dialog__confirm,
 .dialog__text {
   margin: 0;
   overflow-wrap: anywhere;

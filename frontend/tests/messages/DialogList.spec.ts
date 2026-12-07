@@ -126,7 +126,7 @@ describe('dialog helpers', () => {
   it('name the peer, mark the own last message and keep each dialog once', () => {
     expect(peerName(boris)).toBe('Борис')
     expect(peerName({ peer: { ...gleb.peer, nickname: null } })).toBe('Пользователь')
-    expect(previewText({ ...boris, lastMessage: null })).toBe('')
+    expect(previewText({ ...boris, lastMessage: null })).toBe('Сообщений нет')
     const photo = (images: number, text = '') => ({ ...boris.lastMessage!, images, text })
     expect(previewText({ ...boris, lastMessage: photo(1) })).toBe('Фото')
     expect(previewText({ ...boris, lastMessage: photo(3) })).toBe('3 фото')

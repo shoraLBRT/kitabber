@@ -3,11 +3,17 @@
 // never waits on it, and again when the person signs in or out. A guest and a failed read show no counter.
 //
 // Live (E13-03, ADR-0203): the account's topic brings `messages.sent` — a new message, in any dialog — and every open
-// tab asks for the number again; `dialogs.read` — a dialog read in some tab — carries the new number; a tab that
+// tab asks for the number again, and `messages.deleted` (E13-05) — the deleted one may have been unread; `dialogs.read` — a dialog read in some tab — carries the new number; a tab that
 // reconnects after a break, whose events are lost, asks again too. A number set meanwhile (a dialog read while the
 // question was on its way) wins over the answer, which may predate the read.
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import { dialogReadType, dialogsApi, messageSentType, unreadMessagesOf } from '../api/messages'
+import {
+  dialogReadType,
+  dialogsApi,
+  messageDeletedType,
+  messageSentType,
+  unreadMessagesOf,
+} from '../api/messages'
 import type { RealtimeChannel } from '../realtime/channel'
 
 export const unreadMessagesKey = 'messages:unread'
@@ -40,7 +46,7 @@ export function useUnreadMessages() {
 }
 
 /**
- * Follows the changes of the unread messages in the own account's topic: `changed` on a new message and after every
+ * Follows the changes of the unread messages in the own account's topic: `changed` on a new or a deleted message and after every
  * reconnect, `read` with the new number when a dialog is read. Returns the stop.
  */
 export function followMessageChanges(
@@ -50,7 +56,7 @@ export function followMessageChanges(
 ): () => void {
   const offEvent = channel.on((event) => {
     if (!event.topic.startsWith('account:')) return
-    if (event.type === messageSentType) changed()
+    if (event.type === messageSentType || event.type === messageDeletedType) changed()
     const unread = (event.data as { unread?: unknown } | null)?.unread
     if (event.type === dialogReadType && typeof unread === 'number') read(unread)
   })

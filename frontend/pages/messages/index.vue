@@ -14,13 +14,14 @@ const account = useAccount()
 if (!account.value.signedIn) await navigateTo('/auth/sign-in?returnTo=/messages', { external: true })
 
 const api = dialogsApi()
+const channel = useRealtime()
 </script>
 
 <template>
   <section class="messages-page" aria-labelledby="messages-title" data-testid="messages-page">
     <h1 id="messages-title" class="messages-page__title">{{ t('nav.messages') }}</h1>
     <ClientOnly>
-      <DialogList :api="api" />
+      <DialogList :api="api" :channel="channel" />
     </ClientOnly>
   </section>
 </template>

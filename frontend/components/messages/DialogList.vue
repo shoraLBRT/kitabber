@@ -4,14 +4,17 @@
 // of the unread messages; a row with unread ones has the subtle background. The next page comes with «Показать ещё», by
 // the cursor of the page before. States: a skeleton of five rows, «Диалогов пока нет», a failure with «Повторить». The
 // calls come in as `api` (api/messages.ts), so the list is tested without a server. A row opens the dialog's screen
-// at /messages/{id} (E13-03).
-import { computed, onMounted, ref } from 'vue'
+// at /messages/{id} (E13-03). A message changed or deleted while the list is open (E13-05, ADR-0216) must not stay readable
+// in a row: the list shown is read again without the skeleton, also after a break of the channel.
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
 import {
   appendDialogs,
+  messageDeletedType,
+  messageEditedType,
   peerName,
   previewText,
   type DialogPage,
@@ -19,9 +22,13 @@ import {
   type DialogsApi,
 } from '../../api/messages'
 import { badgeText } from '../../api/notifications'
+import type { RealtimeChannel } from '../../realtime/channel'
 import { locale, t } from '../../i18n'
 
-const props = defineProps<{ api: DialogsApi }>()
+const props = withDefaults(
+  defineProps<{ api: DialogsApi; channel?: Pick<RealtimeChannel, 'on' | 'onReconnect'> | null }>(),
+  { channel: null },
+)
 
 const state = ref<'loading' | 'error' | 'ready'>('loading')
 const items = ref<DialogSummary[]>([])
@@ -70,7 +77,40 @@ async function loadMore() {
   cursor.value = page.nextCursor ?? null
 }
 
-onMounted(load)
+// Reads again as many rows as are shown; a failed read leaves them, and of two reads at once the later one counts.
+let refreshes = 0
+async function refresh() {
+  if (state.value !== 'ready') return
+  const turn = ++refreshes
+  let fresh: DialogSummary[] = []
+  let next: string | null = null
+  do {
+    const result = await props.api.load(next)
+    const page = result.status === 200 ? pageOf(result.body) : null
+    if (!page || turn !== refreshes) return
+    fresh = appendDialogs(fresh, page.items)
+    next = page.nextCursor ?? null
+  } while (next && fresh.length < items.value.length)
+  items.value = fresh
+  cursor.value = next
+}
+
+let stop: (() => void) | null = null
+onMounted(() => {
+  if (props.channel) {
+    const offEvent = props.channel.on((event) => {
+      if (!event.topic.startsWith('account:')) return
+      if (event.type === messageEditedType || event.type === messageDeletedType) void refresh()
+    })
+    const offReconnect = props.channel.onReconnect(() => void refresh())
+    stop = () => {
+      offEvent()
+      offReconnect()
+    }
+  }
+  void load()
+})
+onBeforeUnmount(() => stop?.())
 
 const hasMore = computed(() => cursor.value !== null)
 </script>

@@ -8,3 +8,10 @@ export function dialogIdOf(event: H3Event): string {
   if (!uuid.test(id)) throw createError({ statusCode: 404, message: 'No such dialog' })
   return id
 }
+
+/** The message of a /bff/dialogs/{id}/messages/{message} request (E13-05), under the same rule. */
+export function messageIdOf(event: H3Event): string {
+  const id = getRouterParam(event, 'message') ?? ''
+  if (!uuid.test(id)) throw createError({ statusCode: 404, message: 'No such message' })
+  return id
+}
