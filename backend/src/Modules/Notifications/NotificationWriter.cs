@@ -1,6 +1,8 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Platform.Modules.Notifications.Contracts;
+using Platform.Modules.Notifications.Push;
+using Platform.Modules.Notifications.Settings;
 
 namespace Platform.Modules.Notifications;
 
@@ -11,13 +13,16 @@ namespace Platform.Modules.Notifications;
 /// recipient already has a notification of the same action — a repeated event, even one with a new message id, adds
 /// nothing. Two events of the same action at the same moment meet the unique key; the bus retries the loser, which
 /// then finds the notification there.
+/// The recipient's settings decide the rest (E12-05, ADR-0212): what they turned off on the site is kept off the feed
+/// when push will deliver it — they take it by push and have a browser for it — and is not written otherwise.
 /// </summary>
 public sealed class NotificationWriter(
     NotificationsDbContext db,
     IEnumerable<INotificationSuppression> suppressions,
+    WebPushSettings push,
     TimeProvider time)
 {
-    /// <summary>Adds what is not left out and gives the accounts that got a new notification, each once.</summary>
+    /// <summary>Adds what is not left out and gives the accounts that got a new notification on the site, each once.</summary>
     public async Task<IReadOnlyList<Guid>> AddAsync(IReadOnlyList<NotificationDraft> drafts, CancellationToken ct) =>
         (await AddNotificationsAsync(drafts, ct)).Recipients;
 
@@ -30,7 +35,7 @@ public sealed class NotificationWriter(
     {
         ArgumentNullException.ThrowIfNull(context);
         var (recipients, ids) = await AddNotificationsAsync(drafts, context.CancellationToken);
-        if (recipients.Count > 0)
+        if (ids.Count > 0)
         {
             await context.Publish(new NotificationsArrived(recipients, ids), context.CancellationToken);
         }
@@ -42,8 +47,15 @@ public sealed class NotificationWriter(
         ArgumentNullException.ThrowIfNull(drafts);
         var added = new List<Guid>();
         var ids = new List<Guid>();
+        var choices = await NotificationChoices.ReadAsync(db, drafts.Select(d => d.RecipientAccountId), ct);
         foreach (var draft in drafts)
         {
+            var onSite = choices.IsOn(draft.RecipientAccountId, draft.Type, NotificationChannel.Site);
+            if (!onSite && !await PushedAsync(draft, choices, ct))
+            {
+                continue;
+            }
+
             if (await SuppressedAsync(draft, ct))
             {
                 continue;
@@ -73,10 +85,11 @@ public sealed class NotificationWriter(
                 ReasonNote = draft.ReasonNote,
                 Rule = draft.Rule,
                 Until = draft.Until,
+                OnSite = onSite,
                 SourceKey = draft.SourceKey,
                 CreatedAt = draft.OccurredAt,
             });
-            if (!added.Contains(draft.RecipientAccountId))
+            if (onSite && !added.Contains(draft.RecipientAccountId))
             {
                 added.Add(draft.RecipientAccountId);
             }
@@ -84,6 +97,12 @@ public sealed class NotificationWriter(
 
         return (added, ids);
     }
+
+    // Whether push delivers the draft: without a browser a notification off the site would be kept for no one.
+    private async Task<bool> PushedAsync(NotificationDraft draft, NotificationChoices choices, CancellationToken ct) =>
+        push.Enabled
+        && choices.IsOn(draft.RecipientAccountId, draft.Type, NotificationChannel.Push)
+        && await db.PushSubscriptions.AnyAsync(s => s.AccountId == draft.RecipientAccountId, ct);
 
     private async Task<bool> SuppressedAsync(NotificationDraft draft, CancellationToken ct)
     {

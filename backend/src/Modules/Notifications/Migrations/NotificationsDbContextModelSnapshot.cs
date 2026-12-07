@@ -271,6 +271,12 @@ namespace Platform.Modules.Notifications.Migrations
                         .HasColumnName("group_key")
                         .HasComputedColumnSql("CASE type WHEN 'Reaction' THEN 'reaction:' || coalesce(post_id::text, '') || ':' || coalesce(comment_id::text, '') WHEN 'Repost' THEN 'repost:' || coalesce(post_id::text, '') WHEN 'PostComment' THEN 'post_comment:' || coalesce(post_id::text, '') WHEN 'NewSubscriber' THEN 'new_subscriber:' || coalesce(blog_id::text, '') ELSE id::text END", true);
 
+                    b.Property<bool>("OnSite")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("on_site");
+
                     b.Property<Guid?>("PostId")
                         .HasColumnType("uuid")
                         .HasColumnName("post_id");
@@ -387,6 +393,36 @@ namespace Platform.Modules.Notifications.Migrations
                         .HasDatabaseName("ix_push_subscriptions_endpoint");
 
                     b.ToTable("push_subscriptions", "notifications");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Notifications.Settings.NotificationChoice", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Event")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("event");
+
+                    b.Property<string>("Channel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("channel");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("AccountId", "Event", "Channel")
+                        .HasName("pk_channel_choices");
+
+                    b.ToTable("channel_choices", "notifications");
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage", b =>

@@ -831,6 +831,46 @@ async function pushRoute(request, response, url) {
   return send(response, 204)
 }
 
+// The matrix «событие × канал» (E12-05, ADR-0212): GET and PUT /api/v1/notifications/me/settings, one checkbox at a
+// time, kept per client address with the API's defaults; push delivers, mail does not yet.
+const notificationDefaults = {
+  comment_replies: { site: true, push: true, mail: true },
+  post_comments: { site: true, push: true, mail: false },
+  post_replies: { site: true, push: true, mail: true },
+  mentions: { site: true, push: true, mail: true },
+  subscription_posts: { site: true, push: true, mail: false },
+  reactions: { site: true, push: false, mail: false },
+  reposts: { site: true, push: false, mail: false },
+  subscribers: { site: true, push: false, mail: false },
+  topics: { site: true, push: true, mail: true },
+  moderation: { site: true, push: true, mail: true },
+}
+const requiredOnSite = ['topics', 'moderation']
+const notificationChoices = new Map() // client address -> { 'event:channel': enabled }
+
+async function notificationSettingsRoute(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const chosen = notificationChoices.get(clientOf(request)) ?? {}
+  if (request.method === 'PUT') {
+    const { event, channel, enabled } = JSON.parse((await readBody(request)) || '{}')
+    const known = notificationDefaults[event]?.[channel] !== undefined && typeof enabled === 'boolean'
+    if (!known || (!enabled && channel === 'site' && requiredOnSite.includes(event)))
+      return send(response, 400, { status: 400, code: 'validation_failed', errors: { enabled: ['invalid'] } })
+    chosen[`${event}:${channel}`] = enabled
+    notificationChoices.set(clientOf(request), chosen)
+  }
+  return send(response, 200, {
+    channels: ['site', 'push'],
+    events: Object.entries(notificationDefaults).map(([event, defaults]) => ({
+      event,
+      site: chosen[`${event}:site`] ?? defaults.site,
+      push: chosen[`${event}:push`] ?? defaults.push,
+      mail: chosen[`${event}:mail`] ?? defaults.mail,
+      required: requiredOnSite.includes(event) ? ['site'] : [],
+    })),
+  })
+}
+
 // The suggestions of the header's search (E14-02, ADR-0097): GET /api/v1/search/suggestions?q=. Blogs and topics of
 // `blogs` whose name or nickname has every word of the query, and the posts below by their title, ignoring case; a
 // blank or too long query is the API's 400.
@@ -4664,6 +4704,8 @@ createServer(async (request, response) => {
     return send(response, 200, { flags: { ...defaultFeatureFlags, ...featureFlags.get(clientOf(request)) } })
   if (url.pathname === '/api/v1/reactions/set' && request.method === 'GET')
     return send(response, 200, reactionSet)
+  if (url.pathname === '/api/v1/notifications/me/settings' && ['GET', 'PUT'].includes(request.method))
+    return notificationSettingsRoute(request, response)
   if (url.pathname === '/api/v1/preferences/me' && request.method === 'GET')
     return ownPreferences(request, response)
   if (url.pathname === '/api/v1/preferences/me/general' && request.method === 'PUT')

@@ -9848,6 +9848,86 @@
         }
       }
     },
+    "/api/v1/notifications/me/settings": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Which events reach the signed-in account through which channel",
+        "operationId": "GetOwnNotificationSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Turns one event on or off in one channel for the signed-in account",
+        "operationId": "PutOwnNotificationChoice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChoiceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/gifs/status": {
       "get": {
         "tags": [
@@ -17956,6 +18036,64 @@
           }
         }
       },
+      "NotificationChoiceInput": {
+        "required": [
+          "event",
+          "channel",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "event": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "NotificationEventSettingsView": {
+        "required": [
+          "event",
+          "site",
+          "push",
+          "mail",
+          "required"
+        ],
+        "type": "object",
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "site": {
+            "type": "boolean"
+          },
+          "push": {
+            "type": "boolean"
+          },
+          "mail": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "NotificationModerationView": {
         "required": [
           "sanction",
@@ -17991,6 +18129,27 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "NotificationSettingsView": {
+        "required": [
+          "channels",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationEventSettingsView"
+            }
           }
         }
       },

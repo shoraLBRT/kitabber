@@ -67,6 +67,7 @@ const screens: Screen[] = [
   { name: 'настройки аккаунта', path: '/settings/account', shows: 'password-change' },
   { name: 'настройки блога', path: '/settings/blog', shows: 'avatar-file' },
   { name: 'настройки лент', path: '/settings/feeds', shows: 'feed-settings' },
+  { name: 'настройки уведомлений', path: '/settings/notifications', shows: 'notification-settings' },
   { name: 'настройки приватности', path: '/settings/privacy', shows: 'profile-privacy' },
 ]
 

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Platform.Http;
 using Platform.Messaging;
 using Platform.Modules.Notifications.Push;
+using Platform.Modules.Notifications.Settings;
 using Platform.Persistence;
 using Platform.Realtime;
 
@@ -14,7 +15,8 @@ namespace Platform.Modules.Notifications;
 /// The Notifications module in the workers host (ADR-0092): its consumers turn the events of Comments, Reactions and
 /// Blogs into notifications and keep them in the schema <c>notifications</c>. In the API host it gives the feed and the
 /// counter of the unread ones (E12-02, ADR-0093) and tells the reader's open pages that it changed (E12-04, ADR-0123);
-/// browser push goes to the browsers the person subscribed (E12-06, ADR-0200); the delivery by mail comes with E12-07.
+/// browser push goes to the browsers the person subscribed (E12-06, ADR-0200); the person
+/// chooses the events of each channel (E12-05, ADR-0212); the delivery by mail comes with E12-07.
 /// </summary>
 public static class NotificationsModule
 {
@@ -29,6 +31,7 @@ public static class NotificationsModule
             builder.Configuration.GetConnectionString(ConnectionStringName)!);
         builder.Services.AddApiEndpoints<NotificationEndpoints>();
         builder.Services.AddApiEndpoints<PushEndpoints>();
+        builder.Services.AddApiEndpoints<NotificationSettingsEndpoints>();
         builder.Services.AddSingleton(WebPushSettings.Read(builder.Configuration));
         return builder;
     }

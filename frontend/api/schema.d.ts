@@ -2581,6 +2581,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/me/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which events reach the signed-in account through which channel */
+        get: operations["GetOwnNotificationSettings"];
+        /** Turns one event on or off in one channel for the signed-in account */
+        put: operations["PutOwnNotificationChoice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/gifs/status": {
         parameters: {
             query?: never;
@@ -4399,6 +4417,18 @@ export interface components {
             nickname: null | string;
             avatarSources: components["schemas"]["ImageSource"][];
         };
+        NotificationChoiceInput: {
+            event: null | string;
+            channel: null | string;
+            enabled: null | boolean;
+        };
+        NotificationEventSettingsView: {
+            event: string;
+            site: boolean;
+            push: boolean;
+            mail: boolean;
+            required: string[];
+        };
         NotificationModerationView: {
             sanction: string;
             reason: null | string;
@@ -4406,6 +4436,10 @@ export interface components {
             /** Format: date-time */
             until?: null | string;
             rule?: null | string;
+        };
+        NotificationSettingsView: {
+            channels: string[];
+            events: components["schemas"]["NotificationEventSettingsView"][];
         };
         NotificationView: {
             /** Format: uuid */
@@ -12934,6 +12968,77 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetOwnNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PutOwnNotificationChoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChoiceInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsView"];
+                };
             };
             /** @description Bad Request */
             400: {
