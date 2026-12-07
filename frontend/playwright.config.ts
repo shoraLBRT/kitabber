@@ -79,6 +79,7 @@ export default defineConfig({
         NUXT_SESSION_PASSWORD: randomBytes(32).toString('base64url'),
         NUXT_API_BASE: `http://127.0.0.1:${apiPort}`,
         NUXT_PUBLIC_API_BASE: `http://127.0.0.1:${apiPort}`,
+        NUXT_PUBLIC_SITE_URL: `http://127.0.0.1:${port}`,
       },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,

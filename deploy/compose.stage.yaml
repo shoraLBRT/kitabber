@@ -107,6 +107,8 @@ services:
     environment:
       # Server rendering calls the API inside the network; the browser calls it on the same origin (plugins/api.ts).
       NUXT_API_BASE: http://api:8080
+      # The one address of the site in canonical links, the sitemap and RSS (ADR-0208).
+      NUXT_PUBLIC_SITE_URL: ${SITE_URL:?set in the env file}
       # Sign-in through the provider at the site's own address (E18-02); the session cookies are sealed with this key.
       NUXT_OIDC_ISSUER: ${SITE_URL:?set in the env file}/
       NUXT_OIDC_REDIRECT_URI: ${SITE_URL:?set in the env file}/auth/callback

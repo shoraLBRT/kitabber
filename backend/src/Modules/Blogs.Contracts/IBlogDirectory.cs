@@ -74,6 +74,12 @@ public sealed record BlogCard(
     string? Nickname,
     IReadOnlyList<ImageSource> AvatarSources);
 
+/// <summary>What the public address of a blog's page is built from (E17-02, ADR-0208); the site builds it.</summary>
+/// <param name="Id">The blog's identifier: the address of a blog without a nickname.</param>
+/// <param name="Type"><c>personal</c> (<c>/u/&lt;nickname&gt;</c>) or <c>topic</c> (<c>/&lt;nickname&gt;</c>).</param>
+/// <param name="Nickname">The short address without <c>@</c>; <c>null</c> until the owner sets it.</param>
+public sealed record BlogAddress(Guid Id, string Type, string? Nickname);
+
 /// <summary>
 /// The blogs other modules may ask about (ADR-0029): the Blogs module implements it over its own tables, so the
 /// caller never reads the schema <c>blogs</c>.
@@ -95,6 +101,15 @@ public interface IBlogDirectory
         IReadOnlyCollection<Guid> blogIds,
         IReadOnlyCollection<Guid> ownerAccountIds,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The addresses of those of <paramref name="blogIds"/> under which a guest finds posts (E17-02, ADR-0208), by id, read
+    /// at once for a part of the sitemap: without the blogs of frozen and erased accounts (ADR-0180) and the topics the
+    /// administration hid (ADR-0176). A hidden profile is among them: its posts may be shown to everyone (ADR-0128).
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, BlogAddress>> OpenAddressesAsync(
+        IReadOnlyCollection<Guid> blogIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, BlogAddress>>(new Dictionary<Guid, BlogAddress>());
 
     /// <summary>
     /// The personal blogs whose nickname starts with <paramref name="query"/> (an <c>@</c> before it is ignored) or whose

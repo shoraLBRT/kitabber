@@ -1226,6 +1226,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sitemap/blogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many parts the sitemap of blogs and topics has */
+        get: operations["GetBlogSitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sitemap/blogs/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The blogs and topics of one part of the sitemap, only those open to guests and search engines */
+        get: operations["GetBlogSitemapPart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/blogs/{id}/subscribers": {
         parameters: {
             query?: never;
@@ -1566,6 +1600,40 @@ export interface paths {
         };
         /** The published posts of one blog or topic, newest first, page by page with a cursor */
         get: operations["GetBlogFeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sitemap/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The parts of the sitemap of posts, oldest first */
+        get: operations["GetPostSitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sitemap/posts/{month}/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The posts of one part of the sitemap, only those open to guests and search engines */
+        get: operations["GetPostSitemapPart"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3668,6 +3736,12 @@ export interface components {
             type: string;
             text: string;
         };
+        BlogAddress: {
+            /** Format: uuid */
+            id: string;
+            type: string;
+            nickname: null | string;
+        };
         BlogCommentSettings: {
             comments: string;
         };
@@ -3689,6 +3763,10 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             editedAt: null | string;
+        };
+        BlogSitemapView: {
+            /** Format: int32 */
+            parts: number;
         };
         BookmarkedCommentView: {
             /** Format: uuid */
@@ -4511,6 +4589,13 @@ export interface components {
             /** Format: int32 */
             total: number;
         };
+        PostSitemapPart: {
+            month: string;
+            /** Format: int32 */
+            number: number;
+            /** Format: date-time */
+            modifiedAt: string;
+        };
         PostSourceView: {
             channel: string;
             message: string;
@@ -4904,6 +4989,14 @@ export interface components {
             title: string;
             /** Format: date-time */
             since: null | string;
+        };
+        SitemapPostView: {
+            /** Format: uuid */
+            id: string;
+            slug: null | string;
+            blog: components["schemas"]["BlogAddress"];
+            /** Format: date-time */
+            modifiedAt: string;
         };
         SpamListActionRequest: {
             action: null | string;
@@ -8578,6 +8671,57 @@ export interface operations {
             };
         };
     };
+    GetBlogSitemap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogSitemapView"];
+                };
+            };
+        };
+    };
+    GetBlogSitemapPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogAddress"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetBlogSubscribers: {
         parameters: {
             query?: {
@@ -9795,6 +9939,58 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPostSitemap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostSitemapPart"][];
+                };
+            };
+        };
+    };
+    GetPostSitemapPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SitemapPostView"][];
                 };
             };
             /** @description Not Found */

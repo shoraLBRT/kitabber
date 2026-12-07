@@ -531,6 +531,7 @@ export default {
     postDescription: 'Пост в блоге «{blog}»',
     blogDescription: 'Посты и комментарии блога «{blog}»',
     topicDescription: 'Посты и обсуждения темы «{blog}»',
+    repost: 'Репост: {title}',
   },
   post: {
     post: 'Пост',

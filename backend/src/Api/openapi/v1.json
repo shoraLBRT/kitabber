@@ -4251,6 +4251,72 @@
         }
       }
     },
+    "/api/v1/sitemap/blogs": {
+      "get": {
+        "tags": [
+          "Sitemap"
+        ],
+        "summary": "How many parts the sitemap of blogs and topics has",
+        "operationId": "GetBlogSitemap",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogSitemapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sitemap/blogs/{number}": {
+      "get": {
+        "tags": [
+          "Sitemap"
+        ],
+        "summary": "The blogs and topics of one part of the sitemap, only those open to guests and search engines",
+        "operationId": "GetBlogSitemapPart",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BlogAddress"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/blogs/{id}/subscribers": {
       "get": {
         "tags": [
@@ -5882,6 +5948,83 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sitemap/posts": {
+      "get": {
+        "tags": [
+          "Sitemap"
+        ],
+        "summary": "The parts of the sitemap of posts, oldest first",
+        "operationId": "GetPostSitemap",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PostSitemapPart"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sitemap/posts/{month}/{number}": {
+      "get": {
+        "tags": [
+          "Sitemap"
+        ],
+        "summary": "The posts of one part of the sitemap, only those open to guests and search engines",
+        "operationId": "GetPostSitemapPart",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SitemapPostView"
+                  }
                 }
               }
             }
@@ -15087,6 +15230,29 @@
           }
         }
       },
+      "BlogAddress": {
+        "required": [
+          "id",
+          "type",
+          "nickname"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "BlogCommentSettings": {
         "required": [
           "comments"
@@ -15171,6 +15337,18 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "BlogSitemapView": {
+        "required": [
+          "parts"
+        ],
+        "type": "object",
+        "properties": {
+          "parts": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -18540,6 +18718,27 @@
           }
         }
       },
+      "PostSitemapPart": {
+        "required": [
+          "month",
+          "number",
+          "modifiedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "modifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PostSourceView": {
         "required": [
           "channel",
@@ -19990,6 +20189,34 @@
           }
         }
       },
+      "SitemapPostView": {
+        "required": [
+          "id",
+          "slug",
+          "blog",
+          "modifiedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "blog": {
+            "$ref": "#/components/schemas/BlogAddress"
+          },
+          "modifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "SpamListActionRequest": {
         "required": [
           "action"
@@ -20985,6 +21212,9 @@
     },
     {
       "name": "Subscriptions"
+    },
+    {
+      "name": "Sitemap"
     },
     {
       "name": "Posts"

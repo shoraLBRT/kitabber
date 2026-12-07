@@ -189,7 +189,7 @@ function onUpdated(post: Post) {
 const shared = computed(() =>
   state.value.status === 'found' && state.value.post.status === 'published' ? state.value : null,
 )
-const origin = useRequestURL().origin
+const origin = useSiteOrigin()
 const meta = computed(() => (shared.value ? postMeta(shared.value, origin) : null))
 
 const stateTitles: Partial<Record<PostLookup['status'] | 'loading', string>> = {
