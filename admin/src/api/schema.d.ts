@@ -1714,6 +1714,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rating/blogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The top of personal blogs for a period (month, week) with the change of place, page by page
+         * @description `period` is `month` (30 days, the default) or `week`, counted back from now. `previousPlace` is the place in the period of the same length before it.
+         */
+        get: operations["GetBlogRating"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feeds/my": {
         parameters: {
             query?: never;
@@ -3877,6 +3897,10 @@ export interface components {
             items: components["schemas"]["PollVoterCard"][];
             nextCursor: null | string;
         };
+        CursorPageOfRatedBlogView: {
+            items: components["schemas"]["RatedBlogView"][];
+            nextCursor: null | string;
+        };
         CursorPageOfReactorCard: {
             items: components["schemas"]["ReactorCard"][];
             nextCursor: null | string;
@@ -4674,6 +4698,24 @@ export interface components {
         };
         PutReactionRequest: {
             kind: null | string;
+        };
+        RatedBlogView: {
+            /** Format: int32 */
+            place: number;
+            /** Format: int32 */
+            previousPlace: null | number;
+            /** Format: int64 */
+            rating: number;
+            /** Format: int32 */
+            posts: number;
+            /** Format: uuid */
+            id: string;
+            type: string;
+            name: null | string;
+            nickname: null | string;
+            avatarSources: components["schemas"]["ImageSource"][];
+            subscribed: boolean;
+            own: boolean;
         };
         ReactionCountView: {
             kind: string;
@@ -10068,6 +10110,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CursorPageOfFeedPostView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetBlogRating: {
+        parameters: {
+            query?: {
+                period?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfRatedBlogView"];
                 };
             };
             /** @description Bad Request */

@@ -78,6 +78,10 @@ Chromium) — в `e2e/` и `playwright.config.ts` каждого пакета; �
 и число комментариев через `Comments.Contracts.ICommentDirectory`, а просмотры — из своей таблицы, и пишет счета в
 `posts.post_hotness`; лента `GET /api/v1/feeds/popular` читает их оттуда. Коэффициенты — настройки `Posts:Hotness:*`.
 
+Рейтинг блогов (E14-04, ADR-0206): служба `BlogRatingService` в воркерах при старте и раз в 10 минут запускает
+`BlogRatingCalculator` модуля Posts. Он складывает рейтинги постов из `posts.post_hotness` по авторам, исключения берёт у
+`Blogs.Contracts.IBlogRatingRules` и заменяет места в `posts.blog_ratings`; их отдаёт `GET /api/v1/rating/blogs`.
+
 Карма (E10-06, ADR-0185): фоновая служба `KarmaService` в API раз в минуту запускает `KarmaCalculator` модуля Reactions
 под advisory-блокировкой PostgreSQL. Он суммирует `reactions.ratings` по автору цели в `reactions.karma`; авторов
 рейтингов, сохранённых до кармы, спрашивает у Posts и Comments через `IPostDirectory.AuthorsAsync` и

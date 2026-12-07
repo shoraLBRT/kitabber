@@ -6327,6 +6327,62 @@
         }
       }
     },
+    "/api/v1/rating/blogs": {
+      "get": {
+        "tags": [
+          "Rating"
+        ],
+        "summary": "The top of personal blogs for a period (month, week) with the change of place, page by page",
+        "description": "`period` is `month` (30 days, the default) or `week`, counted back from now. `previousPlace` is the place in the period of the same length before it.",
+        "operationId": "GetBlogRating",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPageOfRatedBlogView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/feeds/my": {
       "get": {
         "tags": [
@@ -15993,6 +16049,27 @@
           }
         }
       },
+      "CursorPageOfRatedBlogView": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RatedBlogView"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CursorPageOfReactorCard": {
         "required": [
           "items",
@@ -19130,6 +19207,74 @@
           }
         }
       },
+      "RatedBlogView": {
+        "required": [
+          "place",
+          "previousPlace",
+          "rating",
+          "posts",
+          "id",
+          "type",
+          "name",
+          "nickname",
+          "avatarSources",
+          "subscribed",
+          "own"
+        ],
+        "type": "object",
+        "properties": {
+          "place": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "previousPlace": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "posts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nickname": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "avatarSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSource"
+            }
+          },
+          "subscribed": {
+            "type": "boolean"
+          },
+          "own": {
+            "type": "boolean"
+          }
+        }
+      },
       "ReactionCountView": {
         "required": [
           "kind",
@@ -20838,6 +20983,9 @@
     },
     {
       "name": "Views"
+    },
+    {
+      "name": "Rating"
     },
     {
       "name": "Polls"

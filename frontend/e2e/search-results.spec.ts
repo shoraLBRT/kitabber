@@ -142,7 +142,7 @@ test.describe('результаты поиска', () => {
     await press(page.getByTestId('rating-search-cancel'))
     await page.waitForURL((url) => url.pathname === '/rating' && !url.searchParams.has('q'))
     await expect(page.getByTestId('search-results')).toHaveCount(0)
-    await expect(page.getByTestId('rating-search')).toContainText('Введите запрос')
+    await expect(page.getByTestId('blog-rating')).toBeVisible()
   })
 
   test('новый запрос в поле страницы ищет снова', async ({ page }) => {

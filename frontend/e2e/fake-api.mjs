@@ -904,6 +904,38 @@ function searchMatcher(query) {
   return (...texts) => words.every((w) => texts.some((text) => text?.toLowerCase().includes(w)))
 }
 
+// The top of blogs (E14-04, ADR-0206): GET /api/v1/rating/blogs?period=&cursor=, 20 a page. For the month Борис rose
+// from the 3rd place, Анна fell from the 1st, «Читатель 3» kept the 3rd and the rest are new, 23 blogs in all; for the
+// week Анна is first and new, Борис second as before.
+function blogRating(request, response, url) {
+  const period = url.searchParams.get('period') ?? 'month'
+  if (period !== 'month' && period !== 'week') return searchProblem(response, 'period')
+  const reader = subject(request)
+  const row = (place, previousPlace, rating, blog) => ({
+    place,
+    previousPlace,
+    rating,
+    posts: 2,
+    id: blog.id,
+    type: 'personal',
+    name: blog.name,
+    nickname: blog.nickname,
+    avatarSources: [],
+    subscribed: blog.owner ? subscriptionFields(blog, request).subscribed : false,
+    own: Boolean(reader) && blog.owner === reader,
+  })
+  const [anna, boris] = ['anna', 'boris'].map((nickname) => blogs.find((b) => b.nickname === nickname))
+  if (period === 'week') return sendListPage(response, url, [row(1, null, 12, anna), row(2, 2, 7, boris)])
+  const readers = Array.from({ length: 21 }, (_, n) =>
+    row(n + 3, n === 0 ? 3 : null, 100 - n, {
+      id: `0195f3a0-0000-7000-8000-${String(900000000000 + n + 3)}`,
+      name: `Читатель ${n + 3}`,
+      nickname: `reader${n + 3}`,
+    }),
+  )
+  return sendListPage(response, url, [row(1, 3, 1250, boris), row(2, 1, 340, anna), ...readers])
+}
+
 function searchResultBlogs(request, response, url) {
   const query = searchQueryOf(url)
   const kind = url.searchParams.get('kind')
@@ -4490,6 +4522,8 @@ createServer(async (request, response) => {
     return hiddenRoute(request, response, url)
   if (url.pathname === '/api/v1/search/suggestions' && request.method === 'GET')
     return searchSuggestions(response, url)
+  if (url.pathname === '/api/v1/rating/blogs' && request.method === 'GET')
+    return blogRating(request, response, url)
   if (url.pathname === '/api/v1/search/blogs' && request.method === 'GET')
     return searchResultBlogs(request, response, url)
   if (url.pathname === '/api/v1/tags/suggestions' && request.method === 'GET')

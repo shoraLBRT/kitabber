@@ -1,14 +1,16 @@
 <script setup lang="ts">
-// The section «Рейтинг» at /rating (FR-SEARCH, docs/ui/README.md). For now it holds the search results (E14-03,
-// ADR-0124): the query in the address (?q=, where Enter in the header's search leads) and the filters of «Посты»
+// The section «Рейтинг» at /rating (FR-SEARCH, docs/ui/README.md). Without a query it shows the top of blogs (E14-04,
+// ADR-0206) for the period in the address (?period=week; a month by default). With one it shows the search results
+// (E14-03, ADR-0124): the query in the address (?q=, where Enter in the header's search leads) and the filters of «Посты»
 // (?titles=1, ?period=, ?order=), so a search can be shared and survives a reload. The field with «Отмена» searches
 // again on Enter; «Отмена» leaves the search. The blocks «Блоги», «Темы» and «Посты» are read at once through the
 // site's own server (they depend on the reader's subscriptions and black list), each block's «Показать ещё» reads that
-// block's next page, and a change of the filters reads «Посты» again. The top of blogs, the topics and the recommended
-// posts of the section come with E14-04…E14-06.
+// block's next page, and a change of the filters reads «Посты» again. The topics and the recommended posts of the
+// section come with E14-05 and E14-06.
 import { computed, onMounted, ref, watch, type Ref } from 'vue'
 import SearchResults, { type FoundBlock, type SearchBlock } from '~/components/search/SearchResults.vue'
-import UiState from '~/components/ui/UiState.vue'
+import BlogRatingSection from '~/components/rating/BlogRatingSection.vue'
+import { ratingPeriodOf } from '~/api/blog-rating'
 import {
   appendFound,
   filtersOf,
@@ -29,13 +31,15 @@ const api = searchResultsApi()
 
 const query = computed(() => (typeof route.query.q === 'string' ? normalizeQuery(route.query.q) : ''))
 const filters = computed(() => filtersOf(route.query))
+const ratingPeriod = computed(() => ratingPeriodOf(route.query.period))
+const heading = computed(() => (query.value ? t('searchResults.title') : t('nav.rating')))
 const field = ref(query.value)
 watch(query, (value) => {
   field.value = value
 })
 
 useHead(() => ({
-  title: query.value ? `${t('searchResults.title')}: ${query.value}` : t('searchResults.title'),
+  title: query.value ? `${heading.value}: ${query.value}` : heading.value,
 }))
 
 function block<T>(): FoundBlock<T> {
@@ -145,7 +149,7 @@ const { busy, toggle } = useRowSubscriptions(mark, (id) => `subscribe-search:${i
 
 <template>
   <section class="rating-search" aria-labelledby="rating-search-title" data-testid="rating-search">
-    <h1 id="rating-search-title" class="visually-hidden">{{ t('searchResults.title') }}</h1>
+    <h1 id="rating-search-title" class="visually-hidden">{{ heading }}</h1>
     <form class="rating-search__form" role="search" @submit.prevent="search()">
       <input
         v-model="field"
@@ -182,7 +186,7 @@ const { busy, toggle } = useRowSubscriptions(mark, (id) => `subscribe-search:${i
       @toggle="toggle"
       @filters="changeFilters"
     />
-    <UiState v-else>{{ t('searchResults.prompt') }}</UiState>
+    <BlogRatingSection v-else :period="ratingPeriod" />
   </section>
 </template>
 
