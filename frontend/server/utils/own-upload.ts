@@ -6,7 +6,12 @@ import type { MediaUpload } from '~/api/media'
 import { childTraceparent, newTraceContext } from '~/api/trace'
 import { forwardUpload } from './upload-stream'
 
-export async function forwardOwnUpload(event: H3Event, maxBytes: number): Promise<MediaUpload> {
+/** The upload goes to POST /media; with `forMessage`, to POST /media/private, for a private message (ADR-0215). */
+export async function forwardOwnUpload(
+  event: H3Event,
+  maxBytes: number,
+  forMessage = false,
+): Promise<MediaUpload> {
   setResponseHeader(event, 'cache-control', 'no-store')
   const headers = ownApiHeaders(event)
   const contentLength = getRequestHeader(event, 'content-length')
@@ -14,7 +19,7 @@ export async function forwardOwnUpload(event: H3Event, maxBytes: number): Promis
     Number(contentLength ?? 0) > maxBytes
       ? ({ status: 'too-large' } as const)
       : await forwardUpload({
-          url: `${useRuntimeConfig().apiBase}/api/v1/media`,
+          url: `${useRuntimeConfig().apiBase}/api/v1/media${forMessage ? '/private' : ''}`,
           headers: { ...headers, traceparent: childTraceparent(newTraceContext()) },
           contentType: multipartType(event),
           contentLength,

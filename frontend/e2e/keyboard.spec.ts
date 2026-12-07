@@ -281,7 +281,7 @@ test('сообщение уходит по Enter, фокус остаётся в
   const field = page.getByTestId('dialog-composer').getByRole('textbox')
   await tabTo(page, field)
   await page.keyboard.type('Привет с клавиатуры')
-  await tabTo(page, page.getByTestId('dialog-composer').getByRole('button'))
+  await tabTo(page, page.getByTestId('dialog-composer').getByRole('button', { name: 'Отправить' }))
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('dialog-message-text').last()).toHaveText('Привет с клавиатуры')
   await expect(field).toBeFocused()

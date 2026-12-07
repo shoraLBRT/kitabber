@@ -9,16 +9,19 @@
 // server error) it is sent again with the same key, and the API keeps it once. When every try failed it stays as «Не
 // отправлено» with «Отправить ещё раз», which sends it again with the same key. A message the recipient does not let in
 // (E13-08, ADR-0204: they blocked the person or narrowed who may write) is not retried: it stays «Не отправлено» with no
-// button, and a notice above the field says why. States: a skeleton while loading,
+// button, and a notice above the field says why. Up to four pictures go with a message, or without any text (E13-04,
+// ADR-0215): each is uploaded as soon as it is picked and waits under the field with «Убрать фото». States: a skeleton while loading,
 // «Сообщений пока нет», a failure with «Повторить», a dialog that is not the person's. The calls and the channel come
 // in as props, so the screen is tested without a server.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import MessageImages from './MessageImages.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
 import {
   dialogReadType,
+  maxMessageImages,
   mergeMessages,
   messageMaxLength,
   messageSentType,
@@ -27,6 +30,7 @@ import {
   sendRefusal,
   sendWithRetry,
   unreadMessagesOf,
+  type ChatImage,
   type ChatMessage,
   type DialogApi,
   type DialogInfo,
@@ -35,6 +39,8 @@ import {
   type SendRefusal,
 } from '../../api/messages'
 import type { RealtimeChannel } from '../../realtime/channel'
+import { uploadMessage } from '../../utils/comment-attachments'
+import { keepFocus } from '../../utils/focus'
 import { locale, t } from '../../i18n'
 
 const props = withDefaults(
@@ -66,7 +72,66 @@ const refusalText: Record<SendRefusal, string> = {
 const tooLong = computed(() => text.value.trim().length > messageMaxLength)
 const end = ref<HTMLElement | null>(null)
 const field = ref<HTMLTextAreaElement | null>(null)
+const form = ref<HTMLFormElement | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
 const fieldId = `dialog-text-${props.dialogId}`
+
+/** A picked picture: being uploaded, uploaded (`image`), or failed with the reason. */
+interface Draft {
+  key: number
+  local: string
+  status: 'uploading' | 'ready' | 'error'
+  image?: ChatImage
+  message?: string
+}
+
+const drafts = ref<Draft[]>([])
+const ready = computed(() => drafts.value.flatMap((draft) => (draft.image ? [draft.image] : [])))
+const full = computed(() => drafts.value.length >= maxMessageImages)
+const sendable = computed(
+  () =>
+    (text.value.trim() !== '' || ready.value.length > 0) &&
+    !tooLong.value &&
+    !drafts.value.some((draft) => draft.status === 'uploading'),
+)
+let picked = 0
+// The object URLs of the picked files: the bubble of a message being sent shows them, so they live as long as the screen.
+const objectUrls: string[] = []
+
+async function attach(file: File) {
+  const local = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : ''
+  if (local) objectUrls.push(local)
+  const key = ++picked
+  drafts.value = [...drafts.value, { key, local, status: 'uploading' }]
+  const outcome = await props.api.upload(file)
+  const done: Partial<Draft> =
+    outcome.status === 'uploaded'
+      ? {
+          status: 'ready',
+          image: {
+            id: outcome.media.id,
+            width: outcome.media.width ?? 1,
+            height: outcome.media.height ?? 1,
+            available: true,
+            preview: outcome.media.preview,
+            local: local || undefined,
+          },
+        }
+      : { status: 'error', message: uploadMessage('image', outcome.status) }
+  drafts.value = drafts.value.map((draft) => (draft.key === key ? { ...draft, ...done } : draft))
+}
+
+function onPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = [...(input.files ?? [])]
+  input.value = ''
+  for (const file of files.slice(0, maxMessageImages - drafts.value.length)) void attach(file)
+}
+
+function detach(draft: Draft) {
+  drafts.value = drafts.value.filter((item) => item.key !== draft.key)
+  void keepFocus(form.value, '.dialog__attach')
+}
 
 const timeFormat = new Intl.DateTimeFormat(locale, {
   day: 'numeric',
@@ -160,7 +225,11 @@ async function receive(message: DirectMessage) {
 
 async function deliver(pending: ChatMessage) {
   const key = pending.clientId!
-  const result = await sendWithRetry(() => props.api.send(props.dialogId, pending.text, key), props.wait)
+  const images = pending.images.map((image) => image.id)
+  const result = await sendWithRetry(
+    () => props.api.send(props.dialogId, pending.text, key, images),
+    props.wait,
+  )
   if (result.status === 200 || result.status === 201) {
     refusal.value = null
     messages.value = mergeMessages(messages.value, [result.body as DirectMessage])
@@ -175,10 +244,11 @@ async function deliver(pending: ChatMessage) {
 
 async function submit() {
   const value = text.value.trim()
-  if (value === '' || tooLong.value) return
-  const pending = pendingMessage(props.dialogId, value, props.newKey(), new Date())
+  if (!sendable.value) return
+  const pending = pendingMessage(props.dialogId, value, props.newKey(), new Date(), ready.value)
   messages.value = [...messages.value, pending]
   text.value = ''
+  drafts.value = []
   // «Отправить» is disabled over the empty field; the person goes on writing.
   field.value?.focus()
   await toEnd()
@@ -218,7 +288,10 @@ onMounted(() => {
   }
   void load()
 })
-onBeforeUnmount(() => stop?.())
+onBeforeUnmount(() => {
+  stop?.()
+  for (const url of objectUrls) URL.revokeObjectURL(url)
+})
 
 const name = computed(() => (dialog.value ? peerName(dialog.value) : ''))
 const hasOlder = computed(() => cursor.value !== null)
@@ -281,7 +354,10 @@ const hasOlder = computed(() => cursor.value !== null)
             :data-state="message.state ?? 'sent'"
             :data-own="own(message)"
           >
-            <p class="dialog__text" dir="auto" data-testid="dialog-message-text">{{ message.text }}</p>
+            <MessageImages v-if="message.images.length > 0" :dialog-id="dialogId" :images="message.images" />
+            <p v-if="message.text" class="dialog__text" dir="auto" data-testid="dialog-message-text">
+              {{ message.text }}
+            </p>
             <span class="dialog__meta">
               <template v-if="message.state === 'sending'">{{ t('messages.dialog.sending') }}</template>
               <span v-else-if="message.state === 'refused'" class="dialog__failed">
@@ -303,7 +379,7 @@ const hasOlder = computed(() => cursor.value !== null)
       <p v-if="refusal" class="dialog__error" role="alert" data-testid="dialog-refused">
         {{ refusalText[refusal] }}
       </p>
-      <form class="dialog__composer" data-testid="dialog-composer" @submit.prevent="submit()">
+      <form ref="form" class="dialog__composer" data-testid="dialog-composer" @submit.prevent="submit()">
         <label :for="fieldId" class="visually-hidden">{{ t('messages.dialog.text') }}</label>
         <textarea
           :id="fieldId"
@@ -321,9 +397,62 @@ const hasOlder = computed(() => cursor.value !== null)
         <p v-if="tooLong" :id="`${fieldId}-error`" class="dialog__error" role="alert">
           {{ t('messages.dialog.tooLong', { max: messageMaxLength }) }}
         </p>
-        <UiButton type="submit" :disabled="text.trim() === '' || tooLong" data-testid="dialog-send">
-          {{ t('messages.dialog.send') }}
-        </UiButton>
+        <ul
+          v-if="drafts.length > 0"
+          class="dialog__drafts"
+          :aria-label="t('messages.dialog.attachments')"
+          data-testid="dialog-attachments"
+        >
+          <li
+            v-for="(draft, index) in drafts"
+            :key="draft.key"
+            class="dialog__draft"
+            :data-state="draft.status"
+            data-testid="dialog-attachment"
+          >
+            <img v-if="draft.local" :src="draft.local" alt="" class="dialog__thumb" />
+            <span>{{ t('messages.dialog.attachment', { number: index + 1 }) }}</span>
+            <span v-if="draft.status === 'uploading'" class="dialog__draft-note" role="status">
+              {{ t('messages.dialog.attachmentUploading') }}
+            </span>
+            <span v-else-if="draft.status === 'error'" class="dialog__error" role="alert">
+              {{ draft.message }}
+            </span>
+            <button
+              type="button"
+              class="dialog__remove"
+              :aria-label="t('messages.dialog.attachmentRemove', { number: index + 1 })"
+              data-testid="dialog-attachment-remove"
+              @click="detach(draft)"
+            >
+              ×
+            </button>
+          </li>
+        </ul>
+        <div class="dialog__actions">
+          <input
+            ref="fileInput"
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            data-testid="dialog-attach-input"
+            @change="onPicked"
+          />
+          <UiButton
+            class="dialog__attach"
+            variant="ghost"
+            :disabled="full"
+            :title="full ? t('messages.dialog.attachLimit', { max: maxMessageImages }) : undefined"
+            data-testid="dialog-attach"
+            @click="fileInput?.click()"
+          >
+            {{ t('messages.dialog.attach') }}
+          </UiButton>
+          <UiButton type="submit" :disabled="!sendable" data-testid="dialog-send">
+            {{ t('messages.dialog.send') }}
+          </UiButton>
+        </div>
       </form>
     </template>
   </div>
@@ -432,6 +561,60 @@ const hasOlder = computed(() => cursor.value !== null)
   align-items: flex-end;
   gap: var(--space-2);
   padding: 0 var(--space-5);
+}
+
+.dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.dialog__drafts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dialog__draft {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-size-sm);
+}
+
+.dialog__thumb {
+  flex: none;
+  width: var(--size-touch);
+  height: var(--size-touch);
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.dialog__draft-note {
+  color: var(--color-muted);
+}
+
+.dialog__remove {
+  flex: none;
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dialog__remove:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus);
 }
 
 .dialog__field {

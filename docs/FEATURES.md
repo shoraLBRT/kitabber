@@ -1534,6 +1534,13 @@
   `…/messages` (GET, POST), `…/read`; фейковый API — сообщения диалогов, `/__dialog-arrival`,
   `/__dialog-lose-answers`. Не сделано: список `/messages` не обновляется вживую, две панели (#194), «прочитано» у
   отправителя (#207), блокировка (#193).
+- Изображения в сообщениях (E13-04, #205, [ADR-0215](adr/0215-message-images.md), предложено, FR-MSG). Media:
+  `POST /api/v1/media/private` (`MediaUploads.UploadPrivateImageAsync`), `MediaFile.IsPrivate`, контракт `IPrivateImages`;
+  в `IMediaLibrary` закрытых файлов нет. Messages: `MessageImage` (`message_images`), поле `images` сообщения,
+  `GET /api/v1/dialogs/{id}/images/{imageId}` только участникам, `MessageMediaReferences` в воркерах. Сайт:
+  `MessageImages.vue` с просмотрщиком, «Прикрепить фото» в `DialogScreen.vue`, `/bff/dialogs/images` и
+  `/bff/dialogs/{id}/images/{image}`. Тесты: `MessageImageApiTests`, `PrivateImageApiTests`, `MediaCleanupTests`,
+  `tests/messages/MessageImages.spec.ts`, `e2e/message-images.spec.ts`.
 - Блокировка собеседника и запрет входящих (E13-08, #193, [ADR-0204](adr/0204-message-blocking-and-incoming-setting.md),
   FR-MSG): `MessageGate` в Messages перед каждым новым сообщением (в том числе в прежний диалог) спрашивает
   `IBlockList` — получатель заблокировал отправителя: 403 `messages.recipient_blocked` — и настройку получателя через
