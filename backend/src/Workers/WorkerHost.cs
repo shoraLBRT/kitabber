@@ -5,6 +5,7 @@ using Platform.Mail;
 using Platform.Messaging;
 using Platform.Modules.Blogs;
 using Platform.Modules.Comments;
+using Platform.Modules.Identity.Email;
 using Platform.Modules.Media;
 using Platform.Modules.Moderation;
 using Platform.Modules.Notifications;
@@ -29,13 +30,14 @@ public static class WorkerHost
     /// <summary>The service name in traces, metrics and logs (ADR-0015).</summary>
     public const string ServiceName = "platform-workers";
 
-    public static IReadOnlyList<Setting> Settings { get; } = [.. MessagingSettings.All, .. CacheSettings.All, .. MailSettings.All, .. ObservabilitySettings.All, .. BlogsModule.WorkerSettings, .. SearchModule.Settings, .. MediaSettings.Worker, .. PostsSettings.Worker, .. Platform.Modules.Notifications.Push.WebPushSettings.All];
+    public static IReadOnlyList<Setting> Settings { get; } = [.. MessagingSettings.All, .. CacheSettings.All, .. MailSettings.All, .. ObservabilitySettings.All, .. BlogsModule.WorkerSettings, .. SearchModule.Settings, .. MediaSettings.Worker, .. PostsSettings.Worker, .. Platform.Modules.Notifications.Push.WebPushSettings.All, .. Platform.Modules.Notifications.Mails.NotificationMailSettings.Workers];
 
     public static HostApplicationBuilder CreateBuilder(string[] args, Action<IBusRegistrationConfigurator>? configureBus = null)
     {
         var builder = Host.CreateApplicationBuilder(args);
         builder.ConfigurePlatform(Settings);
         builder.AddPlatformObservability(ServiceName);
+        builder.Services.AddIdentityWorkers(builder.Configuration);
         builder.Services.AddBlogsWorkers(builder.Configuration);
         builder.Services.AddPreferencesWorkers(builder.Configuration);
         builder.Services.AddNotificationsWorkers(builder.Configuration);
@@ -71,6 +73,6 @@ public static class WorkerHost
 
     // One line per module: its consumers and, when it publishes, its outbox (AddModuleOutbox, ADR-0005).
     private static void AddModules(IBusRegistrationConfigurator bus) =>
-        bus.AddBlogsConsumers().AddPostsConsumers().AddModerationConsumers().AddPreferencesConsumers().AddPollsConsumers().AddNotificationsConsumers().AddSearchConsumers()
+        bus.AddIdentityConsumers().AddBlogsConsumers().AddPostsConsumers().AddModerationConsumers().AddPreferencesConsumers().AddPollsConsumers().AddNotificationsConsumers().AddSearchConsumers()
             .AddMediaConsumers().AddCommentsConsumers().AddReactionsConsumers();
 }

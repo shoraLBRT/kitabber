@@ -18070,7 +18070,8 @@
           "site",
           "push",
           "mail",
-          "required"
+          "required",
+          "channels"
         ],
         "type": "object",
         "properties": {
@@ -18087,6 +18088,12 @@
             "type": "boolean"
           },
           "required": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "channels": {
             "type": "array",
             "items": {
               "type": "string"

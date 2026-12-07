@@ -69,6 +69,8 @@ public static class ModerationModule
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddModuleDbContext<ModerationDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
         services.AddScoped<IFeedExclusionSource, ModerationFeedExclusions>();
+        // A notification mail names no post readers may not open (E12-07, ADR-0213).
+        services.AddScoped<IHeldContent, HeldContent>();
         return services;
     }
 

@@ -26,6 +26,7 @@ const settings = (channels = ['site', 'push']): NotificationSettings => ({
     push: event !== 'reactions',
     mail: event === 'mentions',
     required: event === 'moderation' ? ['site'] : [],
+    channels: event === 'digest' ? ['mail'] : ['site', 'push', 'mail'],
   })),
 })
 
@@ -87,6 +88,18 @@ describe('NotificationSettingsForm', () => {
     await open(fakeApi(settings(['site', 'push', 'mail'])))
     expect(columns()).toEqual(['Событие', 'Сайт', 'Push', 'Почта'])
     expect(box('mentions', 'mail').element.checked).toBe(true)
+  })
+
+  // E12-07, ADR-0213.
+  it('has only the mail for the digest and says where the letters come', async () => {
+    const api = fakeApi(settings(['site', 'push', 'mail']))
+    await open(api)
+    expect(wrapper!.findAll('[data-testid="notify-digest"] td')).toHaveLength(3)
+    expect(wrapper!.findAll('[data-testid="notify-digest"] input')).toHaveLength(1)
+    expect(wrapper!.get('[data-testid="notify-mail-hint"]').text()).toContain('подтверждённый адрес')
+    await box('digest', 'mail').setValue(true)
+    await flushPromises()
+    expect(api.save.mock.calls).toEqual([['digest', 'mail', true]])
   })
 
   it('saves one checkbox at once and confirms it', async () => {

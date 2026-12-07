@@ -241,6 +241,49 @@ namespace Platform.Modules.Notifications.Migrations
                     b.ToTable("outbox_state", "notifications");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Notifications.Mails.MailState", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset?>("LastDigestAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_digest_at");
+
+                    b.Property<DateTimeOffset?>("LastInstantAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_instant_at");
+
+                    b.HasKey("AccountId")
+                        .HasName("pk_mail_states");
+
+                    b.ToTable("mail_states", "notifications");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Notifications.Mails.WaitingMail", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notification_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("NotificationId")
+                        .HasName("pk_waiting_mails");
+
+                    b.HasIndex("AccountId", "CreatedAt")
+                        .HasDatabaseName("ix_waiting_mails_account_id_created_at");
+
+                    b.ToTable("waiting_mails", "notifications");
+                });
+
             modelBuilder.Entity("Platform.Modules.Notifications.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -422,6 +465,9 @@ namespace Platform.Modules.Notifications.Migrations
                     b.HasKey("AccountId", "Event", "Channel")
                         .HasName("pk_channel_choices");
 
+                    b.HasIndex("Event", "Channel", "AccountId")
+                        .HasDatabaseName("ix_channel_choices_event_channel_account_id");
+
                     b.ToTable("channel_choices", "notifications");
                 });
 
@@ -437,6 +483,16 @@ namespace Platform.Modules.Notifications.Migrations
                         .HasForeignKey("InboxMessageId", "InboxConsumerId")
                         .HasPrincipalKey("MessageId", "ConsumerId")
                         .HasConstraintName("fk_outbox_message_inbox_state_inbox_message_id_inbox_consumer_");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Notifications.Mails.WaitingMail", b =>
+                {
+                    b.HasOne("Platform.Modules.Notifications.Notification", null)
+                        .WithOne()
+                        .HasForeignKey("Platform.Modules.Notifications.Mails.WaitingMail", "NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_waiting_mails_notifications_notification_id");
                 });
 #pragma warning restore 612, 618
         }

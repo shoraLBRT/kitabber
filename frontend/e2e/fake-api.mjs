@@ -832,7 +832,7 @@ async function pushRoute(request, response, url) {
 }
 
 // The matrix «событие × канал» (E12-05, ADR-0212): GET and PUT /api/v1/notifications/me/settings, one checkbox at a
-// time, kept per client address with the API's defaults; push delivers, mail does not yet.
+// time, kept per client address with the API's defaults. The digest comes only by mail (E12-07, ADR-0213).
 const notificationDefaults = {
   comment_replies: { site: true, push: true, mail: true },
   post_comments: { site: true, push: true, mail: false },
@@ -844,6 +844,7 @@ const notificationDefaults = {
   subscribers: { site: true, push: false, mail: false },
   topics: { site: true, push: true, mail: true },
   moderation: { site: true, push: true, mail: true },
+  digest: { mail: false },
 }
 const requiredOnSite = ['topics', 'moderation']
 const notificationChoices = new Map() // client address -> { 'event:channel': enabled }
@@ -860,13 +861,14 @@ async function notificationSettingsRoute(request, response) {
     notificationChoices.set(clientOf(request), chosen)
   }
   return send(response, 200, {
-    channels: ['site', 'push'],
+    channels: ['site', 'push', 'mail'],
     events: Object.entries(notificationDefaults).map(([event, defaults]) => ({
       event,
-      site: chosen[`${event}:site`] ?? defaults.site,
-      push: chosen[`${event}:push`] ?? defaults.push,
+      site: chosen[`${event}:site`] ?? defaults.site ?? false,
+      push: chosen[`${event}:push`] ?? defaults.push ?? false,
       mail: chosen[`${event}:mail`] ?? defaults.mail,
       required: requiredOnSite.includes(event) ? ['site'] : [],
+      channels: Object.keys(defaults),
     })),
   })
 }

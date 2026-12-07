@@ -36,6 +36,58 @@ public sealed class TemplateTests
                 ["provider"] = "VK",
                 ["when"] = "27 ноября 2026 в 12:10 (UTC)",
             },
+            ["notifications"] = new Dictionary<string, string>
+            {
+                ["title"] = "Новых уведомлений: 12",
+                ["notifications_url"] = "https://example.test/notifications",
+                ["settings_url"] = "https://example.test/settings/notifications",
+            },
+            ["digest"] = new Dictionary<string, string>
+            {
+                ["first"] = "Как я переехал в горы",
+                ["settings_url"] = "https://example.test/settings/notifications",
+            },
+        };
+
+    /// <summary>The lists of the templates that have them (ADR-0213).</summary>
+    private static readonly Dictionary<string, Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string>>>> _lists =
+        new()
+        {
+            ["notifications"] = new()
+            {
+                ["rows"] =
+                [
+                    new Dictionary<string, string>
+                    {
+                        ["text"] = "Борис ответил на ваш комментарий: «Про <горы>»",
+                        ["url"] = "https://example.test/u/-/1#comment-2",
+                    },
+                    new Dictionary<string, string>
+                    {
+                        ["text"] = "Глеб упомянул вас в посте",
+                        ["url"] = "https://example.test/u/-/3",
+                    },
+                ],
+                ["more"] = [new Dictionary<string, string> { ["count"] = "10" }],
+            },
+            ["digest"] = new()
+            {
+                ["posts"] =
+                [
+                    new Dictionary<string, string>
+                    {
+                        ["title"] = "Как я переехал в горы",
+                        ["by"] = "Борис · Путешествия",
+                        ["url"] = "https://example.test/u/-/1",
+                    },
+                    new Dictionary<string, string>
+                    {
+                        ["title"] = "Чай & кофе",
+                        ["by"] = "Вера",
+                        ["url"] = "https://example.test/u/-/2",
+                    },
+                ],
+            },
         };
 
     private static readonly MailTemplateRenderer _renderer = new(EmbeddedMailTemplateSource.Instance, TestBrand);
@@ -61,7 +113,7 @@ public sealed class TemplateTests
     {
         Assert.True(Samples.TryGetValue(template, out var values), $"add sample values of '{template}' to {nameof(Samples)}");
 
-        var email = _renderer.Render(template, CultureInfo.GetCultureInfo(culture), values);
+        var email = _renderer.Render(template, CultureInfo.GetCultureInfo(culture), values, _lists.GetValueOrDefault(template));
 
         Snapshot.Match($"{template}.{culture}",
             $"Subject: {email.Subject}\n\n----- text -----\n{email.Text}\n----- html -----\n{email.Html}");
@@ -100,6 +152,39 @@ public sealed class TemplateTests
             new Dictionary<string, string> { ["code"] = "1" }));
 
         Assert.Contains("{{lifetime}}", e.Message, StringComparison.Ordinal);
+    }
+
+    // ADR-0213: a list repeats its inside, an empty one leaves nothing, and a value is never read as a template.
+    [Fact]
+    public void AListRepeatsItsInsideWithTheValuesOfEachRow()
+    {
+        var renderer = new MailTemplateRenderer(new DictionarySource(new Dictionary<string, string>
+        {
+            ["ru/list.subject.txt"] = "Список",
+            ["ru/list.txt"] = "{{#rows}}\n- {{text}} {{who}}\n{{/rows}}\n{{#more}}\nещё\n{{/more}}\nконец",
+            ["ru/list.html"] = "{{#rows}}<p>{{text}}</p>{{/rows}}{{#more}}ещё{{/more}}",
+            ["ru/_layout.txt"] = "{{content}}",
+            ["ru/_layout.html"] = "{{content}}",
+        }), TestBrand);
+        var values = new Dictionary<string, string> { ["who"] = "Аня" };
+        var lists = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, string>>>
+        {
+            ["rows"] =
+            [
+                new Dictionary<string, string> { ["text"] = "<i>{{who}}</i>" },
+                new Dictionary<string, string> { ["text"] = "{{/rows}}", ["who"] = "Боря" },
+            ],
+            ["more"] = [],
+        };
+
+        var email = renderer.Render("list", CultureInfo.GetCultureInfo("ru"), values, lists);
+
+        Assert.Equal("- <i>{{who}}</i> Аня\n- {{/rows}} Боря\nконец\n", email.Text);
+        Assert.Equal("<p>&lt;i&gt;{{who}}&lt;/i&gt;</p><p>{{/rows}}</p>\n", email.Html);
+        lists.Remove("more");
+        var missing = Assert.Throws<ArgumentException>(() =>
+            renderer.Render("list", CultureInfo.GetCultureInfo("ru"), values, lists));
+        Assert.Contains("{{#more}}", missing.Message, StringComparison.Ordinal);
     }
 
     [Fact]

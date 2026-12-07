@@ -49,6 +49,8 @@ services:
       Identity__Clients__Admin__RedirectUris: https://${ADMIN_ADDRESS:?set in the env file}/auth/callback
       Identity__SigningKey: ${IDENTITY_SIGNING_KEY:?set in the env file}
       Identity__EncryptionKey: ${IDENTITY_ENCRYPTION_KEY:?set in the env file}
+      # The notification mails are on (ADR-0213): the settings show the column «Почта».
+      Notifications__Mail__SiteUrl: ${SITE_URL:?set in the env file}
       # The stand's S3 bucket of media (ADR-0030): any S3-compatible service, chosen by the owner (docs/DEPLOY.md).
       Media__Storage__ServiceUrl: ${MEDIA_STORAGE_URL:?set in the env file}
       Media__Storage__Region: ${MEDIA_STORAGE_REGION:?set in the env file}
@@ -86,6 +88,8 @@ services:
       Mail__Smtp__Username: ${SMTP_USERNAME:?set in the env file}
       Mail__Smtp__Password: ${SMTP_PASSWORD:?set in the env file}
       Mail__From__Address: ${MAIL_FROM:?set in the env file}
+      # The notification mails and the weekly digest (ADR-0213): their links lead to the site.
+      Notifications__Mail__SiteUrl: ${SITE_URL:?set in the env file}
       # The same S3 bucket as the API: the workers read video originals and write their HLS qualities (ADR-0135).
       Media__Storage__ServiceUrl: ${MEDIA_STORAGE_URL:?set in the env file}
       Media__Storage__Region: ${MEDIA_STORAGE_REGION:?set in the env file}

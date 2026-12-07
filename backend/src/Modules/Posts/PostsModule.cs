@@ -86,6 +86,9 @@ public static class PostsModule
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddModuleDbContext<PostsDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
         services.AddScoped<IPostSearchSource, PostSearchSource>();
+        // The notification mails and the digest (E12-07, ADR-0213).
+        services.AddScoped<IPostDirectory, PostDirectory>();
+        services.AddScoped<IPostDigest, PostDigest>();
         services.AddScoped<FeedPageCache>();
         services.AddScoped<Media.Contracts.IMediaReferences, PostMediaReferences>();
         services.AddScoped<BlogRatingCalculator>();

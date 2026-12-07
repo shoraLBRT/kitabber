@@ -1,6 +1,8 @@
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Platform.Modules.Identity.Contracts;
 using Platform.Modules.Notifications.Contracts;
+using Platform.Modules.Notifications.Mails;
 using Platform.Modules.Notifications.Push;
 using Platform.Modules.Notifications.Settings;
 
@@ -14,12 +16,16 @@ namespace Platform.Modules.Notifications;
 /// nothing. Two events of the same action at the same moment meet the unique key; the bus retries the loser, which
 /// then finds the notification there.
 /// The recipient's settings decide the rest (E12-05, ADR-0212): what they turned off on the site is kept off the feed
-/// when push will deliver it — they take it by push and have a browser for it — and is not written otherwise.
+/// when push will deliver it — they take it by push and have a browser for it — or when a mail will (E12-07, ADR-0213) —
+/// they take it by mail and have an address for it — and is not written otherwise. What they take by mail also waits for
+/// its letter (<see cref="WaitingMail"/>).
 /// </summary>
 public sealed class NotificationWriter(
     NotificationsDbContext db,
     IEnumerable<INotificationSuppression> suppressions,
     WebPushSettings push,
+    NotificationMailSettings mail,
+    IAccountMail accounts,
     TimeProvider time)
 {
     /// <summary>Adds what is not left out and gives the accounts that got a new notification on the site, each once.</summary>
@@ -51,7 +57,13 @@ public sealed class NotificationWriter(
         foreach (var draft in drafts)
         {
             var onSite = choices.IsOn(draft.RecipientAccountId, draft.Type, NotificationChannel.Site);
-            if (!onSite && !await PushedAsync(draft, choices, ct))
+            var byMail = mail.Enabled && choices.IsOn(draft.RecipientAccountId, draft.Type, NotificationChannel.Mail);
+            if (!onSite && byMail)
+            {
+                byMail = (await accounts.ReachableAsync([draft.RecipientAccountId], ct)).Count > 0;
+            }
+
+            if (!onSite && !byMail && !await PushedAsync(draft, choices, ct))
             {
                 continue;
             }
@@ -89,6 +101,16 @@ public sealed class NotificationWriter(
                 SourceKey = draft.SourceKey,
                 CreatedAt = draft.OccurredAt,
             });
+            if (byMail)
+            {
+                db.WaitingMails.Add(new WaitingMail
+                {
+                    NotificationId = id,
+                    AccountId = draft.RecipientAccountId,
+                    CreatedAt = time.GetUtcNow(),
+                });
+            }
+
             if (onSite && !added.Contains(draft.RecipientAccountId))
             {
                 added.Add(draft.RecipientAccountId);

@@ -273,7 +273,8 @@ public sealed class AccountRestrictionLiftedNotificationsConsumerDefinition
 
 /// <summary>
 /// Erases the notifications of a deleted account (FR-ID-5, ADR-0087): those it received and those its actions caused,
-/// the browsers it took push in (E12-06, ADR-0200) and its settings (E12-05, ADR-0212). A repeat finds nothing and does nothing.
+/// the browsers it took push in (E12-06, ADR-0200) its settings (E12-05, ADR-0212)
+/// and the marks of its letters (E12-07, ADR-0213). A repeat finds nothing and does nothing.
 /// </summary>
 public sealed class AccountDeletedNotificationsConsumer(NotificationsDbContext db) : IConsumer<AccountDeleted>
 {
@@ -292,6 +293,11 @@ public sealed class AccountDeletedNotificationsConsumer(NotificationsDbContext d
             .Where(c => c.AccountId == account)
             .ToListAsync(context.CancellationToken);
         db.Choices.RemoveRange(choices);
+        // The mails that wait go with their notifications (E12-07, ADR-0213).
+        var mails = await db.MailStates
+            .Where(s => s.AccountId == account)
+            .ToListAsync(context.CancellationToken);
+        db.MailStates.RemoveRange(mails);
     }
 }
 

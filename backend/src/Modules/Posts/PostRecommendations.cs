@@ -177,7 +177,7 @@ public sealed class PostRecommendationEndpoints : IApiEndpoints
     /// The posts that may be recommended to the reader: published, not reposts, not kept out of their feeds, not written
     /// and not opened by them. A guest has no history, so nothing is known as read by them (ADR-0211).
     /// </summary>
-    private static IQueryable<Post> Open(PostsDbContext db, FeedExclusions excluded, Guid? reader)
+    internal static IQueryable<Post> Open(PostsDbContext db, FeedExclusions excluded, Guid? reader)
     {
         var hiddenPosts = excluded.Posts.ToList();
         var hiddenBlogs = excluded.Blogs.ToList();

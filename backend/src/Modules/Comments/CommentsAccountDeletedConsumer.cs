@@ -57,6 +57,7 @@ public static class CommentsWorkers
         services.AddModuleDbContext<CommentsDbContext>(
             configuration.GetConnectionString(CommentsModule.ConnectionStringName)!);
         services.AddScoped<Media.Contracts.IMediaReferences, CommentMediaReferences>();
+        services.AddScoped<Comments.Contracts.IShownComments, ShownComments>();
         return services;
     }
 
