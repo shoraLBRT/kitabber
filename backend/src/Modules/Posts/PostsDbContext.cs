@@ -59,6 +59,9 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
     /// <summary>The coefficients every stored score was computed with: one row (ADR-0086).</summary>
     public DbSet<HotnessFormulaState> HotnessFormula => Set<HotnessFormulaState>();
 
+    /// <summary>The places of the rating of blogs the last pass gave (E14-04, ADR-0206).</summary>
+    public DbSet<BlogRatingRow> BlogRatings => Set<BlogRatingRow>();
+
     /// <summary>The popular feed: scores, highest first, the id breaking ties (ADR-0086).</summary>
     public const string PopularFeedIndex = "ix_post_hotness_popular_feed";
 
@@ -153,6 +156,13 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             hotness.Property(h => h.Formula).HasMaxLength(HotnessFormulaMaxLength);
             hotness.Ignore(h => h.Inputs);
             hotness.HasIndex(h => new { h.Score, h.PostId }).IsDescending().HasDatabaseName(PopularFeedIndex);
+        });
+        modelBuilder.Entity<BlogRatingRow>(rating =>
+        {
+            rating.ToTable("blog_ratings");
+            rating.HasKey(r => new { r.Period, r.Place });
+            rating.Property(r => r.Period).HasMaxLength(BlogRatingPeriods.NameMaxLength);
+            rating.Property(r => r.Place).ValueGeneratedNever();
         });
         modelBuilder.Entity<HotnessFormulaState>(state =>
         {

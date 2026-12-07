@@ -53,6 +53,7 @@ public static class PostsModule
         builder.Services.AddHostedService<HotnessService>();
         builder.Services.AddApiEndpoints<PopularFeedEndpoints>();
         builder.Services.AddApiEndpoints<TopFeedEndpoints>();
+        builder.Services.AddApiEndpoints<BlogRatingEndpoints>();
         builder.Services.AddApiEndpoints<MyFeedEndpoints>();
         builder.Services.AddApiEndpoints<BookmarkFeedEndpoints>();
         builder.Services.AddApiEndpoints<RepostEndpoints>();
@@ -74,8 +75,8 @@ public static class PostsModule
 
     /// <summary>
     /// What the workers host needs of the module: its database, <see cref="IPostSearchSource"/>, which the Search
-    /// module reads (ADR-0094), and the feed cache its consumer drops; the consumers come from
-    /// <see cref="AddPostsConsumers"/>.
+    /// module reads (ADR-0094), the feed cache its consumer drops and the passes of the rating of blogs (ADR-0206); the
+    /// consumers come from <see cref="AddPostsConsumers"/>.
     /// </summary>
     public static IServiceCollection AddPostsWorkers(this IServiceCollection services, IConfiguration configuration)
     {
@@ -85,6 +86,8 @@ public static class PostsModule
         services.AddScoped<IPostSearchSource, PostSearchSource>();
         services.AddScoped<FeedPageCache>();
         services.AddScoped<Media.Contracts.IMediaReferences, PostMediaReferences>();
+        services.AddScoped<BlogRatingCalculator>();
+        services.AddHostedService<BlogRatingService>();
         return services;
     }
 

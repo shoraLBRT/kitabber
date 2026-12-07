@@ -25,6 +25,7 @@
         <ProjectReference Include="../../src/Modules/Identity/Platform.Modules.Identity.csproj" />
         <ProjectReference Include="../../src/Modules/Posts/Platform.Modules.Posts.csproj" />
         <ProjectReference Include="../../src/Modules/Reactions/Platform.Modules.Reactions.csproj" />
+        <ProjectReference Include="../../src/Workers/Platform.Workers.csproj" />
         <ProjectReference Include="../Platform.Testing/Platform.Testing.csproj" />
     </ItemGroup>
 
