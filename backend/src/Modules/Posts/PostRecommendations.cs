@@ -100,7 +100,7 @@ public static class RecommendationRules
 public sealed class PostRecommendationEndpoints : IApiEndpoints
 {
     /// <summary>How many of the newest posts of the topic, of the tags and of the author are compared.</summary>
-    private const int PoolSize = 100;
+    private const int _poolSize = 100;
 
     public void MapV1(IEndpointRouteBuilder v1)
     {
@@ -198,7 +198,7 @@ public sealed class PostRecommendationEndpoints : IApiEndpoints
         IQueryable<Post> posts, PostsDbContext db, CancellationToken ct) =>
         posts
             .OrderByDescending(p => p.PublishedAt).ThenByDescending(p => p.Id)
-            .Take(PoolSize)
+            .Take(_poolSize)
             .Select(p => new RecommendationCandidate(
                 p.Id,
                 p.BlogId,
