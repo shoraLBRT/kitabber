@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { isClosedPage } from '../../utils/indexing'
+import { robotsDisallowed, sitemapPages } from '../../utils/sitemap'
 
 const pages = join(import.meta.dirname, '../../pages')
 const post = '0195f3a0-0000-7000-8000-0000000000c1-privet'
@@ -83,6 +84,24 @@ describe('pages closed to search engines', () => {
 
   it.each(Object.entries(closed))('%s is closed', (_, addresses) => {
     for (const address of addresses) expect(isClosedPage(address), address).toBe(true)
+  })
+
+  // E17-02 (#197, ADR-0208).
+  it('lists every open page of the site itself in the sitemap, and no closed one', () => {
+    const own = Object.entries(open)
+      .filter(([file]) => !file.includes('[') && file !== 'post.vue')
+      .flatMap(([, addresses]) => addresses)
+    const listed = sitemapPages.filter((path) => !path.startsWith('/top/'))
+    expect([...listed].sort()).toEqual(own.sort())
+    expect(sitemapPages.filter((path) => isClosedPage(path))).toEqual([])
+  })
+
+  it('lets crawlers fetch every page: a closed one is closed by its noindex, which they must see', () => {
+    for (const address of [...Object.values(open), ...Object.values(closed)].flat())
+      expect(
+        robotsDisallowed.filter((path) => address.startsWith(path)),
+        address,
+      ).toEqual([])
   })
 
   it('closes the search results, not the rating', () => {

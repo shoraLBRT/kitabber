@@ -38,6 +38,7 @@ public static class PostsModule
         builder.Services.AddApiEndpoints<FreshFeedEndpoints>();
         builder.Services.AddApiEndpoints<EditorialFeedEndpoints>();
         builder.Services.AddApiEndpoints<BlogFeedEndpoints>();
+        builder.Services.AddApiEndpoints<PostSitemapEndpoints>();
         builder.Services.AddApiEndpoints<TagFeedEndpoints>();
         builder.Services.AddRateLimitPolicy(TagSuggestionEndpoints.Policy, TagSuggestionEndpoints.PolicyDefaults);
         builder.Services.AddApiEndpoints<TagSuggestionEndpoints>();

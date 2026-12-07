@@ -71,10 +71,11 @@ export async function loadBlogFeed(
   client: ApiClient,
   blogId: string,
   cursor?: string | null,
+  limit?: number,
 ): Promise<FeedLookup> {
   try {
     const { data } = await client.GET('/api/v1/feeds/blogs/{blogId}', {
-      params: { path: { blogId }, query: cursor ? { cursor } : {} },
+      params: { path: { blogId }, query: { ...(cursor ? { cursor } : {}), ...(limit ? { limit } : {}) } },
     })
     return data ? { status: 'found', page: data } : { status: 'error' }
   } catch {

@@ -2672,6 +2672,48 @@ function blogFeed(request, response, url) {
   )
 }
 
+// The sitemap (E17-02, ADR-0208): GET /api/v1/sitemap/posts and /{month}/{number}, the posts above two per part, and
+// GET /api/v1/sitemap/blogs and /{number}, the blogs and topics with a name or a nickname in one part. What is left out
+// of them is the backend's (PostSitemapApiTests, BlogSitemapApiTests).
+const sitemapPartSize = 2
+
+function sitemap(response, url) {
+  const [, kind, part] = url.pathname.match(/^\/api\/v1\/sitemap\/(posts|blogs)(?:\/(.+))?$/) ?? []
+  const missing = () => send(response, 404, { status: 404, code: `${kind}.sitemap_part_not_found` })
+  const address = ({ id, type, nickname }) => ({ id, type, nickname })
+  if (kind === 'blogs') {
+    if (!part) return send(response, 200, { parts: 1 })
+    return part === '1'
+      ? send(response, 200, blogs.filter((blog) => blog.name || blog.nickname).map(address))
+      : missing()
+  }
+  if (kind !== 'posts') return send(response, 404, { status: 404, code: 'not_found' })
+  const parts = new Map()
+  for (const month of new Set(posts.map((post) => post.publishedAt.slice(0, 7)))) {
+    const published = posts.filter((post) => post.publishedAt.startsWith(month))
+    for (let start = 0; start < published.length; start += sitemapPartSize)
+      parts.set(
+        `${month}/${start / sitemapPartSize + 1}`,
+        published.slice(start, start + sitemapPartSize).map((post) => ({
+          id: post.id,
+          slug: post.slug,
+          blog: address(blogs.find((blog) => blog.id === post.blogId)),
+          modifiedAt: post.publishedAt,
+        })),
+      )
+  }
+  if (part) return parts.has(part) ? send(response, 200, parts.get(part)) : missing()
+  return send(
+    response,
+    200,
+    [...parts].map(([name, [first]]) => ({
+      month: name.split('/')[0],
+      number: Number(name.split('/')[1]),
+      modifiedAt: first.modifiedAt,
+    })),
+  )
+}
+
 // The feed of a hashtag (E11-08, ADR-0120): GET /api/v1/feeds/tags/{tag}, the same pages for the posts whose text has
 // the tag in any case. The tag `сбой` is a failing API; a word that is not a tag is refused as the API does.
 function tagFeed(request, response, url) {
@@ -4733,6 +4775,7 @@ createServer(async (request, response) => {
   if (url.pathname === '/api/v1/comments/bookmarks' && request.method === 'GET')
     return bookmarkSection(request, response, url, 'comment')
   if (url.pathname.startsWith('/api/v1/feeds/top/') && request.method === 'GET') return topFeed(response, url)
+  if (url.pathname.startsWith('/api/v1/sitemap/') && request.method === 'GET') return sitemap(response, url)
   if (url.pathname.startsWith('/api/v1/feeds/blogs/') && request.method === 'GET')
     return blogFeed(request, response, url)
   if (url.pathname.startsWith('/api/v1/feeds/tags/') && request.method === 'GET')

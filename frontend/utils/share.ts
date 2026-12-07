@@ -13,12 +13,18 @@ export type ShareNetwork = (typeof shareNetworks)[number]
 export type ShareItemId = 'copy-link' | ShareNetwork
 
 /**
- * The full canonical link of an address on this site: the origin and the path, without the query and the hash, so
- * what is shared is the post's own address and not how this reader came to it.
+ * The full canonical link of an address on this site: the origin and the path, without the query, the hash and a slash
+ * at the end, so what is shared is the post's own address and not how this reader came to it. `rel=canonical` of every
+ * open page is the same link (E17-02, ADR-0208).
  */
 export function canonicalUrl(path: string, origin: string): string {
   const url = new URL(path, origin)
-  return `${url.origin}${url.pathname}`
+  return `${url.origin}${url.pathname.replace(/\/+$/, '') || '/'}`
+}
+
+/** The origin of the canonical addresses: of the configured address of the site, else of the request. */
+export function canonicalOrigin(siteUrl: string, requestOrigin: string): string {
+  return siteUrl ? new URL(siteUrl).origin : requestOrigin
 }
 
 /** The share address of a network for the link `url` with the post's title (empty for a short post without one). */

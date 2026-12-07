@@ -50,6 +50,7 @@ public static class BlogsModule
         builder.Services.AddApiEndpoints<TopicCatalogEndpoints>();
         builder.Services.AddApiEndpoints<TopicManagementEndpoints>();
         builder.Services.AddApiEndpoints<SubscriptionEndpoints>();
+        builder.Services.AddApiEndpoints<BlogSitemapEndpoints>();
         builder.Services.AddApiEndpoints<SubscriptionListEndpoints>();
         builder.Services.AddApiEndpoints<OwnSubscriptionEndpoints>();
         builder.Services.AddApiEndpoints<Topics.AdminTopicEndpoints>();

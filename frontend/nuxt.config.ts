@@ -48,7 +48,9 @@ export default defineNuxtConfig({
     // NUXT_CSP_IMAGE_ORIGINS, more origins of pictures (imgproxy on an origin of its own) through commas.
     csp: { mode: 'enforce', imageOrigins: '' },
     // The flags of features come from the API on every page load (E01-14, ADR-0125: plugins/feature-flags.server.ts).
-    public: { apiBase: '' },
+    // siteUrl (NUXT_PUBLIC_SITE_URL) is the one address of the site in canonical links, the sitemap and RSS (ADR-0208);
+    // '' takes the address of the request.
+    public: { apiBase: '', siteUrl: '' },
   },
   // `nuxt dev` signs in at the API of `dotnet run` (backend/src/Api, launchSettings.json); its key is made at start.
   // The realtime hub (E01-11) and the API calls of the browser (registration, E03-01) are reached on the same origin, as
