@@ -6872,6 +6872,48 @@
         }
       }
     },
+    "/api/v1/posts/{id}/recommendations": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "3 to 6 unread posts close to a published post by topic, tags and author, or none",
+        "operationId": "GetPostRecommendations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostRecommendationsView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts/{id}/pin": {
       "put": {
         "tags": [
@@ -18688,6 +18730,20 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CommentReactionsView"
+            }
+          }
+        }
+      },
+      "PostRecommendationsView": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmbeddedPostView"
             }
           }
         }

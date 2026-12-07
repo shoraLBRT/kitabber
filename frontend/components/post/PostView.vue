@@ -14,7 +14,8 @@
 // «Редактировать» of the author's post, not a repost (E07-16, ADR-0157), passes up (`edit`) the editor's address:
 // /write?post=<id> of a published post, /write?draft=<id> of a draft. A reply post (E07-10, ADR-0163) shows the post it
 // answers as an embedded post's card over its title; a published post lists its replies under the comments
-// (PostReplies), and «Ответить постом» of the menu and of that list opens the editor at /write?reply=<id>.
+// (PostReplies), and «Ответить постом» of the menu and of that list opens the editor at /write?reply=<id>. What to read
+// next closes the page (PostRecommendations, E07-12, ADR-0211).
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { postPreviewKey } from '../../utils/post-preview'
 import UiAvatar from '../ui/UiAvatar.vue'
@@ -25,6 +26,7 @@ import PostBlocks from './PostBlocks.vue'
 import PostComments from '../comments/PostComments.vue'
 import PostMenu from './PostMenu.vue'
 import PostRepostsSection from './PostRepostsSection.vue'
+import PostRecommendations from './PostRecommendations.vue'
 import PostReplies from './PostReplies.vue'
 import EmbeddedPostCard from './EmbeddedPostCard.vue'
 import { replyEditorPath } from '../../api/replies'
@@ -443,6 +445,12 @@ async function goFromSheet(id: string) {
       class="post__replies"
       :post-id="publishedId"
     />
+    <PostRecommendations
+      v-if="publishedId && !repostOf && !preview"
+      :key="`recommendations:${publishedId}`"
+      class="post__recommendations"
+      :post-id="publishedId"
+    />
     <UiSheet v-if="toc.length > 0" v-model:open="tocOpen" :title="t('post.toc')">
       <PostToc :entries="toc" :active="active" @go="goFromSheet" />
     </UiSheet>
@@ -543,6 +551,7 @@ async function goFromSheet(id: string) {
   font-size: var(--font-size-sm);
 }
 
+.post__recommendations,
 .post__replies,
 .post__reposts {
   margin-top: var(--space-6);

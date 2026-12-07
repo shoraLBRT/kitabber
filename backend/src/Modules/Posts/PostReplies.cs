@@ -120,21 +120,7 @@ public sealed class PostReplyEndpoints : IApiEndpoints
             .Take(page.FetchCount)
             .ToListAsync(ct);
         var result = page.ToPage(rows, p => new FreshFeedCursor(p.PublishedAt!.Value, p.Id));
-        var found = result.Items.Count == 0
-            ? []
-            : await blogs.CardsAsync(
-                [.. result.Items.Select(p => p.BlogId).Distinct()],
-                [.. result.Items.Select(p => p.AuthorAccountId).Distinct()],
-                ct);
-        var blogsById = found.DistinctBy(c => c.Id).ToDictionary(c => c.Id);
-        var personalByOwner = found
-            .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
-            .GroupBy(c => c.OwnerAccountId!.Value)
-            .ToDictionary(g => g.Key, g => g.First());
-        var covers = await PostImages.CoversAsync(result.Items.Select(PostEmbeds.ImageOf).OfType<Guid>(), media, ct);
         return TypedResults.Ok(new PostRepliesPage(
-            [.. result.Items.Select(p => PostEmbeds.Card(p, blogsById, personalByOwner, covers))],
-            result.NextCursor,
-            total));
+            await PostEmbeds.CardsAsync(result.Items, blogs, media, ct), result.NextCursor, total));
     }
 }

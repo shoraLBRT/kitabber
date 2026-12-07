@@ -2193,6 +2193,33 @@ written.set('0195f3a0-0000-7000-8000-0000000000d1', {
   images: {},
 })
 
+// «Читайте также» (E07-12, ADR-0211, e2e/recommendations.spec.ts): GET /api/v1/posts/{id}/recommendations of one post
+// gives the first six of seven posts the client has not opened; any other post has nothing to recommend, so the block
+// is not on the pages of the other tests.
+const recommendingId = '0195f3a0-0000-7000-8000-0000000002c0'
+const recommendedIds = [1, 2, 3, 4, 5, 6, 7].map((n) => `0195f3a0-0000-7000-8000-0000000002c${n}`)
+;[recommendingId, ...recommendedIds].forEach((id, n) =>
+  written.set(id, {
+    ...arabicPost,
+    id,
+    title: n === 0 ? 'Зимнее чтение' : `Рекомендация ${n}`,
+    body: {
+      version: 1,
+      blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Книга на длинный вечер. '.repeat(n + 1) } }],
+    },
+    images: {},
+  }),
+)
+
+function recommendationsRoute(request, response, postId) {
+  const post = posts.find((item) => item.id === postId) ?? written.get(postId)
+  if (!post || post.status !== 'published')
+    return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  const opened = subject(request) ? viewedHistory.get(clientOf(request)) : null
+  const ids = postId === recommendingId ? recommendedIds.filter((id) => !opened?.has(id)) : []
+  return send(response, 200, { items: ids.slice(0, 6).map(cardOf) })
+}
+
 // Polls (E05-16, ADR-0146, e2e/poll.spec.ts): saving a post gives its poll blocks the server's ids — a poll keeps its id
 // only when the author's earlier save gave it — and GET/PUT/DELETE /api/v1/polls/{id}[/vote] keep one vote per account.
 // Tests run in parallel against this one fake, so the votes are kept per client (x-forwarded-for): each test counts
@@ -4681,6 +4708,8 @@ createServer(async (request, response) => {
     return feedBookmarks(request, response, url)
   const [, repliedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/replies$/) ?? []
   if (repliedPost && request.method === 'GET') return repliesRoute(request, response, repliedPost)
+  const [, recommending] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/recommendations$/) ?? []
+  if (recommending && request.method === 'GET') return recommendationsRoute(request, response, recommending)
   const [, repostedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/reposts$/) ?? []
   if (repostedPost && ['GET', 'POST'].includes(request.method))
     return repostsRoute(request, response, repostedPost)

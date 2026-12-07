@@ -1871,6 +1871,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{id}/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 3 to 6 unread posts close to a published post by topic, tags and author, or none */
+        get: operations["GetPostRecommendations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts/{id}/pin": {
         parameters: {
             query?: never;
@@ -4582,6 +4599,9 @@ export interface components {
             postId: string;
             post: components["schemas"]["ReactionsView"];
             comments: components["schemas"]["CommentReactionsView"][];
+        };
+        PostRecommendationsView: {
+            items: components["schemas"]["EmbeddedPostView"][];
         };
         PostRepliesPage: {
             items: components["schemas"]["EmbeddedPostView"][];
@@ -10582,6 +10602,37 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPostRecommendations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostRecommendationsView"];
                 };
             };
             /** @description Not Found */
