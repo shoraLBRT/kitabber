@@ -241,6 +241,43 @@ namespace Platform.Modules.Posts.Migrations
                     b.ToTable("outbox_state", "posts");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Posts.BlogRatingRow", b =>
+                {
+                    b.Property<string>("Period")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("period");
+
+                    b.Property<int>("Place")
+                        .HasColumnType("integer")
+                        .HasColumnName("place");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<int>("Posts")
+                        .HasColumnType("integer")
+                        .HasColumnName("posts");
+
+                    b.Property<int?>("PreviousPlace")
+                        .HasColumnType("integer")
+                        .HasColumnName("previous_place");
+
+                    b.Property<long>("Rating")
+                        .HasColumnType("bigint")
+                        .HasColumnName("rating");
+
+                    b.HasKey("Period", "Place")
+                        .HasName("pk_blog_ratings");
+
+                    b.ToTable("blog_ratings", "posts");
+                });
+
             modelBuilder.Entity("Platform.Modules.Posts.HotnessFormulaState", b =>
                 {
                     b.Property<int>("Id")

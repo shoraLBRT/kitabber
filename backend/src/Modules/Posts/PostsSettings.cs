@@ -42,6 +42,23 @@ public static class PostsSettings
     /// <summary>The longest decay and window: a year.</summary>
     public const int HotnessYearLimit = 365;
 
+    /// <summary>Seconds between passes of the rating of blogs in the workers (ADR-0206); 0 turns them off.</summary>
+    public const string BlogRatingIntervalSecondsKey = "Posts:BlogRating:IntervalSeconds";
+
+    public const int DefaultBlogRatingIntervalSeconds = 600;
+
+    /// <summary>The longest pause between passes of the rating of blogs: a day.</summary>
+    public const int BlogRatingIntervalLimit = 86400;
+
+    /// <summary>The settings of the module the workers read.</summary>
+    public static IReadOnlyList<Setting> Worker { get; } =
+    [
+        new(BlogRatingIntervalSecondsKey, $"seconds between passes of the rating of blogs, 0 to {BlogRatingIntervalLimit}")
+        {
+            Default = DefaultBlogRatingIntervalSeconds.ToString(CultureInfo.InvariantCulture),
+        },
+    ];
+
     public static IReadOnlyList<Setting> All { get; } =
     [
         new(ViewFlushSecondsKey, $"seconds between flushes of the view counters to the database, 0 to {ViewFlushSecondsLimit}")
@@ -75,6 +92,26 @@ public static class PostsSettings
         .. RateLimitingSettings.Policy(
             TagSuggestionEndpoints.Policy, TagSuggestionEndpoints.PolicyDefaults, "tag suggestions in the editor"),
     ];
+
+    /// <summary>
+    /// The pause between passes of the rating of blogs; <see cref="TimeSpan.Zero"/> when this instance runs none. A value
+    /// that is not a whole number from 0 to <see cref="BlogRatingIntervalLimit"/> stops the host.
+    /// </summary>
+    public static TimeSpan ReadBlogRatingInterval(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var value = configuration[BlogRatingIntervalSecondsKey];
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return TimeSpan.FromSeconds(DefaultBlogRatingIntervalSeconds);
+        }
+
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            && seconds <= BlogRatingIntervalLimit
+                ? TimeSpan.FromSeconds(seconds)
+                : throw new InvalidOperationException(
+                    $"{BlogRatingIntervalSecondsKey}: '{value}' is not a whole number from 0 to {BlogRatingIntervalLimit}.");
+    }
 
     /// <summary>
     /// The pause between hotness passes; <see cref="TimeSpan.Zero"/> when this instance does not compute hotness. A
