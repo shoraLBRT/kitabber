@@ -7,16 +7,14 @@ import { faviconHref } from '../../../brand/favicon'
 import { tokensCss } from '../../../brand/tokens'
 import { t } from '../../i18n'
 import { locale } from '../../i18n/config'
+import { themeScript } from '../../utils/theme-script'
 import { themeColorMeta } from '../../utils/web-manifest'
 import { escapeXml } from '../../utils/xml'
 
 export const offlinePagePath = '/offline.html'
 
 // The theme chosen on the site (composables/useTheme.ts) and the reload when the network is back.
-const script = `try {
-  const theme = localStorage.getItem('theme')
-  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
-} catch {}
+const script = `${themeScript}
 addEventListener('online', () => location.reload())`
 
 const css = `${tokensCss()}

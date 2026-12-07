@@ -19,7 +19,7 @@ const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const accessSeconds = Number(process.env.FAKE_OIDC_ACCESS_SECONDS ?? 900)
 const leewayMs = 10_000
 const codes = new Map()
-const refreshTokens = new Map() // token -> { chain, nonce, redeemedAt }
+const refreshTokens = new Map() // token -> { chain, sub, redeemedAt }
 const revokedChains = new Set()
 const log = { refreshes: 0, revocations: [], endSessions: [] }
 let last = null
@@ -37,7 +37,9 @@ function json(response, status, body) {
   response.end(JSON.stringify(body))
 }
 
-function authorize(url, response) {
+// `x-fake-account` signs in as an account of its own: what the site's server keeps per account (the theme, ADR-0210)
+// must not meet the parallel tests, which all sign in as `account`.
+function authorize(url, request, response) {
   const q = url.searchParams
   last = Object.fromEntries(q)
   if (q.get('client_id') !== clientId || q.get('redirect_uri') !== redirectUri) {
@@ -55,6 +57,7 @@ function authorize(url, response) {
   }
   const code = randomBytes(24).toString('base64url')
   codes.set(code, {
+    sub: String(request.headers['x-fake-account'] ?? account),
     challenge: q.get('code_challenge'),
     nonce: q.get('nonce'),
     offline: (q.get('scope') ?? '').split(' ').includes('offline_access'),
@@ -67,17 +70,17 @@ function authorize(url, response) {
   response.end()
 }
 
-function issue(response, nonce, chain) {
+function issue(response, nonce, chain, sub) {
   const now = Math.floor(Date.now() / 1000)
   const body = {
     token_type: 'Bearer',
     expires_in: accessSeconds,
-    access_token: jwt({ iss: issuer, aud: 'platform-api', sub: account, iat: now, exp: now + accessSeconds }),
-    id_token: jwt({ iss: issuer, aud: clientId, sub: account, nonce, iat: now, exp: now + 900 }),
+    access_token: jwt({ iss: issuer, aud: 'platform-api', sub, iat: now, exp: now + accessSeconds }),
+    id_token: jwt({ iss: issuer, aud: clientId, sub, nonce, iat: now, exp: now + 900 }),
   }
   if (chain) {
     body.refresh_token = randomBytes(24).toString('base64url')
-    refreshTokens.set(body.refresh_token, { chain, redeemedAt: null })
+    refreshTokens.set(body.refresh_token, { chain, sub, redeemedAt: null })
   }
   json(response, 200, body)
 }
@@ -94,7 +97,7 @@ function refresh(form, response) {
   }
   entry.redeemedAt ??= Date.now()
   log.refreshes++
-  issue(response, undefined, entry.chain)
+  issue(response, undefined, entry.chain, entry.sub)
 }
 
 function token(form, response) {
@@ -111,7 +114,7 @@ function token(form, response) {
   ) {
     return json(response, 400, { error: 'invalid_grant' })
   }
-  issue(response, grant.nonce, grant.offline ? randomBytes(8).toString('hex') : null)
+  issue(response, grant.nonce, grant.offline ? randomBytes(8).toString('hex') : null, grant.sub)
 }
 
 function revoke(form, response) {
@@ -155,7 +158,7 @@ createServer((request, response) => {
       subject_types_supported: ['public'],
     })
   }
-  if (url.pathname === '/connect/authorize') return authorize(url, response)
+  if (url.pathname === '/connect/authorize') return authorize(url, request, response)
   if (url.pathname === '/__last') return json(response, 200, last ?? {})
   if (url.pathname === '/__log') return json(response, 200, log)
   if (url.pathname === '/connect/token' && request.method === 'POST')
