@@ -235,6 +235,8 @@ Set-Content -Encoding ascii -LiteralPath $envFile @(
     "POSTGRES_PASSWORD=$(New-Password)", "REDIS_PASSWORD=$(New-Password)", "RABBITMQ_PASSWORD=$(New-Password)",
     # The workers start without reaching SMTP: a letter would only fail and wait in the queue.
     'SMTP_HOST=smtp.invalid', 'SMTP_PORT=587', 'SMTP_SECURITY=StartTls', 'SMTP_USERNAME=smoke', "SMTP_PASSWORD=$(New-Password)", 'MAIL_FROM=noreply@site.localhost',
+    # The unsubscribe links of the mails (ADR-0214): a key made for this run.
+    "MAIL_UNSUBSCRIBE_KEY=$(New-Password)$(New-Password)",
     # Sign-in (ADR-0018): keys made for this run only, never committed.
     'SITE_URL=http://site.localhost',
     "IDENTITY_SIGNING_KEY=$([Convert]::ToBase64String([System.Security.Cryptography.RSA]::Create(2048).ExportPkcs8PrivateKey()))",

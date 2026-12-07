@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { axeProblems } from './accessibility'
 
 // «Отписаться от треда» (E12-08, FR-NOTIFY, ADR-0214) in both profiles against the fake API (e2e/fake-api.mjs, which keeps the
 // muted threads per client address): from a notification and from a post, and back. That a muted thread notifies of
@@ -28,9 +28,7 @@ test('из меню уведомления и обратно', async ({ page }) 
   await page.keyboard.press('Enter')
   await expect(menu.getByRole('menuitem')).toHaveText(['Отписаться от треда'])
   await expectNoHorizontalScroll(page)
-  expect(
-    (await new AxeBuilder({ page }).include('[data-testid="notification-list"]').analyze()).violations,
-  ).toEqual([])
+  expect(await axeProblems(page)).toEqual([])
   await page.keyboard.press('Enter')
   await expect(page.getByText('Вы отписались от треда')).toBeVisible()
 

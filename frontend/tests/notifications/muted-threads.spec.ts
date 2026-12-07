@@ -11,7 +11,7 @@ import { NuxtLink } from '../shell/fixtures'
 // fake API: e2e/muted-threads.spec.ts.
 const post = '0195f3a0-0000-7000-8000-00000000a001'
 const toast = useToast()
-const said = () => toast.toasts.value.map((item) => item.message)
+const said = () => toast.toasts.map((item) => item.message)
 
 function threads(overrides: Partial<MutedThreadsApi> = {}): MutedThreadsApi {
   return {

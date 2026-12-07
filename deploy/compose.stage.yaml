@@ -51,6 +51,9 @@ services:
       Identity__EncryptionKey: ${IDENTITY_ENCRYPTION_KEY:?set in the env file}
       # The notification mails are on (ADR-0213): the settings show the column «Почта».
       Notifications__Mail__SiteUrl: ${SITE_URL:?set in the env file}
+      # Signs and checks the unsubscribe links of these mails (ADR-0214): the same in the API and in the workers.
+      Notifications__Mail__UnsubscribeKey: ${MAIL_UNSUBSCRIBE_KEY:?set in the env file}
+      Notifications__Mail__PreviousUnsubscribeKey: ${MAIL_UNSUBSCRIBE_PREVIOUS_KEY:-}
       # The stand's S3 bucket of media (ADR-0030): any S3-compatible service, chosen by the owner (docs/DEPLOY.md).
       Media__Storage__ServiceUrl: ${MEDIA_STORAGE_URL:?set in the env file}
       Media__Storage__Region: ${MEDIA_STORAGE_REGION:?set in the env file}
@@ -90,6 +93,9 @@ services:
       Mail__From__Address: ${MAIL_FROM:?set in the env file}
       # The notification mails and the weekly digest (ADR-0213): their links lead to the site.
       Notifications__Mail__SiteUrl: ${SITE_URL:?set in the env file}
+      # Signs and checks the unsubscribe links of these mails (ADR-0214): the same in the API and in the workers.
+      Notifications__Mail__UnsubscribeKey: ${MAIL_UNSUBSCRIBE_KEY:?set in the env file}
+      Notifications__Mail__PreviousUnsubscribeKey: ${MAIL_UNSUBSCRIBE_PREVIOUS_KEY:-}
       # The same S3 bucket as the API: the workers read video originals and write their HLS qualities (ADR-0135).
       Media__Storage__ServiceUrl: ${MEDIA_STORAGE_URL:?set in the env file}
       Media__Storage__Region: ${MEDIA_STORAGE_REGION:?set in the env file}
