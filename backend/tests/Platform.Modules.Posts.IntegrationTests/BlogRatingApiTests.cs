@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Blogs;
 using Platform.Modules.Blogs.Subscriptions;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Testing.Api;
 
@@ -101,6 +102,28 @@ public sealed class BlogRatingApiTests(MyFeedApi api) : IClassFixture<MyFeedApi>
         await RunAsync();
 
         Assert.Equal(["Анна"], Names(await GetAsync("?period=week")));
+    }
+
+    [Theory]
+    [InlineData(ModerationMarks.AntispamHold)]
+    [InlineData(SanctionKinds.LegalBlock)]
+    [InlineData(SanctionKinds.FeedExclusion)]
+    public async Task APostModerationKeepsOutOfTheFeedsCountsInNeitherPeriodUntilItIsBack(string kind)
+    {
+        var before = await PostAsync(_anna, 10, daysAgo: 9);
+        await PostAsync(_boris, 5, daysAgo: 8);
+        var current = await PostAsync(_anna, 20, daysAgo: 2);
+        await PostAsync(_anna, 6, daysAgo: 1);
+        await PostAsync(_boris, 9, daysAgo: 1);
+        await ModerationMarks.PutAsync(api.Services, kind, before, api.Time.GetUtcNow(), Ct);
+        await ModerationMarks.PutAsync(api.Services, kind, current, api.Time.GetUtcNow(), Ct);
+
+        await RunAsync();
+        Assert.Equal([("Борис", 1, 1, 9, 1), ("Анна", 2, null, 6, 1)], Rows(await GetAsync("?period=week")));
+
+        await ModerationMarks.LiftAllAsync(api.Services, api.Time.GetUtcNow(), Ct);
+        await RunAsync();
+        Assert.Equal([("Анна", 1, 1, 26, 2), ("Борис", 2, 2, 9, 1)], Rows(await GetAsync("?period=week")));
     }
 
     [Fact]

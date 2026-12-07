@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Platform.Modules.Blogs.Contracts;
+using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Posts;
 
@@ -13,7 +14,8 @@ namespace Platform.Modules.Posts;
 /// transaction, so a reader never sees half a rating. One instance at a time: a pass holds a transaction-level advisory
 /// lock, and a pass that does not get it does nothing.
 /// </summary>
-public sealed class BlogRatingCalculator(PostsDbContext db, IBlogRatingRules rules, TimeProvider time)
+public sealed class BlogRatingCalculator(
+    PostsDbContext db, IBlogRatingRules rules, IEnumerable<IFeedExclusionSource> exclusionSources, TimeProvider time)
 {
     /// <summary>The key of the advisory lock of the passes.</summary>
     public const long LockKey = 0x626c6f6772617465; // "blograte"
@@ -32,12 +34,14 @@ public sealed class BlogRatingCalculator(PostsDbContext db, IBlogRatingRules rul
 
         var now = time.GetUtcNow();
         var excluded = await rules.ExclusionsAsync(ct);
+        // The posts moderation keeps out of every feed (#589). Which blogs and authors count is up to the rules above.
+        var hidden = (await ReaderExclusions.ForGuestAsync(exclusionSources, ct)).Posts.ToList();
         await db.BlogRatings.ExecuteDeleteAsync(ct);
         foreach (var period in BlogRatingPeriods.Names)
         {
             var start = now - BlogRatingPeriods.Length(period);
-            var current = await ScoresAsync(start, null, excluded, ct);
-            var previous = await ScoresAsync(start - BlogRatingPeriods.Length(period), start, excluded, ct);
+            var current = await ScoresAsync(start, null, excluded, hidden, ct);
+            var previous = await ScoresAsync(start - BlogRatingPeriods.Length(period), start, excluded, hidden, ct);
             db.BlogRatings.AddRange(BlogRatingFormula.Rank(current, previous).Select(p => new BlogRatingRow
             {
                 Period = period,
@@ -56,15 +60,15 @@ public sealed class BlogRatingCalculator(PostsDbContext db, IBlogRatingRules rul
     }
 
     // Every post of the author counts, wherever it is published: they are the posts of the personal blog. A repost is
-    // someone else's post, and a post a moderator holds is not shown.
+    // someone else's post, and a post moderation holds, blocks or keeps out of the feeds is not shown in them.
     private async Task<List<BlogScore>> ScoresAsync(
-        DateTimeOffset from, DateTimeOffset? to, BlogRatingExclusions excluded, CancellationToken ct)
+        DateTimeOffset from, DateTimeOffset? to, BlogRatingExclusions excluded, List<Guid> hidden, CancellationToken ct)
     {
         var owners = excluded.Owners.ToList();
         var topics = excluded.Topics.ToList();
         var posts = db.Posts.AsNoTracking().Where(p =>
             p.Status == PostStatus.Published && p.PublishedAt >= from
-            && p.RepostOfPostId == null && p.ModerationHeldAt == null
+            && p.RepostOfPostId == null && p.ModerationHeldAt == null && !hidden.Contains(p.Id)
             && !owners.Contains(p.AuthorAccountId) && !topics.Contains(p.BlogId));
         if (to is { } end)
         {

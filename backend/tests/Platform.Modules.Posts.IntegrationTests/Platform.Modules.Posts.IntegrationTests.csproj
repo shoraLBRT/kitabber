@@ -23,6 +23,7 @@
         <ProjectReference Include="../../src/Modules/Blogs/Platform.Modules.Blogs.csproj" />
         <ProjectReference Include="../../src/Modules/Comments/Platform.Modules.Comments.csproj" />
         <ProjectReference Include="../../src/Modules/Identity/Platform.Modules.Identity.csproj" />
+        <ProjectReference Include="../../src/Modules/Moderation/Platform.Modules.Moderation.csproj" />
         <ProjectReference Include="../../src/Modules/Posts/Platform.Modules.Posts.csproj" />
         <ProjectReference Include="../../src/Modules/Reactions/Platform.Modules.Reactions.csproj" />
         <ProjectReference Include="../../src/Workers/Platform.Workers.csproj" />

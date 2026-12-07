@@ -59,12 +59,16 @@ public static class ModerationModule
         return app;
     }
 
-    /// <summary>The module's database in the workers host; the consumers come from <see cref="AddModerationConsumers"/>.</summary>
+    /// <summary>
+    /// What the workers host needs of the module: its database and the posts kept out of the feeds, which the rating of
+    /// blogs does not count (#589, ADR-0206); the consumers come from <see cref="AddModerationConsumers"/>.
+    /// </summary>
     public static IServiceCollection AddModerationWorkers(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddModuleDbContext<ModerationDbContext>(configuration.GetConnectionString(ConnectionStringName)!);
+        services.AddScoped<IFeedExclusionSource, ModerationFeedExclusions>();
         return services;
     }
 
