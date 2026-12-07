@@ -2202,6 +2202,9 @@ const recommendedIds = [1, 2, 3, 4, 5, 6, 7].map((n) => `0195f3a0-0000-7000-8000
   written.set(id, {
     ...arabicPost,
     id,
+    // Another author's than the signed-in person's: one's own post is never recommended, nor its opening counted.
+    blogId: blogs[1].id,
+    authorAccountId: blogs[1].owner,
     title: n === 0 ? 'Зимнее чтение' : `Рекомендация ${n}`,
     body: {
       version: 1,

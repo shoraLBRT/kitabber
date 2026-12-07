@@ -40,7 +40,7 @@ const screens: Screen[] = [
   { name: 'пост с опросом', path: '/u/boris/0195f3a0-0000-7000-8000-0000000000cc', shows: 'poll-vote' },
   {
     name: 'пост с рекомендациями',
-    path: '/u/anna/0195f3a0-0000-7000-8000-0000000002c0',
+    path: '/u/boris/0195f3a0-0000-7000-8000-0000000002c0',
     shows: 'recommendations',
   },
   { name: 'чужой блог', path: '/u/boris', shows: 'subscribe-button' },

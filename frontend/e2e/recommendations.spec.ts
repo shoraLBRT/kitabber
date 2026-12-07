@@ -7,7 +7,7 @@ import { box, expect, expectNoHorizontalScroll, isTouch, press, test, waitForHyd
 // walk with Tab over the block are in e2e/accessibility.spec.ts.
 
 const id = '0195f3a0-0000-7000-8000-0000000002c0'
-const path = `/u/anna/${id}`
+const path = `/u/boris/${id}`
 const request = `/bff/recommendations?postId=${id}`
 
 async function signIn(page: Page): Promise<void> {
