@@ -37,7 +37,6 @@ const empty = computed(
 
 useHead({
   title: t('editor.previewTitle'),
-  meta: [{ name: 'robots', content: 'noindex' }],
 })
 </script>
 

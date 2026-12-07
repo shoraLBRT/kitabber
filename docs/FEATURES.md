@@ -1545,6 +1545,13 @@
   при старте и раз в `Posts:BlogRating:IntervalSeconds` (600) в таблицу `posts.blog_ratings` (100 мест на период); кого
   не считать — `IBlogRatingRules` модуля Blogs. API: `GET /api/v1/rating/blogs`. Не сделано: список тем (E14-05, #209) и
   рекомендованные посты раздела.
+- Мета-теги, Open Graph и микроразметка (E17-01, #196, [ADR-0207](adr/0207-seo-markup.md), spec §6): пост отдаёт `title`, `description`,
+  `og:*`, `article:*` и JSON-LD `Article` или `ScholarlyArticle` (есть заголовок и источник со ссылкой в сносках) с
+  автором и издателем; блог и тема — `description` и `og:*` (`utils/seo.ts`, `useBlogSeo`). Картинка ссылки: обложка или
+  первая картинка поста (`PostView.openGraphImage`), аватар блога (`Profile.openGraphImage`), иначе `/share-image.png` —
+  знак из `brand.json`, нарисованный сервером сайта. Закрытые страницы — `utils/indexing.ts`, `noindex` ставит `app.vue`;
+  недоступный гостю пост и скрытый блог закрывают себя сами и не отдают ни `og:*`, ни JSON-LD. Не сделано: sitemap, RSS,
+  канонические ссылки (#197), выбор автора «не индексировать» (#586).
 - Раскладка «Сообщений» (E13-10, #194, [ADR-0205](adr/0205-messages-layout.md), FR-MSG, [экран](ui/messages.md)): на
   десктопе список `/messages` и диалог `/messages/{id}` по очереди занимают центральную колонку, шапка, меню и правая
   колонка не меняются. Метка страницы `fullscreen` (`types/page-meta.d.ts`) → проп `fullscreen` у `ShellLayout`: ниже

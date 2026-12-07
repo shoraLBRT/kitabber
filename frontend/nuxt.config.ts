@@ -25,7 +25,11 @@ export default defineNuxtConfig({
       // viewport-fit=cover lets the phone shell lay out under the notch and keep clear of it through the safe-area
       // insets (E02-06).
       viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
-      meta: [{ name: 'description', content: brand.tagline }],
+      // The site's own description; a post, a blog and a topic give theirs (E17-01, ADR-0207).
+      meta: [
+        { name: 'description', content: brand.tagline },
+        { property: 'og:site_name', content: brand.name },
+      ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: faviconHref() }],
     },
   },

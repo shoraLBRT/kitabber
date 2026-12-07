@@ -526,6 +526,12 @@ export default {
     pullRelease: 'Отпустите, чтобы обновить',
     refreshing: 'Обновляем ленту…',
   },
+  // What search engines and link previews read about a page without its own text (E17-01, ADR-0207).
+  seo: {
+    postDescription: 'Пост в блоге «{blog}»',
+    blogDescription: 'Посты и комментарии блога «{blog}»',
+    topicDescription: 'Посты и обсуждения темы «{blog}»',
+  },
   post: {
     post: 'Пост',
     new: 'Новый пост',

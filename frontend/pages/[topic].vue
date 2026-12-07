@@ -75,6 +75,7 @@ watchEffect(() => {
 useHead(() => ({
   title: state.value.status === 'found' ? blogTitle(state.value.profile) : t('topic.topic'),
 }))
+useBlogSeo(() => (state.value.status === 'found' ? state.value.profile : null))
 </script>
 
 <template>

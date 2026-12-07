@@ -161,6 +161,10 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// The warning a moderator put over the post, «предупреждение от модерации» (E15-06, ADR-0198): the card and the page
 /// show its explanation above the post; <c>null</c> when there is none.
 /// </param>
+/// <param name="OpenGraphImage">
+/// The picture of a link to the post (E17-01, ADR-0207), what <c>og:image</c> names: the absolute link of a 1200 by 630
+/// JPEG of the cover, or else of the first picture of the body; <c>null</c> for a post without pictures.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -193,7 +197,8 @@ public sealed record PostView(
     bool Premoderated = false,
     bool Editorial = false,
     bool HomePinned = false,
-    string? ModerationWarning = null);
+    string? ModerationWarning = null,
+    Uri? OpenGraphImage = null);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -929,8 +934,10 @@ public sealed class PostEndpoints : IApiEndpoints
         var sources = await PostImages.SourcesAsync(bodies, media, ct);
         var previews = await PostImages.PreviewsAsync(bodies, media, ct);
         var loops = await PostImages.LoopsAsync(bodies, media, ct);
+        // The cover of each post or else its first picture: the picture of a link to it (ADR-0207).
+        var pictures = posts.Select(PostEmbeds.ImageOf).ToList();
         var covers = await PostImages.CoversAsync(
-            posts.Select(p => p.CoverMediaId)
+            pictures
                 .Concat(embedded.Values.Where(p => p.Status == PostStatus.Published).Select(PostEmbeds.ImageOf))
                 .OfType<Guid>(),
             media,
@@ -957,7 +964,8 @@ public sealed class PostEndpoints : IApiEndpoints
                 loops,
                 mentioned[i].Where(cards.ContainsKey).ToDictionary(id => id, id => cards[id]),
                 post.CoverMediaId is { } cover ? covers.GetValueOrDefault(cover) : null,
-                embeds[i].Where(embeddedCards.ContainsKey).ToDictionary(id => id, id => embeddedCards[id]))),
+                embeds[i].Where(embeddedCards.ContainsKey).ToDictionary(id => id, id => embeddedCards[id]),
+                pictures[i] is { } picture ? covers.GetValueOrDefault(picture)?.OpenGraphImage : null)),
         ];
     }
 
@@ -969,7 +977,8 @@ public sealed class PostEndpoints : IApiEndpoints
         IReadOnlyDictionary<Guid, ImageLoop> loops,
         IReadOnlyDictionary<Guid, PostMentionView> mentions,
         PostCoverView? cover,
-        IReadOnlyDictionary<Guid, EmbeddedPostView> embedded) => new(
+        IReadOnlyDictionary<Guid, EmbeddedPostView> embedded,
+        Uri? openGraphImage) => new(
         post.Id,
         post.BlogId,
         post.AuthorAccountId,
@@ -1011,7 +1020,8 @@ public sealed class PostEndpoints : IApiEndpoints
             .ToDictionary(id => id, id => loops[id]),
         Editorial: post.EditorialAt is not null,
         HomePinned: post.HomePinnedAt is not null,
-        ModerationWarning: post.ModerationWarning);
+        ModerationWarning: post.ModerationWarning,
+        OpenGraphImage: openGraphImage);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

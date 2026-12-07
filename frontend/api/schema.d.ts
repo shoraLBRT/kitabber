@@ -4618,6 +4618,8 @@ export interface components {
             /** @default false */
             homePinned: boolean;
             moderationWarning?: null | string;
+            /** Format: uri */
+            openGraphImage?: null | string;
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];
@@ -4670,6 +4672,8 @@ export interface components {
             /** @default false */
             hidden: boolean;
             rules?: null | string;
+            /** Format: uri */
+            openGraphImage?: null | string;
         };
         ProfileCover: {
             /** Format: uuid */
