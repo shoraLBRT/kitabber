@@ -11,8 +11,12 @@ namespace Platform.Modules.Identity.Contracts;
 /// <param name="Subject">The subject.</param>
 /// <param name="TextBody">The plain text.</param>
 /// <param name="HtmlBody">The HTML.</param>
+/// <param name="UnsubscribeUrl">
+/// The address that unsubscribes without a sign-in, for the headers of the letter (E12-08, ADR-0214); <c>null</c> in a
+/// message queued before E12-08, which is delivered without them.
+/// </param>
 public sealed record SendAccountEmail(
-    Guid Id, Guid AccountId, string Template, string Subject, string TextBody, string HtmlBody);
+    Guid Id, Guid AccountId, string Template, string Subject, string TextBody, string HtmlBody, string? UnsubscribeUrl = null);
 
 /// <summary>
 /// Whether a letter would reach an account, for the workers host (E12-07, ADR-0213). The address itself never leaves the

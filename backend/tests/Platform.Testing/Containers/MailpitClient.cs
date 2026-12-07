@@ -24,6 +24,13 @@ public sealed class MailpitClient(Uri baseAddress) : IDisposable
         await _http.GetFromJsonAsync<MailpitMessage>($"api/v1/message/{Uri.EscapeDataString(id)}", cancellationToken)
         ?? throw new InvalidOperationException($"Mailpit has no message {id}");
 
+    /// <summary>The headers of a letter by its Mailpit id, as they came.</summary>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> HeadersAsync(
+        string id, CancellationToken cancellationToken = default) =>
+        await _http.GetFromJsonAsync<Dictionary<string, IReadOnlyList<string>>>(
+            $"api/v1/message/{Uri.EscapeDataString(id)}/headers", cancellationToken)
+        ?? throw new InvalidOperationException($"Mailpit has no message {id}");
+
     /// <summary>Waits until a letter to <paramref name="recipient"/> arrives and returns it; fails after <paramref name="timeout"/>.</summary>
     public async Task<MailpitMessage> WaitForAsync(string recipient, TimeSpan timeout, CancellationToken cancellationToken = default)
     {

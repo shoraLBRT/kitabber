@@ -8,10 +8,13 @@
 // `api` (api/notifications.ts), so the list is tested without a server. Events of one kind about one thing come as one
 // row (E12-03, ADR-0122): «Борис и ещё 9 оценили вашу публикацию». «Прочитать все» marks every notification read, the
 // ones not shown too, takes the dots off at once and gives the counter 0; when it fails, a toast says so and the dots
-// come back.
+// come back. A row of a comment has a menu with «Отписаться от треда» or its way back (E12-08, ADR-0214), which changes
+// every row of the same post.
+import { BellOff, Bell, Ellipsis } from 'lucide-vue-next'
 import { computed, onMounted, ref, resolveComponent } from 'vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
+import UiMenu from '../ui/UiMenu.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
 import {
@@ -27,10 +30,17 @@ import {
   type NotificationPage,
   type NotificationsApi,
 } from '../../api/notifications'
+import { mutedOf, mutedThreadsApi, type MutedThreadsApi } from '../../api/muted-threads'
 import { useToast } from '../../composables/useToast'
 import { locale, t } from '../../i18n'
 
-const props = withDefaults(defineProps<{ api: NotificationsApi; compact?: boolean }>(), { compact: false })
+const props = withDefaults(
+  defineProps<{ api: NotificationsApi; threads?: MutedThreadsApi; compact?: boolean }>(),
+  {
+    threads: undefined,
+    compact: false,
+  },
+)
 const emit = defineEmits<{ unread: [count: number]; open: [] }>()
 
 const state = ref<'loading' | 'error' | 'ready'>('loading')
@@ -106,6 +116,27 @@ async function markAllRead() {
   }
   items.value = items.value.map((n) => (unreadIds.has(n.id) ? { ...n, read: false } : n))
   toast.show(t('notifications.readAllFailed'), { tone: 'error' })
+}
+
+const threadItems = (item: Notification) => [
+  item.threadMuted
+    ? { id: 'unmute-thread', label: t('notifications.unmuteThread'), icon: Bell }
+    : { id: 'mute-thread', label: t('notifications.muteThread'), icon: BellOff },
+]
+
+async function setThread(postId: string, muted: boolean) {
+  const api = props.threads ?? mutedThreadsApi()
+  const result = await (muted ? api.mute(postId) : api.unmute(postId))
+  if (mutedOf(result) === null) {
+    toast.show(result.status === 401 ? t('settings.sessionEnded') : t('notifications.threadFailed'), {
+      tone: 'error',
+    })
+    return
+  }
+  items.value = items.value.map((n) =>
+    n.postId === postId && typeof n.threadMuted === 'boolean' ? { ...n, threadMuted: muted } : n,
+  )
+  toast.show(t(muted ? 'notifications.threadMuted' : 'notifications.threadUnmuted'), { tone: 'success' })
 }
 
 onMounted(load)
@@ -187,6 +218,17 @@ const link = resolveComponent('NuxtLink')
               }}</time>
             </span>
           </component>
+          <UiMenu
+            v-if="item.postId && typeof item.threadMuted === 'boolean'"
+            class="notifications__menu"
+            :items="threadItems(item)"
+            :label="t('notifications.rowMenu', { name: actorName(item), action: actionText(item) })"
+            align="end"
+            data-testid="notification-menu"
+            @select="setThread(item.postId, $event === 'mute-thread')"
+          >
+            <template #trigger><Ellipsis class="notifications__menu-icon" aria-hidden="true" /></template>
+          </UiMenu>
           <NuxtLink
             v-if="isAppealable(item)"
             to="/appeals"
@@ -234,7 +276,30 @@ const link = resolveComponent('NuxtLink')
   border-bottom: var(--size-border) solid var(--color-border);
 }
 
+/* The menu stands beside the row, not in it: the row is a link. */
+.notifications__menu {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+}
+
+.notifications__menu :deep(.ui-menu__trigger) {
+  justify-content: center;
+  min-width: var(--size-touch);
+  min-height: var(--size-touch);
+}
+
+.notifications__menu-icon {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
+.notifications__item:has(.notifications__menu) .notifications__row {
+  padding-right: calc(var(--size-touch) + var(--space-3));
+}
+
 .notifications__item {
+  position: relative;
   border-bottom: var(--size-border) solid var(--color-border);
 }
 

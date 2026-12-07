@@ -9,6 +9,7 @@ using Platform.Http.Pagination;
 using Platform.Http.Problems;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Notifications.Threads;
 using Platform.Realtime;
 
 namespace Platform.Modules.Notifications;
@@ -50,6 +51,10 @@ public sealed record NotificationActorView(
 /// off, and its reason; <c>null</c> for
 /// the other types. Such a row names no actor: it is from «Модерация».
 /// </param>
+/// <param name="ThreadMuted">
+/// For a row of a comment, whether the account unsubscribed from the comments of its post (E12-08, ADR-0214); <c>null</c> for
+/// the rows no thread stands behind.
+/// </param>
 public sealed record NotificationView(
     Guid Id,
     string Type,
@@ -62,7 +67,8 @@ public sealed record NotificationView(
     Guid? BlogId = null,
     string Group = "",
     int ActorCount = 1,
-    NotificationModerationView? Moderation = null);
+    NotificationModerationView? Moderation = null,
+    bool? ThreadMuted = null);
 
 /// <summary>What a moderation notification tells (E15-04, ADR-0169).</summary>
 /// <param name="Sanction">
@@ -220,8 +226,9 @@ public sealed class NotificationEndpoints : IApiEndpoints
                 .ToListAsync(ct))
             .ToDictionary(n => n.GroupKey, StringComparer.Ordinal);
         var byOwner = await ActorsAsync(blogs, newest.Values.Select(n => n.ActorAccountId), ct);
+        var muted = await MutedThreads.ReadAsync(db, newest.Values.Select(n => (recipient, n.Type, n.PostId)), ct);
         var views = result.Items.Where(g => newest.ContainsKey(g.Key))
-            .Select(g => ViewOf(newest[g.Key], byOwner, g.Unread == 0, g.Key, g.Actors))
+            .Select(g => ViewOf(newest[g.Key], byOwner, g.Unread == 0, g.Key, g.Actors, muted))
             .ToList();
         return TypedResults.Ok(new CursorPage<NotificationView>(views, result.NextCursor));
     }
@@ -246,8 +253,9 @@ public sealed class NotificationEndpoints : IApiEndpoints
         }
 
         var byOwner = await ActorsAsync(blogs, [notification.ActorAccountId], ct);
+        var muted = await MutedThreads.ReadAsync(db, [(recipient, notification.Type, notification.PostId)], ct);
         return TypedResults.Ok(ViewOf(
-            notification, byOwner, notification.ReadAt is not null, notification.GroupKey, 1));
+            notification, byOwner, notification.ReadAt is not null, notification.GroupKey, 1, muted));
     }
 
     // The personal blogs of the people who acted, by their account.
@@ -262,7 +270,7 @@ public sealed class NotificationEndpoints : IApiEndpoints
     }
 
     private static NotificationView ViewOf(
-        Notification n, Dictionary<Guid, BlogCard> byOwner, bool read, string group, int actors) =>
+        Notification n, Dictionary<Guid, BlogCard> byOwner, bool read, string group, int actors, MutedThreads muted) =>
         new(
             n.Id,
             TypeName(n.Type),
@@ -278,7 +286,8 @@ public sealed class NotificationEndpoints : IApiEndpoints
             group,
             actors,
             n.Sanction is { } sanction ? new NotificationModerationView(sanction, n.Reason, n.ReasonNote, n.Until, n.Rule)
-                : null);
+                : null,
+            MutedThreads.IsOfThread(n.Type, n.PostId) ? muted.Silence(n.RecipientAccountId, n.Type, n.PostId) : null);
 
     private static async Task<IResult> GetUnreadAsync(
         ClaimsPrincipal user, HttpContext http, NotificationsDbContext db, CancellationToken ct)

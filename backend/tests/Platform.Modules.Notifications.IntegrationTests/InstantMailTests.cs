@@ -62,6 +62,24 @@ public sealed class InstantMailTests(PostgresFixture postgres) : IAsyncLifetime
         });
     }
 
+    // E12-08, ADR-0214: the signed address in the text, the HTML and the headers; it names the account and the list only.
+    [Fact]
+    public async Task TheLetterCarriesItsUnsubscribeLink()
+    {
+        await ReplyAsync();
+        _host.Clock.Advance(NotificationMailRules.Delay);
+        await _host.PassAsync();
+
+        var letter = Assert.Single(await _host.DeliveredAsync(1));
+        var prefix = $"{NotificationMailHost.Site}/unsubscribe?token=";
+        Assert.StartsWith(prefix, letter.UnsubscribeUrl, StringComparison.Ordinal);
+        Assert.Contains(letter.UnsubscribeUrl!, letter.TextBody, StringComparison.Ordinal);
+        Assert.Contains($"href=\"{letter.UnsubscribeUrl}\"", letter.HtmlBody, StringComparison.Ordinal);
+        Assert.Equal(
+            (_anna, MailList.Notifications),
+            _host.Services.GetRequiredService<UnsubscribeTokens>().Read(letter.UnsubscribeUrl![prefix.Length..]));
+    }
+
     [Fact]
     public async Task WhatWasReadOnTheSiteIsNotMailed()
     {
@@ -124,6 +142,7 @@ public sealed class InstantMailTests(PostgresFixture postgres) : IAsyncLifetime
     [InlineData("post blocked by law")]
     [InlineData("actor blocked")]
     [InlineData("mail turned off")]
+    [InlineData("thread muted")]
     [InlineData("frozen")]
     [InlineData("deletion asked")]
     [InlineData("address not confirmed")]
@@ -147,6 +166,8 @@ public sealed class InstantMailTests(PostgresFixture postgres) : IAsyncLifetime
             "actor blocked" => _host.UseAsync<PreferencesDbContext>(db => db.BlockedAccounts.AddAsync(
                 new BlockedAccount { OwnerAccountId = _anna, AccountId = _boris, BlockedAt = now }, Ct).AsTask()),
             "mail turned off" => _host.ChooseAsync(_anna, NotificationEvent.CommentReplies, NotificationChannel.Mail, false),
+            "thread muted" => _host.UseAsync<NotificationsDbContext>(db => db.MutedThreads.AddAsync(
+                new Threads.MutedThread { AccountId = _anna, PostId = _post, MutedAt = now }, Ct).AsTask()),
             "frozen" => AccountAsync(a => a.Freeze(now)),
             "deletion asked" => AccountAsync(a => a.RequestDeletion(AccountContentFates.Anonymize, now)),
             "address not confirmed" => _host.UseAsync<IdentityDbContext>(db =>

@@ -94,6 +94,8 @@ public static class TopicCreationRules
         "settings", "tokens", "topics", "write",
         // The author's page of appeals of moderators' decisions (E15-21, ADR-0192).
         "appeals",
+        // The page of the unsubscribe links of the mails (E12-08, ADR-0214).
+        "unsubscribe",
         // The static pages (E15-15, ADR-0178): /about, /rules and /privacy are below.
         "recommendations",
         // Service prefixes of the site and the API.

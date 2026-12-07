@@ -52,6 +52,7 @@ const closed: Record<string, string[]> = {
   'profile.vue': ['/profile'],
   'reactions.vue': ['/reactions'],
   'register.vue': ['/register'],
+  'unsubscribe.vue': ['/unsubscribe'],
   'settings/account.vue': ['/settings/account'],
   'settings/blog.vue': ['/settings/blog'],
   'settings/cookies.vue': ['/settings/cookies'],

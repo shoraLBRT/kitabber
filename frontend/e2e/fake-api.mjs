@@ -567,6 +567,7 @@ function notificationsOf(request) {
         group: `0195f3a0-0000-7000-8000-00000000e00${i + 1}`,
         // The likes of the post come as one row of ten people (E12-03, ADR-0122).
         actorCount: type === 'reaction' ? 10 : 1,
+        threadMuted: ['comment_reply', 'post_comment', 'mention'].includes(type) ? false : null,
       })),
     )
   }
@@ -608,6 +609,42 @@ function notificationArrival(request) {
   })
   tellNotificationsChanged(clientOf(request))
   return { unread: list.filter((n) => !n.read).length }
+}
+
+// «Отписаться от треда» (E12-08, ADR-0214): GET, PUT and DELETE /api/v1/notifications/me/muted-threads/{postId}, kept per
+// client address; the rows of the post's comments carry the state.
+const mutedThreads = new Map() // client address -> Set of post ids
+
+function mutedThreadRoute(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const client = clientOf(request)
+  const muted = mutedThreads.get(client) ?? new Set()
+  mutedThreads.set(client, muted)
+  const post = url.pathname.split('/').at(-1)
+  if (request.method === 'PUT') muted.add(post)
+  if (request.method === 'DELETE') muted.delete(post)
+  for (const row of notificationsOf(request))
+    if (row.postId === post && row.threadMuted !== null) row.threadMuted = muted.has(post)
+  return send(response, 200, { muted: muted.has(post) })
+}
+
+// The unsubscribe links of the mails (E12-08, ADR-0214): a token is `<list>-<anything>`, its undo `undo-<token>`; each
+// token has its own state, so a test takes a token nobody else has. No sign-in.
+const unsubscribed = new Set() // tokens used
+
+async function unsubscribeRoute(request, response, url) {
+  const { token = '' } = JSON.parse((await readBody(request)) || '{}')
+  const undo = url.pathname.endsWith('/undo')
+  const link = undo ? token.replace(/^undo-/, '') : token
+  const [, list] = /^(notifications|digest)-/.exec(link) ?? []
+  if (!list || undo !== token.startsWith('undo-'))
+    return send(response, 404, { status: 404, code: 'notifications.unsubscribe_link_invalid' })
+  if (undo) unsubscribed.delete(link)
+  if (undo || url.pathname.endsWith('/check'))
+    return send(response, 200, { list, subscribed: !unsubscribed.has(link) })
+  const first = !unsubscribed.has(link)
+  unsubscribed.add(link)
+  return send(response, 200, { list, undo: first ? `undo-${link}` : null })
 }
 
 async function notificationsRoute(request, response, url) {
@@ -4706,6 +4743,16 @@ createServer(async (request, response) => {
     return send(response, 200, { flags: { ...defaultFeatureFlags, ...featureFlags.get(clientOf(request)) } })
   if (url.pathname === '/api/v1/reactions/set' && request.method === 'GET')
     return send(response, 200, reactionSet)
+  if (
+    /^\/api\/v1\/notifications\/me\/muted-threads\/[^/]+$/.test(url.pathname) &&
+    ['GET', 'PUT', 'DELETE'].includes(request.method)
+  )
+    return mutedThreadRoute(request, response, url)
+  if (
+    /^\/api\/v1\/notifications\/unsubscribe(\/check|\/undo)?$/.test(url.pathname) &&
+    request.method === 'POST'
+  )
+    return unsubscribeRoute(request, response, url)
   if (url.pathname === '/api/v1/notifications/me/settings' && ['GET', 'PUT'].includes(request.method))
     return notificationSettingsRoute(request, response)
   if (url.pathname === '/api/v1/preferences/me' && request.method === 'GET')

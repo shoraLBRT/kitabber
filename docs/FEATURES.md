@@ -1621,7 +1621,16 @@
   Оба письма уходят через `NotificationLetters` и `SendAccountEmail`; адрес находит `SendAccountEmailConsumer` модуля Identity.
   Шаблоны `notifications` и `digest` со списками `{{#…}}`. Включаются настройкой `Notifications:Mail:SiteUrl`. Клиент: столбец
   «Почта» и строка «Подборка постов недели». Тесты: `InstantMailTests`, `DigestMailTests`, `NotificationMailRulesTests`, снимки в
-  `Platform.Mail.Tests`. Не сделано: отписка одним нажатием и `List-Unsubscribe` (#204).
+  `Platform.Mail.Tests`. Отписка по ссылке — E12-08, ниже.
+- Отписка от писем и от треда (E12-08, #204, #465, [ADR-0214](adr/0214-unsubscribe-link-and-muted-threads.md), предложено, FR-NOTIFY).
+  Письма: `NotificationLetters` ставит в текст и в `UnsubscribeUrl` ссылку `/unsubscribe?token=…` с токеном `UnsubscribeTokens`;
+  `SmtpEmailSender` пишет `List-Unsubscribe` и, для https, `List-Unsubscribe-Post`. API без входа: `POST
+  /api/v1/notifications/unsubscribe`, `…/check`, `…/undo` (`UnsubscribeEndpoints`). Сайт: `pages/unsubscribe.vue` с
+  `UnsubscribeForm.vue`, POST почтовых сервисов — `server/routes/unsubscribe.post.ts`. Ключ — `Notifications:Mail:UnsubscribeKey`.
+  Тред: папка `Threads`, таблица `muted_threads`, `GET/PUT/DELETE /api/v1/notifications/me/muted-threads/{postId}`; `MutedThreads`
+  спрашивают `NotificationWriter`, push и `InstantMails`. Клиент: пункт в `PostMenu.vue` и меню строки в
+  `NotificationList.vue`, `api/muted-threads.ts`. Тесты: `UnsubscribeTokensTests`, `UnsubscribeApiTests`, `MutedThreadApiTests`,
+  `NotificationGenerationTests`, `DeliveryTests`, `e2e/unsubscribe.spec.ts`, `e2e/muted-threads.spec.ts`.
 - «Моя лента» (E08-04, #80, [ADR-0089](adr/0089-my-feed.md), FR-FEED): `GET /api/v1/feeds/my` только вошедшему —
   опубликованные посты блогов и тем из `IBlogSubscriptions` и все посты владельцев личных блогов подписки, по дате,
   курсор «Свежего». Исключения читателя — `Posts.Contracts.IFeedExclusionSource` (скрытые посты, блоги и темы,

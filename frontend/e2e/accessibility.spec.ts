@@ -23,6 +23,7 @@ const screens: Screen[] = [
   { name: 'главная гостя', path: '/', shows: 'quick-post-guest', guest: true },
   { name: 'вход', path: '/login', shows: 'sign-in', guest: true },
   { name: 'регистрация', path: '/register', shows: 'registration', guest: true },
+  { name: 'отписка от писем', path: '/unsubscribe?token=digest-axe', shows: 'unsubscribe', guest: true },
   { name: 'правила', path: '/rules', shows: 'static-page-body', guest: true },
   { name: 'страница не найдена', path: '/net-takoj-stranicy', shows: 'not-found-page', guest: true },
   { name: 'меню', path: '/menu', shows: 'menu-screen' },

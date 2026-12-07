@@ -25,6 +25,7 @@ const closedSections = new Set([
   'subscriptions',
   'tokens',
   'ui',
+  'unsubscribe',
   'viewed',
   'write',
 ])

@@ -30,6 +30,9 @@ public static class NotificationMailText
     /// <summary>The page of the settings every letter links to.</summary>
     public const string SettingsPath = "/settings/notifications";
 
+    /// <summary>The page of the signed link that unsubscribes; the same address takes the one-click POST (ADR-0214).</summary>
+    public const string UnsubscribePath = "/unsubscribe";
+
     public const string NotificationsPath = "/notifications";
 
     /// <summary>Titles longer than this are cut: the letter is a list of news, not their text.</summary>

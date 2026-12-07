@@ -30,6 +30,9 @@ internal sealed class NotificationMailHost : IAsyncDisposable
 {
     public const string Site = "https://example.test";
 
+    /// <summary>The key of the unsubscribe links in the tests (E12-08, ADR-0214).</summary>
+    public const string UnsubscribeKey = "test-unsubscribe-key-test-unsubscribe-key";
+
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
     private readonly IHost _host;
 
@@ -55,6 +58,7 @@ internal sealed class NotificationMailHost : IAsyncDisposable
             ["--environment", PlatformEnvironments.Test, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory",
                 "--Media:Storage:Provider", "InMemory", "--Mail:Provider", "InMemory",
                 $"--{NotificationMailSettings.SiteUrlKey}={site}",
+                $"--{UnsubscribeTokens.KeyKey}={UnsubscribeKey}",
                 $"--{NotificationMailSettings.IntervalKey}={(schedule ? 60 : 0)}",
                 $"--ConnectionStrings:Platform={await postgres.CreateDatabaseAsync()}"]);
         builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));

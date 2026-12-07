@@ -205,7 +205,8 @@ posts.MapPost("/", Create).WithRateLimit("posts.create");
 `fetch` к API.
 
 Письмо другому модулю по `account_id` — `SendAccountEmail` из Identity.Contracts: адрес находит Identity в воркерах
-([ADR-0213](adr/0213-notification-mails-and-digest.md)).
+([ADR-0213](adr/0213-notification-mails-and-digest.md)). Рассылка задаёт в нём `UnsubscribeUrl` — заголовки отписки
+([ADR-0214](adr/0214-unsubscribe-link-and-muted-threads.md)); письма с кодами и о безопасности — нет.
 
 Почта ([ADR-0017](adr/0017-mail.md)): код модуля вызывает `IMailer<TContext>.SendAsync(адрес, "login-code", культура,
 значения)` своего контекста — письмо ложится в outbox схемы модуля (ADR-0005, п. 7), рендерится сразу из `backend/src/Mail/Templates` и уходит в очередь сообщением `SendEmail`; воркеры

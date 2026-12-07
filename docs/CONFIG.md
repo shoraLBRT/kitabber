@@ -426,11 +426,14 @@ Web Push с ключами VAPID ([ADR-0200](adr/0200-web-push.md)). API отд�
 
 Письма о непрочитанном и еженедельная подборка ([ADR-0213](adr/0213-notification-mails-and-digest.md)). API по адресу сайта
 решает, показывать ли столбец «Почта» в настройках; воркеры отправляют письма через `Mail:*`. В
-`appsettings.Development.json` обоих — `http://localhost:3000`, на стенде — `SITE_URL`.
+`appsettings.Development.json` обоих — `http://localhost:3000` и ключ для разработки, на стенде — `SITE_URL` и
+`MAIL_UNSUBSCRIBE_KEY`.
 
 | Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
 | --- | --- | --- | --- | --- | --- |
 | `Notifications:Mail:SiteUrl` | `Notifications__Mail__SiteUrl` | нет | нет | — | адрес сайта без пути для ссылок в письмах, например `https://example.org`. Без него эти письма и подборка выключены; письма с кодами входа от него не зависят |
+| `Notifications:Mail:UnsubscribeKey` | `Notifications__Mail__UnsubscribeKey` | да | если задан `SiteUrl` | — | ключ подписи ссылок «Отписаться» ([ADR-0214](adr/0214-unsubscribe-link-and-muted-threads.md)), не короче 32 символов: `openssl rand -base64 32`. Один и тот же в API и воркерах |
+| `Notifications:Mail:PreviousUnsubscribeKey` | `Notifications__Mail__PreviousUnsubscribeKey` | да | нет | — | прежний ключ после смены: ссылки уже отправленных писем продолжают отписывать; новые им не подписываются |
 | `Notifications:Mail:IntervalSeconds` | `Notifications__Mail__IntervalSeconds` | нет | нет | `60` | только воркеры: как часто искать письма к отправке, в секундах; `0` — не искать на этом экземпляре |
 
 ## Мигратор (`backend/src/Migrator`)

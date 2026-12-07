@@ -6,6 +6,8 @@
 // until its own task turns it on.
 import {
   Ban,
+  Bell,
+  BellOff,
   EyeOff,
   Flag,
   FolderMinus,
@@ -43,6 +45,8 @@ export type PostMenuAction =
   | 'delete'
   | 'report'
   | 'hide'
+  | 'mute-thread'
+  | 'unmute-thread'
   | 'copy-link'
   | 'block'
 
@@ -67,7 +71,8 @@ export interface PostMenuItem extends MenuItem {
  * ADR-0163) opens the editor with someone else's post as a reply's target when `canReply` says so (published, not a
  * repost); the author replies from the list of replies. A moderator or the owner of the post's topic (E11-09, ADR-0186)
  * pins it at the top of the topic or takes the pin off and removes it from the topic, whoever wrote it, when `topic`
- * says the reader runs the topic (the post published in it).
+ * says the reader runs the topic (the post published in it). «Отписаться от треда» or its way back (E12-08, ADR-0214) is for
+ * any signed-in reader of a published post, the author too: `threadMuted` is `null` for the others.
  */
 export function postMenuItems(
   own: boolean,
@@ -80,7 +85,13 @@ export function postMenuItems(
   canEdit = false,
   canReply = false,
   topic: PostPinState = null,
+  threadMuted: boolean | null = null,
 ): PostMenuItem[] {
+  const thread: PostMenuItem | false =
+    threadMuted !== null &&
+    (threadMuted
+      ? { id: 'unmute-thread', label: t('notifications.unmuteThread'), icon: Bell }
+      : { id: 'mute-thread', label: t('notifications.muteThread'), icon: BellOff })
   const moderation: (PostMenuItem | false)[] = [
     topic === 'unpinned' && { id: 'topic-pin', label: t('post.topicPin'), icon: Pin },
     topic === 'pinned' && { id: 'topic-unpin', label: t('post.topicUnpin'), icon: PinOff },
@@ -93,6 +104,7 @@ export function postMenuItems(
         pin === 'pinned' && { id: 'unpin', label: t('post.unpin'), icon: PinOff },
         canViewHistory && { id: 'history', label: t('versions.open'), icon: History },
         canUnpublish && { id: 'unpublish', label: t('post.unpublish'), icon: Undo2 },
+        thread,
         ...moderation,
         { id: 'delete', label: t('actions.delete'), icon: Trash2, danger: true },
       ]
@@ -100,6 +112,7 @@ export function postMenuItems(
         canReply && { id: 'reply', label: t('replies.write'), icon: Reply },
         features.postReport && { id: 'report', label: t('actions.report'), icon: Flag },
         canHide && { id: 'hide', label: t('actions.hide'), icon: EyeOff },
+        thread,
         { id: 'copy-link', label: t('actions.copyLink'), icon: Link },
         ...moderation,
         canBlock && { id: 'block', label: t('blocks.blockAuthor'), icon: Ban, danger: true },

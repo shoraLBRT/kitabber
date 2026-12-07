@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Blogs;
 using Platform.Modules.Blogs.Subscriptions;
 using Platform.Modules.Moderation;
@@ -116,6 +117,10 @@ public sealed class DigestMailTests(PostgresFixture postgres) : IAsyncLifetime
             ["Из подписки", "Серия 1", "Серия 2", "Обычный", "Ещё один"],
             letter.TextBody.Split('\n').Where(l => l.StartsWith("— ", StringComparison.Ordinal)).Select(l => l[2..]));
         Assert.Contains("Автор · Подписка", letter.TextBody, StringComparison.Ordinal);
+        // Its link unsubscribes from the digest alone (E12-08, ADR-0214).
+        Assert.Equal(
+            (_anna, MailList.Digest),
+            _host.Services.GetRequiredService<UnsubscribeTokens>().Read(letter.UnsubscribeUrl!.Split("?token=")[1]));
     }
 
     [Fact]

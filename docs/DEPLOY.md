@@ -226,6 +226,8 @@ docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrat
    | `SMTP_USERNAME` | переменная | логин SMTP |
    | `SMTP_PASSWORD` | секрет | пароль SMTP или ключ почтового сервиса |
    | `MAIL_FROM` | переменная | адрес отправителя писем, например `noreply@stage.example.org` |
+   | `MAIL_UNSUBSCRIBE_KEY` | секрет | ключ подписи ссылок «Отписаться» в письмах (ADR-0214), не короче 32 символов: `openssl rand -base64 32` |
+   | `MAIL_UNSUBSCRIBE_PREVIOUS_KEY` | секрет, необязательный | прежний `MAIL_UNSUBSCRIBE_KEY` после его смены, чтобы ссылки старых писем работали |
    | `IDENTITY_SIGNING_KEY` | секрет | ключ подписи токенов провайдера входа (ADR-0018): `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER \| base64 -w0`; свой на каждый стенд, менять — только вместе с выходом всех из системы |
    | `IDENTITY_ENCRYPTION_KEY` | секрет | ключ шифрования кодов авторизации: `openssl rand -base64 32` |
    | `SESSION_PASSWORD` | секрет | ключ cookie сессий сайта, не короче 32 символов: `openssl rand -base64 32` |

@@ -471,6 +471,26 @@ namespace Platform.Modules.Notifications.Migrations
                     b.ToTable("channel_choices", "notifications");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Notifications.Threads.MutedThread", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<DateTimeOffset>("MutedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("muted_at");
+
+                    b.HasKey("AccountId", "PostId")
+                        .HasName("pk_muted_threads");
+
+                    b.ToTable("muted_threads", "notifications");
+                });
+
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage", b =>
                 {
                     b.HasOne("MassTransit.EntityFrameworkCoreIntegration.OutboxState", null)
