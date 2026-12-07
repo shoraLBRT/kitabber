@@ -8,11 +8,17 @@ namespace Platform.Modules.Messages;
 public sealed class MessagesDbContext(DbContextOptions<MessagesDbContext> options)
     : ModuleDbContext<MessagesDbContext>(options), IModuleDbContext
 {
+    /// <summary>The primary key of the pictures: a picture is in one message only (ADR-0215).</summary>
+    public const string ImageKey = "pk_message_images";
+
     public static string Schema => "messages";
 
     public DbSet<Dialog> Dialogs => Set<Dialog>();
 
     public DbSet<DirectMessage> Messages => Set<DirectMessage>();
+
+    /// <summary>The pictures of the messages (E13-04, ADR-0215).</summary>
+    public DbSet<MessageImage> Images => Set<MessageImage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,6 +40,13 @@ public sealed class MessagesDbContext(DbContextOptions<MessagesDbContext> option
             message.HasIndex(m => new { m.DialogId, m.SentAt, m.Id });
             // A repeated send of the same message (the network dropped the answer) finds the first one (ADR-0203).
             message.HasIndex(m => new { m.SenderAccountId, m.ClientId }).IsUnique().HasFilter("client_id IS NOT NULL");
+        });
+        modelBuilder.Entity<MessageImage>(image =>
+        {
+            image.ToTable("message_images");
+            image.HasKey(i => i.MediaId).HasName(ImageKey);
+            image.Property(i => i.MediaId).ValueGeneratedNever();
+            image.HasOne<DirectMessage>().WithMany(m => m.Images).HasForeignKey(i => i.MessageId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

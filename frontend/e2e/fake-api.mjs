@@ -708,6 +708,7 @@ function dialogsOf(request) {
             senderAccountId: unread > 0 ? peer : '0195f3a0-0000-7000-8000-0000000000aa',
             text,
             sentAt,
+            images: 0,
           },
           unread,
           lastMessageAt: sentAt,
@@ -751,7 +752,7 @@ function messagesOfDialog(request, dialog) {
   const key = `${clientOf(request)} ${dialog.id}`
   if (!dialogMessages.has(key)) {
     const last = dialog.lastMessage
-    dialogMessages.set(key, [{ ...last, dialogId: dialog.id, clientId: null }])
+    dialogMessages.set(key, [{ ...last, dialogId: dialog.id, clientId: null, images: [] }])
   }
   return dialogMessages.get(key)
 }
@@ -763,7 +764,60 @@ function tellDialogEvent(address, type, data) {
       enqueue(connection, { type: 1, target: 'Receive', arguments: [event] })
 }
 
-function addDialogMessage(request, dialog, sender, text, clientId) {
+// The pictures of messages (E13-04, ADR-0215): POST /api/v1/media/private takes a PNG or a JPEG and keeps its bytes with
+// the client address that uploaded it, a PNG with the size its header gives; GET /api/v1/dialogs/{id}/images/{image} gives
+// the bytes to the signed-in client address whose dialog has the picture, 304 for the tag, 404 to anyone else. The
+// re-encoding and who the participants are belong to the backend (MessageImageApiTests, PrivateImageApiTests). POST
+// /__dialog-arrival with `{ image: { png, width, height } }` puts a picture from Борис into his dialog; `available: false`
+// makes it one a check removed.
+const privateImages = new Map() // id -> { client, bytes, contentType, view }
+
+function keepPrivateImage(client, bytes, size, available = true) {
+  const id = randomUUID()
+  const png = bytes[0] === 0x89
+  const view = { id, ...size, available, preview: null }
+  privateImages.set(id, { client, bytes, contentType: png ? 'image/png' : 'image/jpeg', view })
+  return view
+}
+
+async function uploadPrivateImage(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const body = await readBytes(request)
+  const start = body.indexOf('\r\n\r\n') + 4
+  const bytes = body.subarray(start, body.lastIndexOf('\r\n--'))
+  const png = bytes.subarray(1, 4).toString('latin1') === 'PNG'
+  if (!png && !(bytes[0] === 0xff && bytes[1] === 0xd8))
+    return send(response, 415, { status: 415, code: 'media_type_unsupported' })
+  const size = png
+    ? { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
+    : { width: 640, height: 480 }
+  const view = keepPrivateImage(clientOf(request), bytes, size)
+  const createdAt = new Date().toISOString()
+  const file = { kind: 'image', contentType: 'image/webp', size: bytes.length, fileName: null, createdAt }
+  return send(response, 201, { ...view, ...file })
+}
+
+function dialogImage(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const [, dialogId, id] = /^\/api\/v1\/dialogs\/([0-9a-f-]{36})\/images\/([0-9a-f-]{36})$/.exec(url.pathname)
+  const image = privateImages.get(id)
+  const kept = dialogMessages.get(`${clientOf(request)} ${dialogId}`) ?? []
+  if (!image?.view.available || !kept.some((m) => m.images.some((i) => i.id === id)))
+    return send(response, 404, { status: 404, code: 'messages.image_not_found' })
+  const headers = { 'cache-control': 'private, no-cache', etag: `"${id}"` }
+  if (request.headers['if-none-match'] === headers.etag) {
+    response.writeHead(304, headers)
+    return response.end()
+  }
+  response.writeHead(200, {
+    ...headers,
+    'content-type': image.contentType,
+    'content-length': image.bytes.length,
+  })
+  return response.end(image.bytes)
+}
+
+function addDialogMessage(request, dialog, sender, text, clientId, images = []) {
   const kept = messagesOfDialog(request, dialog)
   // The seeded messages are dated in the future of a test run's clock: a new one comes after them all.
   const after = Date.parse(kept.at(-1).sentAt) + 1000
@@ -774,9 +828,16 @@ function addDialogMessage(request, dialog, sender, text, clientId) {
     text,
     sentAt: new Date(Math.max(Date.now(), after)).toISOString(),
     clientId,
+    images,
   }
   kept.push(message)
-  dialog.lastMessage = { id: message.id, senderAccountId: sender, text, sentAt: message.sentAt }
+  dialog.lastMessage = {
+    id: message.id,
+    senderAccountId: sender,
+    text,
+    sentAt: message.sentAt,
+    images: images.length,
+  }
   dialog.lastMessageAt = message.sentAt
   if (sender === dialog.peer.accountId) dialog.unread += 1
   const list = dialogsOf(request)
@@ -788,7 +849,18 @@ function addDialogMessage(request, dialog, sender, text, clientId) {
 
 function dialogArrival(request, input) {
   const dialog = dialogsOf(request).find((d) => d.peer.name === 'Борис')
-  return addDialogMessage(request, dialog, dialog.peer.accountId, input.text ?? 'Новое сообщение', null)
+  const images = input.image
+    ? [
+        keepPrivateImage(
+          clientOf(request),
+          Buffer.from(input.image.png ?? '', 'base64'),
+          { width: input.image.width, height: input.image.height },
+          input.image.available ?? true,
+        ),
+      ]
+    : []
+  const text = input.text ?? (images.length > 0 ? '' : 'Новое сообщение')
+  return addDialogMessage(request, dialog, dialog.peer.accountId, text, null, images)
 }
 
 async function dialogRoute(request, response, url) {
@@ -824,7 +896,8 @@ async function dialogRoute(request, response, url) {
   }
   const input = JSON.parse((await readBody(request)) || '{}')
   const text = String(input.text ?? '').trim()
-  if (text === '')
+  const images = (input.images ?? []).map((image) => privateImages.get(image)?.view)
+  if ((text === '' && images.length === 0) || images.includes(undefined))
     return send(response, 400, {
       status: 400,
       code: 'validation_failed',
@@ -835,7 +908,7 @@ async function dialogRoute(request, response, url) {
   if (repeated) return send(response, 200, repeated)
   const refusal = dialogRefusals.get(clientOf(request))
   if (refusal) return send(response, 403, { status: 403, code: refusal })
-  const message = addDialogMessage(request, dialog, me, text, clientId)
+  const message = addDialogMessage(request, dialog, me, text, clientId, images)
   const lost = lostAnswers.get(clientOf(request)) ?? 0
   if (lost > 0) {
     lostAnswers.set(clientOf(request), lost - 1)
@@ -4708,6 +4781,10 @@ createServer(async (request, response) => {
     request.method === 'GET'
   )
     return dialogsRoute(request, response, url)
+  if (url.pathname === '/api/v1/media/private' && request.method === 'POST')
+    return uploadPrivateImage(request, response)
+  if (/^\/api\/v1\/dialogs\/[0-9a-f-]{36}\/images\/[0-9a-f-]{36}$/.test(url.pathname))
+    return dialogImage(request, response, url)
   if (/^\/api\/v1\/dialogs\/[0-9a-f-]{36}(\/(messages|read))?$/.test(url.pathname))
     return dialogRoute(request, response, url)
   if (

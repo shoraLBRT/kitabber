@@ -27,6 +27,8 @@ namespace Platform.Modules.Media.Uploads;
 /// For a video, its processing (E06-06, ADR-0135): it starts <c>pending</c>; the owner's pages then hear
 /// <c>media.video</c> with each step. <c>null</c> for other files.
 /// </param>
+/// <param name="Width">The width of a picture of a private message as it is stored (ADR-0215); <c>null</c> for other files.</param>
+/// <param name="Height">The height of a picture of a private message as it is stored; <c>null</c> for other files.</param>
 public sealed record UploadedMedia(
     Guid Id,
     string Kind,
@@ -35,7 +37,9 @@ public sealed record UploadedMedia(
     string? FileName,
     DateTimeOffset CreatedAt,
     ImagePreview? Preview,
-    VideoState? Video = null);
+    VideoState? Video = null,
+    int? Width = null,
+    int? Height = null);
 
 /// <summary>
 /// <c>POST /api/v1/media</c> (FR-MEDIA, ADR-0030): a signed-in account uploads one file as <c>multipart/form-data</c>
@@ -73,6 +77,22 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .WithName("UploadMedia")
             .WithSummary("Upload a file: an image, a video, audio or a document, checked by its content");
+
+        var imageLimit = limits.Image + _multipartOverhead;
+        v1.MapPost("/media/private", UploadPrivateAsync)
+            .RequiresUnrestrictedAccount(AccountWrite.Messages)
+            .WithTags("Media")
+            .RequireAuthorization()
+            .DisableAntiforgery()
+            .WithMetadata(new RequestBodyLimit(imageLimit))
+            .WithFormOptions(multipartBodyLengthLimit: imageLimit)
+            .Produces<UploadedMedia>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .WithName("UploadPrivateImage")
+            .WithSummary("Upload a picture for a private message: it has no public link and no other content may use it");
     }
 
     private static async Task<IResult> UploadAsync(
@@ -89,7 +109,33 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
         }
 
         await using var content = file.OpenReadStream();
-        var result = await uploads.UploadAsync(accountId, file.FileName, content, file.Length, ct);
+        return Answer(
+            await uploads.UploadAsync(accountId, file.FileName, content, file.Length, ct),
+            "Такой тип файла не поддерживается: JPEG, PNG, WebP, GIF, MP4, MOV, WebM, MP3, M4A, OGG, WAV, FLAC, "
+                + "PDF, TXT, DOCX, XLSX, PPTX, ODT, ODS, ODP, EPUB, ZIP или 7Z.");
+    }
+
+    private static async Task<IResult> UploadPrivateAsync(
+        [FromForm] IFormFile? file, ClaimsPrincipal user, MediaUploads uploads, CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } accountId)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (file is null || file.Length == 0)
+        {
+            return EmptyFile();
+        }
+
+        await using var content = file.OpenReadStream();
+        return Answer(
+            await uploads.UploadPrivateImageAsync(accountId, file.FileName, content, file.Length, ct),
+            "К сообщению можно прикрепить только изображение: JPEG, PNG, WebP или GIF.");
+    }
+
+    private static IResult Answer(UploadResult result, string unsupported)
+    {
         if (result.File is { } saved)
         {
             return TypedResults.Created((string?)null, View(saved, result.Video));
@@ -112,8 +158,7 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
                 StatusCodes.Status415UnsupportedMediaType,
                 UnsupportedTypeCode,
                 "Unsupported media type",
-                "Такой тип файла не поддерживается: JPEG, PNG, WebP, GIF, MP4, MOV, WebM, MP3, M4A, OGG, WAV, FLAC, "
-                    + "PDF, TXT, DOCX, XLSX, PPTX, ODT, ODS, ODP, EPUB, ZIP или 7Z."),
+                unsupported),
             _ => EmptyFile(),
         };
     }
@@ -131,7 +176,9 @@ public sealed class UploadEndpoints(MediaLimits limits) : IApiEndpoints
         file.FileName,
         file.CreatedAt,
         file is { PreviewColor: { } color, PreviewImage: { } image } ? ImagePreview.FromWebP(color, image) : null,
-        video is null ? null : VideoState.Of(video));
+        video is null ? null : VideoState.Of(video),
+        file.Width,
+        file.Height);
 
     internal static string MegabytesOf(long bytes) =>
         Math.Round(bytes / (double)MediaLimits.Megabyte, 1).ToString("0.#", CultureInfo.InvariantCulture);

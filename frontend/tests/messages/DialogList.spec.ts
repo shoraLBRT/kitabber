@@ -26,6 +26,7 @@ function dialog(n: number, name: string | null, unread: number, own = false): Di
       senderAccountId: own ? '0195f3a0-0000-7000-8000-0000000000aa' : peer,
       text: `Сообщение ${n}`,
       sentAt: '2026-12-06T10:00:00Z',
+      images: 0,
     },
     unread,
     lastMessageAt: '2026-12-06T10:00:00Z',
@@ -126,6 +127,11 @@ describe('dialog helpers', () => {
     expect(peerName(boris)).toBe('Борис')
     expect(peerName({ peer: { ...gleb.peer, nickname: null } })).toBe('Пользователь')
     expect(previewText({ ...boris, lastMessage: null })).toBe('')
+    const photo = (images: number, text = '') => ({ ...boris.lastMessage!, images, text })
+    expect(previewText({ ...boris, lastMessage: photo(1) })).toBe('Фото')
+    expect(previewText({ ...boris, lastMessage: photo(3) })).toBe('3 фото')
+    expect(previewText({ ...boris, lastMessage: photo(1, 'Смотри') })).toBe('Смотри')
+    expect(previewText({ ...boris, lastMessage: { ...photo(1), senderAccountId: 'me' } })).toBe('Вы: Фото')
     expect(appendDialogs([boris], [boris, vera]).map((d) => d.id)).toEqual([boris.id, vera.id])
     expect(unreadMessagesOf({ status: 200, body: { unread: 3, dialogs: 2 } })).toBe(3)
     expect(unreadMessagesOf({ status: 401 })).toBeNull()

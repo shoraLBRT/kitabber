@@ -1380,6 +1380,12 @@ export default {
     empty: 'Диалогов пока нет. Здесь появятся ваши личные переписки.',
     someone: 'Пользователь',
     own: 'Вы: ',
+    photos: {
+      one: 'Фото',
+      few: '{count} фото',
+      many: '{count} фото',
+      other: '{count} фото',
+    },
     unread: {
       one: '{count} непрочитанное',
       few: '{count} непрочитанных',
@@ -1406,6 +1412,14 @@ export default {
       refusedClosed: 'Пользователь не принимает личные сообщения.',
       refusedSubscriptionsOnly: 'Пользователь принимает сообщения только от тех, на кого подписан.',
       tooLong: 'Сообщение длиннее {max} символов.',
+      attach: 'Прикрепить фото',
+      attachLimit: 'К сообщению — до {max} фото.',
+      attachments: 'Фото к сообщению',
+      attachment: 'Фото {number}',
+      attachmentUploading: 'Загружаем…',
+      attachmentRemove: 'Убрать фото {number}',
+      photo: 'Фото в сообщении',
+      photoMissing: 'Фото недоступно',
     },
   },
   blocks: {

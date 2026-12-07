@@ -1573,6 +1573,82 @@
         }
       }
     },
+    "/api/v1/media/private": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Upload a picture for a private message: it has no public link and no other content may use it",
+        "operationId": "UploadPrivateImage",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedMedia"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/media/{id}/video": {
       "get": {
         "tags": [
@@ -14562,6 +14638,60 @@
         }
       }
     },
+    "/api/v1/dialogs/{id}/images/{imageId}": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "The bytes of a picture of a dialog of the signed-in account",
+        "operationId": "GetDialogImage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/pages": {
       "get": {
         "tags": [
@@ -17909,7 +18039,8 @@
           "id",
           "senderAccountId",
           "text",
-          "sentAt"
+          "sentAt",
+          "images"
         ],
         "type": "object",
         "properties": {
@@ -17927,6 +18058,10 @@
           "sentAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "images": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -18119,6 +18254,43 @@
           }
         }
       },
+      "MessageImageView": {
+        "required": [
+          "id",
+          "width",
+          "height",
+          "available",
+          "preview"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImagePreview"
+              }
+            ]
+          }
+        }
+      },
       "MessageInput": {
         "required": [
           "text"
@@ -18137,6 +18309,16 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -18172,7 +18354,8 @@
           "senderAccountId",
           "text",
           "sentAt",
-          "clientId"
+          "clientId",
+          "images"
         ],
         "type": "object",
         "properties": {
@@ -18201,6 +18384,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageImageView"
+            }
           }
         }
       },
@@ -21482,6 +21671,20 @@
                 "$ref": "#/components/schemas/VideoState"
               }
             ]
+          },
+          "width": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

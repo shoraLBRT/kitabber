@@ -44,6 +44,7 @@ public static class MediaModule
         services.TryAddSingleton(_ => new ImgproxyUrls(MediaSettings.ReadImages(configuration)));
         services.AddScoped<MediaUploads>();
         services.AddScoped<IMediaLibrary, MediaLibrary>();
+        services.AddScoped<IPrivateImages, PrivateImages>();
         services.AddScoped<IMediaModeration, MediaModeration>();
         services.AddApiEndpoints<UploadEndpoints>();
         services.AddApiEndpoints<VideoEndpoints>();

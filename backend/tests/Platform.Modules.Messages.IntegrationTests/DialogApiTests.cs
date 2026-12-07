@@ -40,6 +40,11 @@ public sealed class DialogRulesTests
         Assert.Equal(["text"], DialogEndpoints.Problems(_me, _peer, new MessageInput(" \r\n ")).Keys);
         Assert.Equal(["text"], DialogEndpoints.Problems(_me, _peer, new MessageInput(null)).Keys);
         Assert.Equal(["text"], DialogEndpoints.Problems(_me, _peer, new MessageInput(new string('а', 4001))).Keys);
+        // E13-04: pictures may go without text, up to four different ones.
+        Guid[] four = [.. Enumerable.Range(0, DirectMessage.MaxImages).Select(_ => Guid.NewGuid())];
+        Assert.Empty(DialogEndpoints.Problems(_me, _peer, new MessageInput(null, null, four)));
+        Assert.Equal(["images"], DialogEndpoints.Problems(_me, _peer, new MessageInput("Да", null, [.. four, _me])).Keys);
+        Assert.Equal(["images"], DialogEndpoints.Problems(_me, _peer, new MessageInput("Да", null, [_me, _me])).Keys);
         Assert.Equal(["accountId"], DialogEndpoints.Problems(_me, _me, new MessageInput("Привет")).Keys);
     }
 

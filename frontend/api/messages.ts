@@ -5,6 +5,7 @@
 // (server/routes/bff/dialogs*.ts). The dialog screen (E13-03, ADR-0203) reads a dialog and its messages, sends with a
 // key that makes a repeated send harmless, and marks the dialog read.
 import type { ApiClient } from './client'
+import type { MediaUpload } from './media'
 import { outcome, type RegistrationOutcome } from './registration'
 import type { components } from './schema'
 import { t } from '../i18n'
@@ -35,9 +36,12 @@ export function ownDialogs(client: ApiClient) {
           params: { path: { id }, query: cursor ? { cursor } : {} },
         }),
       ),
-    send: (id: string, text: string, clientId: string | null) =>
+    send: (id: string, text: string, clientId: string | null, images: string[]) =>
       outcome(() =>
-        client.POST('/api/v1/dialogs/{id}/messages', { params: { path: { id } }, body: { text, clientId } }),
+        client.POST('/api/v1/dialogs/{id}/messages', {
+          params: { path: { id } },
+          body: { text, clientId, images },
+        }),
       ),
     markRead: (id: string) =>
       outcome(() => client.POST('/api/v1/dialogs/{id}/read', { params: { path: { id } } })),
@@ -79,7 +83,9 @@ export type MessagePage = components['schemas']['CursorPageOfMessageView']
 export interface DialogApi {
   dialog(id: string): Promise<DialogsOutcome>
   messages(id: string, cursor?: string | null): Promise<DialogsOutcome>
-  send(id: string, text: string, clientId: string): Promise<DialogsOutcome>
+  send(id: string, text: string, clientId: string, images: string[]): Promise<DialogsOutcome>
+  /** Uploads a picture for a message (E13-04, ADR-0215): private, for the dialog's two participants only. */
+  upload(file: File): Promise<MediaUpload>
   markRead(id: string): Promise<DialogsOutcome>
 }
 
@@ -89,13 +95,45 @@ export function dialogApi(): DialogApi {
   return {
     dialog: (id) => bff(base(id)),
     messages: (id, cursor) => bff(`${base(id)}/messages`, cursor ? { cursor } : {}),
-    send: (id, text, clientId) => bff(`${base(id)}/messages`, {}, 'POST', { text, clientId }),
+    send: (id, text, clientId, images) => bff(`${base(id)}/messages`, {}, 'POST', { text, clientId, images }),
+    upload: async (file) => {
+      const form = new FormData()
+      form.append('file', file, file.name)
+      return $fetch<MediaUpload>('/bff/dialogs/images', { method: 'POST', body: form }).catch(() => ({
+        status: 'error' as const,
+      }))
+    },
     markRead: (id) => bff(`${base(id)}/read`, {}, 'POST'),
   }
 }
 
 /** The longest message, in characters (FR-MSG; DirectMessage.TextMaxLength in the API). */
 export const messageMaxLength = 4000
+
+/** The most pictures of a message (DirectMessage.MaxImages in the API, ADR-0215). */
+export const maxMessageImages = 4
+
+/** A picture of a message on the screen; `local` is the picked file's object URL while the message is being sent. */
+export type ChatImage = components['schemas']['MessageImageView'] & { local?: string }
+
+/** Where the page reads a picture of a dialog: the site's own route, which needs the person's session (ADR-0215). */
+export function messageImageUrl(dialogId: string, image: string): string {
+  return `/bff/dialogs/${encodeURIComponent(dialogId)}/images/${encodeURIComponent(image)}`
+}
+
+/** The bytes of a picture from the API, for the site's server: a file, not a call of the generated client; `null` without an answer. */
+export async function fetchMessageImage(
+  apiBase: string,
+  dialogId: string,
+  image: string,
+  headers: Record<string, string>,
+): Promise<Response | null> {
+  try {
+    return await fetch(`${apiBase}/api/v1/dialogs/${dialogId}/images/${image}`, { headers })
+  } catch {
+    return null
+  }
+}
 
 /** The realtime event of a new message in the own account's topic (ADR-0203); its data is a `DirectMessage`. */
 export const messageSentType = 'messages.sent'
@@ -104,7 +142,10 @@ export const messageSentType = 'messages.sent'
 export const dialogReadType = 'dialogs.read'
 
 /** A message on the screen: one the API keeps, or the person's own that is still being sent or failed to send. */
-export type ChatMessage = DirectMessage & { state?: 'sending' | 'failed' | 'refused' }
+export type ChatMessage = Omit<DirectMessage, 'images'> & {
+  images: ChatImage[]
+  state?: 'sending' | 'failed' | 'refused'
+}
 
 /** Why the recipient did not let a message in (E13-08, ADR-0204): sending it again changes nothing. */
 export type SendRefusal = 'blocked' | 'closed' | 'subscriptionsOnly'
@@ -123,7 +164,13 @@ export function sendRefusal(result: DialogsOutcome): SendRefusal | null {
 }
 
 /** The person's own message before the API answers: shown at once, keyed by the page's key for it. */
-export function pendingMessage(dialogId: string, text: string, clientId: string, now: Date): ChatMessage {
+export function pendingMessage(
+  dialogId: string,
+  text: string,
+  clientId: string,
+  now: Date,
+  images: ChatImage[] = [],
+): ChatMessage {
   return {
     id: `pending:${clientId}`,
     dialogId,
@@ -131,6 +178,7 @@ export function pendingMessage(dialogId: string, text: string, clientId: string,
     text,
     sentAt: now.toISOString(),
     clientId,
+    images,
     state: 'sending',
   }
 }
@@ -190,11 +238,12 @@ export function peerName(dialog: Pick<DialogSummary, 'peer'>): string {
   return dialog.peer.name || (dialog.peer.nickname ? `@${dialog.peer.nickname}` : t('messages.someone'))
 }
 
-/** The start of the last message; the person's own one begins with «Вы: ». */
+/** The start of the last message, or «Фото» for pictures without text; the person's own one begins with «Вы: ». */
 export function previewText(dialog: Pick<DialogSummary, 'peer' | 'lastMessage'>): string {
   const last = dialog.lastMessage
   if (!last) return ''
-  return last.senderAccountId === dialog.peer.accountId ? last.text : t('messages.own') + last.text
+  const text = last.text || (last.images > 0 ? t('messages.photos', { count: last.images }) : '')
+  return last.senderAccountId === dialog.peer.accountId ? text : t('messages.own') + text
 }
 
 /** The next page after the rows shown: a dialog already shown is not shown twice (it may have moved up meanwhile). */

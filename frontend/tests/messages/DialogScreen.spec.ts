@@ -41,6 +41,7 @@ function message(n: number, sender = peer, clientId: string | null = null): Dire
     text: `Сообщение ${n}`,
     sentAt: `2026-12-06T10:0${n}:00Z`,
     clientId,
+    images: [],
   }
 }
 
@@ -57,6 +58,7 @@ function fakeApi(overrides: Partial<DialogApi> = {}): DialogApi {
       body: { ...message(5, me, clientId), text },
     })),
     markRead: vi.fn(async () => ({ status: 200, body: { unread: 0, dialogs: 0 } })),
+    upload: vi.fn(async () => ({ status: 'error' as const })),
     ...overrides,
   }
 }
@@ -190,7 +192,7 @@ describe('DialogScreen', () => {
     await w.get('[data-testid="dialog-text"]').trigger('keydown', { key: 'Enter' })
     await flushPromises()
     const key = '0195f3a0-0000-7000-8000-0000000c0001'
-    expect(api.send).toHaveBeenCalledWith(dialogId, 'Привет!', key)
+    expect(api.send).toHaveBeenCalledWith(dialogId, 'Привет!', key, [])
     expect((w.get('[data-testid="dialog-text"]').element as HTMLTextAreaElement).value).toBe('')
     const last = () => w.findAll('[data-testid="dialog-message"]').at(-1)!
     expect(last().attributes('data-state')).toBe('sending')

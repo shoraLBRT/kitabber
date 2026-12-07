@@ -8,11 +8,14 @@ using Platform.Modules.Media.Uploads;
 
 namespace Platform.Modules.Media;
 
-/// <summary><see cref="IMediaLibrary"/> over the schema <c>media</c> (ADR-0034, ADR-0037, ADR-0040).</summary>
+/// <summary>
+/// <see cref="IMediaLibrary"/> over the schema <c>media</c> (ADR-0034, ADR-0037, ADR-0040). A picture of a private message
+/// is not in the library (ADR-0215): no content may name it and it has no public link, whoever asks.
+/// </summary>
 internal sealed class MediaLibrary(MediaDbContext db, ImgproxyUrls images) : IMediaLibrary
 {
     public async Task<MediaFileSummary?> FindAsync(Guid mediaId, CancellationToken cancellationToken) =>
-        await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == mediaId && f.Scan != ScanStatus.Infected && f.ImageCheck != ImageCheckStatus.Rejected, cancellationToken) is { } file
+        await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == mediaId && !f.IsPrivate && f.Scan != ScanStatus.Infected && f.ImageCheck != ImageCheckStatus.Rejected, cancellationToken) is { } file
             ? new MediaFileSummary(file.Id, file.OwnerAccountId, (MediaFileKind)(int)file.Kind, file.ContentType, file.FileName, file.Size)
             : null;
 
@@ -45,7 +48,7 @@ internal sealed class MediaLibrary(MediaDbContext db, ImgproxyUrls images) : IMe
 
         var ids = mediaIds.Distinct().ToList();
         var previews = await db.Files.AsNoTracking()
-            .Where(f => ids.Contains(f.Id) && f.Kind == MediaKind.Image && f.Scan != ScanStatus.Infected && f.ImageCheck != ImageCheckStatus.Held && f.ImageCheck != ImageCheckStatus.Rejected && f.PreviewColor != null && f.PreviewImage != null)
+            .Where(f => ids.Contains(f.Id) && f.Kind == MediaKind.Image && !f.IsPrivate && f.Scan != ScanStatus.Infected && f.ImageCheck != ImageCheckStatus.Held && f.ImageCheck != ImageCheckStatus.Rejected && f.PreviewColor != null && f.PreviewImage != null)
             .Select(f => new { f.Id, f.PreviewColor, f.PreviewImage })
             .ToListAsync(cancellationToken);
         return previews.ToDictionary(f => f.Id, f => ImagePreview.FromWebP(f.PreviewColor!, f.PreviewImage!));
@@ -63,7 +66,7 @@ internal sealed class MediaLibrary(MediaDbContext db, ImgproxyUrls images) : IMe
         var ids = mediaIds.Distinct().ToList();
         var loops = await db.Loops.AsNoTracking()
             .Where(l => ids.Contains(l.FileId) && l.Status == LoopStatus.Ready)
-            .Where(l => !db.Files.Any(f => f.Id == l.FileId && (f.ImageCheck == ImageCheckStatus.Held || f.ImageCheck == ImageCheckStatus.Rejected)))
+            .Where(l => !db.Files.Any(f => f.Id == l.FileId && (f.IsPrivate || f.ImageCheck == ImageCheckStatus.Held || f.ImageCheck == ImageCheckStatus.Rejected)))
             .Select(l => new { l.FileId, HasWebm = l.WebmSize != null })
             .ToListAsync(cancellationToken);
         return loops.ToDictionary(
@@ -85,7 +88,7 @@ internal sealed class MediaLibrary(MediaDbContext db, ImgproxyUrls images) : IMe
 
         var ids = mediaIds.Distinct().ToList();
         return await db.Files.AsNoTracking()
-            .Where(f => ids.Contains(f.Id) && f.Kind == MediaKind.Image && f.Scan != ScanStatus.Infected && f.ImageCheck != ImageCheckStatus.Held && f.ImageCheck != ImageCheckStatus.Rejected)
+            .Where(f => ids.Contains(f.Id) && f.Kind == MediaKind.Image && !f.IsPrivate && f.Scan != ScanStatus.Infected && f.ImageCheck != ImageCheckStatus.Held && f.ImageCheck != ImageCheckStatus.Rejected)
             .ToDictionaryAsync(f => f.Id, f => f.StorageKey, cancellationToken);
     }
 }
