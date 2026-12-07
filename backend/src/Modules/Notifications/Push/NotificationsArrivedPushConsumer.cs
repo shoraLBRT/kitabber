@@ -1,12 +1,13 @@
 using System.Text.Json;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Platform.Modules.Notifications.Settings;
 
 namespace Platform.Modules.Notifications.Push;
 
 /// <summary>
 /// Sends the new notifications to the browsers of their recipients (E12-06, FR-NOTIFY, ADR-0200): one push per
-/// recipient, the newest of the notifications the event added, to every browser they subscribed. The push carries only
+/// recipient, the newest of the notifications the event added that they take by push (E12-05, ADR-0212), to every browser they subscribed. The push carries only
 /// <c>{"id": …}</c>: the site's service worker asks the site for the text and the address, so the push service sees
 /// nothing of the content and the link is built in one place. A subscription the push service has dropped is deleted;
 /// a failed delivery is not retried. It keeps no inbox: a repeated event at most sends the push again.
@@ -25,9 +26,11 @@ public sealed class NotificationsArrivedPushConsumer(
         var ct = context.CancellationToken;
         var added = await db.Notifications.AsNoTracking()
             .Where(n => ids.Contains(n.Id))
-            .Select(n => new { n.Id, n.RecipientAccountId, n.CreatedAt })
+            .Select(n => new { n.Id, n.RecipientAccountId, n.Type, n.CreatedAt })
             .ToListAsync(ct);
+        var choices = await NotificationChoices.ReadAsync(db, added.Select(n => n.RecipientAccountId), ct);
         var newest = added
+            .Where(n => choices.IsOn(n.RecipientAccountId, n.Type, NotificationChannel.Push))
             .GroupBy(n => n.RecipientAccountId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).First().Id);
         var recipients = newest.Keys.ToList();

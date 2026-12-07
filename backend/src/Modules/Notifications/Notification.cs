@@ -154,6 +154,13 @@ public sealed class Notification
     public DateTimeOffset? ReadAt { get; init; }
 
     /// <summary>
+    /// Whether it is shown on the site (E12-05, ADR-0212): the feed, the counter and the marks see only these. A
+    /// notification the person turned off on the site but takes in another channel is kept with <c>false</c>, for that
+    /// channel to read.
+    /// </summary>
+    public bool OnSite { get; init; } = true;
+
+    /// <summary>
     /// The row of the feed the notification is shown in (E12-03, ADR-0122): the same for the reactions to one post or
     /// comment, the reposts of one post, the comments under one post and the new subscribers of one blog; the
     /// notification's own id for the other types. The database computes it from the other columns

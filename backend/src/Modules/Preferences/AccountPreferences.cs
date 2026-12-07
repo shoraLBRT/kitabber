@@ -20,8 +20,8 @@ public enum HomeFeed
 
 /// <summary>
 /// The settings of one person that follow them to every device (ADR-0070). An account with no row has the defaults
-/// of <see cref="For"/>. A later section (the feeds, E08-13; the notifications, E12-05) adds its columns here or keeps
-/// them in the module that uses them, as its own ADR decides.
+/// of <see cref="For"/>. A later section adds its columns here or keeps them
+/// in the module that uses them, as its own ADR decides; the notifications' are in theirs (E12-05, ADR-0212).
 /// </summary>
 public sealed class AccountPreferences
 {

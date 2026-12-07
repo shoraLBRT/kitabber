@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Messaging;
 using Platform.Modules.Notifications.Push;
+using Platform.Modules.Notifications.Settings;
 using Platform.Persistence;
 
 namespace Platform.Modules.Notifications;
@@ -55,6 +56,9 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
     /// <summary>The browsers that take push (E12-06, ADR-0200).</summary>
     public DbSet<WebPushSubscription> PushSubscriptions => Set<WebPushSubscription>();
 
+    /// <summary>The checkboxes of the settings people touched (E12-05, ADR-0212).</summary>
+    public DbSet<NotificationChoice> Choices => Set<NotificationChoice>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -65,6 +69,8 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             notification.HasKey(n => n.Id);
             notification.Property(n => n.Id).ValueGeneratedNever();
             notification.Property(n => n.Type).HasConversion<string>().HasMaxLength(32);
+            // The notifications kept before E12-05 are all on the site; the sentinel lets false through to the insert.
+            notification.Property(n => n.OnSite).HasDefaultValue(true).HasSentinel(true);
             notification.Property(n => n.SourceKey).HasMaxLength(SourceKeyMaxLength);
             notification.Property(n => n.ReactionKind).HasMaxLength(ReactionKindMaxLength);
             notification.Property(n => n.Sanction).HasMaxLength(ReactionKindMaxLength);
@@ -92,6 +98,14 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             browser.Property(s => s.Auth).HasMaxLength(WebPushSubscription.KeyMaxLength);
             browser.HasIndex(s => s.Endpoint).IsUnique();
             browser.HasIndex(s => s.AccountId);
+        });
+        modelBuilder.Entity<NotificationChoice>(choice =>
+        {
+            choice.ToTable("channel_choices");
+            // The settings endpoint writes the row with ON CONFLICT on this key (NotificationSettingsEndpoints).
+            choice.HasKey(c => new { c.AccountId, c.Event, c.Channel });
+            choice.Property(c => c.Event).HasConversion<string>().HasMaxLength(32);
+            choice.Property(c => c.Channel).HasConversion<string>().HasMaxLength(16);
         });
     }
 }

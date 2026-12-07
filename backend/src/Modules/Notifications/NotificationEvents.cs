@@ -9,9 +9,9 @@ namespace Platform.Modules.Notifications;
 /// own outbox, so it leaves only once the rows are committed; <see cref="NotificationsArrivedRealtimeConsumer"/> then
 /// tells the recipients' open pages. Internal to the module: no other module consumes it.
 /// </summary>
-/// <param name="RecipientAccountIds">The accounts that got at least one new notification, each once.</param>
+/// <param name="RecipientAccountIds">The accounts that got a new notification on the site, each once: their pages are told.</param>
 /// <param name="NotificationIds">
-/// The notifications added (E12-06): the push goes out for the newest of each recipient; <c>null</c> in a message
+/// The notifications added (E12-06), the ones turned off on the site too (E12-05): the push goes out for the newest of each recipient; <c>null</c> in a message
 /// published before E12-06, which sends no push.
 /// </param>
 public sealed record NotificationsArrived(

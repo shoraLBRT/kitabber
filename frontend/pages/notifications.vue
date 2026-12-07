@@ -3,7 +3,7 @@
 // central column, the screen of the phone's «Уведомления» tab. The list is read in the browser through the site's
 // server (server/routes/bff/notifications*.ts, ADR-0018) and marks the shown rows read, which lowers the counter of the
 // bell and of the tab. A guest signs in first and comes back here. Above the feed, «Push-уведомления» turns browser
-// push on and off for this browser (E12-06, ADR-0200).
+// push on and off for this browser (E12-06, ADR-0200). «Настроить» opens the events and channels (E12-05, ADR-0212).
 import NotificationList from '~/components/notifications/NotificationList.vue'
 import PushToggle from '~/components/notifications/PushToggle.vue'
 import { notificationsApi } from '~/api/notifications'
@@ -26,7 +26,12 @@ const { data: unread } = useNuxtData<number>(unreadNotificationsKey)
 
 <template>
   <section class="notifications-page" aria-labelledby="notifications-title" data-testid="notifications-page">
-    <h1 id="notifications-title" class="notifications-page__title">{{ t('common.notifications') }}</h1>
+    <header class="notifications-page__header">
+      <h1 id="notifications-title" class="notifications-page__title">{{ t('common.notifications') }}</h1>
+      <NuxtLink to="/settings/notifications" class="notifications-page__settings">
+        {{ t('notifications.configure') }}
+      </NuxtLink>
+    </header>
     <ClientOnly>
       <PushToggle :api="push" :browser="browser" />
     </ClientOnly>
@@ -41,10 +46,24 @@ const { data: unread } = useNuxtData<number>(unreadNotificationsKey)
   gap: var(--space-4);
 }
 
+.notifications-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-5);
+}
+
 .notifications-page__title {
   margin: 0;
-  padding: 0 var(--space-5);
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
+}
+
+.notifications-page__settings {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-touch);
+  color: var(--color-accent);
 }
 </style>

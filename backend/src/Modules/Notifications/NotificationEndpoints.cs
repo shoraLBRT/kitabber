@@ -192,7 +192,7 @@ public sealed class NotificationEndpoints : IApiEndpoints
         http.Response.Headers.CacheControl = "private, no-store";
         // One row per group (ADR-0122), placed by its newest notification: a new like lifts the row of its post up.
         var groups = db.Notifications.AsNoTracking()
-            .Where(n => n.RecipientAccountId == recipient)
+            .Where(n => n.RecipientAccountId == recipient && n.OnSite)
             .GroupBy(n => n.GroupKey)
             .Select(g => new
             {
@@ -214,7 +214,7 @@ public sealed class NotificationEndpoints : IApiEndpoints
         var result = page.ToPage(found, g => new NotificationCursor(g.Latest, g.Key));
         var keys = result.Items.Select(g => g.Key).ToList();
         var newest = (await db.Notifications.AsNoTracking()
-                .Where(n => n.RecipientAccountId == recipient && keys.Contains(n.GroupKey))
+                .Where(n => n.RecipientAccountId == recipient && n.OnSite && keys.Contains(n.GroupKey))
                 .GroupBy(n => n.GroupKey)
                 .Select(g => g.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).First())
                 .ToListAsync(ct))
@@ -227,7 +227,8 @@ public sealed class NotificationEndpoints : IApiEndpoints
     }
 
     // One notification alone, not its row: the service worker builds the text and the address of a push from it, so a
-    // push names the person who acted even when the row has gathered others since.
+    // push names the person who acted even when the row has gathered others since. One turned off on the site is read
+    // here too: its push needs the text (ADR-0212).
     private static async Task<IResult> GetOneAsync(
         Guid id, ClaimsPrincipal user, HttpContext http, NotificationsDbContext db, IBlogDirectory blogs, CancellationToken ct)
     {
@@ -318,8 +319,8 @@ public sealed class NotificationEndpoints : IApiEndpoints
         // A named notification marks its row: every unread one of its group up to it, not one that came after the row
         // was shown. Only the recipient's own: another's id and a repeated mark change nothing.
         var marked = await db.Notifications
-            .Where(n => n.RecipientAccountId == recipient && n.ReadAt == null
-                && db.Notifications.Any(s => s.RecipientAccountId == recipient && ids.Contains(s.Id)
+            .Where(n => n.RecipientAccountId == recipient && n.OnSite && n.ReadAt == null
+                && db.Notifications.Any(s => s.RecipientAccountId == recipient && s.OnSite && ids.Contains(s.Id)
                     && s.GroupKey == n.GroupKey && s.CreatedAt >= n.CreatedAt))
             .ExecuteUpdateAsync(set => set.SetProperty(n => n.ReadAt, now), ct);
         await TellPagesAsync(realtime, logger, recipient, marked, ct);
@@ -341,7 +342,7 @@ public sealed class NotificationEndpoints : IApiEndpoints
 
         var now = time.GetUtcNow();
         var marked = await db.Notifications
-            .Where(n => n.RecipientAccountId == recipient && n.ReadAt == null)
+            .Where(n => n.RecipientAccountId == recipient && n.OnSite && n.ReadAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(n => n.ReadAt, now), ct);
         await TellPagesAsync(realtime, logger, recipient, marked, ct);
         return TypedResults.Ok(new UnreadNotificationsView(await UnreadAsync(db, recipient, ct)));
@@ -356,7 +357,7 @@ public sealed class NotificationEndpoints : IApiEndpoints
     // The unread rows, as the feed shows them: a group with several unread notifications counts once.
     private static Task<int> UnreadAsync(NotificationsDbContext db, Guid recipient, CancellationToken ct) =>
         db.Notifications
-            .Where(n => n.RecipientAccountId == recipient && n.ReadAt == null)
+            .Where(n => n.RecipientAccountId == recipient && n.OnSite && n.ReadAt == null)
             .Select(n => n.GroupKey)
             .Distinct()
             .CountAsync(ct);
