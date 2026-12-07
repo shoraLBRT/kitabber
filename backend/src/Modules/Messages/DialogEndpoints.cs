@@ -56,8 +56,17 @@ public sealed record DialogCursor(DateTimeOffset LastMessageAt, Guid Id);
 /// <param name="CreatedAt">When the first message made it.</param>
 /// <param name="LastMessageAt">When its latest message was sent.</param>
 /// <param name="Peer">The other participant as the dialog's header shows them (E13-03).</param>
+/// <param name="PeerReadUpTo">
+/// The other participant has read the caller's messages sent up to this moment (E13-06, ADR-0217); <c>null</c> before they
+/// read any.
+/// </param>
 public sealed record DialogView(
-    Guid Id, Guid PeerAccountId, DateTimeOffset CreatedAt, DateTimeOffset LastMessageAt, DialogPeerView Peer);
+    Guid Id,
+    Guid PeerAccountId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset LastMessageAt,
+    DialogPeerView Peer,
+    DateTimeOffset? PeerReadUpTo);
 
 /// <summary>
 /// A picture of a message (E13-04, ADR-0215). It has no link of its own: <c>GET /dialogs/{dialogId}/images/{id}</c> gives
@@ -603,14 +612,25 @@ public sealed class DialogEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var dialog = await db.Dialogs.SingleOrDefaultAsync(d => d.Id == id, ct);
-        if (dialog is null || !dialog.HasParticipant(me))
+        if (await FindOwnAsync(db, id, me, ct) is null)
         {
             return NotFound();
         }
 
-        dialog.MarkRead(me, dialog.LastMessageAt);
+        // Under the dialog's lock: of two marks at once (two tabs, two messages in a row) the earlier one would otherwise
+        // be written last and take the mark back.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await MessageActionEndpoints.LockAsync(db, id, ct);
+        var dialog = await db.Dialogs.SingleAsync(d => d.Id == id, ct);
+        var moved = dialog.MarkRead(me, dialog.LastMessageAt);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        if (moved)
+        {
+            await MessageEvents.PublishReadByPeerAsync(
+                realtime, logger, dialog.PeerOf(me), new MessagesReadEvent(id, dialog.LastMessageAt), ct);
+        }
+
         var unread = await UnreadSummaryAsync(db, me, ct);
         // The account's other tabs update their counter (ADR-0203).
         await MessageEvents.PublishReadAsync(
@@ -657,7 +677,7 @@ public sealed class DialogEndpoints : IApiEndpoints
     {
         var peer = dialog.PeerOf(me);
         var cards = await PeerCardsAsync(blogs, [peer], ct);
-        return new(dialog.Id, peer, dialog.CreatedAt, dialog.LastMessageAt, Peer(peer, cards));
+        return new(dialog.Id, peer, dialog.CreatedAt, dialog.LastMessageAt, Peer(peer, cards), dialog.ReadUpToOf(peer));
     }
 
     // The bytes of a picture for a participant of its dialog (ADR-0215); anyone else gets the same 404 as for a picture

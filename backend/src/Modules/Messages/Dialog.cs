@@ -40,11 +40,12 @@ public sealed class Dialog
     /// <summary>
     /// <paramref name="account"/> has read the messages sent up to <paramref name="at"/>; the mark never goes back.
     /// </summary>
-    public void MarkRead(Guid account, DateTimeOffset at)
+    /// <returns>Whether the mark moved.</returns>
+    public bool MarkRead(Guid account, DateTimeOffset at)
     {
         if (ReadUpToOf(account) is { } read && read >= at)
         {
-            return;
+            return false;
         }
 
         if (FirstAccountId == account)
@@ -55,6 +56,8 @@ public sealed class Dialog
         {
             SecondReadUpTo = at;
         }
+
+        return true;
     }
 
     /// <summary>The other participant of <paramref name="account"/>.</summary>
