@@ -182,7 +182,7 @@ public sealed class MessageActionEndpoints : IApiEndpoints
 
     // The changes of one dialog's messages go one after another; a new message waits too, so its time is not overwritten
     // by a deletion that has not seen it.
-    private static Task<int> LockAsync(MessagesDbContext db, Guid dialog, CancellationToken ct) =>
+    internal static Task<int> LockAsync(MessagesDbContext db, Guid dialog, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"SELECT 1 FROM messages.dialogs WHERE id = {dialog} FOR UPDATE", ct);
 
     private static IResult? Refusal(DirectMessage? message, Guid me) =>

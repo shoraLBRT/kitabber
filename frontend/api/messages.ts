@@ -171,6 +171,23 @@ export interface DeletedMessage {
 /** The realtime event of a dialog read in another tab (ADR-0203): `{ dialogId, unread, dialogs }`. */
 export const dialogReadType = 'dialogs.read'
 
+/** The realtime event of the other person having read the dialog (E13-06, ADR-0217): `{ dialogId, readUpTo }`. */
+export const messagesReadType = 'messages.read'
+
+/** The data of `messages.read`: the messages sent up to `readUpTo` are read. */
+export interface MessagesRead {
+  dialogId: string
+  readUpTo: string
+}
+
+/**
+ * The mark of the person's own message the API keeps (E13-06, ADR-0217): «read» once the other person has read up to it.
+ * Compared as times, not strings: a message just sent has a finer fraction of a second than the same one read later.
+ */
+export function deliveryOf(sentAt: string, readUpTo: string | null): 'delivered' | 'read' {
+  return readUpTo !== null && Date.parse(sentAt) <= Date.parse(readUpTo) ? 'read' : 'delivered'
+}
+
 /** A message on the screen: one the API keeps, or the person's own that is still being sent or failed to send. */
 export type ChatMessage = Omit<DirectMessage, 'images'> & {
   images: ChatImage[]

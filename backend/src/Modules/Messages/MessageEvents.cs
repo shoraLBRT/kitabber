@@ -13,7 +13,9 @@ namespace Platform.Modules.Messages;
 /// (E13-05, ADR-0216);</item>
 /// <item><c>messages.deleted</c> — a message is gone (<see cref="MessageDeletedEvent"/>), to both participants;</item>
 /// <item><c>dialogs.read</c> — the account read a dialog (<see cref="DialogReadEvent"/>), to that account only: its
-/// other tabs update the unread counter.</item>
+/// other tabs update the unread counter;</item>
+/// <item><c>messages.read</c> — the other participant read the dialog (<see cref="MessagesReadEvent"/>), to the one whose
+/// messages were read only (E13-06, ADR-0217).</item>
 /// </list>
 /// They are sent after the change is committed; a channel that cannot take them undoes nothing — the pages read the
 /// dialog again when they reconnect.
@@ -24,6 +26,7 @@ public static partial class MessageEvents
     public const string EditedType = "messages.edited";
     public const string DeletedType = "messages.deleted";
     public const string ReadType = "dialogs.read";
+    public const string ReadByPeerType = "messages.read";
 
     internal static Task PublishSentAsync(
         IRealtimePublisher publisher, ILogger logger, Dialog dialog, MessageView message, CancellationToken ct) =>
@@ -50,6 +53,10 @@ public static partial class MessageEvents
         IRealtimePublisher publisher, ILogger logger, Guid account, DialogReadEvent read, CancellationToken ct) =>
         PublishAsync(publisher, logger, account, ReadType, read, ct);
 
+    internal static Task PublishReadByPeerAsync(
+        IRealtimePublisher publisher, ILogger logger, Guid peer, MessagesReadEvent read, CancellationToken ct) =>
+        PublishAsync(publisher, logger, peer, ReadByPeerType, read, ct);
+
     private static async Task PublishAsync(
         IRealtimePublisher publisher, ILogger logger, Guid account, string type, object data, CancellationToken ct)
     {
@@ -71,6 +78,11 @@ public static partial class MessageEvents
 /// <param name="DialogId">The dialog it was in.</param>
 /// <param name="Id">The message.</param>
 public sealed record MessageDeletedEvent(Guid DialogId, Guid Id);
+
+/// <summary>The data of <c>messages.read</c> (E13-06, ADR-0217): how far the other participant has read.</summary>
+/// <param name="DialogId">The dialog.</param>
+/// <param name="ReadUpTo">The messages sent up to this moment are read; when they were read is not told.</param>
+public sealed record MessagesReadEvent(Guid DialogId, DateTimeOffset ReadUpTo);
 
 /// <summary>The data of <c>dialogs.read</c>: the dialog read and the account's unread messages after it.</summary>
 /// <param name="DialogId">The dialog marked read.</param>

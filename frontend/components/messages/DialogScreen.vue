@@ -15,7 +15,11 @@
 // A message's «…» or a long press on it (E13-05, ADR-0216): copy its text, change or delete the own one. A change and a
 // deletion come to both people by `messages.edited` and `messages.deleted`; what is deleted stays off the screen whatever
 // answer comes later. After a break of the channel every page shown is read again: a message missing from it was deleted
-// meanwhile. States: a skeleton while loading,
+// meanwhile.
+//
+// The person's own message says «доставлено» once the API keeps it and «прочитано» once the other person has read up to it
+// (E13-06, ADR-0217): the dialog brings how far they have, `messages.read` moves it, and so does their answer. For the same
+// reason a dialog open in a hidden tab is not read: it is marked when the tab is looked at. States: a skeleton while loading,
 // «Сообщений пока нет», a failure with «Повторить», a dialog that is not the person's. The calls and the channel come
 // in as props, so the screen is tested without a server.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -28,6 +32,7 @@ import UiModal from '../ui/UiModal.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
 import {
+  deliveryOf,
   dialogReadType,
   laterVersion,
   maxMessageImages,
@@ -37,6 +42,7 @@ import {
   messageGone,
   messageMaxLength,
   messageSentType,
+  messagesReadType,
   peerName,
   pendingMessage,
   problemCode,
@@ -51,6 +57,7 @@ import {
   type DialogInfo,
   type DirectMessage,
   type MessagePage,
+  type MessagesRead,
   type SendRefusal,
 } from '../../api/messages'
 import type { RealtimeChannel } from '../../realtime/channel'
@@ -187,7 +194,19 @@ async function toEnd() {
   end.value?.scrollIntoView?.({ block: 'end' })
 }
 
+/** The other person has read the messages sent up to this moment; an answer or an event that came late takes nothing back. */
+const peerReadUpTo = ref<string | null>(null)
+
+function readByPeer(at: string | null) {
+  if (at && (!peerReadUpTo.value || Date.parse(at) > Date.parse(peerReadUpTo.value))) peerReadUpTo.value = at
+}
+
+// The other person sees the mark, so it is set only while the page is looked at; a hidden one sets it when it is shown.
+let unmarked = false
+
 async function markRead() {
+  unmarked = document.visibilityState === 'hidden'
+  if (unmarked) return
   const unread = unreadMessagesOf(await props.api.markRead(props.dialogId))
   if (unread !== null) emit('read', unread)
 }
@@ -208,6 +227,7 @@ async function load() {
     return
   }
   dialog.value = info.body as DialogInfo
+  readByPeer(dialog.value.peerReadUpTo)
   messages.value = messages.value.filter((m) => m.state)
   add(items.items)
   cursor.value = items.nextCursor ?? null
@@ -236,6 +256,9 @@ async function loadOlder() {
 // before the reading and missing from it was deleted meanwhile.
 async function catchUp() {
   if (state.value !== 'ready') return
+  void props.api.dialog(props.dialogId).then((info) => {
+    if (info.status === 200) readByPeer((info.body as DialogInfo).peerReadUpTo)
+  })
   const before = messages.value.filter((m) => !m.state)
   const oldest = before[0] ? Date.parse(before[0].sentAt) : Infinity
   const fresh: DirectMessage[] = []
@@ -358,9 +381,12 @@ async function receive(message: DirectMessage) {
   if (state.value !== 'ready' || message.dialogId !== props.dialogId) return
   const known = messages.value.some((m) => m.id === message.id)
   add([message])
+  const byPeer = message.senderAccountId === dialog.value?.peerAccountId
+  // Who answers has read what was before (ADR-0202).
+  if (byPeer) readByPeer(message.sentAt)
   if (known || gone.has(message.id)) return
   await toEnd()
-  if (message.senderAccountId === dialog.value?.peerAccountId) await markRead()
+  if (byPeer) await markRead()
 }
 
 async function deliver(pending: ChatMessage) {
@@ -413,8 +439,13 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+function onVisibility() {
+  if (unmarked) void markRead()
+}
+
 let stop: (() => void) | null = null
 onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibility)
   if (props.channel) {
     const offEvent = props.channel.on((event) => {
       if (!event.topic.startsWith('account:')) return
@@ -423,6 +454,9 @@ onMounted(() => {
       else if (event.type === messageDeletedType) {
         const deleted = event.data as DeletedMessage
         if (deleted.dialogId === props.dialogId) forget(deleted.id)
+      } else if (event.type === messagesReadType) {
+        const read = event.data as MessagesRead
+        if (read.dialogId === props.dialogId) readByPeer(read.readUpTo)
       } else if (event.type === dialogReadType) {
         const unread = (event.data as { unread?: unknown } | null)?.unread
         if (typeof unread === 'number') emit('read', unread)
@@ -438,6 +472,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   stop?.()
+  document.removeEventListener('visibilitychange', onVisibility)
   for (const url of objectUrls) URL.revokeObjectURL(url)
 })
 
@@ -541,6 +576,14 @@ const hasOlder = computed(() => cursor.value !== null)
                 :title="t('messages.actions.editedAt', { time: timeOf(message.editedAt) })"
                 data-testid="dialog-message-edited"
                 >{{ t('messages.actions.edited') }}</span
+              >
+              <!-- Not announced: reading a dialog changes the mark of many messages of the log at once. -->
+              <span
+                v-if="own(message) && !message.state"
+                aria-live="off"
+                :data-status="deliveryOf(message.sentAt, peerReadUpTo)"
+                data-testid="dialog-message-status"
+                >{{ t(`messages.dialog.${deliveryOf(message.sentAt, peerReadUpTo)}`) }}</span
               >
               <MessageMenu
                 v-if="editing !== message.id"

@@ -10,7 +10,8 @@ namespace Platform.Modules.Messages.IntegrationTests;
 /// <summary>
 /// E13-03 (ADR-0203): a new message reaches both participants as the realtime event <c>messages.sent</c> in their
 /// account topics; reading a dialog tells the reader's other tabs (<c>dialogs.read</c>); a message sent again with the
-/// same key after a lost answer is not added twice.
+/// same key after a lost answer is not added twice. E13-06 (ADR-0217): reading a dialog tells the other participant how far
+/// (<c>messages.read</c>), and only them.
 /// </summary>
 public sealed class MessageDeliveryApiTests(MessagesApi api) : IClassFixture<MessagesApi>, IAsyncLifetime
 {
@@ -138,11 +139,84 @@ public sealed class MessageDeliveryApiTests(MessagesApi api) : IClassFixture<Mes
         var read = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/read", _boris);
         Assert.Equal(HttpStatusCode.OK, read.Status);
 
-        var e = Assert.Single(api.Events.Published);
+        var e = Assert.Single(api.Events.Published, e => e.Type == MessageEvents.ReadType);
         Assert.Equal(RealtimeTopic.Account(_boris), e.Topic);
         Assert.Equal(MessageEvents.ReadType, e.Type);
         Assert.Equal(new DialogReadEvent(dialogId, 0, 0), e.Data);
     }
+
+    [Fact]
+    public async Task TheSenderSeesTheirMessageReadOnceTheOtherPersonOpensTheDialog()
+    {
+        var sent = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = "Прочти" });
+        var dialogId = sent.Body.GetProperty("dialogId").GetGuid();
+        Assert.Null(await PeerReadUpToAsync(dialogId, _anna));
+        // Reading one's own dialog again says nothing of the other person.
+        await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/read", _anna);
+        Assert.Null(await PeerReadUpToAsync(dialogId, _anna));
+        api.Events.Clear();
+        api.Time.Advance(TimeSpan.FromMinutes(10));
+
+        await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/read", _boris);
+
+        // The mark is the moment of the last message, not of the reading.
+        var sentAt = await SentAtAsync(dialogId, _anna);
+        Assert.Equal(sentAt, await PeerReadUpToAsync(dialogId, _anna));
+        var e = Assert.Single(api.Events.Published, e => e.Type == MessageEvents.ReadByPeerType);
+        Assert.Equal(RealtimeTopic.Account(_anna), e.Topic);
+        Assert.Equal(new MessagesReadEvent(dialogId, sentAt), e.Data);
+
+        // A repeated reading moves nothing and tells the sender nothing; a later message is not read yet.
+        api.Events.Clear();
+        await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/read", _boris);
+        Assert.DoesNotContain(api.Events.Published, e => e.Type == MessageEvents.ReadByPeerType);
+        await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/messages", _anna, new { text = "И это" });
+        Assert.True(await SentAtAsync(dialogId, _anna) > await PeerReadUpToAsync(dialogId, _anna));
+    }
+
+    [Fact]
+    public async Task AnAnswerAndADeletionKeepTheReadMark()
+    {
+        var sent = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = "Прочти" });
+        var dialogId = sent.Body.GetProperty("dialogId").GetGuid();
+        api.Time.Advance(TimeSpan.FromMinutes(1));
+
+        // Who answers has read what was before.
+        var answer = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/messages", _boris, new { text = "Прочёл" });
+        var answeredAt = await SentAtAsync(dialogId, _anna);
+        Assert.Equal(answeredAt, await PeerReadUpToAsync(dialogId, _anna));
+
+        // The answer is deleted: the dialog's last message is the earlier one again, the mark does not go back.
+        await SendAsync(HttpMethod.Delete, $"/api/v1/dialogs/{dialogId}/messages/{answer.Body.GetProperty("id").GetGuid()}", _boris);
+        await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/read", _boris);
+        Assert.Equal(answeredAt, await PeerReadUpToAsync(dialogId, _anna));
+    }
+
+    [Fact]
+    public async Task AStrangerNeitherSeesNorMovesTheReadMarks()
+    {
+        var sent = await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/with/{_boris}/messages", _anna, new { text = "Прочти" });
+        var dialogId = sent.Body.GetProperty("dialogId").GetGuid();
+        api.Events.Clear();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/{dialogId}", _vera)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/read", _vera)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Post, $"/api/v1/dialogs/{dialogId}/read", null)).Status);
+
+        Assert.Empty(api.Events.Published);
+        Assert.Null(await PeerReadUpToAsync(dialogId, _anna));
+    }
+
+    private async Task<DateTimeOffset?> PeerReadUpToAsync(Guid dialogId, Guid account)
+    {
+        var mark = (await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/{dialogId}", account)).Body.GetProperty("peerReadUpTo");
+        return mark.ValueKind == JsonValueKind.Null ? null : mark.GetDateTimeOffset();
+    }
+
+    // When the latest message was sent, as the database keeps it.
+    private async Task<DateTimeOffset> SentAtAsync(Guid dialogId, Guid account) =>
+        (await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/{dialogId}/messages", account))
+            .Body.GetProperty("items")[0].GetProperty("sentAt").GetDateTimeOffset();
 
     private async Task<Guid> SaveAccountAsync(int number, string email)
     {
