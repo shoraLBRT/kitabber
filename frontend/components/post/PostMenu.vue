@@ -12,6 +12,8 @@
 // so is «Редактировать» (E07-16, ADR-0157) when `edit` offers it: the page opens the post in the editor.
 // «Закрепить в теме», «Открепить в теме» and «Убрать из темы» (E11-09, ADR-0186), for the owner and the moderators of
 // the post's topic (`topicPinState`), call `topicPin`; removing asks for a reason first in TopicRemoveDialog.
+// «Отписаться от треда» (E12-08, ADR-0214), for a signed-in reader of a published post: the menu asks whether the thread is
+// muted as it opens and offers the other one; until the answer it offers to unsubscribe, which may be repeated.
 import { Ellipsis } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
 import BlockDialog from '../blocks/BlockDialog.vue'
@@ -23,6 +25,7 @@ import UiSheet from '../ui/UiSheet.vue'
 import { phoneQuery, useMediaQuery } from '../../composables/useMediaQuery'
 import { useToast } from '../../composables/useToast'
 import { hiddenApi, type HiddenApi } from '../../api/hidden'
+import { mutedOf, mutedThreadsApi, type MutedThreadsApi } from '../../api/muted-threads'
 import type { SanctionReason } from '../../api/topic-moderation'
 import {
   copyPostLink,
@@ -47,6 +50,10 @@ const props = withDefaults(
     hidePostId?: string | null
     /** The calls that hide the post; the site's server makes them (api/hidden.ts). */
     hidden?: HiddenApi
+    /** The published post whose comments a signed-in reader may unsubscribe from (E12-08); `null` offers no item. */
+    threadPostId?: string | null
+    /** The calls that turn the thread's notifications off and on (api/muted-threads.ts). */
+    threads?: MutedThreadsApi
     /** Whether the author's post may be pinned in their blog (E04-07); `null` offers no pinning. */
     pinState?: PostPinState
     /** Pins the post (`true`) or takes the pin off (`false`); `true` once done, `false` when it failed. */
@@ -74,6 +81,8 @@ const props = withDefaults(
     author: null,
     hidePostId: null,
     hidden: undefined,
+    threadPostId: null,
+    threads: undefined,
     pinState: null,
     pin: undefined,
     unpublish: undefined,
@@ -92,6 +101,8 @@ const emit = defineEmits<{
       | 'copy-link'
       | 'block'
       | 'hide'
+      | 'mute-thread'
+      | 'unmute-thread'
       | 'pin'
       | 'unpin'
       | 'unpublish'
@@ -105,6 +116,7 @@ const emit = defineEmits<{
 const label = t('post.menu')
 const toast = useToast()
 const isPhone = useMediaQuery(phoneQuery)
+const threadMuted = ref(false)
 const items = computed(() =>
   postMenuItems(
     props.own,
@@ -117,8 +129,31 @@ const items = computed(() =>
     props.edit,
     props.reply,
     props.topicPin && props.topicRemove ? props.topicPinState : null,
+    props.threadPostId === null ? null : threadMuted.value,
   ),
 )
+
+const threads = () => props.threads ?? mutedThreadsApi()
+async function readThread() {
+  if (props.threadPostId)
+    threadMuted.value = mutedOf(await threads().state(props.threadPostId)) ?? threadMuted.value
+}
+async function setThread(muted: boolean) {
+  if (!props.threadPostId) return
+  const result = await (muted ? threads().mute(props.threadPostId) : threads().unmute(props.threadPostId))
+  if (mutedOf(result) === null) {
+    toast.show(result.status === 401 ? t('settings.sessionEnded') : t('notifications.threadFailed'), {
+      tone: 'error',
+    })
+    return
+  }
+  threadMuted.value = muted
+  toast.show(t(muted ? 'notifications.threadMuted' : 'notifications.threadUnmuted'), { tone: 'success' })
+}
+function openSheet() {
+  sheetOpen.value = true
+  void readThread()
+}
 
 // «Скрыть» (E11-07, ADR-0119): the post leaves the reader's feeds; the page stays, and the settings bring it back.
 async function hide() {
@@ -164,6 +199,7 @@ async function choose(id: string) {
   else if (action === 'unpublish') unpublishOpen.value = true
   else if (action === 'block') blockOpen.value = true
   else if (action === 'hide') await hide()
+  else if (action === 'mute-thread' || action === 'unmute-thread') await setThread(action === 'mute-thread')
   else if (action === 'pin' || action === 'unpin') await togglePin(action === 'pin')
   else if (action === 'topic-pin' || action === 'topic-unpin') await toggleTopicPin(action === 'topic-pin')
   else if (action === 'topic-remove') topicRemoveOpen.value = true
@@ -204,7 +240,7 @@ async function confirmUnpublish() {
         class="post-menu__trigger"
         aria-haspopup="dialog"
         :aria-label="label"
-        @click="sheetOpen = true"
+        @click="openSheet"
       >
         <Ellipsis class="post-menu__icon" aria-hidden="true" />
       </button>
@@ -225,7 +261,7 @@ async function confirmUnpublish() {
         </ul>
       </UiSheet>
     </template>
-    <UiMenu v-else :items="items" :label="label" align="end" @select="choose">
+    <UiMenu v-else :items="items" :label="label" align="end" @open="readThread" @select="choose">
       <template #trigger>
         <Ellipsis class="post-menu__icon" aria-hidden="true" />
       </template>

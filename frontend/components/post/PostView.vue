@@ -356,6 +356,7 @@ async function goFromSheet(id: string) {
         :remove="remove"
         :author="blockable"
         :hide-post-id="hideable"
+        :thread-post-id="signedIn ? publishedId : null"
         :pin-state="pinState"
         :pin="pin"
         :unpublish="unpublishable ? unpublish : undefined"
