@@ -1550,8 +1550,16 @@
   автором и издателем; блог и тема — `description` и `og:*` (`utils/seo.ts`, `useBlogSeo`). Картинка ссылки: обложка или
   первая картинка поста (`PostView.openGraphImage`), аватар блога (`Profile.openGraphImage`), иначе `/share-image.png` —
   знак из `brand.json`, нарисованный сервером сайта. Закрытые страницы — `utils/indexing.ts`, `noindex` ставит `app.vue`;
-  недоступный гостю пост и скрытый блог закрывают себя сами и не отдают ни `og:*`, ни JSON-LD. Не сделано: sitemap, RSS,
-  канонические ссылки (#197), выбор автора «не индексировать» (#586).
+  недоступный гостю пост и скрытый блог закрывают себя сами и не отдают ни `og:*`, ни JSON-LD. Не сделано:
+  выбор автора «не индексировать» (#586).
+- Sitemap, RSS, robots.txt и канонический адрес (E17-02, #197, [ADR-0208](adr/0208-sitemap-rss-canonical.md), spec §6):
+  `/sitemap.xml` называет части `/sitemap/pages.xml`, `/sitemap/blogs-N.xml`, `/sitemap/posts-ГГГГ-ММ-N.xml` (до 5000
+  адресов); `<адрес блога или темы>/rss.xml` — последние 20 постов с началом текста; `/robots.txt`; `rel="canonical"` у
+  каждой открытой страницы (`app.vue`, `canonicalUrl`), домен — `NUXT_PUBLIC_SITE_URL` (`useSiteOrigin`). Файлы пишет сервер
+  сайта (`utils/sitemap.ts`, `utils/rss.ts`, `utils/xml.ts`, `server/utils/public-files.ts`) и всегда спрашивает API как
+  гость. API: `GET /api/v1/sitemap/posts`, `/posts/{month}/{number}`, `/blogs`, `/blogs/{number}` — только открытое гостю;
+  адреса блогов модуль Posts берёт через `IBlogDirectory.OpenAddressesAsync`. Новая открытая страница сайта добавляется в
+  `sitemapPages` (за этим следит `tests/seo/indexing.spec.ts`). Не сделано: выбор автора «не индексировать» (#586).
 - Раскладка «Сообщений» (E13-10, #194, [ADR-0205](adr/0205-messages-layout.md), FR-MSG, [экран](ui/messages.md)): на
   десктопе список `/messages` и диалог `/messages/{id}` по очереди занимают центральную колонку, шапка, меню и правая
   колонка не меняются. Метка страницы `fullscreen` (`types/page-meta.d.ts`) → проп `fullscreen` у `ShellLayout`: ниже
