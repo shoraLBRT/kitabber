@@ -905,8 +905,8 @@
   роль в теме (`/bff/topic-management`), пункты «Закрепить в теме»/«Открепить в теме» и «Убрать из темы» в
   `PostMenu`, `TopicRemoveDialog` (причина, слова автору), `api/topic-moderation.ts`, BFF `topic-moderation.post.ts`,
   `moderation-reasons.get.ts`. Тесты: `TopicModerationApiTests`, `PostMenu.spec.ts`, `TopicRemoveDialog.spec.ts`,
-  `e2e/topic-moderation.spec.ts`. Не сделано: удаление комментариев модератором темы (#532), баны в теме, экран
-  журнала (#177).
+  `e2e/topic-moderation.spec.ts`. Удаление комментариев модератором темы — #532
+  (ADR-0225). Не сделано: баны в теме.
 - Управление темой (E11-12, #114, FR-TOPIC, [ADR-0121](adr/0121-topic-management.md)): столбец `blogs.subsites.rules`
   (до 2000 графем), таблицы `blogs.topic_moderators` и `blogs.topic_transfer_offers` (миграция `AddTopicManagement`).
   `TopicManagementEndpoints`: `GET /api/v1/topics/{id}/management` всем (правила, владелец, модераторы, роль читателя
@@ -1975,6 +1975,17 @@
   «Модерации» (миграция Notifications `AddModerationNotifications`, поле `moderation` в ленте уведомлений). Экрана в
   админ-панели нет — у неё ещё нет входа (E15-10). Тесты: `Platform.Modules.Moderation.IntegrationTests`,
   `NotificationRulesTests`, `NotificationGenerationTests`, `tests/notifications/NotificationList.spec.ts`.
+- Санкции модератора над комментариями (E15-04b, #532, [ADR-0225](adr/0225-comment-sanctions.md), FR-MOD, предложено):
+  `POST`/`DELETE /api/v1/moderation/comments/{id}/sanctions/{comment_deletion|comment_thread_hiding}` и `GET
+  /api/v1/moderation/posts/{id}/comment-sanctions` (`CommentSanctions`, `CommentSanctionEndpoints`, миграция
+  `AddCommentSanctions`) под `topic.comments.delete`: модератор платформы — везде, владелец и модераторы темы — в своей теме
+  (`TopicAccess.OnCommentsAsync`) и отменяют только решения команды темы. Комментарий меняется через `ICommentModeration`
+  модуля Comments (миграция `AddCommentModeration`: `moderated_*`, `thread_hidden_at`, `hidden_at`), отмена возвращает текст,
+  вложения, место, ответы и закрепление. Журнал, уведомления и письма — общие с постами, с `commentId`; санкции обжалуются.
+  Клиент: пункты «Удалить как модератор» и «Скрыть ветку» в `comment-menu.ts`, окно причины `TopicRemoveDialog` со своими
+  словами, список «Скрыто модерацией» `CommentSanctions.vue`, `api/comment-moderation.ts`, BFF `comment-sanctions`. Админка:
+  виды в журнале и обжалованиях, текст комментария. Тесты: `CommentSanctionApiTests`, `CommentSanctions.spec.ts`,
+  `e2e/comment-sanctions.spec.ts`. Не сделано: отмена решений очереди проверки (#620).
 - Админ-панель: каркас и вход (E15-10, #160, [ADR-0170](adr/0170-admin-panel-sign-in.md), FR-MOD, предложено):
   панель — публичный клиент `admin` провайдера, сама проходит authorization code flow с PKCE S256 (`admin/src/auth/session.ts`),
   токены только в памяти вкладки, обновление refresh-токеном с ротацией, выход отзывает его и заканчивает сессию
@@ -2066,7 +2077,7 @@
   J/K и стрелки, A/H/D, Enter, Esc (`decisionOfKey` по `KeyboardEvent.code`), после решения открывается следующий
   элемент. Тесты: `AntispamApiTests` (карточка, «Скрыть», темп), `AntispamRulesTests`, `tests/antispam.spec.ts`,
   `e2e/antispam.spec.ts`. Источники «премодерация» (#176) и «изображения» (#175) — ниже. Не сделано:
-  копия текста в очереди не стирается окончательным удалением поста; вернуть скрытый комментарий — #532.
+  копия текста в очереди не стирается окончательным удалением поста; вернуть скрытый комментарий — #620.
 - Проверка изображений на откровенный контент (E15-19, #175, [ADR-0187](adr/0187-image-classifier.md), FR-MOD,
   предложено): модуль Media — `IImageClassifier` (`Media:ImageCheck:Provider`: `Off` по умолчанию, `Fake` —
   `FakeImageClassifier` с меткой `KITABBER-RISK=NN`), порог `Media:ImageCheck:Threshold` (0,8), столбцы
