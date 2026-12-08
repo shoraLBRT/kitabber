@@ -14,8 +14,8 @@ namespace Platform.Modules.Pages;
 /// <param name="Title">The title.</param>
 /// <param name="Body">The text: paragraphs split by an empty line, <c>## </c> starts a heading, <c>- </c> an item of a list.</param>
 /// <param name="Revision">The number of the shown revision; 0 while no text has been saved.</param>
-/// <param name="UpdatedAt">When the shown revision was saved; <c>null</c> for the placeholder.</param>
-/// <param name="Placeholder">No text has been saved yet: the page shows the placeholder of the catalog.</param>
+/// <param name="UpdatedAt">When the shown revision was saved; <c>null</c> while no text has been saved.</param>
+/// <param name="Placeholder">The text is still to come: nothing is saved and the body only says so.</param>
 public sealed record StaticPageView(
     string Slug, string Title, string Body, int Revision, DateTimeOffset? UpdatedAt, bool Placeholder);
 
@@ -214,7 +214,7 @@ public sealed class StaticPageEndpoints : IApiEndpoints
 
     private static StaticPageView View(StaticPageDefinition page, StaticPageRevision? current) =>
         current is null
-            ? new StaticPageView(page.Slug, page.Title, page.Placeholder, 0, null, Placeholder: true)
+            ? new StaticPageView(page.Slug, page.Title, page.Text, 0, null, page.Pending)
             : new StaticPageView(page.Slug, current.Title, current.Body, current.Number, current.EditedAt, Placeholder: false);
 
     private static IResult Conflict() =>

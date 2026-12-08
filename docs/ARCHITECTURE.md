@@ -87,6 +87,10 @@ Chromium) — в `e2e/` и `playwright.config.ts` каждого пакета; �
 постов каждой темы за 30 дней, без того, что `IFeedExclusionSource` скрывает от гостей, и 5 минут держит числа в общем
 кэше (`TopicActivityCache`).
 
+Рекомендованные посты (E14-06, ADR-0221): `GET /api/v1/recommendations` модуля Posts считает подборку при запросе из своих
+`posts`, `post_hotness` и `viewed_posts`; подписки даёт `IBlogSubscriptions` модуля Blogs, исключения — все
+`IFeedExclusionSource`.
+
 Карма (E10-06, ADR-0185): фоновая служба `KarmaService` в API раз в минуту запускает `KarmaCalculator` модуля Reactions
 под advisory-блокировкой PostgreSQL. Он суммирует `reactions.ratings` по автору цели в `reactions.karma`; авторов
 рейтингов, сохранённых до кармы, спрашивает у Posts и Comments через `IPostDirectory.AuthorsAsync` и

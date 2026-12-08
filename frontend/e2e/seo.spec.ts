@@ -113,7 +113,15 @@ test.describe('мета-теги и микроразметка', () => {
   })
 
   test('закрытые страницы помечены noindex, открытые — нет', async ({ page }) => {
-    for (const path of ['/login', '/register', '/menu', '/settings/cookies', '/rating?q=книги', '/ui'])
+    for (const path of [
+      '/login',
+      '/register',
+      '/menu',
+      '/settings/cookies',
+      '/rating?q=книги',
+      '/rating/posts',
+      '/ui',
+    ])
       expect((await head(page, path)).meta.robots, path).toBe('noindex')
     const branch = `${postAddress}/comments/0195f3a0-0000-7000-8000-0000000000d1`
     expect((await head(page, branch)).meta.robots).toBe('noindex')

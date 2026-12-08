@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // The frame of the section «Рейтинг» (FR-SEARCH, docs/ui/README.md): the search field with «Отмена» (E14-03, ADR-0124)
 // and, when nothing is searched, the links between the lists of the section: the top of blogs at /rating (E14-04,
-// ADR-0206) and the topics at /rating/topics (E14-05, ADR-0220). The recommended posts (E14-06) join the links.
+// ADR-0206), the topics at /rating/topics (E14-05, ADR-0220) and the recommended posts at /rating/posts (E14-06, ADR-0221).
 import { ref, watch } from 'vue'
 import { maxQueryLength, normalizeQuery } from '../../api/search'
 import { t } from '../../i18n'
 
-export type RatingSection = 'blogs' | 'topics'
+export type RatingSection = 'blogs' | 'topics' | 'posts'
 
 const props = withDefaults(defineProps<{ heading: string; section: RatingSection; query?: string }>(), {
   query: '',
@@ -16,6 +16,7 @@ const emit = defineEmits<{ search: [query: string]; cancel: [] }>()
 const sections: readonly { id: RatingSection; to: string }[] = [
   { id: 'blogs', to: '/rating' },
   { id: 'topics', to: '/rating/topics' },
+  { id: 'posts', to: '/rating/posts' },
 ]
 
 const field = ref(props.query)

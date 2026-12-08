@@ -31,6 +31,8 @@ const closedSections = new Set([
 ])
 
 const closedAddresses = [
+  // The recommended posts are chosen for the reader (ADR-0221).
+  /^\/rating\/posts$/,
   // Creating a topic and managing one.
   /^\/topics\/new$/,
   /^\/topics\/[^/]+\/manage$/,

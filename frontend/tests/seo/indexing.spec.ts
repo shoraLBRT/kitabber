@@ -32,6 +32,7 @@ const open: Record<string, string[]> = {
 }
 
 const closed: Record<string, string[]> = {
+  'rating/posts.vue': ['/rating/posts'],
   'appeals.vue': ['/appeals'],
   'auth/telegram.vue': ['/auth/telegram'],
   'bookmarks.vue': ['/bookmarks'],
