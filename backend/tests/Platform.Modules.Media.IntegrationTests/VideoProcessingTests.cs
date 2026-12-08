@@ -166,7 +166,7 @@ public sealed class VideoProcessingTests(PostgresFixture postgres) : IAsyncLifet
         await _host.Services.GetRequiredService<IBus>().Publish(new TranscodeVideo(id), Ct);
         await Task.Delay(500, Ct);
 
-        var again = await FinishedAsync(id);
+        var again = await ReadAsync(id);
         Assert.Equal((first.OutputKey, 1), (again.OutputKey, again.Attempts));
         Assert.Empty(_realtime.Published);
     }
@@ -193,24 +193,21 @@ public sealed class VideoProcessingTests(PostgresFixture postgres) : IAsyncLifet
         return file.Id;
     }
 
+    // The end of the processing is its last event: the consumer saves the finished video first and publishes after that,
+    // so a test that waited for the record alone could look at the events before the last one was there (#546).
     private async Task<MediaVideo> FinishedAsync(Guid id)
     {
-        var deadline = DateTime.UtcNow + _timeout;
-        while (true)
-        {
-            await using (var scope = _host.Services.CreateAsyncScope())
-            {
-                var video = await scope.ServiceProvider.GetRequiredService<MediaDbContext>().Videos.AsNoTracking()
-                    .SingleAsync(v => v.FileId == id, Ct);
-                if (video.IsFinished)
-                {
-                    return video;
-                }
-            }
+        await _realtime.WaitForAsync(
+            e => e.Type == TranscodeVideoConsumer.EventType && e.Data is VideoState { Status: "ready" or "failed" } state && state.MediaId == id,
+            _timeout,
+            Ct);
+        return await ReadAsync(id);
+    }
 
-            Assert.True(DateTime.UtcNow < deadline, $"the video {id} was not finished in {_timeout.TotalSeconds:0}s");
-            await Task.Delay(100, Ct);
-        }
+    private async Task<MediaVideo> ReadAsync(Guid id)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<MediaDbContext>().Videos.AsNoTracking().SingleAsync(v => v.FileId == id, Ct);
     }
 
     private List<VideoState> StatesOf(Guid owner, Guid id) =>
