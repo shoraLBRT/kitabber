@@ -141,6 +141,9 @@ public sealed class DialogEndpoints : IApiEndpoints
     /// <summary>The most characters of the latest message a row of the list carries.</summary>
     public const int PreviewLength = 200;
 
+    /// <summary>A search of the dialogs is at most this many characters (E13-07).</summary>
+    public const int SearchMaxLength = 50;
+
     public void MapV1(IEndpointRouteBuilder v1)
     {
         var dialogs = v1.MapGroup("/dialogs").WithTags("Messages").RequireAuthorization();
@@ -149,7 +152,7 @@ public sealed class DialogEndpoints : IApiEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("ListDialogs")
-            .WithSummary("The dialogs of the signed-in account, latest activity first, with the last message and unread");
+            .WithSummary("The dialogs of the signed-in account, latest activity first, searched by the other person's name");
         dialogs.MapGet("/unread", GetUnreadAsync)
             .Produces<UnreadDialogsView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -569,18 +572,50 @@ public sealed class DialogEndpoints : IApiEndpoints
     /// <summary>The start of a message's text as a row of the list shows it.</summary>
     public static string Preview(string text) => text.Length <= PreviewLength ? text : text[..PreviewLength];
 
+    /// <summary>
+    /// The search text as it is matched (E13-07): inner spaces collapsed, the <c>@</c> of a nickname dropped; <c>null</c>
+    /// when nothing is left and the whole list is shown.
+    /// </summary>
+    public static string? NormalizeSearch(string? text)
+    {
+        var words = (text ?? "").Trim().TrimStart('@').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return words.Length == 0 ? null : string.Join(' ', words);
+    }
+
     private static async Task<IResult> ListAsync(
-        [AsParameters] PageQuery query, ClaimsPrincipal user, MessagesDbContext db, IBlogDirectory blogs, CancellationToken ct)
+        string? q,
+        [AsParameters] PageQuery query,
+        ClaimsPrincipal user,
+        MessagesDbContext db,
+        IBlogDirectory blogs,
+        CancellationToken ct)
     {
         if (AccountOf(user) is not { } me)
         {
             return TypedResults.Unauthorized();
         }
 
+        var search = NormalizeSearch(q);
+        if (search?.Length > SearchMaxLength)
+        {
+            return ApiProblems.Validation(
+                new Dictionary<string, string[]> { ["q"] = [$"Поиск — не длиннее {SearchMaxLength} символов."] });
+        }
+
         var page = query.ToRequest<DialogCursor>();
         var after = page.After;
-        var rows = await db.Dialogs.AsNoTracking()
-            .Where(d => d.FirstAccountId == me || d.SecondAccountId == me)
+        var own = db.Dialogs.AsNoTracking().Where(d => d.FirstAccountId == me || d.SecondAccountId == me);
+        if (search is not null)
+        {
+            // The names are in the Blogs module: it picks among the people of all the account's own dialogs, not of one page,
+            // and the dialogs with them are then paged as ever. A person has no dialog with themselves, so a match on either
+            // side is a match of the other person.
+            var people = await own.Select(d => d.FirstAccountId == me ? d.SecondAccountId : d.FirstAccountId).ToListAsync(ct);
+            var found = await blogs.MatchPeopleAsync(people, search, ct);
+            own = own.Where(d => found.Contains(d.FirstAccountId) || found.Contains(d.SecondAccountId));
+        }
+
+        var rows = await own
             .Where(d => after == null
                 || d.LastMessageAt < after.LastMessageAt
                 || (d.LastMessageAt == after.LastMessageAt && d.Id < after.Id))

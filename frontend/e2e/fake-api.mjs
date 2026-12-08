@@ -692,7 +692,8 @@ async function notificationsRoute(request, response, url) {
   return send(response, 200, { items: list.slice(start, end).map((n) => ({ ...n })), nextCursor })
 }
 
-// The dialogs (E13-02, ADR-0202): GET /api/v1/dialogs?cursor= and GET /api/v1/dialogs/unread. Kept per client address;
+// The dialogs (E13-02, ADR-0202): GET /api/v1/dialogs?q=&cursor= (`q`: a part of the other person's name or
+// nickname, E13-07) and GET /api/v1/dialogs/unread. Kept per client address;
 // the fake provider's account starts with three dialogs, the latest activity first, two to a page: Борис with two
 // unread messages, Вера with one, and Глеб, to whom the account wrote last.
 const dialogPageSize = 2
@@ -742,9 +743,13 @@ function dialogsRoute(request, response, url) {
   const start = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : 0
   if (!Number.isInteger(start) || start < 0)
     return send(response, 400, { status: 400, code: 'invalid_cursor' })
+  const q = (url.searchParams.get('q') ?? '').trim().replace(/^@+/, '').toLowerCase()
+  const found = list.filter(({ peer }) =>
+    [peer.name, peer.nickname].some((text) => (text ?? '').toLowerCase().includes(q)),
+  )
   const end = start + dialogPageSize
-  const nextCursor = end < list.length ? Buffer.from(String(end)).toString('base64url') : null
-  return send(response, 200, { items: list.slice(start, end).map((d) => ({ ...d })), nextCursor })
+  const nextCursor = end < found.length ? Buffer.from(String(end)).toString('base64url') : null
+  return send(response, 200, { items: found.slice(start, end).map((d) => ({ ...d })), nextCursor })
 }
 // The dialog screen (E13-03, ADR-0203): GET /api/v1/dialogs/{id}, GET …/{id}/messages?cursor= (newest first, twenty to
 // a page), POST …/{id}/messages with `{ text, clientId }` and POST …/{id}/read, on the dialogs above. A message sent

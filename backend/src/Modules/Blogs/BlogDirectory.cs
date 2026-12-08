@@ -71,6 +71,23 @@ internal sealed class BlogDirectory(
         return await CardsOfAsync(blogs, cancellationToken);
     }
 
+    public async Task<IReadOnlyCollection<Guid>> MatchPeopleAsync(
+        IReadOnlyCollection<Guid> accountIds, string query, CancellationToken cancellationToken)
+    {
+        if (accountIds.Count == 0)
+        {
+            return [];
+        }
+
+        var pattern = Topics.TopicCatalogRules.ContainsPattern(query);
+        return await db.Subsites.AsNoTracking()
+            .Where(s => s.Type == SubsiteType.Personal && s.OwnerAccountId != null
+                && accountIds.Contains(s.OwnerAccountId.Value)
+                && (EF.Functions.ILike(s.Name!, pattern, @"\") || EF.Functions.ILike(s.Nickname!, pattern, @"\")))
+            .Select(s => s.OwnerAccountId!.Value)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<Guid?> FindPersonByNicknameAsync(string? nickname, CancellationToken cancellationToken) =>
         SubsiteRules.NormalizeNickname(nickname) is { } normalized
             ? await db.Subsites.AsNoTracking()

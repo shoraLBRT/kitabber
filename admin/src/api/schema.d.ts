@@ -3644,7 +3644,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The dialogs of the signed-in account, latest activity first, with the last message and unread */
+        /** The dialogs of the signed-in account, latest activity first, searched by the other person's name */
         get: operations["ListDialogs"];
         put?: never;
         post?: never;
@@ -17563,6 +17563,7 @@ export interface operations {
     ListDialogs: {
         parameters: {
             query?: {
+                q?: string;
                 cursor?: string;
                 limit?: number;
             };

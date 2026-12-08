@@ -95,6 +95,16 @@ public sealed class DialogRulesTests
         Assert.Equal("Привет", DialogEndpoints.Preview("Привет"));
         Assert.Equal(DialogEndpoints.PreviewLength, DialogEndpoints.Preview(new string('а', 4000)).Length);
     }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("  ", null)]
+    [InlineData(" @ ", null)]
+    [InlineData(" @boris ", "boris")]
+    [InlineData("  Анна \t  Ли ", "Анна Ли")]
+    [InlineData("a@b", "a@b")]
+    public void ASearchLosesOuterSpacesAndTheAtOfANickname(string? text, string? expected) =>
+        Assert.Equal(expected, DialogEndpoints.NormalizeSearch(text));
 }
 
 /// <summary>

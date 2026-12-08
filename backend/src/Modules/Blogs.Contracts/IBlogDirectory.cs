@@ -120,6 +120,16 @@ public interface IBlogDirectory
         string query, Guid? before, int size, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Those of <paramref name="accountIds"/> whose personal blog has <paramref name="query"/> in its name or nickname, in
+    /// any case and as plain text (<c>%</c> and <c>_</c> match themselves), for a module that keeps only accounts, such as
+    /// the search of one's own dialogs (E13-07, ADR-0202). Never anyone outside the given accounts; an erased account has no
+    /// name left and never matches.
+    /// </summary>
+    Task<IReadOnlyCollection<Guid>> MatchPeopleAsync(
+        IReadOnlyCollection<Guid> accountIds, string query, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyCollection<Guid>>([]);
+
+    /// <summary>
     /// The account of the person whose personal blog has <paramref name="nickname"/>, with or without <c>@</c> and in any
     /// case (E07-13, ADR-0232); <c>null</c> when there is none, or the account is frozen or erased.
     /// </summary>

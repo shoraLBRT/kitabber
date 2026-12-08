@@ -6,13 +6,17 @@
 // calls come in as `api` (api/messages.ts), so the list is tested without a server. A row opens the dialog's screen
 // at /messages/{id} (E13-03). A message changed or deleted while the list is open (E13-05, ADR-0216) must not stay readable
 // in a row: the list shown is read again without the skeleton, also after a break of the channel.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+// The field above the list (E13-07) finds the dialogs by the other person's name or nickname after a pause in typing; the
+// API looks through all of them, not only the rows shown. Clearing it brings the list back as it was, with its pages and
+// its scroll, and then reads it again quietly.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
 import {
   appendDialogs,
+  dialogSearchMaxLength,
   messageDeletedType,
   messageEditedType,
   peerName,
@@ -30,11 +34,17 @@ const props = withDefaults(
   { channel: null },
 )
 
+/** How long the search waits after the last key, in milliseconds. */
+const searchPause = 300
+
 const state = ref<'loading' | 'error' | 'ready'>('loading')
 const items = ref<DialogSummary[]>([])
 const cursor = ref<string | null>(null)
 const loadingMore = ref(false)
 const moreFailed = ref(false)
+const search = ref('')
+/** The text the shown rows are searched by; empty for the whole list. */
+const searched = ref('')
 
 const timeFormat = new Intl.DateTimeFormat(locale, {
   day: 'numeric',
@@ -48,9 +58,14 @@ function pageOf(body: unknown): DialogPage | null {
   return Array.isArray(page?.items) ? page : null
 }
 
+// Every first page and every return to the list starts a new reading: what an older one still brings is dropped.
+let reading = 0
 async function load() {
+  const current = ++reading
   state.value = 'loading'
-  const result = await props.api.load()
+  loadingMore.value = false
+  const result = await props.api.load(null, searched.value)
+  if (current !== reading) return
   const page = result.status === 200 ? pageOf(result.body) : null
   if (!page) {
     state.value = 'error'
@@ -64,8 +79,10 @@ async function load() {
 
 async function loadMore() {
   if (!cursor.value || loadingMore.value) return
+  const current = reading
   loadingMore.value = true
-  const result = await props.api.load(cursor.value)
+  const result = await props.api.load(cursor.value, searched.value)
+  if (current !== reading) return
   loadingMore.value = false
   const page = result.status === 200 ? pageOf(result.body) : null
   if (!page) {
@@ -82,12 +99,13 @@ let refreshes = 0
 async function refresh() {
   if (state.value !== 'ready') return
   const turn = ++refreshes
+  const current = reading
   let fresh: DialogSummary[] = []
   let next: string | null = null
   do {
-    const result = await props.api.load(next)
+    const result = await props.api.load(next, searched.value)
     const page = result.status === 200 ? pageOf(result.body) : null
-    if (!page || turn !== refreshes) return
+    if (!page || turn !== refreshes || current !== reading) return
     fresh = appendDialogs(fresh, page.items)
     next = page.nextCursor ?? null
   } while (next && fresh.length < items.value.length)
@@ -95,14 +113,53 @@ async function refresh() {
   cursor.value = next
 }
 
+// The whole list as it was when the search began.
+let whole: { items: DialogSummary[]; cursor: string | null; scroll: number } | null = null
+
+async function showWhole(list: NonNullable<typeof whole>) {
+  reading++
+  whole = null
+  items.value = list.items
+  cursor.value = list.cursor
+  loadingMore.value = false
+  moreFailed.value = false
+  state.value = 'ready'
+  void refresh()
+  await nextTick()
+  if (window.scrollY !== list.scroll) window.scrollTo(0, list.scroll)
+}
+
+function applySearch() {
+  const query = search.value.trim()
+  if (query === searched.value) return
+  if (searched.value === '' && state.value === 'ready')
+    whole = { items: items.value, cursor: cursor.value, scroll: window.scrollY }
+  searched.value = query
+  if (query === '' && whole) void showWhole(whole)
+  else void load()
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(search, (value) => {
+  clearTimeout(timer)
+  if (value.trim()) timer = setTimeout(applySearch, searchPause)
+  else applySearch()
+})
+
+// The rows kept aside may hold a text that was changed or deleted: they are not shown again but read anew.
+function messagesChanged() {
+  whole = null
+  void refresh()
+}
+
 let stop: (() => void) | null = null
 onMounted(() => {
   if (props.channel) {
     const offEvent = props.channel.on((event) => {
       if (!event.topic.startsWith('account:')) return
-      if (event.type === messageEditedType || event.type === messageDeletedType) void refresh()
+      if (event.type === messageEditedType || event.type === messageDeletedType) messagesChanged()
     })
-    const offReconnect = props.channel.onReconnect(() => void refresh())
+    const offReconnect = props.channel.onReconnect(messagesChanged)
     stop = () => {
       offEvent()
       offReconnect()
@@ -110,13 +167,39 @@ onMounted(() => {
   }
   void load()
 })
-onBeforeUnmount(() => stop?.())
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  reading++
+  stop?.()
+})
 
 const hasMore = computed(() => cursor.value !== null)
+const emptyText = computed(() =>
+  searched.value ? t('messages.notFound', { query: searched.value }) : t('messages.empty'),
+)
+// What a screen reader hears after a search: the rows change away from the field.
+const foundText = computed(() => {
+  if (!searched.value || state.value !== 'ready') return ''
+  return items.value.length === 0 ? emptyText.value : t('messages.found', { count: items.value.length })
+})
 </script>
 
 <template>
   <div class="dialogs" data-testid="dialog-list" :aria-busy="state === 'loading'">
+    <div class="dialogs__search">
+      <input
+        v-model="search"
+        type="search"
+        class="dialogs__search-field"
+        :aria-label="t('messages.search')"
+        :placeholder="t('messages.searchPlaceholder')"
+        :maxlength="dialogSearchMaxLength"
+        autocomplete="off"
+        enterkeyhint="search"
+        data-testid="dialogs-search"
+      />
+    </div>
+
     <div v-if="state === 'loading'" class="dialogs__list" data-testid="dialogs-loading">
       <span class="visually-hidden" role="status">{{ t('messages.loading') }}</span>
       <div v-for="n in 5" :key="n" class="dialogs__skeleton">
@@ -136,7 +219,7 @@ const hasMore = computed(() => cursor.value !== null)
     </UiState>
 
     <UiState v-else-if="items.length === 0" data-testid="dialogs-empty">
-      {{ t('messages.empty') }}
+      {{ emptyText }}
     </UiState>
 
     <template v-else>
@@ -181,6 +264,7 @@ const hasMore = computed(() => cursor.value !== null)
         </UiButton>
       </div>
     </template>
+    <p class="visually-hidden" role="status" data-testid="dialogs-found">{{ foundText }}</p>
   </div>
 </template>
 
@@ -189,6 +273,22 @@ const hasMore = computed(() => cursor.value !== null)
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.dialogs__search {
+  padding: 0 var(--space-5) var(--space-3);
+}
+
+.dialogs__search-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--size-touch);
+  padding: 0 var(--space-3);
+  border: var(--size-border) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
 }
 
 .dialogs__list {
