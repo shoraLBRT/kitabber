@@ -52,6 +52,8 @@ function message(n: number, sender = peer, clientId: string | null = null): Dire
 
 function fakeApi(overrides: Partial<DialogApi> = {}): DialogApi {
   return {
+    start: vi.fn(async () => ({ status: 0 })),
+    sendTo: vi.fn(async () => ({ status: 0 })),
     dialog: vi.fn(async () => ({ status: 200, body: info })),
     messages: vi.fn(async (_id: string, cursor?: string | null) =>
       cursor === 'c1'

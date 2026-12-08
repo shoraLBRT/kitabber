@@ -44,6 +44,8 @@ function fakeApi(overrides: Partial<DialogApi> = {}): DialogApi {
   const peerView = { accountId: peer, blogId: null, name: 'Борис', nickname: 'boris', avatarSources: [] }
   let next = 0
   return {
+    start: vi.fn(async () => ({ status: 0 })),
+    sendTo: vi.fn(async () => ({ status: 0 })),
     dialog: vi.fn(async () => ({
       status: 200,
       body: { id: dialogId, peerAccountId: peer, createdAt: '', lastMessageAt: '', peer: peerView },

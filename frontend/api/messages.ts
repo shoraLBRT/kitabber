@@ -6,6 +6,7 @@
 // key that makes a repeated send harmless, and marks the dialog read.
 import type { ApiClient } from './client'
 import type { MediaUpload } from './media'
+import { lookUpProfile } from './profiles'
 import { outcome, type RegistrationOutcome } from './registration'
 import type { components } from './schema'
 import { t } from '../i18n'
@@ -29,6 +30,15 @@ export function ownDialogs(client: ApiClient) {
     load: (cursor?: string | null) =>
       outcome(() => client.GET('/api/v1/dialogs', { params: { query: cursor ? { cursor } : {} } })),
     unread: () => outcome(() => client.GET('/api/v1/dialogs/unread')),
+    with: (accountId: string) =>
+      outcome(() => client.GET('/api/v1/dialogs/with/{accountId}', { params: { path: { accountId } } })),
+    sendTo: (accountId: string, text: string, clientId: string | null, images: string[]) =>
+      outcome(() =>
+        client.POST('/api/v1/dialogs/with/{accountId}/messages', {
+          params: { path: { accountId } },
+          body: { text, clientId, images },
+        }),
+      ),
     dialog: (id: string) => outcome(() => client.GET('/api/v1/dialogs/{id}', { params: { path: { id } } })),
     messages: (id: string, cursor?: string | null) =>
       outcome(() =>
@@ -84,6 +94,41 @@ export function dialogsApi(): DialogsApi {
 /** A dialog as its screen shows it: the other person in the header (E13-03). */
 export type DialogInfo = components['schemas']['DialogView']
 
+/** The other person of a dialog. */
+export type DialogPeer = components['schemas']['DialogPeerView']
+
+/** Where writing to a person begins (#610, ADR-0219): the dialog with them, or only who they are while there is none. */
+export interface DialogStart {
+  peer: DialogPeer
+  dialog: DialogInfo | null
+}
+
+/** The start in an answer of `start`; `null` when the call failed. */
+export function dialogStartOf(result: DialogsOutcome): DialogStart | null {
+  const start = result.body as DialogStart | null | undefined
+  return result.status === 200 && start?.peer ? start : null
+}
+
+/**
+ * Finds whom a blog's address names and the dialog with them, for the site's server. 404 when there is nobody to write to:
+ * no such blog, a topic, or the person's own blog. It only reads: a dialog is made by its first message.
+ */
+export async function startDialog(client: ApiClient, blog: string): Promise<DialogsOutcome> {
+  const found = await lookUpProfile(client, blog)
+  if (found.status === 'error') return { status: 502 }
+  if (found.status === 'not-found' || found.owner || found.profile.type !== 'personal') return { status: 404 }
+  const { accountId, id, name, nickname, avatarSources } = found.profile
+  if (!accountId) return { status: 404 }
+  const existing = await ownDialogs(client).with(accountId)
+  if (existing.status === 200) {
+    const dialog = existing.body as DialogInfo
+    return { status: 200, body: { peer: dialog.peer, dialog } satisfies DialogStart }
+  }
+  if (existing.status !== 404) return existing
+  const peer: DialogPeer = { accountId, blogId: id, name, nickname, avatarSources }
+  return { status: 200, body: { peer, dialog: null } satisfies DialogStart }
+}
+
 /** A message as the API gives it. */
 export type DirectMessage = components['schemas']['MessageView']
 
@@ -92,6 +137,10 @@ export type MessagePage = components['schemas']['CursorPageOfMessageView']
 
 /** The calls of the dialog screen (E13-03, ADR-0203). */
 export interface DialogApi {
+  /** Whom a blog's address names and the dialog with them, if there is one (#610, ADR-0219). */
+  start(blog: string): Promise<DialogsOutcome>
+  /** Sends to a person by their account: the first message makes the dialog. */
+  sendTo(accountId: string, text: string, clientId: string, images: string[]): Promise<DialogsOutcome>
   dialog(id: string): Promise<DialogsOutcome>
   messages(id: string, cursor?: string | null): Promise<DialogsOutcome>
   send(id: string, text: string, clientId: string, images: string[]): Promise<DialogsOutcome>
@@ -108,6 +157,13 @@ export interface DialogApi {
 export function dialogApi(): DialogApi {
   const base = (id: string) => `/bff/dialogs/${encodeURIComponent(id)}`
   return {
+    start: (blog) => bff(`/bff/dialogs/with/${encodeURIComponent(blog)}`),
+    sendTo: (accountId, text, clientId, images) =>
+      bff(`/bff/dialogs/with/${encodeURIComponent(accountId)}/messages`, {}, 'POST', {
+        text,
+        clientId,
+        images,
+      }),
     dialog: (id) => bff(base(id)),
     messages: (id, cursor) => bff(`${base(id)}/messages`, cursor ? { cursor } : {}),
     send: (id, text, clientId, images) => bff(`${base(id)}/messages`, {}, 'POST', { text, clientId, images }),

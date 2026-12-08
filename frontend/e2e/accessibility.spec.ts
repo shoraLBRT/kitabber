@@ -63,6 +63,7 @@ const screens: Screen[] = [
   { name: 'уведомления', path: '/notifications', shows: 'notification-list' },
   { name: 'сообщения', path: '/messages', shows: 'dialog-link' },
   { name: 'диалог', path: '/messages/0195f3a0-0000-7000-8000-00000000d001', shows: 'dialog-message' },
+  { name: 'новый диалог', path: '/messages/with/boris', shows: 'dialog-empty' },
   { name: 'обжалование', path: '/appeals', shows: 'appealable' },
   { name: 'основные настройки', path: '/settings/general', shows: 'general-settings' },
   { name: 'настройки аккаунта', path: '/settings/account', shows: 'password-change' },

@@ -20,7 +20,12 @@
 //
 // The person's own message says «доставлено» once the API keeps it and «прочитано» once the other person has read up to it
 // (E13-06, ADR-0217): the dialog brings how far they have, `messages.read` moves it, and so does their answer. For the same
-// reason a dialog open in a hidden tab is not read: it is marked when the tab is looked at. States: a skeleton while loading,
+// reason a dialog open in a hidden tab is not read: it is marked when the tab is looked at.
+//
+// Opened by the other person's blog instead of a dialog (#610, ADR-0219, /messages/with/{blog}), the screen shows the dialog
+// of the two, or an empty one that exists only here until a message is kept: the first own one, sent to the account, or one
+// the other person sends meanwhile. Then `opened` gives the page the dialog's id, and the screen goes on as it is, with what
+// is typed and being sent. States: a skeleton while loading,
 // «Сообщений пока нет», a failure with «Повторить», a dialog that is not the person's. The calls and the channel come
 // in as props, so the screen is tested without a server.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -35,6 +40,7 @@ import UiState from '../ui/UiState.vue'
 import {
   deliveryOf,
   dialogReadType,
+  dialogStartOf,
   laterVersion,
   maxMessageImages,
   mergeMessages,
@@ -57,6 +63,7 @@ import {
   type DeletedMessage,
   type DialogApi,
   type DialogInfo,
+  type DialogPeer,
   type DirectMessage,
   type MessagePage,
   type MessagesRead,
@@ -75,18 +82,24 @@ import { locale, t } from '../../i18n'
 const props = withDefaults(
   defineProps<{
     api: DialogApi
-    dialogId: string
+    /** The dialog; without it `blog` says whom to write to. */
+    dialogId?: string | null
+    /** The other person's blog: its nickname or id, as in its address. */
+    blog?: string | null
     channel?: Pick<RealtimeChannel, 'on' | 'onReconnect'> | null
     wait?: (ms: number) => Promise<void>
     newKey?: () => string
   }>(),
-  { channel: null, wait: undefined, newKey: () => crypto.randomUUID() },
+  { dialogId: null, blog: null, channel: null, wait: undefined, newKey: () => crypto.randomUUID() },
 )
 
-const emit = defineEmits<{ read: [unread: number] }>()
+const emit = defineEmits<{ read: [unread: number]; opened: [dialogId: string] }>()
+
+/** The dialog on the screen; `null` while there is none with this person yet. */
+const id = ref(props.dialogId)
 
 const state = ref<'loading' | 'error' | 'missing' | 'ready'>('loading')
-const dialog = ref<DialogInfo | null>(null)
+const peer = ref<DialogPeer | null>(null)
 const messages = ref<ChatMessage[]>([])
 const cursor = ref<string | null>(null)
 const loadingOlder = ref(false)
@@ -105,7 +118,7 @@ const end = ref<HTMLElement | null>(null)
 const field = ref<HTMLTextAreaElement | null>(null)
 const form = ref<HTMLFormElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
-const fieldId = `dialog-text-${props.dialogId}`
+const fieldId = `dialog-text-${props.dialogId ?? props.blog}`
 
 /** A picked picture: being uploaded, uploaded (`image`), or failed with the reason. */
 interface Draft {
@@ -190,7 +203,7 @@ function add(incoming: readonly DirectMessage[]) {
 }
 
 function own(message: ChatMessage): boolean {
-  return message.state !== undefined || message.senderAccountId !== dialog.value?.peerAccountId
+  return message.state !== undefined || message.senderAccountId !== peer.value?.accountId
 }
 
 async function toEnd() {
@@ -210,17 +223,45 @@ let unmarked = false
 
 async function markRead() {
   unmarked = document.visibilityState === 'hidden'
-  if (unmarked) return
-  const unread = unreadMessagesOf(await props.api.markRead(props.dialogId))
+  if (unmarked || !id.value) return
+  const unread = unreadMessagesOf(await props.api.markRead(id.value))
   if (unread !== null) emit('read', unread)
+}
+
+/** Looks for the dialog with the blog's owner; `false` when there is nothing to load: no dialog yet, or no such person. */
+async function find(): Promise<boolean> {
+  const result = await props.api.start(props.blog ?? '')
+  const start = dialogStartOf(result)
+  if (!start) {
+    state.value = result.status === 404 ? 'missing' : 'error'
+    return false
+  }
+  peer.value = start.peer
+  if (start.dialog) {
+    id.value = start.dialog.id
+    emit('opened', start.dialog.id)
+    return true
+  }
+  state.value = 'ready'
+  await nextTick()
+  // The person came to write; a focus they have moved meanwhile stays.
+  const active = document.activeElement
+  if (!active || active === document.body || active.id === 'content') field.value?.focus()
+  return false
+}
+
+/** The empty dialog of this screen exists now: the page gets its address, the screen what was said in it already. */
+function adopt(dialogId: string) {
+  if (id.value) return
+  id.value = dialogId
+  emit('opened', dialogId)
+  void catchUp()
 }
 
 async function load() {
   state.value = 'loading'
-  const [info, page] = await Promise.all([
-    props.api.dialog(props.dialogId),
-    props.api.messages(props.dialogId),
-  ])
+  if (!id.value && !(await find())) return
+  const [info, page] = await Promise.all([props.api.dialog(id.value!), props.api.messages(id.value!)])
   if (info.status === 404) {
     state.value = 'missing'
     return
@@ -230,8 +271,9 @@ async function load() {
     state.value = 'error'
     return
   }
-  dialog.value = info.body as DialogInfo
-  readByPeer(dialog.value.peerReadUpTo)
+  const dialog = info.body as DialogInfo
+  peer.value = dialog.peer
+  readByPeer(dialog.peerReadUpTo)
   messages.value = messages.value.filter((m) => m.state)
   add(items.items)
   cursor.value = items.nextCursor ?? null
@@ -242,9 +284,9 @@ async function load() {
 }
 
 async function loadOlder() {
-  if (!cursor.value || loadingOlder.value) return
+  if (!id.value || !cursor.value || loadingOlder.value) return
   loadingOlder.value = true
-  const result = await props.api.messages(props.dialogId, cursor.value)
+  const result = await props.api.messages(id.value, cursor.value)
   loadingOlder.value = false
   const page = result.status === 200 ? pageOf(result.body) : null
   if (!page) {
@@ -260,7 +302,13 @@ async function loadOlder() {
 // before the reading and missing from it was deleted meanwhile.
 async function catchUp() {
   if (state.value !== 'ready') return
-  void props.api.dialog(props.dialogId).then((info) => {
+  const dialogId = id.value
+  if (!dialogId) {
+    const made = dialogStartOf(await props.api.start(props.blog ?? ''))?.dialog
+    if (made) adopt(made.id)
+    return
+  }
+  void props.api.dialog(dialogId).then((info) => {
     if (info.status === 200) readByPeer((info.body as DialogInfo).peerReadUpTo)
   })
   const before = messages.value.filter((m) => !m.state)
@@ -269,7 +317,7 @@ async function catchUp() {
   let next: string | null = null
   let whole = true
   do {
-    const result = await props.api.messages(props.dialogId, next)
+    const result = await props.api.messages(dialogId, next)
     const page = result.status === 200 ? pageOf(result.body) : null
     if (!page) {
       whole = false
@@ -293,7 +341,7 @@ async function catchUp() {
 }
 
 function change(message: DirectMessage) {
-  if (message.dialogId !== props.dialogId) return
+  if (message.dialogId !== id.value) return
   edits.set(message.id, laterVersion(edits.get(message.id), message))
   // One of an earlier page that is not read yet comes with that page.
   if (messages.value.some((m) => m.id === message.id)) add([message])
@@ -341,14 +389,14 @@ async function act(message: ChatMessage, action: MessageMenuAction) {
 }
 
 /** Saves the new text; gives the reason when it was not taken. */
-async function saveEdit(id: string, value: string): Promise<string | null> {
-  const result = await props.api.edit(props.dialogId, id, value)
+async function saveEdit(message: ChatMessage, value: string): Promise<string | null> {
+  const result = await props.api.edit(message.dialogId, message.id, value)
   if (result.status === 200) {
     change(result.body as DirectMessage)
     return null
   }
   if (messageGone(result)) {
-    forget(id)
+    forget(message.id)
     toast.show(t('messages.actions.alreadyDeleted'), { tone: 'error' })
     return null
   }
@@ -366,14 +414,14 @@ function closeEdit(id: string) {
 }
 
 async function confirmRemove() {
-  const id = confirming.value
-  if (!id || removing.value) return
+  const message = confirming.value
+  if (!id.value || !message || removing.value) return
   removing.value = true
   try {
-    const result = await props.api.remove(props.dialogId, id)
+    const result = await props.api.remove(id.value, message)
     // Already gone: another tab deleted it, or an earlier try whose answer was lost.
     if (result.status === 204 || messageGone(result)) {
-      forget(id)
+      forget(message)
       toast.show(t('messages.actions.deleted'))
     } else toast.show(t('messages.actions.deleteFailed'), { tone: 'error' })
   } finally {
@@ -382,10 +430,14 @@ async function confirmRemove() {
 }
 
 async function receive(message: DirectMessage) {
-  if (state.value !== 'ready' || message.dialogId !== props.dialogId) return
+  if (state.value !== 'ready') return
+  const byPeer = message.senderAccountId === peer.value?.accountId
+  // The message that makes the dialog: the other person's, or the own one whose event is ahead of its answer.
+  if (!id.value && (byPeer || messages.value.some((m) => m.state && m.clientId === message.clientId)))
+    adopt(message.dialogId)
+  if (message.dialogId !== id.value) return
   const known = messages.value.some((m) => m.id === message.id)
   add([message])
-  const byPeer = message.senderAccountId === dialog.value?.peerAccountId
   // Who answers has read what was before (ADR-0202).
   if (byPeer) readByPeer(message.sentAt)
   if (known || gone.has(message.id)) return
@@ -397,12 +449,17 @@ async function deliver(pending: ChatMessage) {
   const key = pending.clientId!
   const images = pending.images.map((image) => image.id)
   const result = await sendWithRetry(
-    () => props.api.send(props.dialogId, pending.text, key, images),
+    () =>
+      id.value
+        ? props.api.send(id.value, pending.text, key, images)
+        : props.api.sendTo(peer.value!.accountId, pending.text, key, images),
     props.wait,
   )
   if (result.status === 200 || result.status === 201) {
     refusal.value = null
-    add([result.body as DirectMessage])
+    const kept = result.body as DirectMessage
+    adopt(kept.dialogId)
+    add([kept])
     return
   }
   if (sendDeleted(result)) {
@@ -430,7 +487,7 @@ async function deliver(pending: ChatMessage) {
 async function submit() {
   const value = text.value.trim()
   if (!sendable.value) return
-  const pending = pendingMessage(props.dialogId, value, props.newKey(), new Date(), ready.value)
+  const pending = pendingMessage(id.value ?? '', value, props.newKey(), new Date(), ready.value)
   messages.value = [...messages.value, pending]
   text.value = ''
   drafts.value = []
@@ -468,10 +525,10 @@ onMounted(() => {
       else if (event.type === messageEditedType) change(event.data as DirectMessage)
       else if (event.type === messageDeletedType) {
         const deleted = event.data as DeletedMessage
-        if (deleted.dialogId === props.dialogId) forget(deleted.id)
+        if (deleted.dialogId === id.value) forget(deleted.id)
       } else if (event.type === messagesReadType) {
         const read = event.data as MessagesRead
-        if (read.dialogId === props.dialogId) readByPeer(read.readUpTo)
+        if (read.dialogId === id.value) readByPeer(read.readUpTo)
       } else if (event.type === dialogReadType) {
         const unread = (event.data as { unread?: unknown } | null)?.unread
         if (typeof unread === 'number') emit('read', unread)
@@ -491,19 +548,25 @@ onBeforeUnmount(() => {
   for (const url of objectUrls) URL.revokeObjectURL(url)
 })
 
-const name = computed(() => (dialog.value ? peerName(dialog.value) : ''))
+const name = computed(() => (peer.value ? peerName({ peer: peer.value }) : ''))
+// An empty dialog leads back to the blog it was opened from; a dialog, and a blog that is not there, to the list.
+const back = computed(() =>
+  props.blog && !id.value && state.value !== 'missing'
+    ? { to: `/u/${props.blog}`, label: t('messages.dialog.backToBlog') }
+    : { to: '/messages', label: t('messages.dialog.back') },
+)
 const hasOlder = computed(() => cursor.value !== null)
 </script>
 
 <template>
   <div ref="root" class="dialog" data-testid="dialog-screen" :aria-busy="state === 'loading'">
     <header class="dialog__header">
-      <NuxtLink to="/messages" class="dialog__back" data-testid="dialog-back">
+      <NuxtLink :to="back.to" class="dialog__back" data-testid="dialog-back">
         <span aria-hidden="true">←</span>
-        <span class="visually-hidden">{{ t('messages.dialog.back') }}</span>
+        <span class="visually-hidden">{{ back.label }}</span>
       </NuxtLink>
-      <template v-if="dialog">
-        <UiAvatar :name="name" :sources="dialog.peer.avatarSources" size="sm" decorative />
+      <template v-if="peer">
+        <UiAvatar :name="name" :sources="peer.avatarSources" size="sm" decorative />
         <h1 class="dialog__name" data-testid="dialog-peer">{{ name }}</h1>
       </template>
       <h1 v-else class="dialog__name">{{ t('messages.dialog.title') }}</h1>
@@ -515,7 +578,7 @@ const hasOlder = computed(() => cursor.value !== null)
     </div>
 
     <UiState v-else-if="state === 'missing'" tone="not-found" data-testid="dialog-missing">
-      {{ t('messages.dialog.missing') }}
+      {{ blog && !id ? t('messages.dialog.personMissing') : t('messages.dialog.missing') }}
     </UiState>
 
     <UiState v-else-if="state === 'error'" tone="error" data-testid="dialog-error">
@@ -564,11 +627,15 @@ const hasOlder = computed(() => cursor.value !== null)
             @pointercancel="press.end"
             @contextmenu="press.contextmenu"
           >
-            <MessageImages v-if="message.images.length > 0" :dialog-id="dialogId" :images="message.images" />
+            <MessageImages
+              v-if="message.images.length > 0"
+              :dialog-id="message.dialogId"
+              :images="message.images"
+            />
             <MessageEdit
               v-if="editing === message.id"
               :message="message"
-              :save="(value) => saveEdit(message.id, value)"
+              :save="(value) => saveEdit(message, value)"
               @close="closeEdit(message.id)"
             />
             <p v-else-if="message.text" class="dialog__text" dir="auto" data-testid="dialog-message-text">

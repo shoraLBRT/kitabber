@@ -36,6 +36,36 @@ function mountView(state: ProfileLookup | { status: 'loading' }, tab: 'posts' | 
   })
 }
 
+describe('«Написать сообщение» (#610)', () => {
+  const account = '0195f3a0-0000-7000-8000-000000000001'
+  const link = (profile: Partial<Profile>, owner: boolean, signedIn: boolean) =>
+    mount(BlogView, {
+      props: {
+        state: { status: 'found', profile: { ...anna, accountId: account, ...profile }, owner },
+        base: '/u/anna',
+        tab: 'posts',
+        signedIn,
+      },
+      global: { stubs },
+    }).find('[data-testid="blog-message"]')
+
+  it('leads a signed-in visitor to the dialog with the owner, blocked or not', () => {
+    expect(link({}, false, true).text()).toBe('Написать сообщение')
+    expect(link({}, false, true).attributes('href')).toBe('/messages/with/anna')
+    expect(link({ blocked: true }, false, true).attributes('href')).toBe('/messages/with/anna')
+    expect(link({ nickname: null }, false, true).attributes('href')).toBe(`/messages/with/${anna.id}`)
+  })
+
+  it('leads a guest through signing in, and back to the dialog', () => {
+    expect(link({}, false, false).attributes('href')).toBe('/auth/sign-in?returnTo=%2Fmessages%2Fwith%2Fanna')
+  })
+
+  it('is not on the own blog, nor on a topic', () => {
+    expect(link({}, true, true).exists()).toBe(false)
+    expect(link({ type: 'topic', accountId: null }, false, true).exists()).toBe(false)
+  })
+})
+
 describe('BlogView', () => {
   it('shows a guest only the avatar, name and nickname of a hidden profile, with «Войти» (E04-10)', () => {
     const profile = { ...anna, hidden: true, description: null }

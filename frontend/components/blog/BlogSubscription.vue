@@ -121,6 +121,8 @@ const subscriptions = computed(() =>
         <BellRing v-if="state.notifyNewPosts" class="subscription__bell-icon" aria-hidden="true" />
         <Bell v-else class="subscription__bell-icon" aria-hidden="true" />
       </UiButton>
+      <!-- The page's other actions of a visitor, such as «Написать сообщение». -->
+      <slot />
     </div>
   </div>
 </template>
@@ -142,6 +144,7 @@ const subscriptions = computed(() =>
 
 .subscription__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
