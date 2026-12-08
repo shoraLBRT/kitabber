@@ -158,6 +158,13 @@ public sealed class PublishedRecommendationRulesTests
             $"по {PostRecommendationEndpoints.PoolSize} самых новых",
             $"меньше {RecommendationRules.Min}, блок дополняют");
 
+    [Fact]
+    public void TheTextOfTheInterestingBlogsHasTheNumbersOfTheCode() =>
+        AssertSays(
+            "Интересные блоги",
+            $"первые {InterestingBlogs.DefaultLimit} блогов",
+            $"за последние {BlogRatingPeriods.Length(BlogRatingPeriods.Month).TotalDays} дней");
+
     private static void AssertSays(string heading, params string[] phrases)
     {
         var section = Assert.Single(_sections, s => s.StartsWith(heading + "\n", StringComparison.Ordinal));

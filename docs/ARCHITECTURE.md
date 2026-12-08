@@ -81,7 +81,8 @@ Chromium) — в `e2e/` и `playwright.config.ts` каждого пакета; �
 Рейтинг блогов (E14-04, ADR-0206): служба `BlogRatingService` в воркерах при старте и раз в 10 минут запускает
 `BlogRatingCalculator` модуля Posts. Он складывает рейтинги постов из `posts.post_hotness` по авторам, исключения берёт у
 `Blogs.Contracts.IBlogRatingRules`, а посты, скрытые модерацией из лент, — у `IFeedExclusionSource` модуля Moderation
-(#589), и заменяет места в `posts.blog_ratings`; их отдаёт `GET /api/v1/rating/blogs`.
+(#589), и заменяет места в `posts.blog_ratings`; их отдаёт `GET /api/v1/rating/blogs`, а виджету «Интересные блоги» —
+`GET /api/v1/rating/blogs/interesting` (ADR-0233).
 
 Активность тем (E14-05, ADR-0220): `GET /api/v1/topics/catalog` модуля Blogs спрашивает у `Posts.Contracts.ITopicActivity` число
 постов каждой темы за 30 дней, без того, что `IFeedExclusionSource` скрывает от гостей, и 5 минут держит числа в общем
@@ -230,7 +231,7 @@ posts.MapPost("/", Create).WithRateLimit("posts.create");
 запросе (в токене их нет), модераторов темы — Blogs. Сайт входит через свой сервер: `frontend/server/routes/auth/` (`sign-in`,
 `callback`), токены — в памяти сервера Nuxt, браузеру — cookie `auth.session`; страница знает только
 `useAccount().value.signedIn`, а клиент API на сервере сам добавляет токен (`plugins/api.ts`).
-В браузере общие ленты и комментарии гость читает у API напрямую, а вошедший — через маршруты `/bff/reader/…` с токеном
+В браузере общие ленты, комментарии и «Интересные блоги» гость читает у API напрямую, а вошедший — через маршруты `/bff/reader/…` с токеном
 (`useReaderApi`, ADR-0223), поэтому его исключения действуют на каждой странице.
 
 Реальное время ([ADR-0019](adr/0019-realtime-channel.md)): один хаб SignalR `/hubs/realtime` в API
