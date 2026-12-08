@@ -6,7 +6,7 @@ using Platform.Testing.Database;
 
 namespace Platform.Persistence.IntegrationTests;
 
-/// <summary>Respawn between tests: the module rows go, the schemas and the migration history stay (ADR-0008).</summary>
+/// <summary>The reset between tests: the module rows go, the schemas and the migration history stay (ADR-0008).</summary>
 public sealed class DatabaseResetTests(PostgresFixture postgres)
 {
     [Fact]
@@ -38,6 +38,33 @@ public sealed class DatabaseResetTests(PostgresFixture postgres)
 
         Assert.Equal(0, await Count(db, "alpha.notes"));
         Assert.Equal(2, await Count(db, "alpha.categories"));
+    }
+
+    [Fact]
+    public async Task ResetWaitsForAWriteUnderWayAndDeletesItsRow()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (db, schemas) = await MigratedDatabaseAsync();
+        var reset = await DatabaseReset.CreateAsync(db, schemas);
+        await using var connection = new NpgsqlConnection(db);
+        await connection.OpenAsync(ct);
+        await using var write = await connection.BeginTransactionAsync(ct);
+        await using var insert = new NpgsqlCommand(
+            "INSERT INTO alpha.notes (id, title) VALUES (gen_random_uuid(), 'a')", connection, write);
+        await insert.ExecuteNonQueryAsync(ct);
+
+        var resetting = reset.ResetAsync();
+        await using var waiting = new NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE NOT granted", connection, write);
+        while (!resetting.IsCompleted && (long)(await waiting.ExecuteScalarAsync(ct))! == 0)
+        {
+            await Task.Delay(20, ct);
+        }
+
+        Assert.False(resetting.IsCompleted);
+        await write.CommitAsync(ct);
+        await resetting;
+
+        Assert.Equal(0, await Count(db, "alpha.notes"));
     }
 
     [Fact]

@@ -186,7 +186,7 @@ public sealed class HangingTests
         Assert ($state -eq $case[1]) "docker state: '$($case[0])' must be '$($case[1])', got '$state'"
     }
     $verifyText = Get-Content -Raw -Encoding utf8 (Join-Path $PSScriptRoot 'verify.ps1')
-    Assert ($verifyText.Contains('Invoke-DotnetTest $solution') -and $verifyText -notmatch '(?m)^\s*dotnet test') 'verify.ps1: must run the backend tests through Invoke-DotnetTest, with its hang timeout'
+    Assert ($verifyText.Contains('Invoke-DotnetTest $target') -and $verifyText -notmatch '(?m)^\s*dotnet test') 'verify.ps1: must run the backend tests through Invoke-DotnetTest, with its hang timeout'
     Assert ($verifyText.Contains('$state = Get-DockerState') -and $verifyText -notmatch 'docker info 2') 'verify.ps1: must ask Docker through Get-DockerState, with its timeout'
 
     # 3. The CI workflow calls this script and keeps within the limits of E01-02. Since #475 it runs the script in
@@ -217,6 +217,20 @@ public sealed class HangingTests
     $global:LASTEXITCODE = 0
     $missed = @($all | Where-Object { $covered -notcontains $_ -and $_ -notmatch ' e2e \(' })
     Assert (-not $missed) "verify.ps1: no part runs $($missed -join ', ')"
+    # #627: the backend format runs once, and every test project on disk runs in exactly one of the backend parts.
+    Assert (@($covered | Where-Object { $_ -eq 'backend format' }).Count -eq 1) 'verify.ps1: the backend format must run in exactly one part'
+    $backendParts = @($parts | Where-Object { $_ -like 'backend*' })
+    $solution = Join-Path $root 'backend/Platform.slnx'
+    $run = @(foreach ($part in $backendParts) {
+            $filter = New-BackendFilter $solution $part (Join-Path $temp 'filters')
+            (Get-Content -Raw -Encoding utf8 $filter | ConvertFrom-Json).solution.projects | ForEach-Object { Split-Path -Leaf $_ }
+        })
+    $testProjects = @(Get-ChildItem -Path (Join-Path $root 'backend') -Recurse -File -Filter *Tests.csproj | ForEach-Object Name)
+    Assert ($testProjects.Count -gt 0) 'backend: no test projects found'
+    foreach ($name in $testProjects) {
+        $times = @($run | Where-Object { $_ -eq $name }).Count
+        Assert ($times -eq 1) "verify.ps1: $name must run in exactly one of $($backendParts -join ', '), runs in $times"
+    }
     foreach ($app in 'frontend', 'admin') {
         foreach ($viewport in 'desktop', 'mobile') {
             Assert ($covered | Where-Object { $_ -match "^$app e2e \(.*\b$viewport\b" }) "verify.ps1: no part runs the $app e2e tests in profile $viewport"

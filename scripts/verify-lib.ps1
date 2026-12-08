@@ -30,6 +30,24 @@ function Skip-Step([string]$Reason) {
     throw [System.OperationCanceledException]::new($Reason)
 }
 
+# The backend in two CI parts (#627, ADR-0127). backend-content names its test projects; backend takes every other
+# project of the solution, so a new one lands there by itself. Returns a solution filter to build and test.
+$script:BackendContent = 'Blogs', 'Comments', 'Media', 'Messages', 'Polls', 'Posts', 'Reactions', 'Search' |
+    ForEach-Object { "tests/Platform.Modules.$_.IntegrationTests/Platform.Modules.$_.IntegrationTests.csproj" }
+
+function New-BackendFilter([string]$Solution, [ValidateSet('backend', 'backend-content')][string]$Part, [string]$Directory) {
+    [xml]$xml = Get-Content -Raw -Encoding utf8 -LiteralPath $Solution
+    $all = @($xml.SelectNodes('//Project') | ForEach-Object { $_.Path })
+    $unknown = @($script:BackendContent | Where-Object { $all -notcontains $_ })
+    if ($unknown) { throw "verify-lib.ps1: not in the solution: $($unknown -join ', ')" }
+    $projects = @($all | Where-Object { ($script:BackendContent -contains $_) -eq ($Part -eq 'backend-content') })
+    New-Item -ItemType Directory -Force $Directory | Out-Null
+    $filter = Join-Path $Directory "$Part.slnf"
+    $content = @{ solution = @{ path = $Solution; projects = $projects } } | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText($filter, $content)
+    $filter
+}
+
 # Runs built .NET tests with TRX reports. A test process in which no test has started or ended for $HangTimeout is
 # killed, the run fails and names the test it was stuck on (#333). The time counts from the last test event of that
 # process, not from the start of the suite; it stays above DockerTimeouts.Start (Platform.Testing: 3 minutes in CI, 10

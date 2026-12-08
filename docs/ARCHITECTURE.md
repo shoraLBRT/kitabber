@@ -22,7 +22,7 @@ backend/                   решение .NET (Platform.slnx)
   src/Migrator/            Platform.Migrator — команда миграций: migrate, status, rollback <схема>
   src/Seeding/             Platform.Seeding — демо-данные: зерно, фабрики объектов, демо-сидеры модулей (ADR-0009)
   src/Modules/             модули из ADR-0001 (появляются с задачами модулей); Identity — аккаунты (ADR-0002); Editor — схемы блоков и очистка HTML (ADR-0023); Media — загрузка файлов и хранилище S3 (ADR-0030); Blogs — блоги и темы (ADR-0025); Posts — посты (ADR-0029); Comments — дерево комментариев (ADR-0048); Reactions — реакции на посты и комментарии: одна на человека, выбор из набора, смена и снятие (ADR-0061, ADR-0101), и справочник набора реакций с графикой Fluent Emoji (ADR-0095), его контракт `Reactions.Contracts` — счётчики реакций для лучшего комментария ленты (ADR-0062); Preferences — настройки аккаунта на всех устройствах, пока тема (ADR-0070); Notifications — уведомления из событий Comments, Reactions, Blogs и Posts (репост, ADR-0117) в хосте воркеров, их лента и счётчик в API (ADR-0093), его контракт `Notifications.Contracts` — подавление уведомлений, его реализует чёрный список Preferences (ADR-0092); Search — индексы постов, блогов и тем в OpenSearch по событиям `PostChanged` и `BlogChanged` в хосте воркеров, читает их через `IPostSearchSource` и `IBlogSearchSource`, команда `search-reindex` (ADR-0094); в хосте API только читает индексы — подсказки поиска в шапке (ADR-0097); FeatureFlags — фича-флаги: каталог в коде, значения в базе, `GET /api/v1/feature-flags`, команда мигратора `flags` (ADR-0125); Polls — опросы блоков «Опрос» и голоса в схеме `polls`, id опросов даёт постам через `IPostPolls` (ADR-0146); Moderation — санкции модераторов над постами и неизменяемый журнал их действий в схеме `moderation`, меняет посты через `IPostModeration` модуля Posts, убирает посты из лент как `IFeedExclusionSource`, автору сообщает событиями `Moderation.Contracts` (ADR-0169); Pages — статические страницы сайта с историей правок в схеме `pages` (ADR-0178); Messages — личные диалоги один на один и их сообщения в схеме `messages`, получателя проверяет через `IAccountDirectory` (ADR-0201)
-  tests/Platform.Testing/  общий каркас тестов: контейнеры, фабрики API, Respawn, часы (ADR-0008)
+  tests/Platform.Testing/  общий каркас тестов: контейнеры, фабрики API, сброс базы, часы (ADR-0008)
   tests/                   тестовые проекты: *.Tests без Docker, *.IntegrationTests на Testcontainers
   tests/ArchitectureFixtures/  модули-образцы с нарочным нарушением границ (Platform.Architecture.Tests)
   tools/Seed/              Platform.Seed — команда демо-данных: dotnet run --project backend/tools/Seed (ADR-0009)
@@ -350,7 +350,7 @@ Prettier отвечает за форматирование, ESLint — за о�
   свободных портах, ждёт healthcheck, достаёт каждый сервис с хоста, проверяет пароли и всё удаляет;
 - секреты (`scripts/secret-scan.ps1`): gitleaks по всем файлам, которые git закоммитил бы; сначала он должен
   найти подложенный токен; локально без gitleaks шаг пропускается, в CI обязателен;
-- backend: сборку без предупреждений, форматирование, тесты (в том числе границы модулей — раздел выше; API, миграции и очереди на PostgreSQL, Redis и RabbitMQ в Testcontainers);
+- backend: сборку без предупреждений, форматирование (в CI — в части `rest`, #627), тесты (в том числе границы модулей — раздел выше; API, миграции и очереди на PostgreSQL, Redis и RabbitMQ в Testcontainers);
 - frontend и admin: установку по lock-файлу, линтеры, проверку типов, сборку (`pnpm build`), тесты, если
   они есть;
 - саму себя (`scripts/verify-selftest.ps1`): упавший шаг роняет проверку, линтеры отвергают плохой код, workflow
@@ -358,7 +358,7 @@ Prettier отвечает за форматирование, ESLint — за о�
 
 Обвязка шагов (таблица результатов, отчёты о тестах, код выхода) — в `scripts/verify-lib.ps1`. Workflow
 `.github/workflows/ci.yml` запускает скрипт параллельными частями (#475, [ADR-0127](adr/0127-parallel-verify-parts.md)):
-матричное задание `part` — по заданию `verify <часть>` на каждую часть `backend`, `frontend`, `e2e-desktop`,
+матричное задание `part` — по заданию `verify <часть>` на каждую часть `backend`, `backend-content`, `frontend`, `e2e-desktop`,
 `e2e-mobile`, `rest` (`scripts/verify.ps1 -Only <часть>`); каждое готовит только то, что нужно части (.NET по
 `global.json`, pnpm, Node 22, gitleaks с проверкой контрольной суммы, кэши NuGet, pnpm и браузеров Playwright), и
 выкладывает `artifacts/test-results` артефактом `test-results-<часть>`. Итоговое задание `verify` (`needs: part`,
