@@ -17,10 +17,13 @@
 // the floating «Написать» leave, and the page brings its own «назад». From 925 px the shell does not change.
 // While the comment form is pinned to the bottom of a phone (E09-16, useBottomForm, ADR-0226), the bottom bar and the
 // floating «Написать» leave, and room as tall as the form follows the page: its end can be scrolled out from under it.
+// The banner «В приложение» (#591, ShellAppBanner, ADR-0229) lies over the bottom bar on the pages with the floating
+// «Написать», which it raises; a page with a panel of its own at the bottom (a post) goes without the banner.
 import { computed, nextTick, ref } from 'vue'
 import { useBottomFormState } from '../../composables/useBottomForm'
 import { headerRevealTop, headerRevealTopWithTabs, useHideOnScroll } from '../../composables/useHideOnScroll'
 import { currentFeed, type NavItem } from '../../utils/navigation'
+import ShellAppBanner from './ShellAppBanner.vue'
 import ShellAside from './ShellAside.vue'
 import ShellFeedTabs from './ShellFeedTabs.vue'
 import ShellHeader, { type ShellUser } from './ShellHeader.vue'
@@ -39,7 +42,7 @@ const props = withDefaults(
     topics?: NavItem[]
     /** Unread counters of the bottom bar by tab id; `notifications` is also the counter on the header's bell. */
     counts?: Partial<Record<string, number>>
-    /** `false` hides the floating «Написать», as the post page does for its action panel (E07-04). */
+    /** `false` hides the floating «Написать» and «В приложение», as the post page does for its action panel (E07-04). */
     writeButton?: boolean
     /** The floating «Написать» opens the quick post (`write`) instead of the full editor (E05-29, ADR-0055). */
     quickPost?: boolean
@@ -68,6 +71,7 @@ const writeLocked = computed(() =>
 )
 
 const searchOpen = ref(false)
+const appBannerRoom = ref(0)
 const bottomForm = useBottomFormState()
 const feedTabs = computed(() => currentFeed(props.currentPath) !== undefined)
 const header = useHideOnScroll(() => (feedTabs.value ? headerRevealTopWithTabs : headerRevealTop))
@@ -130,7 +134,14 @@ function closeSearch() {
       data-testid="bottom-form-room"
     />
     <slot v-else-if="!fullscreen" name="mobile">
-      <ShellWriteButton v-if="writeButton" :quick="quickPost" :locked="writeLocked" @write="emit('write')" />
+      <ShellWriteButton
+        v-if="writeButton"
+        :quick="quickPost"
+        :locked="writeLocked"
+        :raised="appBannerRoom"
+        @write="emit('write')"
+      />
+      <ShellAppBanner v-if="writeButton" @room="appBannerRoom = $event" />
       <ShellTabBar :current-path="currentPath" :counts="counts" />
     </slot>
   </div>

@@ -3,13 +3,17 @@
 // --color-accent button above the bottom bar with a --space-4 gap, shown below breakpoint.sm (640 px). From 640 px
 // up "Написать" stays in the header. Keeps clear of the safe areas. With `quick` it opens the quick post instead
 // (E05-29, ADR-0055: `write`); the link to the full editor stays its address, for a page still without scripts.
+import { computed } from 'vue'
 import { PenLine } from 'lucide-vue-next'
 import { writePath } from '../../utils/navigation'
 import { t } from '../../i18n'
 
 // `locked` (E15-05, ADR-0171): a general ban holds; the button is closed, with the explanation as its title.
-defineProps<{ quick?: boolean; locked?: string | null }>()
+// `raised` (#591, ADR-0229): pixels the banner «В приложение» takes under the button. A transform, so that the button
+// making way is not a layout shift.
+const props = defineProps<{ quick?: boolean; locked?: string | null; raised?: number }>()
 const emit = defineEmits<{ write: [] }>()
+const place = computed(() => (props.raised ? { transform: `translateY(-${props.raised}px)` } : undefined))
 
 function onQuick(event: MouseEvent) {
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return
@@ -26,6 +30,7 @@ function onQuick(event: MouseEvent) {
     :aria-label="t('common.write')"
     :title="locked"
     disabled
+    :style="place"
     data-testid="write-button"
   >
     <PenLine class="write-button__icon" aria-hidden="true" />
@@ -36,6 +41,7 @@ function onQuick(event: MouseEvent) {
     class="write-button"
     :aria-label="t('common.write')"
     aria-haspopup="dialog"
+    :style="place"
     data-testid="write-button"
     @click="onQuick"
   >
@@ -46,6 +52,7 @@ function onQuick(event: MouseEvent) {
     :to="writePath"
     class="write-button"
     :aria-label="t('common.write')"
+    :style="place"
     data-testid="write-button"
   >
     <PenLine class="write-button__icon" aria-hidden="true" />
