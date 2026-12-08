@@ -2,6 +2,7 @@
 // on the server; later pages come from the browser with the cursor of the page before. What the feed shows is kept per
 // history entry: «назад» from a post draws the same posts at once, without asking the API, so the router's saved
 // scroll position lands on the same post. A new visit to the feed (a link, the menu) reads it again.
+import { computed, ref, watch } from 'vue'
 import {
   appendPage,
   feedEntryKey,
@@ -10,7 +11,7 @@ import {
   type FeedPost,
   type FeedSnapshot,
   type FeedState,
-} from '~/api/feeds'
+} from '../api/feeds'
 
 export async function useFeed(name: string, load: (cursor?: string | null) => Promise<FeedLookup>) {
   const snapshots = useState<Record<string, FeedSnapshot>>('feed:snapshots', () => ({}))
@@ -26,6 +27,8 @@ export async function useFeed(name: string, load: (cursor?: string | null) => Pr
   const cursor = ref<string | null>(saved?.cursor ?? null)
   const loadingMore = ref(false)
   const moreFailed = ref(false)
+  // A next page asked before the feed was read again or left is dropped when it answers (#639).
+  let generation = 0
 
   // The posts start again whenever the first page is read again.
   watch(
@@ -33,6 +36,8 @@ export async function useFeed(name: string, load: (cursor?: string | null) => Pr
     (first) => {
       posts.value = first?.status === 'found' ? first.page.items : null
       cursor.value = first?.status === 'found' ? first.page.nextCursor : null
+      generation++
+      loadingMore.value = false
       moreFailed.value = false
     },
     { immediate: !saved },
@@ -56,9 +61,14 @@ export async function useFeed(name: string, load: (cursor?: string | null) => Pr
 
   async function loadMore() {
     if (!cursor.value || !posts.value || loadingMore.value) return
+    const asked = generation
+    const after = cursor.value
     loadingMore.value = true
-    const next = await load(cursor.value)
+    const next = await load(after)
+    if (asked !== generation) return
     loadingMore.value = false
+    // «Показать новые» put another feed in place of this one: the page does not follow its posts.
+    if (cursor.value !== after) return
     if (next.status === 'error') {
       moreFailed.value = true
       return
