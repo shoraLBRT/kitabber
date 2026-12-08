@@ -26,7 +26,7 @@ jobs:
     name: verify ${{ matrix.part }}
     runs-on: ubuntu-latest
     # E01-02: a run must stay under 30 minutes (raised from 10 in #375, from 20 in #468). Since #475 each part runs
-    # on its own runner; the longest part takes about 7 minutes.
+    # on its own runner. A part should leave a third of the limit free on a slow runner (#627, times in ADR-0127).
     timeout-minutes: 20
     strategy:
       # Every part reports its failures, not only the first one to fail.
