@@ -437,8 +437,9 @@ function hiddenRoute(request, response, url) {
 const defaultFeatureFlags = { postReport: false }
 const featureFlags = new Map() // client address -> flags set by a test
 
-// The static pages (E15-15, ADR-0178): GET /api/v1/pages/{slug}. «Правила» has a saved text, the others show the
-// placeholder of the Pages module's catalog, as on a stand where the administration has saved nothing yet.
+// The static pages (E15-15, ADR-0178): GET /api/v1/pages/{slug}. «Правила» has a saved text,
+// «Правила рекомендаций» the text that comes with the code (ADR-0221, shortened here), the others show the placeholder of
+// the Pages module's catalog, as on a stand where the administration has saved nothing yet.
 const staticPagePlaceholder =
   'Текст этой страницы ещё готовится. Администрация опубликует его здесь, как только он будет готов.'
 const placeholderPage = (slug, title) => ({
@@ -460,7 +461,11 @@ const staticPages = {
     placeholder: false,
   },
   privacy: placeholderPage('privacy', 'Политика конфиденциальности'),
-  recommendations: placeholderPage('recommendations', 'Правила рекомендаций'),
+  recommendations: {
+    ...placeholderPage('recommendations', 'Правила рекомендаций'),
+    body: 'Рекламы в рекомендациях нет.\n\n## Рекомендованные посты\n\n- 3 балла — вы подписаны на тему поста;\n- 3 балла — вы подписаны на автора.',
+    placeholder: false,
+  },
 }
 
 // The bans of the signed-in account (E15-05, ADR-0171): GET /api/v1/moderation/me/restrictions, none by default. A
@@ -2500,6 +2505,29 @@ function recommendationsRoute(request, response, postId) {
   const opened = subject(request) ? viewedHistory.get(clientOf(request)) : null
   const ids = postId === recommendingId ? recommendedIds.filter((id) => !opened?.has(id)) : []
   return send(response, 200, { items: ids.slice(0, 6).map(cardOf) })
+}
+
+// The recommended posts of the section «Рейтинг» (E14-06, ADR-0221, e2e/recommended-posts.spec.ts): GET
+// /api/v1/recommendations gives the seven posts above and one of «Книги», without those the client opened; to a subscriber of
+// «Книги» that one comes first and the list is personal.
+const bookOfTheWeekId = '0195f3a0-0000-7000-8000-0000000002c8'
+written.set(bookOfTheWeekId, {
+  ...written.get(recommendedIds[0]),
+  id: bookOfTheWeekId,
+  blogId: blogs.find((blog) => blog.nickname === 'books').id,
+  title: 'Книга недели',
+})
+
+function recommendedPostsRoute(request, response) {
+  const reader = subject(request)
+  const opened = reader ? viewedHistory.get(clientOf(request)) : null
+  const followed = reader ? subscribedBy(request) : new Set()
+  const personal = followed.has(written.get(bookOfTheWeekId).blogId)
+  const ids = personal ? [bookOfTheWeekId, ...recommendedIds] : [...recommendedIds, bookOfTheWeekId]
+  const items = ids
+    .filter((id) => !opened?.has(id))
+    .map((id) => ({ post: cardOf(id), subscribed: followed.has(written.get(id).blogId) }))
+  return send(response, 200, { items, personal })
 }
 
 // Polls (E05-16, ADR-0146, e2e/poll.spec.ts): saving a post gives its poll blocks the server's ids — a poll keeps its id
@@ -4900,6 +4928,8 @@ createServer(async (request, response) => {
     return hiddenRoute(request, response, url)
   if (url.pathname === '/api/v1/search/suggestions' && request.method === 'GET')
     return searchSuggestions(response, url)
+  if (url.pathname === '/api/v1/recommendations' && request.method === 'GET')
+    return recommendedPostsRoute(request, response)
   if (url.pathname === '/api/v1/rating/blogs' && request.method === 'GET')
     return blogRating(request, response, url)
   if (url.pathname === '/api/v1/search/blogs' && request.method === 'GET')

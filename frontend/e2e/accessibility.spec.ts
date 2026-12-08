@@ -56,6 +56,7 @@ const screens: Screen[] = [
   },
   { name: 'рейтинг', path: '/rating', shows: 'blog-rating' },
   { name: 'темы в рейтинге', path: '/rating/topics?order=activity', shows: 'rated-topic' },
+  { name: 'рекомендованные посты', path: '/rating/posts', shows: 'recommended-post' },
   { name: 'результаты поиска', path: '/rating?q=книг', shows: 'search-results' },
   { name: 'редактор', path: '/write', shows: 'editor-title' },
   { name: 'черновики', path: '/drafts', shows: 'drafts' },

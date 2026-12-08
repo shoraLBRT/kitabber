@@ -1183,6 +1183,27 @@
         }
       }
     },
+    "/api/v1/recommendations": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Up to 20 unread posts by the reader's subscriptions and history, popular ones for a guest",
+        "operationId": "GetRecommendedPosts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendedPostsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts/{postId}/comments/visit": {
       "post": {
         "tags": [
@@ -20516,6 +20537,39 @@
           }
         }
       },
+      "RecommendedPostsView": {
+        "required": [
+          "items",
+          "personal"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecommendedPostView"
+            }
+          },
+          "personal": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecommendedPostView": {
+        "required": [
+          "post",
+          "subscribed"
+        ],
+        "type": "object",
+        "properties": {
+          "post": {
+            "$ref": "#/components/schemas/EmbeddedPostView"
+          },
+          "subscribed": {
+            "type": "boolean"
+          }
+        }
+      },
       "RegisterRequest": {
         "required": [
           "email",
@@ -22177,6 +22231,9 @@
       "name": "SignIn"
     },
     {
+      "name": "Posts"
+    },
+    {
       "name": "Comments"
     },
     {
@@ -22217,9 +22274,6 @@
     },
     {
       "name": "Sitemap"
-    },
-    {
-      "name": "Posts"
     },
     {
       "name": "Feeds"

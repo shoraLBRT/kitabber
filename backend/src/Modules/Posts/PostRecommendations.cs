@@ -59,29 +59,44 @@ public static class RecommendationRules
 
     /// <summary>The ids of the posts to show, the closest first, at most <see cref="Max"/>.</summary>
     public static IReadOnlyList<Guid> Choose(
-        RecommendationSubject subject, IEnumerable<RecommendationCandidate> candidates)
+        RecommendationSubject subject, IEnumerable<RecommendationCandidate> candidates) =>
+        [
+            .. Pick(candidates.Where(c => Points(subject, c) > 0), c => Points(subject, c), Max, MaxOfOneAuthor, Max)
+                .Select(c => c.Id),
+        ];
+
+    /// <summary>
+    /// The choice every recommendation makes (ADR-0211, ADR-0221): the posts with more <paramref name="points"/> first, then
+    /// the hottest, then the newest, with no more of one author and of one blog than the limits.
+    /// </summary>
+    internal static IReadOnlyList<RecommendationCandidate> Pick(
+        IEnumerable<RecommendationCandidate> candidates,
+        Func<RecommendationCandidate, int> points,
+        int max,
+        int maxOfOneAuthor,
+        int maxOfOneBlog)
     {
-        var chosen = new List<Guid>(Max);
+        var chosen = new List<RecommendationCandidate>(max);
         var byAuthor = new Dictionary<Guid, int>();
+        var byBlog = new Dictionary<Guid, int>();
         foreach (var candidate in candidates
             .DistinctBy(c => c.Id)
-            .Select(c => (Post: c, Points: Points(subject, c)))
-            .Where(c => c.Points > 0)
-            .OrderByDescending(c => c.Points)
-            .ThenByDescending(c => c.Post.Hotness ?? double.MinValue)
-            .ThenByDescending(c => c.Post.PublishedAt)
-            .ThenByDescending(c => c.Post.Id)
-            .Select(c => c.Post))
+            .OrderByDescending(points)
+            .ThenByDescending(c => c.Hotness ?? double.MinValue)
+            .ThenByDescending(c => c.PublishedAt)
+            .ThenByDescending(c => c.Id))
         {
-            var taken = byAuthor.GetValueOrDefault(candidate.AuthorAccountId);
-            if (taken == MaxOfOneAuthor)
+            var ofAuthor = byAuthor.GetValueOrDefault(candidate.AuthorAccountId);
+            var ofBlog = byBlog.GetValueOrDefault(candidate.BlogId);
+            if (ofAuthor == maxOfOneAuthor || ofBlog == maxOfOneBlog)
             {
                 continue;
             }
 
-            byAuthor[candidate.AuthorAccountId] = taken + 1;
-            chosen.Add(candidate.Id);
-            if (chosen.Count == Max)
+            byAuthor[candidate.AuthorAccountId] = ofAuthor + 1;
+            byBlog[candidate.BlogId] = ofBlog + 1;
+            chosen.Add(candidate);
+            if (chosen.Count == max)
             {
                 break;
             }
@@ -100,7 +115,7 @@ public static class RecommendationRules
 public sealed class PostRecommendationEndpoints : IApiEndpoints
 {
     /// <summary>How many of the newest posts of the topic, of the tags and of the author are compared.</summary>
-    private const int _poolSize = 100;
+    public const int PoolSize = 100;
 
     public void MapV1(IEndpointRouteBuilder v1)
     {
@@ -155,12 +170,8 @@ public sealed class PostRecommendationEndpoints : IApiEndpoints
         if (chosen.Count < RecommendationRules.Min)
         {
             // Too few close posts: the hottest of the rest fill the block up to the fewest.
-            chosen.AddRange(await db.Hotness.AsNoTracking()
-                .Join(open.Where(p => !chosen.Contains(p.Id)), h => h.PostId, p => p.Id, (h, p) => new { h.Score, p.Id })
-                .OrderByDescending(r => r.Score).ThenByDescending(r => r.Id)
-                .Take(RecommendationRules.Min - chosen.Count)
-                .Select(r => r.Id)
-                .ToListAsync(ct));
+            var rest = open.Where(p => !chosen.Contains(p.Id));
+            chosen.AddRange((await HottestAsync(rest, db, RecommendationRules.Min - chosen.Count, ct)).Select(c => c.Id));
         }
 
         if (chosen.Count < RecommendationRules.Min)
@@ -179,26 +190,33 @@ public sealed class PostRecommendationEndpoints : IApiEndpoints
     /// </summary>
     internal static IQueryable<Post> Open(PostsDbContext db, FeedExclusions excluded, Guid? reader)
     {
+        var shown = Shown(db, excluded);
+        return reader is { } account
+            ? shown.Where(p => p.AuthorAccountId != account
+                && !db.ViewedPosts.Any(v => v.AccountId == account && v.PostId == p.Id))
+            : shown;
+    }
+
+    /// <summary>The published posts that <paramref name="excluded"/> does not keep out of the feeds, without reposts.</summary>
+    internal static IQueryable<Post> Shown(PostsDbContext db, FeedExclusions excluded)
+    {
         var hiddenPosts = excluded.Posts.ToList();
         var hiddenBlogs = excluded.Blogs.ToList();
         var hiddenAuthors = excluded.Authors.ToList();
         // The query filter of PostsDbContext leaves deleted posts out.
-        var open = db.Posts.AsNoTracking()
+        return db.Posts.AsNoTracking()
             .Where(p => p.Status == PostStatus.Published && p.PublishedAt != null && p.RepostOfPostId == null)
             .Where(p => !hiddenPosts.Contains(p.Id)
                 && !hiddenBlogs.Contains(p.BlogId)
                 && !hiddenAuthors.Contains(p.AuthorAccountId));
-        return reader is { } account
-            ? open.Where(p => p.AuthorAccountId != account
-                && !db.ViewedPosts.Any(v => v.AccountId == account && v.PostId == p.Id))
-            : open;
     }
 
-    private static Task<List<RecommendationCandidate>> PoolAsync(
+    /// <summary>The newest <see cref="PoolSize"/> of <paramref name="posts"/>, to be compared.</summary>
+    internal static Task<List<RecommendationCandidate>> PoolAsync(
         IQueryable<Post> posts, PostsDbContext db, CancellationToken ct) =>
         posts
             .OrderByDescending(p => p.PublishedAt).ThenByDescending(p => p.Id)
-            .Take(_poolSize)
+            .Take(PoolSize)
             .Select(p => new RecommendationCandidate(
                 p.Id,
                 p.BlogId,
@@ -206,5 +224,16 @@ public sealed class PostRecommendationEndpoints : IApiEndpoints
                 p.Tags,
                 p.PublishedAt!.Value,
                 db.Hotness.Where(h => h.PostId == p.Id).Select(h => (double?)h.Score).FirstOrDefault()))
+            .ToListAsync(ct);
+
+    /// <summary>The <paramref name="count"/> hottest of <paramref name="posts"/> (ADR-0086), the hottest first.</summary>
+    internal static Task<List<RecommendationCandidate>> HottestAsync(
+        IQueryable<Post> posts, PostsDbContext db, int count, CancellationToken ct) =>
+        db.Hotness.AsNoTracking()
+            .Join(posts, h => h.PostId, p => p.Id, (h, p) => new { h.Score, h.PostId, Post = p })
+            .OrderByDescending(r => r.Score).ThenByDescending(r => r.PostId)
+            .Take(count)
+            .Select(r => new RecommendationCandidate(
+                r.PostId, r.Post.BlogId, r.Post.AuthorAccountId, r.Post.Tags, r.Post.PublishedAt!.Value, r.Score))
             .ToListAsync(ct);
 }

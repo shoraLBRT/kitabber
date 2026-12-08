@@ -139,6 +139,7 @@ describe('RatingShell', () => {
     ).toEqual([
       ['Блоги', '/rating', undefined],
       ['Темы', '/rating/topics', 'page'],
+      ['Посты', '/rating/posts', undefined],
     ])
     await w.setProps({ query: 'книги' })
     expect(w.find('nav').exists()).toBe(false)

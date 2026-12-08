@@ -1584,8 +1584,7 @@
   постов автора за период, прошлое место — та же формула за предыдущий период. Считает `BlogRatingCalculator` в воркерах
   при старте и раз в `Posts:BlogRating:IntervalSeconds` (600) в таблицу `posts.blog_ratings` (100 мест на период); кого
   не считать — `IBlogRatingRules` модуля Blogs, а посты, удержанные антиспамом, скрытые по закону и убранные из лент, —
-  `IFeedExclusionSource` модуля Moderation (#589). API: `GET /api/v1/rating/blogs`. Не сделано: рекомендованные
-  посты раздела (E14-06, #210).
+  `IFeedExclusionSource` модуля Moderation (#589). API: `GET /api/v1/rating/blogs`.
 - Темы в разделе «Рейтинг» (E14-05, #209, [ADR-0220](adr/0220-topic-rating.md), предложено, FR-SEARCH): `/rating/topics` — темы
   по подписчикам или по активности (`?order=activity`: посты за 30 дней), в строке оба числа и «Подписаться»; между `/rating`
   и темами — ссылки «Блоги» и «Темы» (`RatingShell.vue`, `TopicRating.vue`, `TopicRatingSection.vue`, `api/topic-rating.ts`,
@@ -1593,6 +1592,15 @@
   `ITopicActivity` модуля Posts с исключениями лент, числа 5 минут держит `TopicActivityCache` модуля Blogs. «Подписаться» в
   строках списков обновляет и меню тем. Тесты: `TopicActivityApiTests`, `tests/rating/TopicRating.spec.ts`,
   `e2e/topic-rating.spec.ts`.
+- Рекомендованные посты (E14-06, #210, [ADR-0221](adr/0221-recommended-posts.md), предложено, FR-SEARCH): `/rating/posts`, третья
+  ссылка раздела «Рейтинг». До 20 постов: сначала по подпискам и по темам, авторам и хэштегам, которые повторяются в
+  последних открытых постах, затем популярные; без открытого, своего, скрытого, чёрного списка и убранного модерацией. Гостю и
+  новому аккаунту — популярные. Под карточкой — тема или блог и «Подписаться». API: `GET /api/v1/recommendations`
+  (`RecommendedPostRules`, `RecommendedPostEndpoints`; выбор и запросы общие с «Читайте также»). Сайт:
+  `RecommendedPosts.vue`, `RecommendedPostsSection.vue`, `api/recommended-posts.ts`, `/bff/recommended-posts`; `noindex`. Правила
+  этой подборки и «Читайте также» опубликованы на `/recommendations`: текст в `StaticPageCatalog`, пока администрация не
+  сохранит свой. Тесты: `RecommendedPostRulesTests`, `PublishedRecommendationRulesTests`, `RecommendedPostApiTests`,
+  `StaticPageApiTests`, `tests/rating/RecommendedPosts.spec.ts`, `e2e/recommended-posts.spec.ts`.
 - Мета-теги, Open Graph и микроразметка (E17-01, #196, [ADR-0207](adr/0207-seo-markup.md), spec §6): пост отдаёт `title`, `description`,
   `og:*`, `article:*` и JSON-LD `Article` или `ScholarlyArticle` (есть заголовок и источник со ссылкой в сносках) с
   автором и издателем; блог и тема — `description` и `og:*` (`utils/seo.ts`, `useBlogSeo`). Картинка ссылки: обложка или
@@ -2002,7 +2010,7 @@
 - Статические страницы (E15-15, #169, [ADR-0178](adr/0178-static-pages.md), FR-MOD, предложено). Новый модуль
   `Platform.Modules.Pages` (схема `pages`, таблица `revisions`, ключ `slug, number`): набор страниц в коде
   (`StaticPageCatalog`: `about`, `rules`, `privacy`, `recommendations`), каждое сохранение — новая правка, текущая —
-  с наибольшим номером; без правок — заглушка каталога (`placeholder: true`). API: `GET /api/v1/pages/{slug}` всем
+  с наибольшим номером; без правок — заглушка каталога (`placeholder: true`), а у `recommendations` — готовый текст правил (ADR-0221). API: `GET /api/v1/pages/{slug}` всем
   (404 `pages.not_found`); под `settings.manage` — `GET /api/v1/admin/pages`, `PUT /api/v1/admin/pages/{slug}`
   (`{ title, body, revision }`, заголовок 1–120, текст 1–50 000; правка не от текущей — 409
   `pages.revision_conflict`), `GET …/{slug}/revisions` (50 последних с текстами). Текст — простой: абзацы через пустую

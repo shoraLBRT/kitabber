@@ -36,10 +36,13 @@ public sealed class StaticPageRulesTests
         Assert.Equal("## Раз\n\nДва\n- три", StaticPageEndpoints.Normalize("\r\n ## Раз\r\n\r\nДва\r- три \n\n"));
 
     [Fact]
-    public void TheCatalogHasTheFourPagesOfTheSpecEachWithAPlaceholder()
+    public void TheCatalogHasTheFourPagesOfTheSpecAndOnlyTheRulesOfRecommendationsComeWithAText()
     {
         Assert.Equal(["about", "rules", "privacy", "recommendations"], StaticPageCatalog.All.Select(p => p.Slug));
-        Assert.All(StaticPageCatalog.All, p => Assert.False(string.IsNullOrWhiteSpace(p.Placeholder)));
+        Assert.All(StaticPageCatalog.All, p => Assert.False(string.IsNullOrWhiteSpace(p.Text)));
+        Assert.Equal(["recommendations"], StaticPageCatalog.All.Where(p => !p.Pending).Select(p => p.Slug));
+        Assert.All(StaticPageCatalog.All, p =>
+            Assert.Empty(StaticPageEndpoints.Problems(new StaticPageInput(p.Title, p.Text, 0))));
         Assert.Null(StaticPageCatalog.Find("terms"));
     }
 }
@@ -74,15 +77,30 @@ public sealed class StaticPageApiTests(PagesApi api) : IClassFixture<PagesApi>, 
     }
 
     [Fact]
-    public async Task AGuestReadsEveryPageAsItsPlaceholderUntilATextIsSaved()
+    public async Task AGuestReadsTheTextOfTheCatalogUntilOneIsSaved()
     {
         foreach (var page in StaticPageCatalog.All)
         {
             var view = await _client.GetFromJsonAsync<StaticPageView>($"/api/v1/pages/{page.Slug}", Ct);
 
             Assert.NotNull(view);
-            Assert.Equal(new StaticPageView(page.Slug, page.Title, page.Placeholder, 0, null, true), view);
+            Assert.Equal(new StaticPageView(page.Slug, page.Title, page.Text, 0, null, page.Pending), view);
         }
+    }
+
+    [Fact]
+    public async Task TheRulesOfRecommendationsArePublishedAtOnceAndASavedTextReplacesThem()
+    {
+        var published = await _client.GetFromJsonAsync<StaticPageView>("/api/v1/pages/recommendations", Ct);
+        Assert.False(published!.Placeholder);
+        Assert.Contains("## Рекомендованные посты\n", published.Body, StringComparison.Ordinal);
+
+        await SendAsync(
+            HttpMethod.Put, "/api/v1/admin/pages/recommendations", _admin,
+            new { title = "Наши правила", body = "Текст владельца.", revision = 0 });
+
+        var saved = await _client.GetFromJsonAsync<StaticPageView>("/api/v1/pages/recommendations", Ct);
+        Assert.Equal(("Наши правила", "Текст владельца.", 1), (saved!.Title, saved.Body, saved.Revision));
     }
 
     [Fact]
