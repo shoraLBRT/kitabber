@@ -1319,8 +1319,15 @@
   `PostView.viewCount` — в посте и карточке ленты («1 234 просмотра» с иконкой глаза). Сайт шлёт отчёты на
   `/bff/views` (`fetch` с `keepalive`; `composables/useViews.ts`): открытие чужого опубликованного поста, карточку,
   половина которой секунду была на экране (пачкой раз в 3 с и при уходе), и время видимости страницы — только с
-  согласием «Аналитические». Учёт за внутренним `IViewCounter`; события в аналитическую
-  базу (E16-18, #217) подключаются там; уборка старых строк `post_views` отложена до них.
+  согласием «Аналитические». Учёт за внутренним `IViewCounter`; уборка старых строк
+  `post_views` — #645.
+- События просмотров в аналитической базе (E16-18, #217, [ADR-0234](adr/0234-view-events-in-clickhouse.md), FR-STATS,
+  предложено): `ViewFlusher` превращает каждый засчитанный показ и открытие в строку `view_events` (`event_id`,
+  `kind`, `post_id`, `blog_id`, `hour` — без читателя) и кладёт в буфер Redis (`IAnalyticsEvents`,
+  `IWriteBuffer.AppendManyOnceAsync`: один раз на пакет, не больше `Analytics:MaxPending`). Воркеры
+  (`AnalyticsDelivery`, `ClickHouseSink` по HTTP) вставляют пакеты с меткой от повторов, при сбое ждут от 5 с до 5 мин.
+  Метрики `analytics.events.delivered`, `analytics.events.dropped`, `analytics.delivery.failures`. Схема —
+  [ANALYTICS.md](ANALYTICS.md). Без `Analytics:Provider` выключено. Читать базу будут #234, #235 и #188.
 - Счётчики в Redis со сбросом в базу (E10-09, #75, [ADR-0083](adr/0083-redis-counters-with-batched-flush.md)):
   общий буфер записи `IWriteBuffer` в `Platform.Caching` (Redis, фейк в памяти): `AppendOnceAsync` — метка и запись
   одним скриптом, `ClaimAsync` — пакет с арендой 1 мин (брошенный пакет берётся снова), `CompleteAsync`. Просмотры:

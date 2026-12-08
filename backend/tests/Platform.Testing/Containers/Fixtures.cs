@@ -209,3 +209,50 @@ public sealed class MailpitFixture : ContainerFixture<IContainer>
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(_apiPort).ForPath("/readyz")))
         .Build();
 }
+
+/// <summary>
+/// ClickHouse, the analytics database of compose.yaml (ADR-0234), with a user and a password. Tests share it: each works
+/// in a database of its own (<see cref="CreateDatabaseAsync"/>).
+/// </summary>
+public sealed class ClickHouseFixture : ContainerFixture<IContainer>
+{
+    public const string User = "platform";
+    public const string Password = "platform-test";
+
+    private const ushort _port = 8123;
+
+    protected override string ImageName => "clickhouse/clickhouse-server";
+
+    /// <summary>The HTTP interface of the running container.</summary>
+    public Uri Url => new($"http://{Container.Hostname}:{Container.GetMappedPublicPort(_port)}/");
+
+    /// <summary>Creates a new empty database and returns its name.</summary>
+    public async Task<string> CreateDatabaseAsync()
+    {
+        var name = $"test_{Guid.NewGuid():N}";
+        await QueryAsync("default", $"CREATE DATABASE {name}");
+        return name;
+    }
+
+    /// <summary>Runs a statement; the answer as text, columns separated by tabs and rows by line ends.</summary>
+    public async Task<string> QueryAsync(string database, string sql)
+    {
+        using var http = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Url, $"?database={database}"))
+        {
+            Content = new StringContent(sql),
+        };
+        request.Headers.Add("X-ClickHouse-User", User);
+        request.Headers.Add("X-ClickHouse-Key", Password);
+        using var response = await http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return response.IsSuccessStatusCode ? text.TrimEnd('\n') : throw new InvalidOperationException(text);
+    }
+
+    protected override IContainer Build(string image) => new ContainerBuilder(image)
+        .WithPortBinding(_port, assignRandomHostPort: true)
+        .WithEnvironment("CLICKHOUSE_USER", User)
+        .WithEnvironment("CLICKHOUSE_PASSWORD", Password)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(_port).ForPath("/ping")))
+        .Build();
+}

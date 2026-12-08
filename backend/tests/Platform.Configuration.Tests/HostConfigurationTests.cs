@@ -61,6 +61,30 @@ public sealed class HostConfigurationTests
     }
 
     [Fact]
+    public void WorkersHostDeliversNoAnalyticsUntilItIsTurnedOn()
+    {
+        // As on a stand that has no ClickHouse: the compose file gives an empty provider (ADR-0234).
+        var builder = WorkerHost.CreateBuilder(
+            HostSettings.Workers("--environment", PlatformEnvironments.Production, "--Messaging:Transport", "InMemory",
+                "--Cache:Provider", "InMemory", "--Media:Storage:Provider", "InMemory", "--Mail:Provider", "InMemory", _database,
+                "--Analytics:Provider="));
+
+        Assert.DoesNotContain(builder.Services, s => s.ServiceType == typeof(Analytics.IAnalyticsSink));
+    }
+
+    [Fact]
+    public void WorkersHostWithClickHouseNamesItsMissingSettings()
+    {
+        var e = Assert.Throws<InvalidConfigurationException>(() => WorkerHost.CreateBuilder(
+            HostSettings.Workers("--environment", PlatformEnvironments.Production, "--Messaging:Transport", "InMemory",
+                "--Cache:Provider", "InMemory", "--Media:Storage:Provider", "InMemory", "--Mail:Provider", "InMemory", _database,
+                "--Analytics:Provider", "ClickHouse")));
+
+        Assert.Contains("Analytics:ClickHouse:Url is required", e.Message, StringComparison.Ordinal);
+        Assert.Contains("Analytics:ClickHouse:Password is required", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WorkersHostRejectsUnknownEnvironment()
     {
         var e = Assert.Throws<InvalidConfigurationException>(() => WorkerHost.CreateBuilder(

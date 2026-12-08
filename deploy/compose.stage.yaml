@@ -11,6 +11,8 @@ x-backend: &backend
     driver: json-file
     options: { max-size: 20m, max-file: '5' }
   environment: &backend-env
+    # The events for the analytics database (ADR-0234): off while the variable is empty. The API only buffers them.
+    Analytics__Provider: ${ANALYTICS_PROVIDER:-}
     ASPNETCORE_ENVIRONMENT: Staging
     DOTNET_ENVIRONMENT: Staging
     ConnectionStrings__Platform: Host=postgres;Port=5432;Database=platform;Username=platform;Password=${POSTGRES_PASSWORD:?set in the env file}
@@ -104,6 +106,9 @@ services:
       Media__Storage__SecretKey: ${MEDIA_STORAGE_SECRET_KEY:?set in the env file}
       # The search indexes (ADR-0094); `docker compose run --rm workers search-reindex` rebuilds them.
       Search__OpenSearch__Url: http://opensearch:9200
+      # Where the workers deliver the events when ANALYTICS_PROVIDER is ClickHouse: the service below, or another one.
+      Analytics__ClickHouse__Url: ${CLICKHOUSE_URL:-http://clickhouse:8123}
+      Analytics__ClickHouse__Password: ${CLICKHOUSE_PASSWORD:-}
       # The antivirus of uploads (ADR-0182): clamd in the network; a check it cannot take leaves the file unchecked.
       Media__Antivirus__Host: clamav
     depends_on:
@@ -242,6 +247,27 @@ services:
       timeout: 10s
       retries: 30
       start_period: 30s
+
+  # The analytics database (E16-18, ADR-0234), only with COMPOSE_PROFILES=analytics: deploy.yml sets it when
+  # ANALYTICS_PROVIDER is ClickHouse and no CLICKHOUSE_URL is given. No host waits for it.
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
+    restart: unless-stopped
+    logging: *logging
+    profiles: [analytics]
+    environment:
+      CLICKHOUSE_USER: platform
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
+      CLICKHOUSE_DB: platform
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+    healthcheck:
+      test: [CMD-SHELL, 'clickhouse-client --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" -q "SELECT 1"']
+      interval: 10s
+      timeout: 5s
+      retries: 30
 
   # The antivirus of uploads (E06-12, ADR-0182): clamd on 3310 inside the network only; freshclam in the same
   # container updates the signatures. It keeps them in memory: about 1.5 GB of RAM, up to 3 GB while reloading.
@@ -662,6 +688,7 @@ volumes:
   redis:
   rabbitmq:
   opensearch:
+  clickhouse:
   clamav:
   caddy:
   prometheus:

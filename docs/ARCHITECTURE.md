@@ -15,6 +15,7 @@ backend/                   решение .NET (Platform.slnx)
   src/Workers/             Platform.Workers — хост фоновых воркеров: шина, потребители и outbox модулей (ADR-0005)
   src/Messaging/           Platform.Messaging — шина MassTransit на RabbitMQ, outbox и inbox модуля (ADR-0005)
   src/Caching/             Platform.Caching — кэш IDistributedCache и счётчики IRateCounter на Redis (ADR-0005)
+  src/Analytics/           Platform.Analytics — события для ClickHouse: буфер в Redis, доставка воркерами, фейк (ADR-0234); схема — ANALYTICS.md
   src/Mail/                Platform.Mail — шаблоны писем (Templates/<культура>/), очередь SendEmail, SMTP и фейк (ADR-0017)
   src/Realtime/            Platform.Realtime — канал реального времени: хаб SignalR, темы, билеты хаба, Redis backplane (ADR-0019); воркеры только отправляют через backplane (ADR-0123)
   src/Persistence/         Platform.Persistence — база модулей: ModuleDbContext, мигратор (ADR-0004)
@@ -71,7 +72,9 @@ Chromium) — в `e2e/` и `playwright.config.ts` каждого пакета; �
 Учёт просмотров (E07-06, ADR-0071): браузер шлёт отчёты (открытие, показы карточек, время чтения) на `/bff/views`
 через `frontend/composables/useViews.ts`, сервер сайта передаёт их в `POST /api/v1/posts/{id}/open`, `…/impressions`,
 `…/{id}/reading` с токеном, строкой браузера и адресом. В модуле Posts учёт — за внутренним `IViewCounter`
-(`BufferedViewCounter`: Redis-буфер `IWriteBuffer` с пакетным сбросом `ViewFlusher`, ADR-0083); аналитическая база (E16-18) подключается на его месте.
+(`BufferedViewCounter`: Redis-буфер `IWriteBuffer` с пакетным сбросом `ViewFlusher`, ADR-0083); засчитанные показы и открытия `ViewFlusher` кладёт
+в буфер событий (`IAnalyticsEvents`), а воркеры (`AnalyticsDelivery`) пакетами доставляют их в ClickHouse (ADR-0234,
+[ANALYTICS.md](ANALYTICS.md)). API к ClickHouse не обращается.
 
 «Горячесть» (E08-05, ADR-0086): фоновая служба `HotnessService` в API раз в минуту запускает `HotnessCalculator`
 модуля Posts под advisory-блокировкой PostgreSQL. Он читает рейтинг постов через `Reactions.Contracts.IReactionRatings`

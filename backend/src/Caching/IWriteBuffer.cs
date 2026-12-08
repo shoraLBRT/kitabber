@@ -24,6 +24,21 @@ public interface IWriteBuffer
     Task AppendAsync(string buffer, string entry, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Appends <paramref name="entries"/> unless the mark <paramref name="once"/> is already set, and sets it for
+    /// <paramref name="lifetime"/>, in one atomic step. The buffer never holds more than <paramref name="capacity"/>
+    /// entries, counting the claimed batches too: the last entries that do not fit are left out for good (the mark is
+    /// set all the same).
+    /// </summary>
+    /// <returns>How many entries were left out; 0 for a repeat.</returns>
+    Task<int> AppendManyOnceAsync(
+        string buffer,
+        string once,
+        TimeSpan lifetime,
+        IReadOnlyList<string> entries,
+        int capacity,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Takes a batch to apply: a batch claimed earlier whose lease of <paramref name="lease"/> has run out (its
     /// claimer stopped), or else every entry appended since the last claim, sealed into a new batch. <c>null</c> when
     /// there is nothing to apply. Entries keep the order they were appended in.

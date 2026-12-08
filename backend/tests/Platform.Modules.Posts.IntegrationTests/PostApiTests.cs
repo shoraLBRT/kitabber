@@ -16,11 +16,17 @@ namespace Platform.Modules.Posts.IntegrationTests;
 public sealed class PostsApi : IntegrationApiFactory
 {
     public PostsApi(PostgresFixture postgres, RedisFixture redis)
-        : base(postgres, redis) => WithModule(services =>
+        : base(postgres, redis)
+    {
+        WithModule(services =>
         {
             services.AddTestAuthentication();
             services.AddDemoSeeder<PostsDemoSeeder>();
         });
+        // Tests flush the views themselves: a test that moves the clock would also start the host's own flush, which
+        // then raced the test for the batch (#435).
+        WithSetting(PostsSettings.ViewFlushSecondsKey, "0");
+    }
 }
 
 /// <summary>

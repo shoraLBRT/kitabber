@@ -19,6 +19,22 @@ internal sealed class RedisWriteBuffer(IConnectionMultiplexer redis, TimeProvide
         return 0
         """;
 
+    // Everything the buffer holds counts towards the capacity: the pending list and the batches not completed yet.
+    private const string _appendManyOnceScript = """
+        if not redis.call('SET', KEYS[1], '1', 'NX', 'PX', ARGV[1]) then
+          return 0
+        end
+        local room = tonumber(ARGV[2]) - redis.call('LLEN', KEYS[2])
+        for _, batch in ipairs(redis.call('ZRANGE', KEYS[3], 0, -1)) do
+          room = room - redis.call('LLEN', batch)
+        end
+        local fits = math.max(0, math.min(room, #ARGV - 2))
+        for i = 1, fits do
+          redis.call('RPUSH', KEYS[2], ARGV[i + 2])
+        end
+        return #ARGV - 2 - fits
+        """;
+
     // A batch whose lease ran out goes to the next claimer first; otherwise the pending list becomes a new batch.
     private const string _claimScript = """
         local now = tonumber(ARGV[1])
@@ -59,6 +75,28 @@ internal sealed class RedisWriteBuffer(IConnectionMultiplexer redis, TimeProvide
     {
         ArgumentNullException.ThrowIfNull(entry);
         await redis.GetDatabase().ListRightPushAsync(new RedisKey(Pending(buffer)), entry);
+    }
+
+    public async Task<int> AppendManyOnceAsync(
+        string buffer,
+        string once,
+        TimeSpan lifetime,
+        IReadOnlyList<string> entries,
+        int capacity,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(once);
+        ArgumentNullException.ThrowIfNull(entries);
+        var milliseconds = Math.Max(1, (long)Math.Ceiling(lifetime.TotalMilliseconds));
+        var result = await redis.GetDatabase().ScriptEvaluateAsync(
+            _appendManyOnceScript,
+            [new RedisKey(Prefix(buffer) + "once:" + once), new RedisKey(Pending(buffer)), new RedisKey(Batches(buffer))],
+            [
+                milliseconds.ToString(CultureInfo.InvariantCulture),
+                capacity.ToString(CultureInfo.InvariantCulture),
+                .. entries.Select(e => (RedisValue)e),
+            ]);
+        return (int)result;
     }
 
     public async Task<WriteBatch?> ClaimAsync(
@@ -117,22 +155,39 @@ internal sealed class InMemoryWriteBuffer(TimeProvider time) : IWriteBuffer
         lock (_lock)
         {
             var state = Of(buffer);
-            if (state.Marks.Count > 10_000)
-            {
-                foreach (var stale in state.Marks.Where(m => m.Value <= now).Select(m => m.Key).ToList())
-                {
-                    state.Marks.Remove(stale);
-                }
-            }
-
-            if (state.Marks.TryGetValue(once, out var expires) && expires > now)
+            if (!Mark(state, once, now, lifetime))
             {
                 return Task.FromResult(false);
             }
 
-            state.Marks[once] = now + lifetime;
             state.Pending.Add(entry);
             return Task.FromResult(true);
+        }
+    }
+
+    public Task<int> AppendManyOnceAsync(
+        string buffer,
+        string once,
+        TimeSpan lifetime,
+        IReadOnlyList<string> entries,
+        int capacity,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(once);
+        ArgumentNullException.ThrowIfNull(entries);
+        var now = time.GetUtcNow();
+        lock (_lock)
+        {
+            var state = Of(buffer);
+            if (!Mark(state, once, now, lifetime))
+            {
+                return Task.FromResult(0);
+            }
+
+            var room = capacity - state.Pending.Count - state.Batches.Values.Sum(b => b.Entries.Count);
+            var fits = Math.Clamp(room, 0, entries.Count);
+            state.Pending.AddRange(entries.Take(fits));
+            return Task.FromResult(entries.Count - fits);
         }
     }
 
@@ -182,6 +237,26 @@ internal sealed class InMemoryWriteBuffer(TimeProvider time) : IWriteBuffer
         }
 
         return Task.CompletedTask;
+    }
+
+    // Sets the mark unless it is still set; false when it is.
+    private static bool Mark(Buffer state, string once, DateTimeOffset now, TimeSpan lifetime)
+    {
+        if (state.Marks.Count > 10_000)
+        {
+            foreach (var stale in state.Marks.Where(m => m.Value <= now).Select(m => m.Key).ToList())
+            {
+                state.Marks.Remove(stale);
+            }
+        }
+
+        if (state.Marks.TryGetValue(once, out var expires) && expires > now)
+        {
+            return false;
+        }
+
+        state.Marks[once] = now + lifetime;
+        return true;
     }
 
     private Buffer Of(string buffer)
