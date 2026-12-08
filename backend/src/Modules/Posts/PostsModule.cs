@@ -28,6 +28,7 @@ public static class PostsModule
             builder.Configuration.GetConnectionString(ConnectionStringName)!);
         builder.Services.AddScoped<IPostDirectory, PostDirectory>();
         builder.Services.AddScoped<IPublicationStats, PublicationStats>();
+        builder.Services.AddScoped<ITopicActivity, TopicActivity>();
         builder.Services.AddScoped<IAuthorPosts, AuthorPosts>();
         builder.Services.AddScoped<IPostModeration, PostModeration>();
         builder.Services.AddScoped<IPostSearchSource, PostSearchSource>();

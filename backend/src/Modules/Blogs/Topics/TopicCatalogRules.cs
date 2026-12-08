@@ -6,6 +6,18 @@ public static class TopicCatalogRules
     /// <summary>The menu shows at most this many topics; «Показать все» leads to the catalogue.</summary>
     public const int MenuSize = 10;
 
+    /// <summary>Sorted by the number of subscribers: the default.</summary>
+    public const string OrderSubscribers = "subscribers";
+
+    /// <summary>Sorted by the number of posts for the last <see cref="ActivityPeriod"/> (E14-05, ADR-0220).</summary>
+    public const string OrderActivity = "activity";
+
+    /// <summary>The orders of the catalogue, as in the address.</summary>
+    public static readonly IReadOnlyList<string> Orders = [OrderSubscribers, OrderActivity];
+
+    /// <summary>A topic's activity is counted this far back from now: the month of the rating of blogs (ADR-0206).</summary>
+    public static readonly TimeSpan ActivityPeriod = TimeSpan.FromDays(30);
+
     /// <summary>A search is at most this many characters.</summary>
     public const int QueryMaxLength = 50;
 

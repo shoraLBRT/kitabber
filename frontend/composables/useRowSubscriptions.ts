@@ -4,6 +4,7 @@
 import { ref } from 'vue'
 import type { SubscriptionChange } from '../api/subscriptions'
 import { t } from '../i18n'
+import { topicMenuKey } from './useTopicMenu'
 
 interface SubscribableRow {
   id: string
@@ -32,6 +33,8 @@ export function useRowSubscriptions(
     busy.value = busy.value.filter((id) => id !== row.id)
     if (result.status === 'done') {
       mark(row.id, result.state.subscribed)
+      // The left menu shows the subscribed topics (ADR-0088), as after the button of a page (useSubscription).
+      void refreshNuxtData(topicMenuKey)
       return
     }
     mark(row.id, row.subscribed)

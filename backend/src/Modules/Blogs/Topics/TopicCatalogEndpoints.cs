@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Platform.Http;
 using Platform.Http.Pagination;
 using Platform.Http.Problems;
+using Platform.Modules.Blogs.Contracts;
 
 namespace Platform.Modules.Blogs.Topics;
 
@@ -15,8 +16,19 @@ namespace Platform.Modules.Blogs.Topics;
 /// <param name="Name">Its name.</param>
 /// <param name="Nickname">Its address: <c>/&lt;nickname&gt;</c>.</param>
 /// <param name="Description">What it is about; <c>null</c> for none.</param>
-/// <param name="SubscriberCount">How many accounts follow it: the catalogue is sorted by it.</param>
-public sealed record TopicCard(Guid Id, string Name, string Nickname, string? Description, int SubscriberCount);
+/// <param name="SubscriberCount">How many accounts follow it: the catalogue is sorted by it unless asked otherwise.</param>
+/// <param name="RecentPostCount">
+/// Its activity (E14-05, ADR-0220): how many posts of the last 30 days a guest finds in it, at most five minutes old.
+/// </param>
+/// <param name="Subscribed">The reader is subscribed to it; always <c>false</c> for a guest.</param>
+public sealed record TopicCard(
+    Guid Id,
+    string Name,
+    string Nickname,
+    string? Description,
+    int SubscriberCount,
+    int RecentPostCount,
+    bool Subscribed);
 
 /// <summary>Where the menu's topics come from (ADR-0088).</summary>
 public static class TopicMenuSources
@@ -36,11 +48,15 @@ public sealed record TopicMenu(string Source, IReadOnlyList<TopicSummary> Topics
 /// <summary>The position after the last topic of a catalogue page: the sort key, most followed first.</summary>
 public sealed record TopicCatalogCursor(int SubscriberCount, Guid Id);
 
+/// <summary>The position after the last topic of a page sorted by activity (ADR-0220).</summary>
+public sealed record TopicActivityCursor(int RecentPostCount, Guid Id);
+
 /// <summary>
 /// <c>/api/v1/topics/catalog</c> and <c>/api/v1/topics/menu</c> (E11-02, FR-TOPIC, FR-SUB, ADR-0088), open to everyone:
 /// the catalogue behind «Показать все» — every topic, the most followed first, searched by name or address, page by
 /// page with a cursor (ADR-0006); and the menu's short list — the person's subscribed topics, or the popular ones for a
-/// guest. The numbers are read from the subscription rows, so they are always exact (ADR-0085).
+/// guest. The numbers are read from the subscription rows, so they are always exact (ADR-0085). The section «Рейтинг» reads
+/// the same catalogue, also sorted by activity (<c>order=activity</c>, E14-05, ADR-0220), with the reader's subscriptions.
 /// </summary>
 public sealed class TopicCatalogEndpoints : IApiEndpoints
 {
@@ -52,7 +68,9 @@ public sealed class TopicCatalogEndpoints : IApiEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithName("GetTopicCatalog")
-            .WithSummary("Every topic, the most followed first, searched by name or address, page by page with a cursor");
+            .WithSummary("Every topic, the most followed first, searched by name or address, page by page with a cursor")
+            .WithDescription(
+                "`order` is `subscribers` (the default) or `activity`: the most posts of the last 30 days first.");
         topics.MapGet("/menu", MenuAsync)
             .Produces<TopicMenu>()
             .WithName("GetTopicMenu")
@@ -91,8 +109,13 @@ public sealed class TopicCatalogEndpoints : IApiEndpoints
 
     private static async Task<IResult> CatalogAsync(
         [FromQuery(Name = "q")] string? q,
+        string? order,
         [AsParameters] PageQuery query,
+        ClaimsPrincipal user,
+        HttpContext http,
         BlogsDbContext db,
+        TopicActivityCache activity,
+        IBlogSubscriptions subscriptions,
         CancellationToken ct)
     {
         var search = TopicCatalogRules.NormalizeQuery(q);
@@ -104,7 +127,15 @@ public sealed class TopicCatalogEndpoints : IApiEndpoints
             });
         }
 
-        var page = query.ToRequest<TopicCatalogCursor>();
+        order = string.IsNullOrEmpty(order) ? TopicCatalogRules.OrderSubscribers : order;
+        if (!TopicCatalogRules.Orders.Contains(order, StringComparer.Ordinal))
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>
+            {
+                ["order"] = [$"The order must be one of: {string.Join(", ", TopicCatalogRules.Orders)}."],
+            });
+        }
+
         var rows = Rows(db);
         if (search is not null)
         {
@@ -113,6 +144,36 @@ public sealed class TopicCatalogEndpoints : IApiEndpoints
                 EF.Functions.ILike(r.Name, pattern, @"\") || EF.Functions.ILike(r.Nickname, pattern, @"\"));
         }
 
+        var posts = await activity.GetAsync(ct);
+        var result = order == TopicCatalogRules.OrderActivity
+            ? await ByActivityAsync(rows, posts, query.ToRequest<TopicActivityCursor>(), ct)
+            : await BySubscribersAsync(rows, query.ToRequest<TopicCatalogCursor>(), ct);
+
+        IReadOnlySet<Guid> subscribed = new HashSet<Guid>();
+        if (AccountOf(user) is { } reader)
+        {
+            // The marks are the reader's own, so no shared cache keeps the answer.
+            http.Response.Headers.CacheControl = "private, no-store";
+            subscribed = await subscriptions.SubscribedAmongAsync(reader, [.. result.Items.Select(r => r.Id)], ct);
+        }
+
+        return TypedResults.Ok(new CursorPage<TopicCard>(
+            [
+                .. result.Items.Select(r => new TopicCard(
+                    r.Id,
+                    r.Name,
+                    r.Nickname,
+                    r.Description,
+                    r.SubscriberCount,
+                    posts.GetValueOrDefault(r.Id),
+                    subscribed.Contains(r.Id))),
+            ],
+            result.NextCursor));
+    }
+
+    private static async Task<CursorPage<Row>> BySubscribersAsync(
+        IQueryable<Row> rows, PageRequest<TopicCatalogCursor> page, CancellationToken ct)
+    {
         if (page.After is { } after)
         {
             rows = rows.Where(r => EF.Functions.LessThan(
@@ -120,10 +181,31 @@ public sealed class TopicCatalogEndpoints : IApiEndpoints
         }
 
         var fetched = await Popular(rows).Take(page.FetchCount).ToListAsync(ct);
+        return page.ToPage(fetched, r => new TopicCatalogCursor(r.SubscriberCount, r.Id));
+    }
+
+    // The numbers come from another module, so the order is made here over the ids of the topics (ADR-0220); the rows are
+    // read for the page alone. The topics without posts come last, and among equals the newest first, as in the other order.
+    private static async Task<CursorPage<Row>> ByActivityAsync(
+        IQueryable<Row> rows,
+        IReadOnlyDictionary<Guid, int> posts,
+        PageRequest<TopicActivityCursor> page,
+        CancellationToken ct)
+    {
+        var ids = await rows.Select(r => r.Id).ToListAsync(ct);
+        var places = ids.Select(id => new TopicActivityCursor(posts.GetValueOrDefault(id), id));
+        if (page.After is { } after)
+        {
+            places = places.Where(p => p.RecentPostCount < after.RecentPostCount
+                || (p.RecentPostCount == after.RecentPostCount && p.Id.CompareTo(after.Id) < 0));
+        }
+
         var result = page.ToPage(
-            [.. fetched.Select(r => new TopicCard(r.Id, r.Name, r.Nickname, r.Description, r.SubscriberCount))],
-            card => new TopicCatalogCursor(card.SubscriberCount, card.Id));
-        return TypedResults.Ok(result);
+            [.. places.OrderByDescending(p => p.RecentPostCount).ThenByDescending(p => p.Id).Take(page.FetchCount)],
+            p => p);
+        var shown = result.Items.Select(p => p.Id).ToList();
+        var found = await rows.Where(r => shown.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
+        return new CursorPage<Row>([.. shown.Where(found.ContainsKey).Select(id => found[id])], result.NextCursor);
     }
 
     private static async Task<IResult> MenuAsync(ClaimsPrincipal user, BlogsDbContext db, CancellationToken ct)

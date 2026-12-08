@@ -14,6 +14,7 @@ const open: Record<string, string[]> = {
   'new.vue': ['/new'],
   'top/[period].vue': ['/top/week'],
   'rating/index.vue': ['/rating'],
+  'rating/topics.vue': ['/rating/topics'],
   'tags/[tag].vue': ['/tags/книги'],
   'topics/index.vue': ['/topics'],
   '[topic].vue': ['/books'],
@@ -108,6 +109,7 @@ describe('pages closed to search engines', () => {
   it('closes the search results, not the rating', () => {
     expect(isClosedPage('/rating', { q: 'коты' })).toBe(true)
     expect(isClosedPage('/rating', { period: 'month' })).toBe(false)
+    expect(isClosedPage('/rating/topics', { order: 'activity' })).toBe(false)
     expect(isClosedPage('/rating', { q: '' })).toBe(false)
   })
 })

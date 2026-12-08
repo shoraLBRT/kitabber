@@ -37,8 +37,24 @@ const newcomer: Profile = {
 }
 
 const topics: TopicCard[] = [
-  { id: 'topic-books', name: 'Книги', nickname: 'books', description: 'Что читать', subscriberCount: 41 },
-  { id: 'topic-science', name: 'Наука', nickname: 'science', description: null, subscriberCount: 3 },
+  {
+    id: 'topic-books',
+    name: 'Книги',
+    nickname: 'books',
+    description: 'Что читать',
+    subscriberCount: 41,
+    recentPostCount: 0,
+    subscribed: false,
+  },
+  {
+    id: 'topic-science',
+    name: 'Наука',
+    nickname: 'science',
+    description: null,
+    subscriberCount: 3,
+    recentPostCount: 0,
+    subscribed: false,
+  },
 ]
 
 const cropped = new Blob(['jpeg'], { type: 'image/jpeg' })

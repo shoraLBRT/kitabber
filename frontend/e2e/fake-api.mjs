@@ -2907,10 +2907,12 @@ async function createTopic(request, response) {
 }
 // The topic catalogue and the menu's topics (E11-02, ADR-0088): GET /api/v1/topics/catalog, the stored topics with
 // their subscribers (as the profile counts them), the most followed first and then the newest, searched by name or
-// address, a page of `limit` (20 by default) with an opaque cursor; the search `сбой поиска` fails as an unavailable
-// API would. GET /api/v1/topics/menu gives a person's subscribed topics by name, or the popular ones. The real rules
+// address, a page of `limit` (20 by default) with an opaque cursor; with `order=activity` (E14-05, ADR-0220) the most posts
+// of 30 days come first. The search `сбой поиска` fails as an unavailable API would. GET /api/v1/topics/menu gives a person's subscribed topics by name, or the popular ones. The real rules
 // are the backend's (TopicCatalogApiTests).
 const menuSize = 10
+// The posts of the last 30 days (ADR-0220): «Наука» is livelier than «Книги», which more people follow.
+const recentPosts = { books: 3, science: 12 }
 
 function topicCards(request) {
   return blogs
@@ -2921,6 +2923,8 @@ function topicCards(request) {
       nickname,
       description,
       subscriberCount: subscriptionFields({ id, nickname, type: 'topic' }, request).subscriberCount,
+      recentPostCount: recentPosts[nickname] ?? 0,
+      subscribed: subscriptionFields({ id, nickname, type: 'topic' }, request).subscribed,
     }))
     .sort((a, b) => b.subscriberCount - a.subscriberCount || b.id.localeCompare(a.id))
 }
@@ -2933,8 +2937,13 @@ function topicCatalog(request, response, url) {
       code: 'validation_failed',
       errors: { q: ['Поиск — не длиннее 50 символов.'] },
     })
+  const order = url.searchParams.get('order') ?? 'subscribers'
+  if (order !== 'subscribers' && order !== 'activity') return searchProblem(response, 'order')
   if (q === 'сбой поиска') return send(response, 500, { status: 500, code: 'internal' })
-  const found = topicCards(request).filter(
+  const cards = topicCards(request)
+  if (order === 'activity')
+    cards.sort((a, b) => b.recentPostCount - a.recentPostCount || b.id.localeCompare(a.id))
+  const found = cards.filter(
     (topic) => !q || topic.name.toLowerCase().includes(q) || topic.nickname.includes(q),
   )
   const limit = Number(url.searchParams.get('limit') ?? 20)

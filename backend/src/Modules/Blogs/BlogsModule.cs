@@ -47,6 +47,8 @@ public static class BlogsModule
         builder.Services.AddApiEndpoints<OnboardingEndpoints>();
         builder.Services.TryAddSingleton(BlogsSettings.ReadLimits(builder.Configuration));
         builder.Services.AddApiEndpoints<TopicEndpoints>();
+        // Asks the Posts module, which counts the posts in the API host alone (ADR-0220).
+        builder.Services.AddScoped<TopicActivityCache>();
         builder.Services.AddApiEndpoints<TopicCatalogEndpoints>();
         builder.Services.AddApiEndpoints<TopicManagementEndpoints>();
         builder.Services.AddApiEndpoints<SubscriptionEndpoints>();

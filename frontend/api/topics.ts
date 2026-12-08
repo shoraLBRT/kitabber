@@ -97,6 +97,9 @@ export type TopicMenu = components['schemas']['TopicMenu']
 /** The longest search the API takes (TopicCatalogRules.QueryMaxLength). */
 export const catalogQueryMaxLength = 50
 
+/** The orders of the catalogue (ADR-0220): by subscribers, the default, or by the posts of the last 30 days. */
+export type TopicOrder = 'subscribers' | 'activity'
+
 export type CatalogLookup = { status: 'found'; page: TopicCatalogPage } | { status: 'error' }
 
 /** One page of the catalogue: the first without a cursor, the next with the previous page's `nextCursor`. */
@@ -104,11 +107,18 @@ export async function loadTopicCatalog(
   client: ApiClient,
   search: string,
   cursor?: string | null,
+  order: TopicOrder = 'subscribers',
 ): Promise<CatalogLookup> {
   const q = search.trim()
   try {
     const { data } = await client.GET('/api/v1/topics/catalog', {
-      params: { query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } },
+      params: {
+        query: {
+          ...(q ? { q } : {}),
+          ...(order === 'subscribers' ? {} : { order }),
+          ...(cursor ? { cursor } : {}),
+        },
+      },
     })
     return data ? { status: 'found', page: data } : { status: 'error' }
   } catch {

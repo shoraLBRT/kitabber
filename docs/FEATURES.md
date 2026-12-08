@@ -1584,8 +1584,15 @@
   постов автора за период, прошлое место — та же формула за предыдущий период. Считает `BlogRatingCalculator` в воркерах
   при старте и раз в `Posts:BlogRating:IntervalSeconds` (600) в таблицу `posts.blog_ratings` (100 мест на период); кого
   не считать — `IBlogRatingRules` модуля Blogs, а посты, удержанные антиспамом, скрытые по закону и убранные из лент, —
-  `IFeedExclusionSource` модуля Moderation (#589). API: `GET /api/v1/rating/blogs`. Не сделано: список тем (E14-05, #209)
-  и рекомендованные посты раздела.
+  `IFeedExclusionSource` модуля Moderation (#589). API: `GET /api/v1/rating/blogs`. Не сделано: рекомендованные
+  посты раздела (E14-06, #210).
+- Темы в разделе «Рейтинг» (E14-05, #209, [ADR-0220](adr/0220-topic-rating.md), предложено, FR-SEARCH): `/rating/topics` — темы
+  по подписчикам или по активности (`?order=activity`: посты за 30 дней), в строке оба числа и «Подписаться»; между `/rating`
+  и темами — ссылки «Блоги» и «Темы» (`RatingShell.vue`, `TopicRating.vue`, `TopicRatingSection.vue`, `api/topic-rating.ts`,
+  `/bff/topic-rating`). API: `order`, `recentPostCount` и `subscribed` у `GET /api/v1/topics/catalog`. Посты считает
+  `ITopicActivity` модуля Posts с исключениями лент, числа 5 минут держит `TopicActivityCache` модуля Blogs. «Подписаться» в
+  строках списков обновляет и меню тем. Тесты: `TopicActivityApiTests`, `tests/rating/TopicRating.spec.ts`,
+  `e2e/topic-rating.spec.ts`.
 - Мета-теги, Open Graph и микроразметка (E17-01, #196, [ADR-0207](adr/0207-seo-markup.md), spec §6): пост отдаёт `title`, `description`,
   `og:*`, `article:*` и JSON-LD `Article` или `ScholarlyArticle` (есть заголовок и источник со ссылкой в сносках) с
   автором и издателем; блог и тема — `description` и `og:*` (`utils/seo.ts`, `useBlogSeo`). Картинка ссылки: обложка или
