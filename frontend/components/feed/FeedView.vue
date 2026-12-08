@@ -10,7 +10,8 @@ import UiButton from '../ui/UiButton.vue'
 import FeedCard from './FeedCard.vue'
 import FeedCardSkeleton from './FeedCardSkeleton.vue'
 import UiState from '../ui/UiState.vue'
-import type { FeedState } from '../../api/feeds'
+import { feedCardBlog, type FeedPost, type FeedState } from '../../api/feeds'
+import { useSubscriptionMarks } from '../../composables/useBlogSubscriptions'
 import { bookmarksKey } from '../../composables/useBookmarks'
 import { t } from '../../i18n'
 
@@ -23,6 +24,8 @@ const props = defineProps<{
   loadingMore?: boolean
   moreFailed?: boolean
   emptyText?: string
+  /** The blog or topic whose page shows the feed: its header has «Подписаться», so its cards do not repeat it. */
+  pageBlogId?: string
 }>()
 
 const emit = defineEmits<{ retry: []; more: [] }>()
@@ -69,6 +72,13 @@ onMounted(() => {
     { immediate: true },
   )
 })
+
+// «Подписаться» of the cards (E11-03a, ADR-0227), read the same way.
+const cardBlog = (item: FeedPost) => {
+  const id = feedCardBlog(item)?.id
+  return id === props.pageBlogId ? undefined : id
+}
+const subscriptions = useSubscriptionMarks(() => items.value.flatMap((item) => cardBlog(item) ?? []))
 </script>
 
 <template>
@@ -100,7 +110,11 @@ onMounted(() => {
     <template v-else>
       <ol v-if="items.length > 0" class="feed__list" data-testid="feed-list">
         <li v-for="item in items" :key="item.post.id" class="feed__item" data-testid="feed-item">
-          <FeedCard :item="item" :bookmarks="bookmarks" />
+          <FeedCard
+            :item="item"
+            :bookmarks="bookmarks"
+            :subscriptions="cardBlog(item) ? subscriptions : null"
+          />
         </li>
       </ol>
       <div v-if="hasMore" class="feed__more">

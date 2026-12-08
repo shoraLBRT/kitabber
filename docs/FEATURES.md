@@ -867,8 +867,8 @@
   `useSubscription` на странице: кнопка и счётчик меняются сразу, при сбое откат с тостом, гостю окно входа и
   подписка сама после входа; изменение идёт через `/bff/subscription`. Тесты: `SubscriptionApiTests`,
   `SubscriptionRulesTests`, `tests/blog/subscriptions.spec.ts`, `BlogView.spec.ts`, `TopicView.spec.ts`,
-  `e2e/subscriptions.spec.ts`. Нет здесь: событий о подписке (уведомление «новый подписчик», FR-NOTIFY), кнопки
-  на карточках ленты и в шапке поста; раздел «Подписки» с массовой отпиской — E11-05 (#122), ниже.
+  `e2e/subscriptions.spec.ts`. Нет здесь: событий о подписке (уведомление «новый подписчик», FR-NOTIFY); кнопка
+  на карточках ленты и в шапке поста — E11-03a, #407, ниже; раздел «Подписки» с массовой отпиской — E11-05 (#122), ниже.
 - Уведомления о новых постах подписки (E11-04, #111, FR-NOTIFY, [ADR-0118](adr/0118-subscription-post-notifications.md)):
   столбец `blogs.subscriptions.notify_new_posts` (миграция `AddNewPostNotifications`, новая подписка — без него, отписка
   удаляет его со строкой). `PUT`/`DELETE /api/v1/blogs/{id}/subscription/notifications` — только вошедшему подписчику,
@@ -881,6 +881,13 @@
   Тесты: `NewPostNotificationApiTests`, `NotificationGenerationTests`, `NotificationRulesTests`, `PublishApiTests`,
   `tests/blog/subscription-bell.spec.ts`, `e2e/subscription-bell.spec.ts`. Нет здесь: пакетной записи уведомлений для
   блогов с тысячами подписчиков (ADR-0118, последствия), каналов push и писем (E12-03).
+- «Подписаться» на карточке ленты и в шапке поста (E11-03a, #407, [ADR-0227](adr/0227-subscribe-from-post.md), FR-SUB):
+  `SubscribeButton.vue` в `FeedCard` (ленты и закладки) и в `PostView`; подписывает на тему поста, без темы — на блог
+  автора, у репоста на карточке — на блог оригинала; на своём блоге и на карточках страницы самого блога кнопки нет.
+  Состояние — общее хранилище `useBlogSubscriptions` (`app.vue`), отметки всех карточек — одним запросом
+  `/bff/subscription-marks` → `GET /api/v1/subscriptions/marks?ids=…` (вход, до 100 блогов, `subscribed` и
+  `canSubscribe`). Гостю — окно входа, затем подписка сама. Тесты: `OwnSubscriptionApiTests`,
+  `tests/blog/post-subscriptions.spec.ts`, `e2e/post-subscriptions.spec.ts`.
 - Раздел «Подписки» (E11-05, #122, FR-SUB, [ADR-0130](adr/0130-subscriptions-section.md)): `GET /api/v1/subscriptions`
   (`OwnSubscriptionEndpoints`, только вошедшему, аккаунт из токена) — свои блоги и темы новыми сначала по курсору
   ADR-0099, `CursorPage<SubscriptionCard>`; `q` — простой фильтр `ILIKE` по имени и никнейму (правила

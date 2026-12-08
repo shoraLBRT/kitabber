@@ -68,6 +68,27 @@ export async function changeNewPostNotifications(
   }
 }
 
+// «Подписаться» on the feed cards and in a post's header (E11-03a, ADR-0227): GET /api/v1/subscriptions/marks tells which
+// of the given blogs and topics the person follows or may follow.
+export type SubscriptionMark = components['schemas']['SubscriptionMark']
+export type SubscriptionMarks = components['schemas']['SubscriptionMarksView']
+
+/** The most blogs one request asks about (`OwnSubscriptionRules.MaxMarks`). */
+export const maxSubscriptionMarks = 100
+
+/** The marks of the blogs `ids` (at most `maxSubscriptionMarks`); `null` when they cannot be read. */
+export async function loadSubscriptionMarks(
+  client: ApiClient,
+  ids: string[],
+): Promise<SubscriptionMarks | null> {
+  try {
+    const { data } = await client.GET('/api/v1/subscriptions/marks', { params: { query: { ids } } })
+    return data ?? null
+  } catch {
+    return null
+  }
+}
+
 /** The subscription of a profile as its header shows it. */
 export function subscriptionOf(
   profile: Pick<Profile, 'subscriberCount' | 'subscribed'> & { notifyNewPosts?: boolean },

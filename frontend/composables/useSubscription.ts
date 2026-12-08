@@ -3,7 +3,7 @@
 // replaces them, and a failure puts the old ones back with a toast. The bell (E11-04, ADR-0118) turns the notifications
 // about new posts on and off the same way, through /bff/subscription-notifications; only a subscriber has it. A guest's press opens the sign-in window
 // (ADR-0032); back on the page signed in, the subscription is made by itself.
-import { onMounted, ref, watch } from 'vue'
+import { inject, onMounted, ref, watch } from 'vue'
 import {
   subscribeAction,
   subscriptionOf,
@@ -15,6 +15,7 @@ import {
 import type { Profile } from '../api/profiles'
 import { tabStorage, takePendingAction } from '../utils/pending-action'
 import { t } from '../i18n'
+import { blogSubscriptionsKey } from './useBlogSubscriptions'
 import { topicMenuKey } from './useTopicMenu'
 
 // The person's own access token stays on the site's server (server/routes/bff/subscription.post.ts).
@@ -46,6 +47,8 @@ export function useSubscription(profile: () => Profile | null) {
   const requireAccount = useRequireAccount()
   const route = useRoute()
   const toast = useToast()
+  // The feed cards and the post headers show the same mark (ADR-0227).
+  const marks = inject(blogSubscriptionsKey, null)
   const state = ref<SubscriptionView>({ subscriberCount: 0, subscribed: false, notifyNewPosts: false })
   const busy = ref(false)
 
@@ -71,6 +74,7 @@ export function useSubscription(profile: () => Profile | null) {
     busy.value = false
     if (result.status === 'done') {
       state.value = result.state
+      marks?.set(blogId, result.state.subscribed)
       // The menu lists the subscribed topics (E11-02, ADR-0088).
       void refreshNuxtData(topicMenuKey)
       return

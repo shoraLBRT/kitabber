@@ -26,6 +26,7 @@ const { state, loadingMore, moreFailed, loadMore, retry } = await useFeed(`blog:
   <FeedView
     v-else
     :label="t('blog.posts')"
+    :page-blog-id="blogId"
     :state="state"
     :loading-more="loadingMore"
     :more-failed="moreFailed"

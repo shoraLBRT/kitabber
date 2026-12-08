@@ -22,6 +22,7 @@ const { state, loadingMore, moreFailed, loadMore, retry } = await useFeed(
   <PullToRefresh :refresh="retry">
     <FeedView
       :label="t('topic.posts')"
+      :page-blog-id="topicId"
       :state="state"
       :loading-more="loadingMore"
       :more-failed="moreFailed"

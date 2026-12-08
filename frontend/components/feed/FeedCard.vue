@@ -12,17 +12,20 @@
 // A post with its own cover (E05-24, ADR-0150) shows it under the title, cut to 1.91 : 1 and leading to the post; the
 // post's own pictures then wait for «Показать полностью».
 // After the date, the reading time «N мин» of a post that takes a minute or more (E07-15, ADR-0154).
+// «Подписаться» ends the line of the author (E11-03a, ADR-0227): to the post's topic, or to its author without one.
 import { computed, ref } from 'vue'
 import { Eye, Newspaper, Pin } from 'lucide-vue-next'
 import FeedBestComment from './FeedBestComment.vue'
 import BookmarkButton from '../bookmarks/BookmarkButton.vue'
+import SubscribeButton from '../blog/SubscribeButton.vue'
+import type { BlogSubscriptions } from '../../composables/useBlogSubscriptions'
 import type { Bookmarks } from '../../composables/useBookmarks'
 import { useCardImpression } from '../../composables/useViews'
 import ModerationWarning from '../post/ModerationWarning.vue'
 import PostBlocks from '../post/PostBlocks.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiImage from '../ui/UiImage.vue'
-import { feedCommentPath, feedItemPath, feedPreview, type FeedPost } from '../../api/feeds'
+import { feedCardBlog, feedCommentPath, feedItemPath, feedPreview, type FeedPost } from '../../api/feeds'
 import { blogTitle } from '../../api/profiles'
 import { isRepost } from '../../api/reposts'
 import { subsitePath } from '../../api/posts'
@@ -34,8 +37,10 @@ const props = withDefaults(
     item: FeedPost
     /** The person's bookmarks (E10-07): «В закладки» among the counters; `null` shows none. */
     bookmarks?: Bookmarks | null
+    /** The person's subscriptions (E11-03a): «Подписаться» in the line of the author; `null` shows none. */
+    subscriptions?: BlogSubscriptions | null
   }>(),
-  { bookmarks: null },
+  { bookmarks: null, subscriptions: null },
 )
 
 // A repost shows the original inside: what the card's title, blocks and counters are about.
@@ -50,6 +55,7 @@ const shownItem = computed(() =>
     : props.item,
 )
 const shownPost = computed(() => shownItem.value.post)
+const followed = computed(() => feedCardBlog(props.item))
 
 const bookmark = computed(() => props.bookmarks?.of('post', shownPost.value.id) ?? null)
 const bookmarkBusy = computed(() => props.bookmarks?.isBusy('post', shownPost.value.id) === true)
@@ -116,39 +122,48 @@ useCardImpression(card, () => shownPost.value.id)
       </p>
     </template>
     <div :class="['feed-card__body', { 'feed-card__body--original': repost }]">
-      <header class="feed-card__meta">
-        <NuxtLink
-          v-if="author"
-          :to="subsitePath(author)"
-          class="feed-card__author"
-          data-testid="feed-card-author"
-        >
-          <UiAvatar :name="authorName" :sources="author.avatarSources" size="sm" decorative />
-          <span class="feed-card__name">{{ authorName }}</span>
-        </NuxtLink>
-        <template v-if="shownItem.topic">
-          <span class="feed-card__muted" aria-hidden="true">·</span>
+      <div class="feed-card__head">
+        <header class="feed-card__meta">
           <NuxtLink
-            :to="subsitePath(shownItem.topic)"
-            class="feed-card__topic"
-            data-testid="feed-card-topic"
-            >{{ blogTitle(shownItem.topic) }}</NuxtLink
+            v-if="author"
+            :to="subsitePath(author)"
+            class="feed-card__author"
+            data-testid="feed-card-author"
           >
-        </template>
-        <template v-if="shownPost.publishedAt">
-          <span class="feed-card__muted" aria-hidden="true">·</span>
-          <NuxtLink :to="path" class="feed-card__muted feed-card__date" data-testid="feed-card-date">
-            <time :datetime="shownPost.publishedAt">{{ date }}</time>
+            <UiAvatar :name="authorName" :sources="author.avatarSources" size="sm" decorative />
+            <span class="feed-card__name">{{ authorName }}</span>
           </NuxtLink>
-        </template>
-        <template v-if="shownPost.readingMinutes > 0">
-          <span class="feed-card__muted" aria-hidden="true">·</span>
-          <span class="feed-card__muted" :title="t('post.readingTime')" data-testid="feed-card-reading-time"
-            ><span class="visually-hidden">{{ t('post.readingTime') }}: </span
-            >{{ t('post.readingMinutes', { count: shownPost.readingMinutes }) }}</span
-          >
-        </template>
-      </header>
+          <template v-if="shownItem.topic">
+            <span class="feed-card__muted" aria-hidden="true">·</span>
+            <NuxtLink
+              :to="subsitePath(shownItem.topic)"
+              class="feed-card__topic"
+              data-testid="feed-card-topic"
+              >{{ blogTitle(shownItem.topic) }}</NuxtLink
+            >
+          </template>
+          <template v-if="shownPost.publishedAt">
+            <span class="feed-card__muted" aria-hidden="true">·</span>
+            <NuxtLink :to="path" class="feed-card__muted feed-card__date" data-testid="feed-card-date">
+              <time :datetime="shownPost.publishedAt">{{ date }}</time>
+            </NuxtLink>
+          </template>
+          <template v-if="shownPost.readingMinutes > 0">
+            <span class="feed-card__muted" aria-hidden="true">·</span>
+            <span class="feed-card__muted" :title="t('post.readingTime')" data-testid="feed-card-reading-time"
+              ><span class="visually-hidden">{{ t('post.readingTime') }}: </span
+              >{{ t('post.readingMinutes', { count: shownPost.readingMinutes }) }}</span
+            >
+          </template>
+        </header>
+        <SubscribeButton
+          v-if="subscriptions && followed"
+          :blog="followed"
+          :subscriptions="subscriptions"
+          quiet
+          data-testid="feed-card-subscribe"
+        />
+      </div>
 
       <NuxtLink v-if="shownPost.title" :to="path" class="feed-card__link" data-testid="feed-card-title">
         <h2 class="feed-card__title" dir="auto">{{ isolateRtlText(shownPost.title) }}</h2>
@@ -260,6 +275,14 @@ useCardImpression(card, () => shownPost.value.id)
   gap: var(--space-2);
   min-width: 0;
   font-size: var(--font-size-sm);
+}
+
+/* «Подписаться» keeps the end of the first line; a long line of the author wraps beside it. */
+.feed-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .feed-card__author {
