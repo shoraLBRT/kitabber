@@ -13,4 +13,11 @@ public interface IBlockList
 
     /// <summary>Whether <paramref name="ownerAccountId"/> blocked <paramref name="accountId"/>.</summary>
     Task<bool> IsBlockedAsync(Guid ownerAccountId, Guid accountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Those of <paramref name="ownerAccountIds"/> who blocked <paramref name="accountId"/>, read at once for a list of
+    /// people, such as the widget «Интересные блоги» (E14-07, ADR-0233).
+    /// </summary>
+    Task<IReadOnlySet<Guid>> BlockersAmongAsync(
+        Guid accountId, IReadOnlyCollection<Guid> ownerAccountIds, CancellationToken cancellationToken);
 }

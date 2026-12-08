@@ -94,32 +94,50 @@ export function useBlogSubscriptions() {
     requireAccount(subscribeFromPostAction(blogId), () => void change(blogId, !of(blogId)?.subscribed))
   }
 
-  // The subscription a guest asked for before the sign-in on this page: made once the marks are read.
+  // The subscription a guest asked for before the sign-in on this page: made once the marks are read. The blog may not be
+  // on the page any more («Интересные блоги» leaves out the person's own one): its mark is then read first.
   async function resume() {
     const action = pendingActionWith(tabStorage(), actionPrefix)
-    if (action && takePendingAction(tabStorage(), action, route.fullPath))
-      await change(action.slice(actionPrefix.length), true)
+    if (!action || !takePendingAction(tabStorage(), action, route.fullPath)) return
+    const blogId = action.slice(actionPrefix.length)
+    if (!marks.value[blogId]) await read([blogId])
+    await change(blogId, true)
   }
 
   /** Reads the marks of the blogs; false when some could not be read: their buttons stay hidden until they are. */
   async function load(blogIds: readonly string[]): Promise<boolean> {
     if (!account.value.signedIn) return true
-    let read = true
+    const done = await read(blogIds)
+    await resume()
+    return done
+  }
+
+  /**
+   * Takes the blogs the server offers this person to subscribe to (E14-07, ADR-0233): they are known to be neither
+   * followed nor their own, so nothing is read. A mark already here, such as a press made meanwhile, stays.
+   */
+  async function offer(blogIds: readonly string[]): Promise<void> {
+    if (!account.value.signedIn) return
+    for (const id of blogIds) marks.value[id] ??= { ...guestMark }
+    await resume()
+  }
+
+  async function read(blogIds: readonly string[]): Promise<boolean> {
+    let done = true
     for (let at = 0; at < blogIds.length; at += maxSubscriptionMarks) {
       const started = new Map(changes)
       const found = await $fetch<SubscriptionMarks>('/bff/subscription-marks', {
         query: { ids: blogIds.slice(at, at + maxSubscriptionMarks) },
       }).catch(() => null)
-      if (!found) read = false
+      if (!found) done = false
       for (const { id, ...mark } of found?.blogs ?? [])
         if (changes.get(id) === started.get(id)) marks.value[id] = mark
         else if (marks.value[id]) marks.value[id].canSubscribe = mark.canSubscribe
     }
-    await resume()
-    return read
+    return done
   }
 
-  return { of, isBusy, set, toggle, load }
+  return { of, isBusy, set, toggle, load, offer }
 }
 
 export type BlogSubscriptions = ReturnType<typeof useBlogSubscriptions>
