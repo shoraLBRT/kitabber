@@ -6,10 +6,11 @@ import TopPeriodSwitch from '../../components/feed/TopPeriodSwitch.vue'
 const stubs = { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } }
 
 describe('TopPeriodSwitch', () => {
-  it('leads to the address of every period, in order', () => {
+  it('leads to the feed by hotness and to every period, in order', () => {
     const wrapper = mount(TopPeriodSwitch, { props: { current: 'week' }, global: { stubs } })
     const links = wrapper.findAll('a')
     expect(links.map((link) => link.text())).toEqual([
+      'Горячее',
       'За день',
       'За неделю',
       'За месяц',
@@ -17,6 +18,7 @@ describe('TopPeriodSwitch', () => {
       'За всё время',
     ])
     expect(links.map((link) => link.attributes('href'))).toEqual([
+      '/popular',
       '/top/day',
       '/top/week',
       '/top/month',
@@ -31,5 +33,8 @@ describe('TopPeriodSwitch', () => {
     const current = wrapper.findAll('[aria-current="page"]')
     expect(current).toHaveLength(1)
     expect(current[0]!.text()).toBe('За всё время')
+
+    const hot = mount(TopPeriodSwitch, { props: { current: 'hot' }, global: { stubs } })
+    expect(hot.findAll('[aria-current="page"]').map((link) => link.text())).toEqual(['Горячее'])
   })
 })

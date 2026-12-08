@@ -162,6 +162,24 @@ export function viewedHistoryApi(): ViewedHistoryApi {
 }
 
 /**
+ * One page of «Популярное» (E08-05a, ADR-0086): GET /api/v1/feeds/popular, the published posts by hotness, highest
+ * first. The scores change between two reads, so a post may come again on the next page; `appendPage` leaves it out.
+ */
+export async function loadPopularFeed(client: ApiClient, cursor?: string | null): Promise<FeedLookup> {
+  try {
+    const { data } = await client.GET('/api/v1/feeds/popular', {
+      params: { query: cursor ? { cursor } : {} },
+    })
+    return data ? { status: 'found', page: data } : { status: 'error' }
+  } catch {
+    return { status: 'error' }
+  }
+}
+
+/** The address of «Популярное» by hotness on the site, whatever the person's home feed is. */
+export const popularPath = '/popular'
+
+/**
  * The periods of the top (E08-06, ADR-0104), in the order of the switch: the posts published within the last day, week,
  * month (30 days), year (365 days) or all of them, by rating.
  */

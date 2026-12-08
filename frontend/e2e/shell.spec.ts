@@ -14,8 +14,7 @@ test.describe('каркас сайта', () => {
     const writeButton = page.getByTestId('write-button')
     const header = page.getByTestId('shell-header')
 
-    // The empty state of the feed (FR-UI): the feed itself is not connected yet.
-    await expect(page.getByText('Здесь появятся посты')).toBeVisible()
+    await expect(page.getByTestId('feed-card').first()).toBeVisible()
 
     if (!isTouch()) {
       expect((await box(menu)).width).toBe(220)

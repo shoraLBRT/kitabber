@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// The switch of the period in «Популярном» (E08-06, FR-FEED, ADR-0104): a link to the top of each period, the shown
-// one marked as the current page. Each period has an address of its own (`/top/week`), so a period is shared and
+// The switch of «Популярное» (E08-06, FR-FEED, ADR-0104): «Горячее», the feed by hotness (E08-05a), and a link to the
+// top of each period, the shown one marked as the current page. Each period has an address of its own (`/top/week`), so a period is shared and
 // comes back with «назад» like any page. On a phone the row scrolls sideways instead of wrapping.
-import { topPeriodPath, topPeriods, type TopPeriod } from '../../api/feeds'
+import { popularPath, topPeriodPath, topPeriods, type TopPeriod } from '../../api/feeds'
 import { t } from '../../i18n'
 
-defineProps<{ current: TopPeriod }>()
+defineProps<{ current: TopPeriod | 'hot' }>()
 
 const labels = {
   day: t('feed.topDay'),
@@ -18,6 +18,14 @@ const labels = {
 
 <template>
   <nav class="top-periods" :aria-label="t('feed.topPeriods')" data-testid="top-periods">
+    <NuxtLink
+      :to="popularPath"
+      class="top-periods__link"
+      :aria-current="current === 'hot' ? 'page' : undefined"
+      data-period="hot"
+    >
+      {{ t('feed.topHot') }}
+    </NuxtLink>
     <NuxtLink
       v-for="period in topPeriods"
       :key="period"

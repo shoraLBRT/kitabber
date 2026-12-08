@@ -41,6 +41,8 @@ test.describe('виджет «Материалы редакции»', () => {
     await expect(posts.nth(1)).toHaveAttribute('href', new RegExp(`/${hello}-privet-mir$`))
     await expectNoHorizontalScroll(page)
 
+    await page.goto('/popular')
+    await expect(widget(page).getByTestId('editorial-widget-post')).toHaveCount(2)
     await page.goto('/')
     await expect(widget(page).getByTestId('editorial-widget-post')).toHaveCount(2)
     await waitForHydration(page)

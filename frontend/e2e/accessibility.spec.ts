@@ -21,6 +21,7 @@ const post = (end: string) => `/u/anna/0195f3a0-0000-7000-8000-0000000000${end}`
 
 const screens: Screen[] = [
   { name: 'главная гостя', path: '/', shows: 'quick-post-guest', guest: true },
+  { name: '«Популярное»', path: '/popular', shows: 'feed-card' },
   { name: 'вход', path: '/login', shows: 'sign-in', guest: true },
   { name: 'регистрация', path: '/register', shows: 'registration', guest: true },
   { name: 'отписка от писем', path: '/unsubscribe?token=digest-axe', shows: 'unsubscribe', guest: true },

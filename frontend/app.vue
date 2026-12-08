@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { cookieSettingsPath } from './utils/navigation'
-import { isClosedPage } from './utils/indexing'
+import { canonicalPath, isClosedPage } from './utils/indexing'
 import { canonicalUrl } from './utils/share'
 import { themeColorMeta } from './utils/web-manifest'
 import { bookmarksKey, useBookmarks } from './composables/useBookmarks'
@@ -21,9 +21,12 @@ const closed = computed(() => isClosedPage(route.path, route.query))
 useSeoMeta({ robots: () => (closed.value ? 'noindex' : undefined) })
 
 // One canonical address per open page (E17-02, ADR-0208): its own path on the site's own origin, without the query. The
-// pages of posts, blogs, topics and tags send any other path to theirs with 301, so the path here is the canonical one.
+// pages of posts, blogs, topics and tags send any other path to theirs with 301, so the path here is the canonical one;
+// «Популярное» at /popular names the home page (canonicalPath).
 const origin = useSiteOrigin()
-useHead(() => ({ link: closed.value ? [] : [{ rel: 'canonical', href: canonicalUrl(route.path, origin) }] }))
+useHead(() => ({
+  link: closed.value ? [] : [{ rel: 'canonical', href: canonicalUrl(canonicalPath(route.path), origin) }],
+}))
 </script>
 
 <template>

@@ -3,8 +3,8 @@ import { expect, isTouch, makeScrollable, test, waitForHydration } from './fixtu
 
 // The phone gestures of the feeds (E08-14, FR-FEED, ADR-0111) against the fake API (e2e/fake-api.mjs). On the phone
 // (the mobile profile, a touch screen) a finger pulling the feed down from the top reads it again: «Свежее» puts the
-// post published meanwhile (POST /__fresh-arrival, seen only by this test's client address) on top, the top of a
-// period reads its first page again. The header hides while the page is scrolled down and comes back when it is
+// post published meanwhile (POST /__fresh-arrival, seen only by this test's client address) on top, «Популярное» and the
+// top of a period read their first page again. The header hides while the page is scrolled down and comes back when it is
 // scrolled up, and the «Показать новые» banner follows it up. On the desktop the header never moves.
 const api = 'http://127.0.0.1:3102'
 
@@ -61,26 +61,33 @@ test.describe('жесты ленты на телефоне', () => {
     await expect(page.getByTestId('new-posts-show')).toHaveCount(0)
   })
 
-  test('потянуть топ вниз — лента читается заново, короткий жест ничего не делает', async ({ page }) => {
-    test.skip(!isTouch(), 'жест «потянуть» есть только на сенсорном экране')
-    await page.goto('/top/week')
-    await waitForHydration(page)
-    await expect(page.getByTestId('feed-item').first()).toBeVisible()
+  for (const { feed, path, read: address } of [
+    { feed: '«Популярное»', path: '/popular', read: '/api/v1/feeds/popular' },
+    { feed: 'топ', path: '/top/week', read: '/api/v1/feeds/top/week' },
+  ])
+    test(`потянуть ${feed} вниз — лента читается заново, короткий жест ничего не делает`, async ({
+      page,
+    }) => {
+      test.skip(!isTouch(), 'жест «потянуть» есть только на сенсорном экране')
+      await page.goto(path)
+      await waitForHydration(page)
+      // The whole feed: no later page is still on its way when the reads are counted.
+      await expect(page.getByTestId('feed-item')).toHaveCount(3)
 
-    const reads: string[] = []
-    page.on('request', (r) => {
-      if (r.url().includes('/api/v1/feeds/top/week')) reads.push(r.url())
+      const reads: string[] = []
+      page.on('request', (r) => {
+        if (r.url().includes(address)) reads.push(r.url())
+      })
+      await pullDown(page, 60)
+      await expect(page.getByTestId('pull-refresh-mark')).toHaveAttribute('data-state', 'idle')
+      expect(reads).toHaveLength(0)
+
+      const read = page.waitForResponse((response) => response.url().includes(address))
+      await pullDown(page, 300)
+      await read
+      await expect(page.getByTestId('feed-item').first()).toBeVisible()
+      await expect(page.getByTestId('pull-refresh-mark')).toHaveAttribute('data-state', 'idle')
     })
-    await pullDown(page, 60)
-    await expect(page.getByTestId('pull-refresh-mark')).toHaveAttribute('data-state', 'idle')
-    expect(reads).toHaveLength(0)
-
-    const read = page.waitForResponse((response) => response.url().includes('/api/v1/feeds/top/week'))
-    await pullDown(page, 300)
-    await read
-    await expect(page.getByTestId('feed-item').first()).toBeVisible()
-    await expect(page.getByTestId('pull-refresh-mark')).toHaveAttribute('data-state', 'idle')
-  })
 
   test('шапка прячется при прокрутке вниз и возвращается при прокрутке вверх', async ({ page }) => {
     await page.goto('/new')

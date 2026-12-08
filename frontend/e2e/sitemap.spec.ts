@@ -73,6 +73,10 @@ test.describe('sitemap, RSS и канонические адреса', () => {
       expect((await links(page, address)).canonical).toEqual([address])
     }
 
+    // «Популярное» has an address of its own, but the home page shows the same (E08-05a, ADR-0222).
+    expect(pages).not.toContain(`${baseURL}/popular`)
+    expect((await links(page, '/popular')).canonical).toEqual([`${baseURL}/`])
+
     for (const missing of ['/sitemap/posts-2026-11-9.xml', '/sitemap/blogs-9.xml', '/sitemap/other.xml'])
       expect((await page.request.get(missing)).status(), missing).toBe(404)
   })

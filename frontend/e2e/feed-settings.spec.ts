@@ -71,6 +71,10 @@ test.describe('настройки лент', () => {
       const response = await phone.goto('/')
       expect(new URL(response!.url()).pathname).toBe('/new')
       await expect(phone.getByTestId('fresh-rating')).toBeVisible()
+      // «Популярное» keeps its own address whatever the home feed is (E08-05a).
+      await phone.goto('/popular')
+      expect(new URL(phone.url()).pathname).toBe('/popular')
+      await expect(phone.getByRole('heading', { level: 1, name: 'Популярное' })).toBeVisible()
     } finally {
       await phone.context().close()
     }
