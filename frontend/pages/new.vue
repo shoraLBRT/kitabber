@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The fresh feed «Свежее» (E08-01, FR-FEED, docs/ui/feed.md) at `/new`: every published post, newest first. The first
 // page is rendered on the server; later pages load as the reader scrolls, and «назад» from a post comes back to the
-// same place (E08-03, useFeed, ADR-0051). The feed is public, so the browser asks the API directly. Above it on a
+// same place (E08-03, useFeed, ADR-0051). Every read is made as the reader (useReaderApi, ADR-0223). Above it on a
 // desktop is the quick post (E05-29, ADR-0055); on a phone the floating «Написать» opens it. Above the feed is the
 // rating filter (E08-07, ADR-0106): the server applies the threshold, and the choice is remembered (useFreshRating).
 // New posts are announced by «Показать новые» and put on top only when it is pressed (E08-08, useNewPosts, ADR-0108).
@@ -15,19 +15,19 @@ import UiButton from '~/components/ui/UiButton.vue'
 import { loadFreshFeed, type FreshRating } from '~/api/feeds'
 import { t } from '../i18n'
 
-const { $api } = useNuxtApp()
+const api = useReaderApi()
 // Above the feed, the widget «Материалы редакции» when there are materials (E08-11, ADR-0196).
 const editorial = useEditorialFeed()
 
 const { rating, choose } = await useFreshRating()
 
 const { state, posts, cursor, loadingMore, moreFailed, loadMore, retry } = await useFeed('fresh', (cursor) =>
-  loadFreshFeed($api, cursor, rating.value),
+  loadFreshFeed(api(), cursor, rating.value),
 )
 
 // «Показать новые» (E08-08, ADR-0108): the first page is read again with the same threshold, so only the new posts that
 // pass it are counted; new posts never enter the feed until the banner is pressed.
-const newPosts = useNewPosts(posts, cursor, () => loadFreshFeed($api, null, rating.value))
+const newPosts = useNewPosts(posts, cursor, () => loadFreshFeed(api(), null, rating.value))
 
 // Another threshold is another feed: it is read again from its first page, and what was counted for the old one goes.
 watch(rating, () => {

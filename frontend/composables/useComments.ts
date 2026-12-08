@@ -108,6 +108,8 @@ async function ownComments(postId: string): Promise<OwnComments> {
  */
 export function useComments(postId: () => string, branchId: () => string | null = () => null) {
   const { $api } = useNuxtApp()
+  // The tree and its branches are read as the reader, so the authors they blocked come folded (ADR-0223).
+  const readerApi = useReaderApi()
   const account = useAccount()
   const state = shallowRef<CommentsState>({ status: 'loading' })
   const branches = ref<Record<string, BranchStatus>>({})
@@ -136,7 +138,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
   async function read(): Promise<CommentsState> {
     const root = branchId()
     if (root === null) {
-      const found = await loadComments($api, postId(), levels, sort.value)
+      const found = await loadComments(readerApi(), postId(), levels, sort.value)
       return found.status === 'found'
         ? {
             status: 'found',
@@ -146,7 +148,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
           }
         : { status: 'error' }
     }
-    const found = await loadBranch($api, root, levels)
+    const found = await loadBranch(readerApi(), root, levels)
     if (found.status === 'found' && found.tree.postId !== postId()) return { status: 'not-found' }
     return found.status === 'found'
       ? {
@@ -233,7 +235,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
     own.value = { ...own.value, ...Object.fromEntries(ids.map((id) => [id, true as const])) }
     ownRead.value = true
     postAuthor.value = author === true
-    // The person's own answer to who may write (ADR-0150) replaces the tree's, read without their token.
+    // The person's own answer to who may write (ADR-0150) replaces the tree's.
     if (closed !== undefined && state.value.status === 'found') state.value = { ...state.value, closed }
     // Their comments the antispam holds (E15-23a, ADR-0183) go back where the tree puts them, marked «На проверке»;
     // a branch's own screen takes only the replies under it.
@@ -255,7 +257,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
   async function more(commentId: string) {
     if (branches.value[commentId] === 'loading') return
     branches.value = { ...branches.value, [commentId]: 'loading' }
-    const found = await loadBranch($api, commentId, levels)
+    const found = await loadBranch(readerApi(), commentId, levels)
     const rest = Object.fromEntries(Object.entries(branches.value).filter(([id]) => id !== commentId))
     branches.value = found.status === 'found' ? rest : { ...rest, [commentId]: 'error' }
     if (found.status !== 'found' || state.value.status !== 'found') return

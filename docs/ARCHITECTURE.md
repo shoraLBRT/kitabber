@@ -229,6 +229,8 @@ posts.MapPost("/", Create).WithRateLimit("posts.create");
 запросе (в токене их нет), модераторов темы — Blogs. Сайт входит через свой сервер: `frontend/server/routes/auth/` (`sign-in`,
 `callback`), токены — в памяти сервера Nuxt, браузеру — cookie `auth.session`; страница знает только
 `useAccount().value.signedIn`, а клиент API на сервере сам добавляет токен (`plugins/api.ts`).
+В браузере общие ленты и комментарии гость читает у API напрямую, а вошедший — через маршруты `/bff/reader/…` с токеном
+(`useReaderApi`, ADR-0223), поэтому его исключения действуют на каждой странице.
 
 Реальное время ([ADR-0019](adr/0019-realtime-channel.md)): один хаб SignalR `/hubs/realtime` в API
 (`Platform.Realtime`), только для вошедших. Событие адресовано теме: `account:<id>` (соединение входит в неё само) или

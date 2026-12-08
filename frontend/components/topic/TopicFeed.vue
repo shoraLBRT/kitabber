@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The posts of a topic (E11-01, ADR-0082): GET /api/v1/feeds/blogs/{id}, newest first, the first page on the server
-// and the next ones as the reader scrolls (useFeed, ADR-0051). The feed is public, so the browser asks the API
-// directly. An empty topic offers «Написать в тему»: the editor opens with this topic chosen. On a phone the feed is
+// and the next ones as the reader scrolls (useFeed, ADR-0051). Every read is made as the reader (useReaderApi,
+// ADR-0223). An empty topic offers «Написать в тему»: the editor opens with this topic chosen. On a phone the feed is
 // read again by pulling it down (E08-14, ADR-0111).
 import FeedView from '../feed/FeedView.vue'
 import PullToRefresh from '../feed/PullToRefresh.vue'
@@ -10,11 +10,11 @@ import { t } from '../../i18n'
 
 const props = defineProps<{ topicId: string }>()
 
-const { $api } = useNuxtApp()
+const api = useReaderApi()
 
 const { state, loadingMore, moreFailed, loadMore, retry } = await useFeed(
   `topic:${props.topicId}`,
-  (cursor) => loadBlogFeed($api, props.topicId, cursor),
+  (cursor) => loadBlogFeed(api(), props.topicId, cursor),
 )
 </script>
 

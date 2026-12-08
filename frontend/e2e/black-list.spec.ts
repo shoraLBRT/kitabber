@@ -4,8 +4,8 @@ import type { Locator, Page } from '@playwright/test'
 // The black list (E11-06) in both profiles, against the fake API (e2e/fake-api.mjs), which keeps the list per client
 // address with Борис blocked, and in which Борис blocked the person back. «Приватность и блокировки» lists and
 // unblocks; «Заблокировать» on Борис's blog, in the «…» menu of his post and of his comment asks first and blocks; the
-// comment form under his post says he blocked the person. That a blocked account's posts leave the feeds, its comments
-// come folded and it may not reply is tested by the backend (SharedFeedExclusionsApiTests, CommentBlockApiTests).
+// comment form under his post says he blocked the person. The posts leaving the feeds are in
+// reader-exclusions.spec.ts; the rules are the backend's (SharedFeedExclusionsApiTests, CommentBlockApiTests).
 const borisPost = '/books/0195f3a0-0000-7000-8000-0000000000c3-knigi-oseni'
 const annasPost = '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-privet-mir'
 
@@ -132,6 +132,17 @@ test.describe('кнопки «Заблокировать»', () => {
       'Комментарий скрыт: вы заблокировали автора.',
     )
     await expectNoHorizontalScroll(page)
+
+    // Read again, the tree and the branch's own screen come with the author folded (ADR-0223).
+    const id = await foreign.getAttribute('data-comment-id')
+    for (const path of [annasPost, `${annasPost}/comments/${id}`]) {
+      await page.goto(path)
+      await expect(foreign.locator(':scope > [data-testid="comment-folded"]')).toContainText(
+        'Комментарий скрыт: вы заблокировали автора.',
+      )
+      await expect(comments).not.toContainText('Вторая ветка')
+      await expect(comments).toContainText('Ответ во второй ветке')
+    }
   })
 
   test('форма комментария под постом того, кто заблокировал, говорит об этом', async ({ page }) => {

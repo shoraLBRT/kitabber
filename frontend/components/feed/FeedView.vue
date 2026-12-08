@@ -3,7 +3,8 @@
 // «Показать новые» is the page's (NewPostsBanner, useNewPosts, E08-08, ADR-0108): the feed itself never moves.
 // States: loading, empty, a failure with «Повторить», and the posts. The next page loads by itself when the end of the
 // list comes near (E08-03, ADR-0051); a failure of a later page keeps the posts shown and offers «Повторить» instead
-// of trying again on its own. Without IntersectionObserver «Показать ещё» asks for the next page.
+// of trying again on its own. Pages the reader's exclusions left empty are not the end: the next one is read (ADR-0223).
+// Without IntersectionObserver «Показать ещё» asks for the next page.
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import FeedCard from './FeedCard.vue'
@@ -56,6 +57,7 @@ watch(sentinel, (element, previous) => {
 onBeforeUnmount(() => observer?.disconnect())
 
 const items = computed(() => (props.state.status === 'found' ? props.state.posts : []))
+const hasMore = computed(() => props.state.status === 'found' && props.state.hasMore)
 
 // The bookmarks of the cards (E10-07, ADR-0113), in the store app.vue provides: read in the browser for a signed-in
 // person, each new page's posts at once.
@@ -90,18 +92,18 @@ onMounted(() => {
       </template>
     </UiState>
 
-    <UiState v-else-if="items.length === 0" data-testid="feed-empty">
+    <UiState v-else-if="items.length === 0 && !hasMore" data-testid="feed-empty">
       {{ emptyText ?? t('feed.empty') }}
       <template v-if="$slots['empty-actions']" #actions><slot name="empty-actions" /></template>
     </UiState>
 
     <template v-else>
-      <ol class="feed__list" data-testid="feed-list">
+      <ol v-if="items.length > 0" class="feed__list" data-testid="feed-list">
         <li v-for="item in items" :key="item.post.id" class="feed__item" data-testid="feed-item">
           <FeedCard :item="item" :bookmarks="bookmarks" />
         </li>
       </ol>
-      <div v-if="state.status === 'found' && state.hasMore" class="feed__more">
+      <div v-if="hasMore" class="feed__more">
         <template v-if="moreFailed">
           <p class="feed__muted" role="alert">{{ t('feed.moreFailed') }}</p>
           <UiButton variant="secondary" :busy="loadingMore" data-testid="feed-more" @click="$emit('more')">
