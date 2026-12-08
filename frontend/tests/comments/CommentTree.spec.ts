@@ -178,4 +178,14 @@ describe('CommentTree on a phone', () => {
     )
     expect(view.find('[data-testid="comment-tree"]').exists()).toBe(false)
   })
+
+  // #563, ADR-0191: asking again changes nothing, so there is no «Повторить», and no form.
+  it('says the law keeps the comments back, with nothing to repeat or write', () => {
+    const view = onPhone({ status: 'blocked' }, false)
+    expect(view.get('[data-testid="comments-blocked"]').text()).toBe(
+      'Комментарии недоступны: доступ к материалу ограничен по требованию закона.',
+    )
+    expect(view.find('[data-testid="comments-error"]').exists()).toBe(false)
+    expect(view.find('[data-testid="comment-form"]').exists()).toBe(false)
+  })
 })

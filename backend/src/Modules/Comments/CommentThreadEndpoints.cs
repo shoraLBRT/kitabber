@@ -30,6 +30,7 @@ public sealed class CommentThreadEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("DeleteCommentThread")
             .WithSummary("Deletes a comment under the post's author's post together with every reply under it");
     }
@@ -49,9 +50,14 @@ public sealed class CommentThreadEndpoints : IApiEndpoints
         }
 
         var comment = await CommentTree.InPlace(db).SingleOrDefaultAsync(c => c.Id == id, ct);
-        if (comment is null || await posts.FindPublishedAsync(comment.PostId, ct) is not { } post)
+        if (comment is null)
         {
             return ApiProblems.NotFound(CommentEndpoints.CommentNotFoundCode);
+        }
+
+        if (await posts.FindPublishedAsync(comment.PostId, ct) is not { } post)
+        {
+            return await CommentEndpoints.PostMissingAsync(posts, comment.PostId, CommentEndpoints.CommentNotFoundCode, ct);
         }
 
         if (post.AuthorAccountId != account)

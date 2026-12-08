@@ -12,6 +12,13 @@ public sealed record FeedExclusions(
     IReadOnlyCollection<Guid> Blogs,
     IReadOnlyCollection<Guid> Authors)
 {
+    /// <summary>
+    /// The posts among <see cref="Posts"/> that no one may read at all, blocked on a request of an authority (ADR-0191):
+    /// their cards embedded in other posts are hidden too (#563), while a post only kept out of the feeds stays shown in
+    /// a card, as it is by its link.
+    /// </summary>
+    public IReadOnlyCollection<Guid> Unavailable { get; init; } = [];
+
     /// <summary>Nothing is kept out.</summary>
     public static FeedExclusions None { get; } = new([], [], []);
 
@@ -20,7 +27,10 @@ public sealed record FeedExclusions(
         new(
             [.. Posts.Union(other.Posts)],
             [.. Blogs.Union(other.Blogs)],
-            [.. Authors.Union(other.Authors)]);
+            [.. Authors.Union(other.Authors)])
+        {
+            Unavailable = [.. Unavailable.Union(other.Unavailable)],
+        };
 }
 
 /// <summary>

@@ -170,7 +170,7 @@ describe('reads', () => {
     })
     expect(
       await loadComments(
-        client(async () => ({})),
+        client(async () => ({ response: { status: 503 } }) as { data?: unknown }),
         'p1',
         6,
       ),
@@ -182,6 +182,12 @@ describe('reads', () => {
     const answering = (status: number) => client(async () => ({ response: { status } }) as { data?: unknown })
     expect(await loadBranch(answering(404), '1', 3)).toEqual({ status: 'not-found' })
     expect(await loadBranch(answering(503), '1', 3)).toEqual({ status: 'error' })
+  })
+
+  it('tells the comments of a post blocked by law from a failed read (#563)', async () => {
+    const blocked = client(async () => ({ response: { status: 451 } }) as { data?: unknown })
+    expect(await loadComments(blocked, 'p1', 6)).toEqual({ status: 'blocked' })
+    expect(await loadBranch(blocked, '1', 3)).toEqual({ status: 'blocked' })
   })
 
   it('reads the authors a few at a time and leaves out the ones that fail', async () => {

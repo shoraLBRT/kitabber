@@ -7,6 +7,7 @@ using Platform.Http;
 using Platform.Http.Problems;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 
 namespace Platform.Modules.Posts;
 
@@ -49,6 +50,7 @@ public sealed class PinEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         PostsDbContext db,
         IBlogDirectory blogs,
+        ILegalBlocks legalBlocks,
         IMediaLibrary media,
         FeedPageCache feed,
         TimeProvider time,
@@ -89,7 +91,7 @@ public sealed class PinEndpoints : IApiEndpoints
             await feed.InvalidateAsync(ct);
         }
 
-        return TypedResults.Ok(await PostEndpoints.ViewAsync(post, db, media, blogs, ct));
+        return TypedResults.Ok(await PostEndpoints.ViewAsync(post, db, media, blogs, legalBlocks, ct));
     }
 
     private static async Task<IResult> UnpinAsync(
@@ -98,6 +100,7 @@ public sealed class PinEndpoints : IApiEndpoints
         PostsDbContext db,
         IMediaLibrary media,
         IBlogDirectory blogs,
+        ILegalBlocks legalBlocks,
         FeedPageCache feed,
         CancellationToken ct)
     {
@@ -130,6 +133,6 @@ public sealed class PinEndpoints : IApiEndpoints
             await feed.InvalidateAsync(ct);
         }
 
-        return TypedResults.Ok(await PostEndpoints.ViewAsync(post, db, media, blogs, ct));
+        return TypedResults.Ok(await PostEndpoints.ViewAsync(post, db, media, blogs, legalBlocks, ct));
     }
 }

@@ -22,4 +22,29 @@ test.describe('скрытие по требованию закона', () => {
     )
     await guest.close()
   })
+
+  // #563: the post was blocked while its page was open, so only its comments answer 451.
+  test('комментарии заблокированного поста — сообщение без «Повторить» и без формы', async ({
+    browser,
+    baseURL,
+  }) => {
+    const guest = await browser.newPage()
+    await guest.route(/\/api\/v1\/posts\/[^/]+\/comments\?/, (route) =>
+      route.fulfill({
+        status: 451,
+        contentType: 'application/problem+json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ status: 451, code: 'posts.legal_block', authority: 'Роскомнадзор' }),
+      }),
+    )
+    await guest.goto(new URL('/u/anna/0195f3a0-0000-7000-8000-0000000000cb', baseURL).href)
+    const note = guest.getByTestId('comments-blocked')
+    await note.scrollIntoViewIfNeeded()
+    await expect(note).toHaveText(
+      'Комментарии недоступны: доступ к материалу ограничен по требованию закона.',
+    )
+    await expect(guest.getByTestId('comments-error')).toHaveCount(0)
+    await expect(guest.getByTestId('comment-form')).toHaveCount(0)
+    await guest.close()
+  })
 })

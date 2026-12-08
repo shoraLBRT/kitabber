@@ -223,7 +223,7 @@ public sealed class PostEndpoints : IApiEndpoints
     public const string PostUnpublishedCode = "posts.post_unpublished";
 
     /// <summary>The post is blocked on a request of an authority (E15-07, ADR-0191): 451 with who asked.</summary>
-    public const string LegalBlockCode = "posts.legal_block";
+    public const string LegalBlockCode = PostLegalBlock.Code;
 
     /// <summary>Only a published post is taken off (E07-08, ADR-0155).</summary>
     public const string NotPublishedCode = "posts.not_published";
@@ -308,6 +308,7 @@ public sealed class PostEndpoints : IApiEndpoints
         ILinkCards cards,
         IPostPolls polls,
         IMediaLibrary media,
+        ILegalBlocks legalBlocks,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -334,7 +335,7 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         // A reply names a published post; a repost stands for its original (ADR-0163).
-        var original = input.ReplyToPostId is { } replyTo ? await PostReplies.TargetAsync(replyTo, db, ct) : null;
+        var original = input.ReplyToPostId is { } replyTo ? await PostReplies.TargetAsync(replyTo, db, legalBlocks, ct) : null;
         if (input.ReplyToPostId is not null && original is null)
         {
             return ApiProblems.Validation(
@@ -368,7 +369,7 @@ public sealed class PostEndpoints : IApiEndpoints
 
         db.Posts.Add(post);
         await db.SaveChangesAsync(ct);
-        return TypedResults.Created($"/api/v1/posts/{post.Id}", await ViewAsync(post, db, media, blogs, ct));
+        return TypedResults.Created($"/api/v1/posts/{post.Id}", await ViewAsync(post, db, media, blogs, legalBlocks, ct));
     }
 
     private static async Task<IResult> GetAsync(
@@ -396,18 +397,10 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         // Blocked on a request of an authority (ADR-0191): unavailable to everyone, the author too, with who asked.
-        if (await legalBlocks.FindAsync(post.Id, ct) is { } block)
+        // So is a repost of it: it carries the original.
+        if (await LegallyBlocked.ProblemAsync(legalBlocks, post.Id, post.RepostOfPostId, ct) is { } blocked)
         {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status451UnavailableForLegalReasons,
-                title: "Unavailable For Legal Reasons",
-                detail: "Доступ к материалу ограничен по требованию закона.",
-                extensions: new Dictionary<string, object?>
-                {
-                    [ApiProblems.CodeKey] = LegalBlockCode,
-                    ["authority"] = block.Authority,
-                    ["since"] = block.Since,
-                });
+            return blocked;
         }
 
         // The first posts of a new account wait for a moderator seen by their author alone (ADR-0188).
@@ -423,7 +416,7 @@ public sealed class PostEndpoints : IApiEndpoints
             return ApiProblems.Forbidden(SignInRequiredCode, "Автор показывает посты только вошедшим.");
         }
 
-        var view = await ForAuthorAsync(await ViewAsync(post, db, media, blogs, ct), AccountOf(user), held, ct);
+        var view = await ForAuthorAsync(await ViewAsync(post, db, media, blogs, legalBlocks, ct), AccountOf(user), held, ct);
         if (view.EmbeddedPosts is { Count: > 0 })
         {
             // The cards of the embedded posts follow the reader's rules, as the feeds do (ADR-0160).
@@ -448,6 +441,7 @@ public sealed class PostEndpoints : IApiEndpoints
         FeedPageCache feed,
         ISpamCheck spam,
         IHeldContent held,
+        ILegalBlocks legalBlocks,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -469,7 +463,7 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         return await SaveEditAsync(
-            post, input, account, new EditServices(db, outbox, blogs, validator, cards, polls, media, feed, spam, held, time), null, ct);
+            post, input, account, new EditServices(db, outbox, blogs, validator, cards, polls, media, feed, spam, held, legalBlocks, time), null, ct);
     }
 
     /// <summary>What saving an edit of a post needs (ADR-0029, ADR-0156).</summary>
@@ -484,6 +478,7 @@ public sealed class PostEndpoints : IApiEndpoints
         FeedPageCache Feed,
         ISpamCheck Spam,
         IHeldContent Held,
+        ILegalBlocks LegalBlocks,
         TimeProvider Time);
 
     /// <summary>
@@ -494,7 +489,7 @@ public sealed class PostEndpoints : IApiEndpoints
     internal static async Task<IResult> SaveEditAsync(
         Post post, PostInput input, Guid account, EditServices services, int? restoredFrom, CancellationToken ct)
     {
-        var (db, outbox, blogs, validator, cards, polls, media, feed, spam, held, time) = services;
+        var (db, outbox, blogs, validator, cards, polls, media, feed, spam, held, legalBlocks, time) = services;
 
         // The post changed since the editor read it, e.g. in another tab (ADR-0131): nothing is overwritten.
         if (input.ExpectedRevision is { } expected && expected != post.Revision)
@@ -595,7 +590,7 @@ public sealed class PostEndpoints : IApiEndpoints
             await feed.InvalidateAsync(ct);
         }
 
-        return TypedResults.Ok(await ForAuthorAsync(await ViewAsync(post, db, media, blogs, ct), account, held, ct));
+        return TypedResults.Ok(await ForAuthorAsync(await ViewAsync(post, db, media, blogs, legalBlocks, ct), account, held, ct));
     }
 
     private static async Task<IResult> PublishAsync(
@@ -609,6 +604,7 @@ public sealed class PostEndpoints : IApiEndpoints
         FeedPageCache feed,
         ISpamCheck spam,
         IHeldContent held,
+        ILegalBlocks legalBlocks,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -625,7 +621,7 @@ public sealed class PostEndpoints : IApiEndpoints
 
         if (post!.Status == PostStatus.Published)
         {
-            return TypedResults.Ok(await ForAuthorAsync(await ViewAsync(post, db, media, blogs, ct), account, held, ct));
+            return TypedResults.Ok(await ForAuthorAsync(await ViewAsync(post, db, media, blogs, legalBlocks, ct), account, held, ct));
         }
 
         if (post.IsHeldByModeration)
@@ -689,7 +685,7 @@ public sealed class PostEndpoints : IApiEndpoints
 
         await db.SaveChangesAsync(ct);
         await feed.InvalidateAsync(ct);
-        return TypedResults.Ok(await ForAuthorAsync(await ViewAsync(post, db, media, blogs, ct), account, held, ct));
+        return TypedResults.Ok(await ForAuthorAsync(await ViewAsync(post, db, media, blogs, legalBlocks, ct), account, held, ct));
     }
 
     // E07-08, ADR-0155: the author takes the published post off. It is a draft again, in «Черновики», with its address
@@ -701,6 +697,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IModuleOutbox<PostsDbContext> outbox,
         IMediaLibrary media,
         IBlogDirectory blogs,
+        ILegalBlocks legalBlocks,
         FeedPageCache feed,
         TimeProvider time,
         CancellationToken ct)
@@ -725,7 +722,7 @@ public sealed class PostEndpoints : IApiEndpoints
         if (post.Status != PostStatus.Published)
         {
             return post.IsUnpublished
-                ? TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct))
+                ? TypedResults.Ok(await ViewAsync(post, db, media, blogs, legalBlocks, ct))
                 : ApiProblems.Conflict(NotPublishedCode, "Only a published post is taken off.");
         }
 
@@ -734,7 +731,7 @@ public sealed class PostEndpoints : IApiEndpoints
         await outbox.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
         await db.SaveChangesAsync(ct);
         await feed.InvalidateAsync(ct);
-        return TypedResults.Ok(await ViewAsync(post, db, media, blogs, ct));
+        return TypedResults.Ok(await ViewAsync(post, db, media, blogs, legalBlocks, ct));
     }
 
     private static async Task<IResult> DeleteAsync(
@@ -893,8 +890,13 @@ public sealed class PostEndpoints : IApiEndpoints
             : null;
 
     internal static async Task<PostView> ViewAsync(
-        Post post, PostsDbContext db, IMediaLibrary media, IBlogDirectory blogs, CancellationToken ct) =>
-        (await ViewsAsync([post], db, media, blogs, ct))[0];
+        Post post,
+        PostsDbContext db,
+        IMediaLibrary media,
+        IBlogDirectory blogs,
+        ILegalBlocks legalBlocks,
+        CancellationToken ct) =>
+        (await PostEmbeds.WithoutBlockedAsync(await ViewsAsync([post], db, media, blogs, ct), legalBlocks, ct))[0];
 
     /// <summary>
     /// <paramref name="view"/> with the mark «На проверке» (E15-23a, ADR-0183) when <paramref name="reader"/> wrote the

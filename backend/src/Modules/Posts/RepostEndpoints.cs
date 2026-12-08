@@ -10,6 +10,7 @@ using Platform.Http.Problems;
 using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Posts;
@@ -50,6 +51,7 @@ public sealed class RepostEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("RepostPost")
             .WithSummary("Reposts someone else's published post into the signed-in person's blog, with a text or without");
@@ -58,6 +60,7 @@ public sealed class RepostEndpoints : IApiEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetPostReposts")
             .WithSummary("The reposts of a published post, newest first, page by page with a cursor");
     }
@@ -70,6 +73,7 @@ public sealed class RepostEndpoints : IApiEndpoints
         IModuleOutbox<PostsDbContext> outbox,
         IBlogDirectory blogs,
         IMediaLibrary media,
+        ILegalBlocks legalBlocks,
         FeedPageCache feed,
         TimeProvider time,
         CancellationToken ct)
@@ -100,7 +104,12 @@ public sealed class RepostEndpoints : IApiEndpoints
                 });
         }
 
-        if (await db.Posts.AnyAsync(p => p.AuthorAccountId == account && p.RepostOfPostId == original!.Id, ct))
+        if (await LegallyBlocked.ProblemAsync(legalBlocks, original!.Id, null, ct) is { } unavailable)
+        {
+            return unavailable;
+        }
+
+        if (await db.Posts.AnyAsync(p => p.AuthorAccountId == account && p.RepostOfPostId == original.Id, ct))
         {
             return AlreadyReposted();
         }
@@ -126,7 +135,7 @@ public sealed class RepostEndpoints : IApiEndpoints
         }
 
         await feed.InvalidateAsync(ct);
-        return TypedResults.Created($"/api/v1/posts/{repost.Id}", await PostEndpoints.ViewAsync(repost, db, media, blogs, ct));
+        return TypedResults.Created($"/api/v1/posts/{repost.Id}", await PostEndpoints.ViewAsync(repost, db, media, blogs, legalBlocks, ct));
     }
 
     private static async Task<IResult> ListAsync(
@@ -136,6 +145,7 @@ public sealed class RepostEndpoints : IApiEndpoints
         PostsDbContext db,
         IBlogDirectory blogs,
         IEnumerable<IFeedExclusionSource> exclusionSources,
+        ILegalBlocks legalBlocks,
         CancellationToken ct)
     {
         var page = query.ToRequest<FreshFeedCursor>();
@@ -143,6 +153,12 @@ public sealed class RepostEndpoints : IApiEndpoints
                 p => p.Id == id && p.Status == PostStatus.Published && p.RepostOfPostId == null, ct))
         {
             return ApiProblems.NotFound(PostEndpoints.PostNotFoundCode);
+        }
+
+        // The reposts go with the post blocked on a request of an authority (ADR-0191, #563).
+        if (await LegallyBlocked.ProblemAsync(legalBlocks, id, null, ct) is { } unavailable)
+        {
+            return unavailable;
         }
 
         // The reader's black list keeps its people out of the list, as out of the feeds (ADR-0091).

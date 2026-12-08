@@ -153,11 +153,14 @@ public sealed record ContentRejected(
 public sealed record LegalBlockNotice(string Authority, DateTimeOffset Since);
 
 /// <summary>
-/// The posts blocked on a request of an authority (E15-07, ADR-0191): the Posts module answers 451 for them, the feeds
-/// and the search leave them out. The Moderation module implements it over its sanctions.
+/// The posts blocked on a request of an authority (E15-07, ADR-0191): the Posts module answers 451 for them and tells
+/// the other modules they are not there (<c>IPostDirectory</c>), the feeds and the search leave them out. The Moderation module implements it over its sanctions.
 /// </summary>
 public interface ILegalBlocks
 {
     /// <summary>The block that holds on <paramref name="postId"/>; <c>null</c> when none does.</summary>
     Task<LegalBlockNotice?> FindAsync(Guid postId, CancellationToken cancellationToken);
+
+    /// <summary>The posts among <paramref name="postIds"/> a block holds on, read with one query (#563).</summary>
+    Task<IReadOnlySet<Guid>> AmongAsync(IReadOnlyCollection<Guid> postIds, CancellationToken cancellationToken);
 }

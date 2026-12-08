@@ -32,16 +32,36 @@ public sealed record PostSummary(
 public sealed record PostHeadline(Guid Id, Guid BlogId, string? Title, string? Slug);
 
 /// <summary>
+/// A published post blocked on a request of an authority (ADR-0191), as another module answers for it (#563): 451 with
+/// <see cref="Code"/>, who asked and since when, the same as the post itself.
+/// </summary>
+/// <param name="Authority">Who asked, such as a court.</param>
+/// <param name="Since">When the block was put.</param>
+public sealed record PostLegalBlock(string Authority, DateTimeOffset Since)
+{
+    /// <summary>The code of the 451 problem.</summary>
+    public const string Code = "posts.legal_block";
+}
+
+/// <summary>
 /// The posts other modules may ask about (ADR-0048): the Posts module implements it over its own tables, so the caller
-/// never reads the schema <c>posts</c>.
+/// never reads the schema <c>posts</c>. A post blocked on a request of an authority (ADR-0191), and a repost of one, is
+/// not published for any of these reads until the block is lifted (#563).
 /// </summary>
 public interface IPostDirectory
 {
     /// <summary>
-    /// The published post <paramref name="postId"/>, or <c>null</c> when there is none: unknown, a draft or deleted.
+    /// The published post <paramref name="postId"/>, or <c>null</c> when there is none: unknown, a draft, deleted or blocked by law.
     /// A post no one but its author may see is not there for other modules.
     /// </summary>
     Task<PostSummary?> FindPublishedAsync(Guid postId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The block that keeps the published post <paramref name="postId"/> out of <see cref="FindPublishedAsync"/>;
+    /// <c>null</c> when none does: an address that gives the post's content away answers 451 with it instead of 404.
+    /// </summary>
+    Task<PostLegalBlock?> FindLegalBlockAsync(Guid postId, CancellationToken cancellationToken) =>
+        Task.FromResult<PostLegalBlock?>(null);
 
     /// <summary>
     /// The published posts among <paramref name="postIds"/>, by id, read with one query (E08-12); a post that is not

@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Platform.Http;
 using Platform.Http.Problems;
 using Platform.Modules.Blogs.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Preferences.Contracts;
 using Platform.Modules.Reactions.Contracts;
@@ -44,6 +45,7 @@ public sealed class PopularCommentEndpoints : IApiEndpoints
         TimeProvider time,
         ClaimsPrincipal user,
         IBlockList blocks,
+        ILegalBlocks legalBlocks,
         CancellationToken ct)
     {
         if (limit is < 1 or > PopularComments.MaxLimit)
@@ -55,11 +57,14 @@ public sealed class PopularCommentEndpoints : IApiEndpoints
         }
 
         var stock = await cache.GetOrReadAsync(token => ReadAsync(db, posts, ratings, blogs, time, token), ct);
+        // A post blocked on a request of an authority since the choice was cached takes its comments with it (#563).
+        var unavailable = await legalBlocks.AmongAsync([.. stock.Select(c => c.PostId).Distinct()], ct);
         var blocked = CommentEndpoints.AccountOf(user) is { } reader
             ? await blocks.BlockedByAsync(reader, ct)
             : new HashSet<Guid>();
         return TypedResults.Ok(new PopularCommentsView(
-            PopularComments.ForReader(stock, blocked, time.GetUtcNow(), limit ?? PopularComments.DefaultLimit)));
+            PopularComments.ForReader(
+                [.. stock.Where(c => !unavailable.Contains(c.PostId))], blocked, time.GetUtcNow(), limit ?? PopularComments.DefaultLimit)));
     }
 
     // Four queries: the native comments of the day without their texts, the posts among theirs that are published, the

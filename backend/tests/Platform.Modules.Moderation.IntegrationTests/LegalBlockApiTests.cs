@@ -18,7 +18,8 @@ namespace Platform.Modules.Moderation.IntegrationTests;
 /// <summary>
 /// E15-07 (FR-MOD, ADR-0191) on a real database: an admin blocks a post on a request of an authority with its ground;
 /// the post answers 451 with a placeholder that names who asked to everyone, its author too, and leaves the feeds and
-/// the search; the ground is written to the journal and told to the author; lifting brings the post back; the right is
+/// the search; the ground is written to the journal and told to the author; lifting brings the post back; its
+/// comments, its cards embedded in other posts, its reposts and its bookmarks go with it and come back (#563); the right is
 /// an admin's, and a ground without who asked or the document is refused.
 /// </summary>
 public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<ModerationApi>, IAsyncLifetime
@@ -26,11 +27,19 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
     private const string _authority = "Роскомнадзор";
     private const string _document = "Требование № 123-45 от 01.12.2026";
 
+    private const string _title = "Материал о птицах";
+    private const string _commentText = "Комментарий о воронах";
+
     private HttpClient _client = null!;
     private Guid _author;
     private Guid _moderator;
     private Guid _admin;
     private Guid _user;
+
+    private static readonly JsonSerializerOptions _readable = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -42,7 +51,8 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
         _moderator = await SaveConfirmedAccountAsync(2, "legal-moderator@example.com");
         _admin = await SaveConfirmedAccountAsync(3, "legal-admin@example.com");
         _user = await SaveConfirmedAccountAsync(4, "legal-user@example.com");
-        await api.SaveAsync<BlogsDbContext>(Subsite.CreatePersonal(_author, api.Time.GetUtcNow()));
+        await api.SaveAsync<BlogsDbContext>(
+            Subsite.CreatePersonal(_author, api.Time.GetUtcNow()), Subsite.CreatePersonal(_user, api.Time.GetUtcNow()));
         await GrantAsync(_moderator, Roles.Moderator);
         await GrantAsync(_admin, Roles.Admin);
     }
@@ -110,6 +120,202 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
         {
             Assert.Empty((await list.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray());
         }
+    }
+
+    // #563: the comments answer as the post does, at every address that names the post or a comment.
+    [Fact]
+    public async Task TheCommentsOfABlockedPostAnswer451ToEveryoneUntilLifted()
+    {
+        var id = await PublishedAsync();
+        var comment = await CommentedAsync(id, _user, _commentText);
+        var paths = new[]
+        {
+            $"/api/v1/posts/{id}/comments", $"/api/v1/comments/{comment}/branch", $"/api/v1/comments/{comment}/place",
+        };
+        var own = new[] { $"/api/v1/posts/{id}/comments/mine", $"/api/v1/posts/{id}/participants" };
+        (await BlockAsync(id, _admin, _authority, _document)).Dispose();
+
+        foreach (var reader in new Guid?[] { null, _user, _author, _moderator, _admin })
+        {
+            foreach (var path in reader is null ? paths : [.. paths, .. own])
+            {
+                using var read = await SendAsync(HttpMethod.Get, path, reader);
+                await AssertBlockedAsync(read);
+            }
+        }
+
+        using (var visit = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/comments/visit", _user))
+        {
+            await AssertBlockedAsync(visit);
+        }
+
+        using (var written = await SendAsync(
+            HttpMethod.Post, $"/api/v1/posts/{id}/comments", _moderator, $$"""{"text": "Ответ", "parentId": "{{comment}}"}"""))
+        {
+            await AssertBlockedAsync(written);
+        }
+
+        using (var edited = await SendAsync(HttpMethod.Patch, $"/api/v1/comments/{comment}", _user, """{"text": "Иначе"}"""))
+        {
+            await AssertBlockedAsync(edited);
+        }
+
+        (await SendAsync(HttpMethod.Delete, BlockPath(id), _admin)).Dispose();
+        foreach (var path in paths.Concat(own))
+        {
+            using var read = await SendAsync(HttpMethod.Get, path, _author);
+            Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        }
+
+        Assert.Contains(_commentText, await TextAsync(paths[0], null), StringComparison.Ordinal);
+    }
+
+    // A draft is not there for its readers, blocked or not: the comments answer 404, as the post does.
+    [Fact]
+    public async Task TheCommentsOfABlockedPostTakenOffAreNotFound()
+    {
+        var id = await PublishedAsync();
+        (await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/unpublish", _author)).Dispose();
+        (await BlockAsync(id, _admin, _authority, _document)).Dispose();
+
+        using var read = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{id}/comments", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+    }
+
+    // #563: the lists that show a comment with the title of its post, one of them from a cache filled before the block.
+    [Fact]
+    public async Task TheListsOfCommentsLeaveOutThoseOfABlockedPostUntilLifted()
+    {
+        var id = await PublishedAsync();
+        var comment = await CommentedAsync(id, _user, _commentText);
+        await OkAsync(HttpMethod.Put, $"/api/v1/comments/{comment}/reaction", _moderator, """{"kind": "heart"}""");
+        await OkAsync(HttpMethod.Put, $"/api/v1/comments/{comment}/bookmark", _moderator);
+        var blog = (await JsonAsync($"/api/v1/profiles/by-account/{_user}", null)).GetProperty("id").GetGuid();
+        var lists = new (string Path, Guid? Reader)[]
+        {
+            ("/api/v1/comments/popular", null), ($"/api/v1/comments/blogs/{blog}", null),
+            ("/api/v1/comments/bookmarks", _moderator),
+        };
+        foreach (var (path, reader) in lists)
+        {
+            Assert.Contains(_commentText, await TextAsync(path, reader), StringComparison.Ordinal);
+        }
+
+        (await BlockAsync(id, _admin, _authority, _document)).Dispose();
+
+        foreach (var (path, reader) in lists)
+        {
+            var text = await TextAsync(path, reader);
+            Assert.DoesNotContain(_commentText, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(_title, text, StringComparison.Ordinal);
+        }
+
+        (await SendAsync(HttpMethod.Delete, BlockPath(id), _admin)).Dispose();
+        foreach (var (path, reader) in lists)
+        {
+            Assert.Contains(_commentText, await TextAsync(path, reader), StringComparison.Ordinal);
+        }
+    }
+
+    // #563, ADR-0160: the card in someone else's post, on its page, in a feed cached before the block, in a draft and in
+    // the bookmarks; a post only kept out of the feeds keeps its card, as it keeps its address.
+    [Fact]
+    public async Task TheEmbeddedCardOfABlockedPostIsHiddenUntilLifted()
+    {
+        var id = await PublishedAsync();
+        var excluded = await PublishedAsync();
+        await OkAsync(
+            HttpMethod.Post, $"/api/v1/moderation/posts/{excluded}/sanctions/feed_exclusion", _moderator,
+            """{"reason": "spam"}""");
+        var host = await PublishedAsync(_user, "Хост", EmbedBody(id, excluded));
+        await OkAsync(HttpMethod.Put, $"/api/v1/posts/{host}/bookmark", _moderator);
+        await AssertCardsAsync("shown");
+
+        (await BlockAsync(id, _admin, _authority, _document)).Dispose();
+        await AssertCardsAsync("hidden");
+
+        (await SendAsync(HttpMethod.Delete, BlockPath(id), _admin)).Dispose();
+        await AssertCardsAsync("shown");
+
+        async Task AssertCardsAsync(string state)
+        {
+            using var draft = await SendAsync(
+                HttpMethod.Post, "/api/v1/posts", _user,
+                $$"""{"blogId": null, "title": "Черновик", "body": {{EmbedBody(id, excluded)}}}""");
+            foreach (var view in new[]
+            {
+                await JsonAsync($"/api/v1/posts/{host}", null),
+                await JsonAsync($"/api/v1/posts/{host}", _user),
+                (await JsonAsync("/api/v1/feeds/fresh?limit=50", null)).GetProperty("items").EnumerateArray()
+                    .Select(i => i.GetProperty("post")).Single(p => p.GetProperty("id").GetGuid() == host),
+                (await JsonAsync("/api/v1/feeds/bookmarks", _moderator)).GetProperty("items")[0]
+                    .GetProperty("card").GetProperty("post"),
+                await draft.Content.ReadFromJsonAsync<JsonElement>(Ct),
+            })
+            {
+                var cards = view.GetProperty("embeddedPosts");
+                var card = cards.GetProperty(id.ToString());
+                Assert.Equal(state, card.GetProperty("state").GetString());
+                Assert.Equal(state == "shown" ? _title : null, card.GetProperty("title").GetString());
+                Assert.Equal(state == "shown" ? "Текст." : "", card.GetProperty("excerpt").GetString());
+                Assert.Equal("shown", cards.GetProperty(excluded.ToString()).GetProperty("state").GetString());
+            }
+        }
+    }
+
+    // #563: what carries the post or stands for it — its reposts, its bookmark, the reader's list of hidden posts — and
+    // what is written to it.
+    [Fact]
+    public async Task TheRepostsTheBookmarkAndTheReactionsOfABlockedPostGoUntilLifted()
+    {
+        var id = await PublishedAsync();
+        Guid repost;
+        using (var reposted = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/reposts", _user, """{"text": "Смотрите"}"""))
+        {
+            Assert.Equal(HttpStatusCode.Created, reposted.StatusCode);
+            repost = (await reposted.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        }
+
+        await OkAsync(HttpMethod.Put, $"/api/v1/posts/{id}/bookmark", _user);
+        await OkAsync(HttpMethod.Put, $"/api/v1/preferences/me/hidden/posts/{id}", _moderator);
+        (await BlockAsync(id, _admin, _authority, _document)).Dispose();
+
+        foreach (var path in new[] { $"/api/v1/posts/{repost}", $"/api/v1/posts/{id}/reposts", $"/api/v1/posts/{repost}/comments" })
+        {
+            using var read = await SendAsync(HttpMethod.Get, path, null);
+            await AssertBlockedAsync(read);
+        }
+
+        using (var again = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/reposts", _moderator, "{}"))
+        {
+            await AssertBlockedAsync(again);
+        }
+
+        using (var reply = await SendAsync(
+            HttpMethod.Post, "/api/v1/posts", _user,
+            $$"""{"blogId": null, "title": "Ответ", "body": {{PostFactory.Body("Ответ.")}}, "replyToPostId": "{{id}}"}"""))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, reply.StatusCode);
+        }
+
+        using (var reaction = await SendAsync(HttpMethod.Put, $"/api/v1/posts/{id}/reaction", _user, """{"kind": "heart"}"""))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, reaction.StatusCode);
+        }
+
+        Assert.Equal(
+            JsonValueKind.Null,
+            Assert.Single((await JsonAsync("/api/v1/feeds/bookmarks", _user)).GetProperty("items").EnumerateArray())
+                .GetProperty("card").ValueKind);
+        Assert.DoesNotContain(_title, await TextAsync("/api/v1/preferences/me/hidden", _moderator), StringComparison.Ordinal);
+
+        (await SendAsync(HttpMethod.Delete, BlockPath(id), _admin)).Dispose();
+        await OkAsync(HttpMethod.Get, $"/api/v1/posts/{repost}", null);
+        await OkAsync(HttpMethod.Get, $"/api/v1/posts/{id}/reposts", null);
+        await OkAsync(HttpMethod.Put, $"/api/v1/posts/{id}/reaction", _user, """{"kind": "heart"}""");
+        Assert.Contains(_title, await TextAsync("/api/v1/feeds/bookmarks", _user), StringComparison.Ordinal);
+        Assert.Contains(_title, await TextAsync("/api/v1/preferences/me/hidden", _moderator), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -210,6 +416,46 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
         }
     }
 
+    private static async Task AssertBlockedAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.UnavailableForLegalReasons, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal((PostEndpoints.LegalBlockCode, _authority), (
+            problem.GetProperty("code").GetString(), problem.GetProperty("authority").GetString()));
+        Assert.DoesNotContain(_commentText, await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    private static string EmbedBody(params Guid[] posts) => JsonSerializer.Serialize(new
+    {
+        version = 1,
+        blocks = posts.Select((post, i) => new { id = $"e{i}", type = "embeddedPost", data = new { post } }),
+    });
+
+    private async Task<Guid> CommentedAsync(Guid post, Guid by, string text)
+    {
+        using var created = await SendAsync(
+            HttpMethod.Post, $"/api/v1/posts/{post}/comments", by, JsonSerializer.Serialize(new { text }));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        return (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+    }
+
+    private async Task OkAsync(HttpMethod method, string path, Guid? by, string? content = null)
+    {
+        using var response = await SendAsync(method, path, by, content);
+        Assert.True(response.IsSuccessStatusCode, $"{method} {path}: {response.StatusCode}");
+    }
+
+    private async Task<JsonElement> JsonAsync(string path, Guid? reader)
+    {
+        using var response = await SendAsync(HttpMethod.Get, path, reader);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+    }
+
+    // The strings of the answer as they read: the JSON itself may escape Cyrillic.
+    private async Task<string> TextAsync(string path, Guid? reader) =>
+        JsonSerializer.Serialize(await JsonAsync(path, reader), _readable);
+
     private static string BlockPath(Guid post) => $"/api/v1/moderation/posts/{post}/legal-block";
 
     private async Task<HttpResponseMessage> BlockAsync(
@@ -245,13 +491,15 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
         return account.Id;
     }
 
-    private async Task<Guid> PublishedAsync()
+    private Task<Guid> PublishedAsync() => PublishedAsync(_author, _title, PostFactory.Body("Текст."));
+
+    private async Task<Guid> PublishedAsync(Guid author, string title, string body)
     {
-        var input = $$"""{"blogId": null, "title": "Пост", "body": {{PostFactory.Body("Текст.")}}}""";
-        using var created = await SendAsync(HttpMethod.Post, "/api/v1/posts", _author, input);
+        var input = $$"""{"blogId": null, "title": "{{title}}", "body": {{body}}}""";
+        using var created = await SendAsync(HttpMethod.Post, "/api/v1/posts", author, input);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
-        using var published = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/publish", _author);
+        using var published = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/publish", author);
         Assert.Equal(HttpStatusCode.OK, published.StatusCode);
         return id;
     }

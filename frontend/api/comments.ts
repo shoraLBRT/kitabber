@@ -16,16 +16,22 @@ export type CommentAttachment = components['schemas']['CommentAttachmentView']
 /** An uploaded file a new comment attaches; a picture with its size. */
 export type CommentAttachmentInput = components['schemas']['CommentAttachmentInput']
 
-export type CommentsLookup = { status: 'found'; tree: CommentTree } | { status: 'error' }
+/**
+ * The comments as they were read. `blocked`: the post is blocked on a request of an authority (#563, ADR-0191), so its
+ * comments answer 451 as the post does, and asking again changes nothing.
+ */
+export type CommentsLookup =
+  { status: 'found'; tree: CommentTree } | { status: 'blocked' } | { status: 'error' }
 
 /**
- * What the comments block shows: the skeleton, a failure with «Повторить», or the comments in the order of the tree
+ * What the comments block shows: the skeleton, a failure with «Повторить», that the law keeps them back, or the comments in the order of the tree
  * with the deepest level a reply may take (`maxDepth`, CommentLimits on the server).
  */
 export type CommentsState =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'not-found' }
+  | { status: 'blocked' }
   | { status: 'found'; comments: Comment[]; maxDepth: number; closed?: CommentsClosed | null }
 
 /**
@@ -71,10 +77,11 @@ export async function loadComments(
   sort: CommentSort = 'popular',
 ): Promise<CommentsLookup> {
   try {
-    const { data } = await client.GET('/api/v1/posts/{postId}/comments', {
+    const { data, response } = await client.GET('/api/v1/posts/{postId}/comments', {
       params: { path: { postId }, query: { levels, sort } },
     })
-    return data ? { status: 'found', tree: data } : { status: 'error' }
+    if (data) return { status: 'found', tree: data }
+    return response.status === 451 ? { status: 'blocked' } : { status: 'error' }
   } catch {
     return { status: 'error' }
   }
@@ -94,6 +101,7 @@ export async function loadBranch(
       params: { path: { id: commentId }, query: { levels } },
     })
     if (data) return { status: 'found', tree: data }
+    if (response.status === 451) return { status: 'blocked' }
     return response.status === 404 ? { status: 'not-found' } : { status: 'error' }
   } catch {
     return { status: 'error' }
@@ -293,6 +301,8 @@ export async function sendComment(
     // The author closed the comments meanwhile (ADR-0150): the server's reason goes under the form.
     if (response.status === 403 && problem?.code === commentClosedCode)
       return { status: 'refused', message: problem.detail ?? t('comments.closedNobody') }
+    // The post was blocked on a request of an authority while the page was open (#563, ADR-0191).
+    if (response.status === 451) return { status: 'refused', message: t('comments.legallyBlocked') }
     return { status: 'error' }
   } catch {
     return { status: 'error' }
@@ -385,6 +395,7 @@ export type CommentEdit =
 const editRefused: Readonly<Record<number, string>> = {
   403: t('comments.editExpired'),
   404: t('comments.alreadyDeleted'),
+  451: t('comments.legallyBlocked'),
 }
 
 /** Changes the text of the person's own comment: PATCH /comments/{id}. */
