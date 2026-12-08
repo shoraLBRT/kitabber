@@ -5,13 +5,15 @@ namespace Platform.Realtime;
 
 /// <summary>
 /// What a realtime event is about, and so who receives it: <c>account:&lt;id&gt;</c> (one person, on every device)
-/// or <c>post:&lt;id&gt;</c> (everyone reading the post). A topic is a SignalR group of that name. A module adds a kind
+/// or <c>post:&lt;id&gt;</c> (everyone reading the post). A topic is a SignalR group of that name, except
+/// <c>presence:&lt;account&gt;</c>, the «онлайн» status, which <see cref="PresenceMonitor"/> sends to each watcher apart. A module adds a kind
 /// of its own by registering an <see cref="IRealtimeTopicPolicy"/> for it.
 /// </summary>
 public readonly record struct RealtimeTopic(string Kind, Guid Id)
 {
     public const string AccountKind = "account";
     public const string PostKind = "post";
+    public const string PresenceKind = "presence";
 
     /// <summary>The group name, for example <c>post:0193...</c>; the id is always in lowercase <c>D</c> form.</summary>
     public string Name => $"{Kind}:{Id:D}";
@@ -19,6 +21,9 @@ public readonly record struct RealtimeTopic(string Kind, Guid Id)
     public static RealtimeTopic Account(Guid accountId) => new(AccountKind, accountId);
 
     public static RealtimeTopic Post(Guid postId) => new(PostKind, postId);
+
+    /// <summary>The status of an account (ADR-0231). It has no group: an event published to it reaches nobody.</summary>
+    public static RealtimeTopic Presence(Guid accountId) => new(PresenceKind, accountId);
 
     /// <summary>Reads <c>kind:uuid</c>; the kind is lowercase Latin letters.</summary>
     public static bool TryParse([NotNullWhen(true)] string? value, out RealtimeTopic topic)
@@ -68,6 +73,18 @@ internal sealed class AccountTopicPolicy : IRealtimeTopicPolicy
 internal sealed class PostTopicPolicy : IRealtimeTopicPolicy
 {
     public string Kind => RealtimeTopic.PostKind;
+
+    public ValueTask<bool> CanSubscribeAsync(ClaimsPrincipal user, RealtimeTopic topic, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(RealtimeAccounts.Of(user) is not null);
+}
+
+/// <summary>
+/// Any signed-in reader may watch: whether they see the status is decided anew for each one sent
+/// (<see cref="IPresenceRules"/>). A refusal here would tell a hidden status from an offline one.
+/// </summary>
+internal sealed class PresenceTopicPolicy : IRealtimeTopicPolicy
+{
+    public string Kind => RealtimeTopic.PresenceKind;
 
     public ValueTask<bool> CanSubscribeAsync(ClaimsPrincipal user, RealtimeTopic topic, CancellationToken cancellationToken) =>
         ValueTask.FromResult(RealtimeAccounts.Of(user) is not null);

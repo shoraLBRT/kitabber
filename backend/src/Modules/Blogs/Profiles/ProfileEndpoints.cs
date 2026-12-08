@@ -126,6 +126,12 @@ public sealed record BlogCommentSettings(string Comments);
 /// </param>
 public sealed record BlogIndexingSettings(bool NoIndex);
 
+/// <summary>«Показывать, когда я онлайн» of the own personal blog (E04-09, FR-PROFILE, ADR-0231).</summary>
+/// <param name="ShowOnline">
+/// Signed-in readers see on the blog's page that its owner is online. Off, nobody does, and the owner sees nobody's status.
+/// </param>
+public sealed record BlogPresenceSettings(bool ShowOnline);
+
 /// <summary>A new nickname of the own personal blog (E04-05, ADR-0090).</summary>
 /// <param name="Nickname">
 /// 3 to 32 Latin letters, digits and <c>_</c>, starting with a letter; with or without <c>@</c>, any case.
@@ -293,6 +299,19 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("UpdateOwnBlogIndexing")
             .WithSummary("Closes the signed-in account's personal blog and its posts to search engines or opens them (ADR-0228)");
+        profiles.MapGet("/me/presence", GetOwnPresenceAsync)
+            .RequireAuthorization()
+            .Produces<BlogPresenceSettings>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("GetOwnPresenceSettings")
+            .WithSummary("Whether the signed-in account shows others when it is online");
+        profiles.MapPut("/me/presence", UpdateOwnPresenceAsync)
+            .AllowedWhileRestricted("Whether others see one online is the account's own setting.")
+            .RequireAuthorization()
+            .Produces<BlogPresenceSettings>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("UpdateOwnPresenceSettings")
+            .WithSummary("Shows or hides the signed-in account's online status; hiding it hides the others' too (ADR-0231)");
         profiles.MapGet("/{id:guid}", GetByIdAsync)
             .Produces<Profile>()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -378,6 +397,30 @@ public sealed class ProfileEndpoints : IApiEndpoints
         blog.SetNoIndex(input.NoIndex);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(new BlogIndexingSettings(blog.NoIndex));
+    }
+
+    private static async Task<IResult> GetOwnPresenceAsync(ClaimsPrincipal user, PersonalBlogs blogs, CancellationToken ct) =>
+        AccountOf(user) is { } accountId
+            ? TypedResults.Ok(new BlogPresenceSettings((await blogs.EnsureAsync(accountId, ct)).ShowOnline))
+            : TypedResults.Unauthorized();
+
+    // Open pages follow within PresenceMonitor.Interval: the channel asks PresenceRules again on every look.
+    private static async Task<IResult> UpdateOwnPresenceAsync(
+        BlogPresenceSettings input,
+        ClaimsPrincipal user,
+        PersonalBlogs blogs,
+        BlogsDbContext db,
+        CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } accountId)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var blog = await blogs.EnsureAsync(accountId, ct);
+        blog.SetShowOnline(input.ShowOnline);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(new BlogPresenceSettings(blog.ShowOnline));
     }
 
     /// <summary>The names of <see cref="BlogCommentPolicy"/> in the API, as a post names its own (ADR-0150, ADR-0166).</summary>

@@ -1398,6 +1398,12 @@ function handleMessages(connection, body) {
       enqueue(connection, {})
     } else if (message.type === 1) {
       if (message.target === 'Subscribe') connection.topics.add(message.arguments[0])
+      if (message.target === 'Subscribe' && message.arguments[0].startsWith('presence:'))
+        enqueue(connection, {
+          type: 1,
+          target: 'Receive',
+          arguments: [{ topic: message.arguments[0], type: 'presence.changed', data: { online: false } }],
+        })
       if (message.target === 'Unsubscribe') connection.topics.delete(message.arguments[0])
       if (message.invocationId)
         enqueue(connection, { type: 3, invocationId: message.invocationId, result: null })
@@ -4459,6 +4465,17 @@ async function blogIndexingRoute(request, response) {
   return send(response, 200, { noIndex: blogClosed(request) })
 }
 
+// «Показывать, когда я онлайн» (E04-09, ADR-0231): GET and PUT /api/v1/profiles/me/presence, kept per client address. The
+// hub here answers a new `presence:<account>` with «not online» as the real one does; a test pushes the changes itself.
+const hiddenPresence = new Map() // client address -> boolean
+
+async function blogPresenceRoute(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  if (request.method === 'PUT')
+    hiddenPresence.set(clientOf(request), JSON.parse((await readBody(request)) || '{}').showOnline !== true)
+  return send(response, 200, { showOnline: !(hiddenPresence.get(clientOf(request)) ?? false) })
+}
+
 // The privacy of the own blog (E04-10, ADR-0128): GET and PUT /api/v1/profiles/me/privacy, kept per client address like
 // the edits. A hidden own blog answers a guest of the same address with its name, nickname and avatar only.
 const privacy = new Map() // client address -> { hiddenProfile, showPostsToEveryone }
@@ -5209,6 +5226,8 @@ createServer(async (request, response) => {
     return saveMessagePreferences(request, response)
   if (url.pathname === '/api/v1/profiles/me' && request.method === 'PUT')
     return editProfile(request, response)
+  if (url.pathname === '/api/v1/profiles/me/presence' && ['GET', 'PUT'].includes(request.method))
+    return blogPresenceRoute(request, response)
   if (url.pathname === '/api/v1/profiles/me/indexing' && ['GET', 'PUT'].includes(request.method))
     return blogIndexingRoute(request, response)
   if (url.pathname === '/api/v1/profiles/me/privacy' && ['GET', 'PUT'].includes(request.method))

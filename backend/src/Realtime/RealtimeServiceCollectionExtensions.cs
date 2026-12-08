@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Platform.Caching;
 using Platform.Http;
 using StackExchange.Redis;
@@ -25,7 +27,7 @@ public static class RealtimeServiceCollectionExtensions
     /// <summary>
     /// SignalR with the Redis backplane when the platform cache is Redis (<c>Cache:Provider</c>), so an event
     /// published on one API instance reaches clients connected to any other; in memory otherwise (tests). Also the
-    /// hub tickets with their endpoint and authentication scheme, the built-in topic policies and
+    /// hub tickets with their endpoint and authentication scheme, the built-in topic policies, the «онлайн» status and
     /// <see cref="IRealtimePublisher"/>.
     /// </summary>
     public static IServiceCollection AddPlatformRealtime(this IServiceCollection services, IConfiguration configuration)
@@ -34,6 +36,15 @@ public static class RealtimeServiceCollectionExtensions
         services.TryAddSingleton<RealtimeTicketStore>();
         services.AddSingleton<IRealtimeTopicPolicy, AccountTopicPolicy>();
         services.AddSingleton<IRealtimeTopicPolicy, PostTopicPolicy>();
+        services.AddSingleton<IRealtimeTopicPolicy, PresenceTopicPolicy>();
+        services.TryAddScoped<IPresenceRules, NobodySeesPresence>();
+        services.TryAddSingleton<PresenceMarks>();
+        services.TryAddSingleton(sp => new PresenceMonitor(
+            sp.GetRequiredService<PresenceMarks>(),
+            sp.GetRequiredService<IHubContext<RealtimeHub, IRealtimeClient>>(),
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<ILogger<PresenceMonitor>>()));
+        services.AddHostedService<PresenceService>();
         services.AddApiEndpoints<RealtimeEndpoints>();
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, RealtimeTicketHandler>(RealtimeTicketHandler.SchemeName, null);

@@ -61,6 +61,8 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
             subsite.Property(s => s.Nickname).HasMaxLength(SubsiteRules.NicknameMaxLength);
             // Every blog that existed before E04-10 shows its posts to everyone (ADR-0128).
             subsite.Property(s => s.ShowPostsToEveryone).HasDefaultValue(true).HasSentinel(true);
+            // Every account that existed before E04-09 shows when it is online (ADR-0231).
+            subsite.Property(s => s.ShowOnline).HasDefaultValue(true).HasSentinel(true);
             // Every blog that existed before E09-14 lets everyone comment on its new posts (ADR-0166).
             subsite.Property(s => s.CommentDefault).HasConversion<string>().HasMaxLength(16)
                 .HasDefaultValue(BlogCommentPolicy.Everyone);

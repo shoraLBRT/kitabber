@@ -162,6 +162,20 @@ public sealed class SubsiteRulesTests
         Assert.Throws<InvalidOperationException>(() => topic.SetNoIndex(true));
     }
 
+    // E04-09 (ADR-0231): on until the owner turns it off; a topic is never online.
+    [Fact]
+    public void ThePersonalBlogShowsItsOwnerOnlineUntilTheyHideIt()
+    {
+        var blog = Subsite.CreatePersonal(Guid.CreateVersion7(_now), _now);
+        var topic = Subsite.CreateTopic("Книги", "books", Guid.CreateVersion7(_now), _now);
+
+        Assert.True(blog.ShowOnline);
+        blog.SetShowOnline(false);
+
+        Assert.False(blog.ShowOnline);
+        Assert.Throws<InvalidOperationException>(() => topic.SetShowOnline(false));
+    }
+
     [Fact]
     public void AvatarIsSetAndRemovedButNeverAnEmptyId()
     {

@@ -382,6 +382,12 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("character varying(16000)")
                         .HasColumnName("rules");
 
+                    b.Property<bool>("ShowOnline")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("show_online");
+
                     b.Property<bool>("ShowPostsToEveryone")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
