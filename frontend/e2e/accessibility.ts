@@ -81,6 +81,8 @@ export async function tabWalk(page: Page, caretOnly: readonly string[]): Promise
     }
     const nameOf = (element: HTMLElement) =>
       `<${element.localName}> ${element.dataset.testid ?? element.className}`
+    // A field the page gave the focus to is compared with its look without it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     const before = new Map(
       [...document.querySelectorAll('body *')].map((element) => [element, look(element)]),
     )

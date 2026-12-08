@@ -5,7 +5,8 @@
 // management buttons: «Ред.» and «Настройки» open the blog settings (E04-03, /settings/blog); statistics comes with
 // its own issue, so its button is there but disabled. The subscriber numbers and «Подписаться» are BlogSubscription.vue
 // (E11-03); the page passes their state. A signed-in visitor of someone else's personal blog blocks its owner with
-// «Заблокировать» (E11-06, BlogBlock.vue); the other visitor actions (message, report) come with FR-MSG and FR-MOD.
+// «Заблокировать» (E11-06, BlogBlock.vue); everyone but the owner of a
+// personal blog has «Написать сообщение» (#610, ADR-0219), a guest through signing in; the report comes with FR-MOD.
 // The cover (E04-04, BlogCover.vue) is shown to everyone; the owner's page passes coverActions to change it.
 // A hidden profile (E04-10, ADR-0128) shows a guest only its avatar, name and nickname with «Войти, чтобы посмотреть»:
 // no cover, description, numbers or tabs.
@@ -57,6 +58,14 @@ const blockable = computed(() => {
   const profile = found.value?.profile
   return props.signedIn && profile && !found.value?.owner && profile.type === 'personal' && profile.accountId
     ? { accountId: profile.accountId, blocked: profile.blocked }
+    : null
+})
+// Writing to the owner of a person's blog (#610, ADR-0219). Whether they let the message in is not asked here: the API
+// answers it to the message itself.
+const messagePath = computed(() => {
+  const profile = found.value?.profile
+  return profile && !found.value?.owner && profile.type === 'personal' && profile.accountId
+    ? `/messages/with/${profile.nickname ?? profile.id}`
     : null
 })
 const shownSubscription = computed(() =>
@@ -159,7 +168,22 @@ const registered = computed(() => {
           :busy="props.subscription?.busy"
           @toggle="$emit('subscribe')"
           @bell="$emit('bell')"
-        />
+        >
+          <NuxtLink
+            v-if="messagePath && signedIn"
+            :to="messagePath"
+            class="blog__action blog__message-link"
+            data-testid="blog-message"
+            >{{ t('blog.message') }}</NuxtLink
+          >
+          <a
+            v-else-if="messagePath"
+            :href="`/auth/sign-in?returnTo=${encodeURIComponent(messagePath)}`"
+            class="blog__action blog__message-link"
+            data-testid="blog-message"
+            >{{ t('blog.message') }}</a
+          >
+        </BlogSubscription>
         <BlogBlock
           v-if="blockable"
           :account-id="blockable.accountId"
@@ -295,6 +319,20 @@ const registered = computed(() => {
 
 .blog__action:hover {
   background: var(--color-surface-subtle);
+}
+
+/* As high as the small buttons beside it. */
+.blog__message-link {
+  min-height: var(--space-8);
+  padding: var(--space-1) var(--space-3);
+}
+
+@media (max-width: 639px) {
+  .blog__message-link {
+    flex: 1;
+    justify-content: center;
+    white-space: nowrap;
+  }
 }
 
 .blog__note {

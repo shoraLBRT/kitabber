@@ -1546,6 +1546,13 @@
   `deleted_message_keys`, события `messages.edited` и `messages.deleted`. Сайт: `MessageMenu.vue` («…», шторка, долгое нажатие —
   `useLongPress`), `MessageEdit.vue`, подтверждение удаления и догон после обрыва в `DialogScreen.vue`, живой `DialogList.vue`,
   `utils/clipboard.ts`. Тесты: `MessageActionApiTests`, `tests/messages/MessageActions.spec.ts`, `e2e/message-actions.spec.ts`.
+- Начать диалог из блога (E13-12, #610, [ADR-0219](adr/0219-start-dialog-from-blog.md), предложено, FR-PROFILE, FR-MSG).
+  Сайт: «Написать сообщение» в `BlogView.vue` на чужом личном блоге (гость — через вход) ведёт на `/messages/with/{блог}` —
+  псевдоним `pages/messages/[id].vue`; `DialogScreen.vue` с `blog` вместо `dialogId` открывает прежний диалог или пустой,
+  который создаёт первое сообщение, и событием `opened` даёт странице адрес диалога. `startDialog` в `api/messages.ts`,
+  `/bff/dialogs/with/{блог}` и `/bff/dialogs/with/{accountId}/messages`; сервер не менялся. Фейковый API: `/dialogs/with/…`,
+  `/__dialog-arrival` с `{ from }`. Тесты: `tests/messages/NewDialog.spec.ts`, `tests/blog/BlogView.spec.ts`,
+  `e2e/new-dialog.spec.ts`.
 - Антиспам в сообщениях (E13-09, #208, [ADR-0218](adr/0218-message-antispam.md), предложено, FR-MSG). Messages:
   `MessageAntispam` под блокировкой отправителя — лимит новых диалогов нового аккаунта (`dialogs.started_by_account_id`, 403
   `messages.new_dialogs_limit`) и один текст многим людям (таблица `sent_texts` с отпечатками, 403 `messages.repeated_text`),

@@ -46,6 +46,8 @@ const page = (...items: DirectMessage[]): DialogsOutcome => ({
 
 function fakeApi(overrides: Partial<DialogApi> = {}): DialogApi {
   return {
+    start: vi.fn(async () => ({ status: 0 })),
+    sendTo: vi.fn(async () => ({ status: 0 })),
     dialog: vi.fn(async () => ({
       status: 200,
       body: {

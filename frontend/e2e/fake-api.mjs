@@ -929,7 +929,9 @@ function dialogPeerRead(request) {
 }
 
 function dialogArrival(request, input) {
-  const dialog = dialogsOf(request).find((d) => d.peer.name === 'Борис')
+  const dialog = input.from
+    ? (dialogWith(request, input.from) ?? makeDialog(request, input.from))
+    : dialogsOf(request).find((d) => d.peer.name === 'Борис')
   const images = input.image
     ? [
         keepPrivateImage(
@@ -944,6 +946,47 @@ function dialogArrival(request, input) {
   return addDialogMessage(request, dialog, dialog.peer.accountId, text, null, images)
 }
 
+// Writing to a person (#610, ADR-0219): GET /api/v1/dialogs/with/{accountId} and POST …/messages, which makes the dialog
+// with its first kept message; there is none with the owners of the blogs at the start. POST /__dialog-arrival with
+// `{ from: account }` makes that person write first.
+function dialogWith(request, account) {
+  return dialogsOf(request).find((d) => d.peer.accountId === account)
+}
+
+function makeDialog(request, account) {
+  const blog = blogs.find((b) => b.type === 'personal' && b.owner === account)
+  if (!blog) return null
+  const peer = { accountId: account, blogId: blog.id, name: blog.name, nickname: blog.nickname }
+  const dialog = {
+    id: randomUUID(),
+    peer: { ...peer, avatarSources: [] },
+    lastMessage: null,
+    unread: 0,
+    lastMessageAt: new Date().toISOString(),
+  }
+  dialogMessages.set(`${clientOf(request)} ${dialog.id}`, [])
+  dialogsOf(request).push(dialog)
+  return dialog
+}
+
+async function dialogWithRoute(request, response, url) {
+  const me = subject(request)
+  if (!me) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const [, account, messages] = /^\/api\/v1\/dialogs\/with\/([0-9a-f-]{36})(\/messages)?$/.exec(url.pathname)
+  const dialog = dialogWith(request, account)
+  if (messages) return sendDialogMessage(request, response, me, dialog, () => makeDialog(request, account))
+  return dialog
+    ? send(response, 200, dialogView(request, dialog))
+    : send(response, 404, { status: 404, code: 'messages.dialog_not_found' })
+}
+
+function dialogView(request, dialog) {
+  const { id, peer, lastMessageAt } = dialog
+  const createdAt = messagesOfDialog(request, dialog)[0]?.sentAt ?? lastMessageAt
+  const view = { id, peerAccountId: peer.accountId, createdAt, lastMessageAt }
+  return { ...view, peer, peerReadUpTo: dialog.peerReadUpTo ?? null }
+}
+
 async function dialogRoute(request, response, url) {
   const me = subject(request)
   if (!me) return send(response, 401, { status: 401, code: 'unauthorized' })
@@ -951,11 +994,7 @@ async function dialogRoute(request, response, url) {
   const list = dialogsOf(request)
   const dialog = list.find((d) => d.id === id)
   if (!dialog) return send(response, 404, { status: 404, code: 'messages.dialog_not_found' })
-  if (!action) {
-    const createdAt = messagesOfDialog(request, dialog)[0]?.sentAt ?? dialog.lastMessageAt
-    const view = { id, peerAccountId: dialog.peer.accountId, createdAt, lastMessageAt: dialog.lastMessageAt }
-    return send(response, 200, { ...view, peer: dialog.peer, peerReadUpTo: dialog.peerReadUpTo ?? null })
-  }
+  if (!action) return send(response, 200, dialogView(request, dialog))
   if (action === 'read') {
     dialog.unread = 0
     const summary = {
@@ -975,6 +1014,10 @@ async function dialogRoute(request, response, url) {
     const nextCursor = end < newest.length ? Buffer.from(String(end)).toString('base64url') : null
     return send(response, 200, { items: newest.slice(start, end), nextCursor })
   }
+  return sendDialogMessage(request, response, me, dialog)
+}
+
+async function sendDialogMessage(request, response, me, existing, make) {
   const input = JSON.parse((await readBody(request)) || '{}')
   const text = String(input.text ?? '').trim()
   const images = (input.images ?? []).map((image) => privateImages.get(image)?.view)
@@ -985,10 +1028,13 @@ async function dialogRoute(request, response, url) {
       errors: { text: ['The message is empty.'] },
     })
   const clientId = input.clientId ?? null
-  const repeated = clientId && messagesOfDialog(request, dialog).find((m) => m.clientId === clientId)
+  const repeated =
+    clientId && existing && messagesOfDialog(request, existing).find((m) => m.clientId === clientId)
   if (repeated) return send(response, 200, repeated)
   const refusal = dialogRefusals.get(clientOf(request))
   if (refusal) return send(response, 403, { status: 403, code: refusal })
+  const dialog = existing ?? make()
+  if (!dialog) return send(response, 404, { status: 404, code: 'messages.recipient_not_found' })
   const message = addDialogMessage(request, dialog, me, text, clientId, images)
   const lost = lostAnswers.get(clientOf(request)) ?? 0
   if (lost > 0) {
@@ -4872,6 +4918,8 @@ createServer(async (request, response) => {
     return dialogImage(request, response, url)
   if (/^\/api\/v1\/dialogs\/[0-9a-f-]{36}\/messages\/[0-9a-f-]{36}$/.test(url.pathname))
     return dialogMessageRoute(request, response, url)
+  if (/^\/api\/v1\/dialogs\/with\/[0-9a-f-]{36}(\/messages)?$/.test(url.pathname))
+    return dialogWithRoute(request, response, url)
   if (/^\/api\/v1\/dialogs\/[0-9a-f-]{36}(\/(messages|read))?$/.test(url.pathname))
     return dialogRoute(request, response, url)
   if (

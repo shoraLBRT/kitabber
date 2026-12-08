@@ -142,7 +142,7 @@ describe('Phone shell layout', () => {
     expect(read('pages', 'post.vue')).toContain('writeButton: false')
     // Only a page that asks takes the whole screen of a phone: the dialog (E13-10, ADR-0205).
     expect(read('layouts', 'default.vue')).toContain(':fullscreen="route.meta.fullscreen === true"')
-    expect(read('pages', 'messages', '[id].vue')).toContain('definePageMeta({ fullscreen: true })')
+    expect(read('pages', 'messages', '[id].vue')).toMatch(/definePageMeta\(\{\s*fullscreen: true,/)
   })
 
   it('uses only the breakpoint tokens in media queries', () => {
