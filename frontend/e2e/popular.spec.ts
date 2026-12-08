@@ -120,14 +120,12 @@ test('«Горячее» в переключателе и меню сайта в
   await expect(page.getByTestId('feed-item')).toHaveCount(3)
   await expect(page).toHaveTitle(/Популярное/)
 
-  await page.goto(isTouch() ? '/menu' : '/new')
+  await page.goto('/new')
   await waitForHydration(page)
-  // The phone has no «Популярное» of its own until the tabs of the feeds (#413): «Лента» opens it on the home page.
-  const link = isTouch()
-    ? page.getByTestId('tab-bar').getByRole('link', { name: 'Лента' })
-    : page.getByRole('navigation', { name: 'Основное меню' }).getByRole('link', { name: 'Популярное' })
-  await press(link)
-  await page.waitForURL((url) => url.pathname === (isTouch() ? '/' : '/popular'))
+  // The left menu on the desktop, the tabs of the feeds under the header on the phone (e2e/feed-tabs.spec.ts).
+  const menu = page.getByRole('navigation', { name: isTouch() ? 'Ленты' : 'Основное меню' })
+  await press(menu.getByRole('link', { name: 'Популярное' }))
+  await page.waitForURL((url) => url.pathname === '/popular')
   await expect(page.getByTestId('feed-item').nth(1)).toContainText('Привет, мир')
 })
 

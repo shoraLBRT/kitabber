@@ -97,6 +97,17 @@ export const menuPath = '/menu'
 
 const byId = (id: string): NavItem => mainNav.find((item) => item.id === id)!
 
+/** The feeds, the tabs under the header of the phone shell (E08-04b, ADR-0224): the same items as in the left menu. */
+export const feedNav: NavItem[] = [byId('popular'), byId('new'), byId('my')]
+
+/**
+ * The feed a path shows, or undefined outside the feeds. The top of a period (/top/week, ADR-0104) is a part of
+ * «Популярное».
+ */
+export function currentFeed(path: string): NavItem | undefined {
+  return path.startsWith('/top/') ? byId('popular') : feedNav.find((item) => isActive(item, path))
+}
+
 /**
  * Bottom bar of the phone shell (docs/spec.md section 5): "Лента", "Рейтинг", "Уведомления", "Сообщения", "Меню".
  * "Лента" stands for all three feeds, which switch by tabs under the header on phones.

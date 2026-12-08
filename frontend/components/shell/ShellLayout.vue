@@ -11,12 +11,15 @@
 // In the phone shell the header hides while the page is scrolled down and comes back when it is scrolled up (E08-14,
 // useHideOnScroll, ADR-0111); `--shell-header-offset` is how much of the screen it covers, so what sticks under it (the
 // «Показать новые» banner, «К следующему новому», «N новых»; each has the class `shell-sticky`) follows it up. A header holding the keyboard's focus stays.
+// On a feed the phone's header has a second row, the tabs of the feeds (E08-04b, ShellFeedTabs, ADR-0224): a part of the
+// header, so it sticks, hides and comes back with it, and `--shell-header-offset` counts it.
 // `fullscreen` (E13-10, ADR-0205) gives a page the whole screen of a phone: below 925 px the header, the bottom bar and
 // the floating «Написать» leave, and the page brings its own «назад». From 925 px the shell does not change.
 import { computed, nextTick, ref } from 'vue'
-import { useHideOnScroll } from '../../composables/useHideOnScroll'
-import type { NavItem } from '../../utils/navigation'
+import { headerRevealTop, headerRevealTopWithTabs, useHideOnScroll } from '../../composables/useHideOnScroll'
+import { currentFeed, type NavItem } from '../../utils/navigation'
 import ShellAside from './ShellAside.vue'
+import ShellFeedTabs from './ShellFeedTabs.vue'
 import ShellHeader, { type ShellUser } from './ShellHeader.vue'
 import ShellNav from './ShellNav.vue'
 import ShellOfflineBanner from './ShellOfflineBanner.vue'
@@ -62,7 +65,8 @@ const writeLocked = computed(() =>
 )
 
 const searchOpen = ref(false)
-const header = useHideOnScroll()
+const feedTabs = computed(() => currentFeed(props.currentPath) !== undefined)
+const header = useHideOnScroll(() => (feedTabs.value ? headerRevealTopWithTabs : headerRevealTop))
 const root = ref<HTMLElement | null>(null)
 
 function openSearch() {
@@ -80,7 +84,11 @@ function closeSearch() {
   <div
     ref="root"
     class="shell"
-    :class="{ 'shell--header-hidden': header.hidden.value, 'shell--fullscreen': fullscreen }"
+    :class="{
+      'shell--header-hidden': header.hidden.value,
+      'shell--fullscreen': fullscreen,
+      'shell--feed-tabs': feedTabs,
+    }"
     data-testid="shell"
   >
     <a href="#content" class="shell__skip">{{ t('shell.skipToContent') }}</a>
@@ -95,6 +103,7 @@ function closeSearch() {
       <template v-if="$slots.notifications" #notifications="{ close }">
         <slot name="notifications" :close="close" />
       </template>
+      <template v-if="feedTabs" #tabs><ShellFeedTabs :current-path="currentPath" /></template>
     </ShellHeader>
     <div class="shell__body">
       <div class="shell__menu" data-column="menu">
@@ -192,6 +201,15 @@ function closeSearch() {
 
   .shell__menu {
     display: none;
+  }
+
+  /* The tabs of the feeds are the header's second row. */
+  .shell--feed-tabs {
+    --shell-header-offset: calc(var(--space-16) + var(--size-touch) + env(safe-area-inset-top));
+  }
+
+  .shell--feed-tabs .shell__header {
+    height: var(--shell-header-offset);
   }
 
   /*

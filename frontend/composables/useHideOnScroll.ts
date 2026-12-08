@@ -4,28 +4,36 @@
 // always shown, and a small movement either way (a finger resting on the screen) changes nothing.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-/** Within this distance of the top the header is always shown, in pixels. */
+/** Within this distance of the top the header is always shown, in pixels: its height, so hiding leaves no gap. */
 export const headerRevealTop = 64
+/** The same for a header with the tabs of the feeds under it (E08-04b): --size-touch more. */
+export const headerRevealTopWithTabs = headerRevealTop + 44
 /** A movement shorter than this keeps the header as it is, in pixels. */
 export const headerScrollSlack = 8
 
 /** Whether the header is hidden after the page moved from `from` to `to` (scroll offsets). */
-export function headerHidden(hidden: boolean, from: number, to: number): boolean {
-  if (to <= headerRevealTop) return false
+export function headerHidden(
+  hidden: boolean,
+  from: number,
+  to: number,
+  revealTop: number = headerRevealTop,
+): boolean {
+  if (to <= revealTop) return false
   if (to - from > headerScrollSlack) return true
   if (from - to > headerScrollSlack) return false
   return hidden
 }
 
-export function useHideOnScroll() {
+export function useHideOnScroll(revealTop: () => number = () => headerRevealTop) {
   const hidden = ref(false)
   let last = 0
 
   function onScroll() {
     const y = Math.max(0, window.scrollY)
-    const next = headerHidden(hidden.value, last, y)
+    const top = revealTop()
+    const next = headerHidden(hidden.value, last, y, top)
     // The offset moves on only once it has counted, so a slow scroll still adds up past the slack.
-    if (next !== hidden.value || Math.abs(y - last) > headerScrollSlack || y <= headerRevealTop) last = y
+    if (next !== hidden.value || Math.abs(y - last) > headerScrollSlack || y <= top) last = y
     hidden.value = next
   }
 
