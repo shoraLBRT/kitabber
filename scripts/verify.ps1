@@ -81,9 +81,10 @@ if (In 'rest') {
         if ($env:VERIFY_SKIP_DOCKER -eq '1') { $why = 'VERIFY_SKIP_DOCKER=1' }
         elseif (-not (Get-Command docker -ErrorAction SilentlyContinue)) { $why = 'docker is not installed' }
         else {
-            & { $ErrorActionPreference = 'Continue'; docker info 2>&1 | Out-Null }
-            if ($LASTEXITCODE) { $why = 'the Docker daemon is not running' }
-            $global:LASTEXITCODE = 0
+            $state = Get-DockerState
+            # A hung daemon is not a machine without Docker: the step fails, as the container tests do (#333).
+            if ($state -eq 'hung') { throw 'Docker is not responding: docker info did not finish. Restart Docker or set VERIFY_SKIP_DOCKER=1' }
+            if ($state -eq 'down') { $why = 'the Docker daemon is not running' }
         }
         if ($why -and $env:CI) { throw "CI must run the dev environment smoke test: $why" }
         if ($why) { Skip-Step $why }
@@ -116,7 +117,7 @@ if ($solution -and (In 'backend')) {
     Step 'backend build' { dotnet build $solution.FullName --nologo -v q -warnaserror }
     Step 'backend format' { dotnet format $solution.FullName --verify-no-changes -v q }
     Step 'backend tests' {
-        dotnet test $solution.FullName --nologo --no-build -v q --logger trx --results-directory (Join-Path $reports 'backend')
+        Invoke-DotnetTest $solution.FullName (Join-Path $reports 'backend')
     }
 }
 

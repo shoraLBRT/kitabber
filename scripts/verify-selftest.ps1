@@ -4,6 +4,7 @@
 # - test reports (TRX, JUnit) reach the run summary;
 # - the linters really reject bad code;
 # - the CI workflow runs verify.ps1 within 30 minutes (10 on the empty skeleton, E01-02; raised to 20 in #375 and to 30 in #468), with caches and test reports, in parallel parts that together run every step (#475);
+# - a hung test process or Docker does not hang verify (#333);
 # - the screen-spec check (scripts/ui-specs-test.ps1) rejects broken specs.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -96,6 +97,97 @@ exit (Complete-Verify '$reports')
         Assert ($LASTEXITCODE -ne 0) 'backend: dotnet format must reject unformatted code'
         $global:LASTEXITCODE = 0
     }
+
+    # 2a. Nothing hangs verify (#333). A tiny test project that never ends, in a test or before the first one (as a
+    # container fixture did), run by the function verify.ps1 uses: the run ends, fails, names the test, leaves no process.
+    . $lib
+    if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+        $hang = Join-Path $temp 'hang'
+        New-Item -ItemType Directory -Force $hang | Out-Null
+        Copy-Item (Join-Path $root 'global.json') $hang
+        [xml]$packages = Get-Content -Raw -Encoding utf8 (Join-Path $root 'backend/Directory.Packages.props')
+        $references = foreach ($id in 'Microsoft.NET.Test.Sdk', 'xunit.runner.visualstudio', 'xunit.v3') {
+            $version = $packages.SelectSingleNode("//*[local-name()='PackageVersion'][@Include='$id']").Version
+            "<PackageReference Include=`"$id`" Version=`"$version`" />"
+        }
+        $project = 'VerifyHang'
+        Set-Content -Encoding utf8 (Join-Path $hang "$project.csproj") @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings>
+    <IsTestProject>true</IsTestProject><IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+  </PropertyGroup>
+  <ItemGroup>$references</ItemGroup>
+</Project>
+"@
+        Set-Content -Encoding utf8 (Join-Path $hang 'HangingTests.cs') @'
+[assembly: Xunit.AssemblyFixture(typeof(HangingFixture))]
+public sealed class HangingFixture
+{
+    public HangingFixture()
+    {
+        var where = Environment.GetEnvironmentVariable("VERIFY_HANG");
+        if (where == "fixture") Thread.Sleep(Timeout.Infinite);
+        if (where == "docker") throw new InvalidOperationException("Docker is not responding: sample");
+    }
+}
+public sealed class HangingTests
+{
+    [Xunit.Fact] public void Passes() { }
+    [Xunit.Fact] public void NeverEnds()
+    {
+        File.WriteAllText(Environment.GetEnvironmentVariable("VERIFY_HANG_PID")!, Environment.ProcessId.ToString());
+        Thread.Sleep(Timeout.Infinite);
+    }
+}
+'@
+        $out = dotnet build $hang --nologo -v q 2>&1 | Out-String
+        if ($LASTEXITCODE) { Assert $false "hang: the sample test project must build: $out" }
+        else {
+            foreach ($where in 'test', 'fixture', 'docker') {
+                $results = Join-Path $temp "hang-$where"
+                # A job: if the timeout stopped working, the self-test must report it, not hang itself.
+                $job = Start-Job -ArgumentList $lib, $hang, $results, $where -ScriptBlock {
+                    param($lib, $target, $results, $where)
+                    $env:VERIFY_HANG = $where
+                    $env:VERIFY_HANG_PID = "$results.pid"
+                    . $lib
+                    Invoke-DotnetTest $target $results '10s' 2>&1 | Out-String
+                    "exit code $LASTEXITCODE"
+                }
+                $ended = Wait-Job $job -Timeout 120
+                $out = Receive-Job $job | Out-String
+                Remove-Job $job -Force
+                Assert $ended "hang in a ${where}: dotnet test must end by its hang timeout"
+                Assert ($out.Contains('exit code 1')) "hang in a ${where}: dotnet test must fail, got: $out"
+                if ($where -eq 'test') {
+                    Assert ($out.Contains('HangingTests.NeverEnds')) "hang in a test: the output must name it, got: $out"
+                    Assert (Test-Path "$results.pid") 'hang in a test: the sample test must have run'
+                    if (Test-Path "$results.pid") {
+                        $left = Get-Process -Id ([int](Get-Content -Raw "$results.pid")) -ErrorAction SilentlyContinue |
+                            Where-Object ProcessName -eq $project
+                        Assert (-not $left) 'hang in a test: the test process must not stay behind'
+                        $left | Stop-Process -Force -ErrorAction SilentlyContinue
+                    }
+                }
+                if ($where -eq 'docker') {
+                    Assert ([regex]::Matches($out, 'Docker is not responding: sample').Count -eq 1) "hung Docker: the output must give the reason once, got: $out"
+                }
+                # The dumps and the sequence file of a killed run lie next to the reports.
+                try { $null = Get-TestReports $results }
+                catch { Assert $false "hang in a ${where}: its files must not break the summary: $_" }
+            }
+        }
+        $global:LASTEXITCODE = 0
+    }
+    # A fake docker: the shell itself, silent, failing or well.
+    foreach ($case in @('Start-Sleep 60', 'hung', 3), @('exit 1', 'down', 60), @('exit 0', 'ok', 60)) {
+        $state = Get-DockerState -TimeoutSeconds $case[2] -Executable $shell -Arguments "-NoProfile -Command `"$($case[0])`""
+        Assert ($state -eq $case[1]) "docker state: '$($case[0])' must be '$($case[1])', got '$state'"
+    }
+    $verifyText = Get-Content -Raw -Encoding utf8 (Join-Path $PSScriptRoot 'verify.ps1')
+    Assert ($verifyText.Contains('Invoke-DotnetTest $solution') -and $verifyText -notmatch '(?m)^\s*dotnet test') 'verify.ps1: must run the backend tests through Invoke-DotnetTest, with its hang timeout'
+    Assert ($verifyText.Contains('$state = Get-DockerState') -and $verifyText -notmatch 'docker info 2') 'verify.ps1: must ask Docker through Get-DockerState, with its timeout'
 
     # 3. The CI workflow calls this script and keeps within the limits of E01-02. Since #475 it runs the script in
     # parallel parts (verify.ps1 -Only <part>, one matrix job each), and the job verify, the status branch protection
