@@ -18505,12 +18505,21 @@
         }
       },
       "GeneralPreferencesInput": {
-        "required": [
-          "theme"
-        ],
         "type": "object",
         "properties": {
           "theme": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "readingFont": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "readingSize": {
             "type": [
               "null",
               "string"
@@ -18520,11 +18529,19 @@
       },
       "GeneralPreferencesView": {
         "required": [
-          "theme"
+          "theme",
+          "readingFont",
+          "readingSize"
         ],
         "type": "object",
         "properties": {
           "theme": {
+            "type": "string"
+          },
+          "readingFont": {
+            "type": "string"
+          },
+          "readingSize": {
             "type": "string"
           }
         }

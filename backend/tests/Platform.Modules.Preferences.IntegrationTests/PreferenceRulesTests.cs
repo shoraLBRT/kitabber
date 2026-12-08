@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+
 namespace Platform.Modules.Preferences.IntegrationTests;
 
 /// <summary>E04-08: the rules of the settings and their model. No database.</summary>
@@ -36,6 +39,45 @@ public sealed class PreferenceRulesTests
         Assert.Equal(ThemeChoice.System, preferences.Theme);
         Assert.Throws<ArgumentException>(() => AccountPreferences.For(Guid.Empty));
     }
+
+    /// <summary>E02-09 (#212): the values are the design tokens, nothing else.</summary>
+    [Fact]
+    public void ReadingFontsAndSizesAreTheTokens()
+    {
+        using var tokens = JsonDocument.Parse(File.ReadAllText(TokensPath()));
+        var font = tokens.RootElement.GetProperty("font");
+        var sizes = font.GetProperty("size").EnumerateObject()
+            .Where(size => size.Name.StartsWith("reading-", StringComparison.Ordinal))
+            .Select(size => size.Name["reading-".Length..]);
+
+        Assert.Equal(Enum.GetValues<ReadingSize>().Select(PreferenceRules.NameOf), sizes);
+        foreach (var name in Enum.GetValues<ReadingFont>().Select(PreferenceRules.NameOf))
+        {
+            Assert.True(font.GetProperty("family").TryGetProperty(name, out _), name);
+        }
+    }
+
+    [Fact]
+    public void ReadingNamesGoBothWaysAndOthersAreRefused()
+    {
+        foreach (var font in Enum.GetValues<ReadingFont>())
+        {
+            Assert.Equal(font, PreferenceRules.ParseReadingFont(PreferenceRules.NameOf(font)));
+        }
+
+        foreach (var size in Enum.GetValues<ReadingSize>())
+        {
+            Assert.Equal(size, PreferenceRules.ParseReadingSize(PreferenceRules.NameOf(size)));
+        }
+
+        Assert.Null(PreferenceRules.ParseReadingFont("mono"));
+        Assert.Null(PreferenceRules.ParseReadingFont(null));
+        Assert.Null(PreferenceRules.ParseReadingSize("2"));
+        Assert.Null(PreferenceRules.ParseReadingSize(null));
+    }
+
+    private static string TokensPath([CallerFilePath] string file = "") =>
+        Path.Combine(Path.GetDirectoryName(file)!, "..", "..", "..", "brand", "tokens.json");
 
     [Theory]
     [InlineData("popular", HomeFeed.Popular)]

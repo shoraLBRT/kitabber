@@ -1,10 +1,14 @@
-// The settings of the signed-in account that every device applies (E04-08, ADR-0070): for now the colour theme of
-// «Основные». They need the person's access token, which only the site's server holds (ADR-0018), so the server calls
+// The settings of the signed-in account that every device applies (E04-08, ADR-0070): the colour theme and
+// the reading font and size of «Основные» among them. They need the person's access token, which only the site's server holds (ADR-0018), so the server calls
 // the API (server/routes/bff/preferences) and the browser asks the server.
 import type { ApiClient, components } from './client'
+import type { Reading } from '../composables/useReading'
 import type { ThemeChoice } from '../composables/useTheme'
 
 export type Preferences = components['schemas']['PreferencesView']
+
+/** A change of «Основные»: only the settings given change, the others stay (E02-09, ADR-0230). */
+export type GeneralChange = Partial<Reading & { theme: ThemeChoice }>
 
 /** The section «Ленты» as it is saved (E08-13, ADR-0110). */
 export type FeedPreferences = components['schemas']['FeedPreferencesView']
@@ -28,7 +32,7 @@ export function homeFeedPath(preferences: Preferences | null): string | null {
 /** What the browser uses: the saved settings (null when they could not be read) and the save of a section. */
 export interface PreferencesApi {
   load(): Promise<Preferences | null>
-  saveGeneral(theme: ThemeChoice): Promise<boolean>
+  saveGeneral(change: GeneralChange): Promise<boolean>
   saveFeeds(feeds: FeedPreferences): Promise<boolean>
 }
 
@@ -43,9 +47,12 @@ export async function ownPreferences(client: ApiClient): Promise<Preferences | n
 }
 
 /** PUT /api/v1/preferences/me/general with the person's token: the API's status, 0 when it could not be reached. */
-export async function saveOwnGeneral(client: ApiClient, theme: string | null): Promise<number> {
+export async function saveOwnGeneral(
+  client: ApiClient,
+  change: { theme?: string; readingFont?: string; readingSize?: string },
+): Promise<number> {
   try {
-    const { response } = await client.PUT('/api/v1/preferences/me/general', { body: { theme } })
+    const { response } = await client.PUT('/api/v1/preferences/me/general', { body: change })
     return response.status
   } catch {
     return 0
@@ -56,8 +63,8 @@ export async function saveOwnGeneral(client: ApiClient, theme: string | null): P
 export function preferencesApi(): PreferencesApi {
   return {
     load: () => $fetch<Preferences>('/bff/preferences').catch(() => null),
-    saveGeneral: (theme) =>
-      $fetch('/bff/preferences/general', { method: 'PUT', body: { theme } }).then(
+    saveGeneral: (change) =>
+      $fetch('/bff/preferences/general', { method: 'PUT', body: change }).then(
         () => true,
         () => false,
       ),

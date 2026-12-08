@@ -773,6 +773,7 @@ defineExpose({ unsaved })
   background: transparent;
   color: var(--color-text);
   font: inherit;
+  font-family: var(--font-family-reading);
   font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-tight);

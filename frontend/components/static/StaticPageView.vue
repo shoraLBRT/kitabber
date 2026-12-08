@@ -87,6 +87,7 @@ const updated = computed(() =>
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  font-family: var(--font-family-reading);
   font-size: var(--font-size-reading);
   line-height: var(--line-height-reading);
 }

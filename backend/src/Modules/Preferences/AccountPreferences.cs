@@ -10,6 +10,22 @@ public enum ThemeChoice
     Dark = 3,
 }
 
+/// <summary>The font of the text of posts (E02-09, ADR-0230): a token of <c>brand/tokens.json</c>.</summary>
+public enum ReadingFont
+{
+    Sans = 1,
+    Serif = 2,
+}
+
+/// <summary>The size of the text of posts (E02-09, ADR-0230): a token <c>reading-…</c> of <c>brand/tokens.json</c>.</summary>
+public enum ReadingSize
+{
+    Small = 1,
+    Medium = 2,
+    Large = 3,
+    XLarge = 4,
+}
+
 /// <summary>The feed the home page opens (E08-13, ADR-0110).</summary>
 public enum HomeFeed
 {
@@ -29,6 +45,12 @@ public sealed class AccountPreferences
 
     /// <summary>The theme of «Основные»; the left menu's switch changes the same choice.</summary>
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+
+    /// <summary>The font of the text of posts (E02-09, ADR-0230); without serifs until the person picks another.</summary>
+    public ReadingFont ReadingFont { get; set; } = ReadingFont.Sans;
+
+    /// <summary>The size of the text of posts (E02-09, ADR-0230).</summary>
+    public ReadingSize ReadingSize { get; set; } = ReadingSize.Medium;
 
     /// <summary>
     /// The rating filter of «Свежее» (E08-07, ADR-0106): the lowest rating shown, one of
@@ -71,6 +93,40 @@ public static class PreferenceRules
         "light" => ThemeChoice.Light,
         "dark" => ThemeChoice.Dark,
         _ => null,
+    };
+
+    /// <summary>The reading font for its API name (case-insensitive), or <c>null</c> for anything else.</summary>
+    public static ReadingFont? ParseReadingFont(string? name) => name?.Trim().ToLowerInvariant() switch
+    {
+        "sans" => ReadingFont.Sans,
+        "serif" => ReadingFont.Serif,
+        _ => null,
+    };
+
+    /// <summary>The API name of a reading font.</summary>
+    public static string NameOf(ReadingFont font) => font switch
+    {
+        ReadingFont.Serif => "serif",
+        _ => "sans",
+    };
+
+    /// <summary>The reading size for its API name (case-insensitive), or <c>null</c> for anything else.</summary>
+    public static ReadingSize? ParseReadingSize(string? name) => name?.Trim().ToLowerInvariant() switch
+    {
+        "small" => ReadingSize.Small,
+        "medium" => ReadingSize.Medium,
+        "large" => ReadingSize.Large,
+        "xlarge" => ReadingSize.XLarge,
+        _ => null,
+    };
+
+    /// <summary>The API name of a reading size.</summary>
+    public static string NameOf(ReadingSize size) => size switch
+    {
+        ReadingSize.Small => "small",
+        ReadingSize.Large => "large",
+        ReadingSize.XLarge => "xlarge",
+        _ => "medium",
     };
 
     /// <summary>The home feed for its API name (case-insensitive), or <c>null</c> for anything else.</summary>

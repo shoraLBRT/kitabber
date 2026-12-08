@@ -251,6 +251,15 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   line-height: var(--line-height-reading);
 }
 
+/* The text is typed in the font it is read in (E02-09, ADR-0230); the menus and the toolbars keep the interface's. */
+.block-editor :deep(.ce-paragraph),
+.block-editor :deep(.ce-header),
+.block-editor :deep(.cdx-list),
+.block-editor :deep(.cdx-quote),
+.block-editor :deep(.ce-note) {
+  font-family: var(--font-family-reading);
+}
+
 .block-editor__holder {
   min-height: var(--space-12);
 }

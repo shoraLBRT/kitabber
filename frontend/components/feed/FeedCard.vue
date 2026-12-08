@@ -336,6 +336,7 @@ useCardImpression(card, () => shownPost.value.id)
 
 .feed-card__title {
   margin: 0;
+  font-family: var(--font-family-reading);
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
   overflow-wrap: anywhere;

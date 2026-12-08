@@ -1650,9 +1650,14 @@
   сайта вне редактора (#595), админка.
 - Тема до первой отрисовки (E02-08, #199, [ADR-0210](adr/0210-theme-before-first-paint.md), FR-UI): вошедшему `data-theme` и
   переключатель рисует сервер сайта (`plugins/theme.server.ts`), тему аккаунта он помнит рядом с сессиями
-  (`server/utils/account-theme.ts`, API — только когда записи нет); выбор гостя из `localStorage` применяет скрипт в `<head>`
+  (`server/utils/account-appearance.ts`, API — только когда записи нет); выбор гостя из `localStorage` применяет скрипт в `<head>`
   (`utils/theme-script.ts`, он же на странице «Нет подключения»). Открытые вкладки перенимают выбор друг у друга
   (`plugins/theme.client.ts`). Не сделано: перенос выбора гостя в новый аккаунт (вопрос ADR-0210).
+- Шрифт чтения и размер текста (E02-09, #212, [ADR-0230](adr/0230-reading-font-and-size.md), предложено, FR-UI): в «Основных» —
+  «Без засечек» или «С засечками», четыре размера и образец текста. Хранятся в `account_preferences` (`readingFont`,
+  `readingSize` раздела `general`; пропущенное поле сохраняет значение). `data-reading-font` и `data-reading-size` на `<html>`
+  ставит сервер сайта (`plugins/theme.server.ts`), в браузере — `composables/useReading.ts`; роли `--font-family-reading` и
+  `--font-size-reading` — в `brand/tokens.ts`. Не сделано: выбор у гостя, сглаживание.
 - Сайт как приложение (E17-03, #198, [ADR-0209](adr/0209-pwa.md), spec §5, §6): манифест `/manifest.webmanifest` и теги iOS
   (`utils/web-manifest.ts`), значки `/app-icons/{180,192,512}.png` из `brand.json` (`server/utils/share-image.ts`), `theme-color`
   по выбранной теме (`app.vue`). Сервис-воркер один — `/push-sw.js`: push (`utils/push-worker.ts`) и страница «Нет подключения»

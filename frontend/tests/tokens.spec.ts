@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 import stylelint from 'stylelint'
 import { describe, expect, it } from 'vitest'
 import rules from '../../brand/stylelint-rules.mjs'
-import { colors, scales, themes, tokensCss } from '../../brand/tokens'
+import { colors, readingChoices, scales, themes, tokensCss } from '../../brand/tokens'
+import { readingDefaults, readingFonts, readingSizes } from '../composables/useReading'
 import { contrast } from './color'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -51,6 +52,24 @@ describe('design tokens', () => {
     for (const bg of ['--color-accent', '--color-accent-hover']) {
       expect(contrast(c['--color-on-accent']!, c[bg]!), `on-accent on ${bg}`).toBeGreaterThanOrEqual(4.5)
     }
+  })
+
+  it('limits the reading font and size a person picks to tokens (E02-09, ADR-0230)', () => {
+    const s = scales()
+    expect(Object.keys(readingChoices())).toEqual([
+      ...readingSizes.map((size) => `[data-reading-size='${size}']`),
+      ...readingFonts.map((font) => `[data-reading-font='${font}']`),
+    ])
+    for (const vars of Object.values(readingChoices()))
+      for (const value of Object.values(vars)) expect(s[/^var\((--[\w-]+)\)$/.exec(value)![1]!]).toBeDefined()
+    // Without a choice the roles have the defaults.
+    expect(s['--font-size-reading']).toBe(s[`--font-size-reading-${readingDefaults.readingSize}`])
+    expect(s['--font-family-reading']).toBe(`var(--font-family-${readingDefaults.readingFont})`)
+    // Each step is larger, none is smaller than the interface's text, and H3 stays larger than the text.
+    const px = readingSizes.map((size) => parseFloat(s[`--font-size-reading-${size}`]!))
+    expect([...new Set(px)].sort((a, b) => a - b)).toEqual(px)
+    expect(px[0]).toBeGreaterThanOrEqual(parseFloat(s['--font-size-md']!))
+    expect(px.at(-1)).toBeLessThan(parseFloat(s['--font-size-xl']!))
   })
 
   it('sets the reading text for long reads: larger size, airy leading, limited line length', () => {

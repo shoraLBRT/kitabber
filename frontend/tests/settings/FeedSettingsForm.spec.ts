@@ -34,7 +34,7 @@ function fakeAccount(feeds: Partial<FeedPreferences> = {}, options: { load?: boo
       options.load === false
         ? null
         : {
-            general: { theme: 'system' },
+            general: { theme: 'system', readingFont: 'sans', readingSize: 'medium' },
             feeds: { ...defaults, ...feeds },
             messages: { incoming: 'everyone' },
           },
@@ -155,7 +155,7 @@ describe('FeedSettingsForm', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toBe('Проверьте соединение и попробуйте ещё раз.')
     vi.mocked(api.load).mockResolvedValueOnce({
-      general: { theme: 'system' },
+      general: { theme: 'system', readingFont: 'sans', readingSize: 'medium' },
       feeds: { ...defaults, homeFeed: 'fresh' },
       messages: { incoming: 'everyone' },
     })
@@ -168,7 +168,7 @@ describe('FeedSettingsForm', () => {
 
 describe('homeFeedPath', () => {
   const of = (homeFeed: string): Preferences => ({
-    general: { theme: 'system' },
+    general: { theme: 'system', readingFont: 'sans', readingSize: 'medium' },
     feeds: { ...defaults, homeFeed },
     messages: { incoming: 'everyone' },
   })
