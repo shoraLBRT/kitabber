@@ -8,6 +8,7 @@
 // (E09-05); a deleted comment with replies stays as their stub. A branch's own screen (E09-06) reads only that branch.
 // Under a post, the comments others write while it is open come in real time (E09-09, ADR-0112): each is read and
 // waits behind «N новых», counted in the heading, so what the person reads does not move until they ask for them.
+// Who moderates the comments (E15-04b, ADR-0225) deletes one or hides its thread with a reason, and undoes it.
 import { onMounted, ref, shallowRef } from 'vue'
 import {
   commentLevels,
@@ -38,6 +39,13 @@ import {
   type OwnComments,
   type CommentsState,
 } from '../api/comments'
+import {
+  noCommentSanctions,
+  type CommentModerationAction,
+  type CommentSanction,
+  type CommentSanctionKind,
+  type CommentSanctions,
+} from '../api/comment-moderation'
 import type { Profile } from '../api/profiles'
 import {
   formTarget,
@@ -122,6 +130,8 @@ export function useComments(postId: () => string, branchId: () => string | null 
   const ownRead = ref(false)
   // The person wrote the post (E09-12, ADR-0167): the comments under it take «Закрепить» and «Открепить».
   const postAuthor = ref(false)
+  // What the person may do as a moderator, and the sanctions they may lift (E15-04b, ADR-0225).
+  const moderation = shallowRef<CommentSanctions>(noCommentSanctions)
   const sort = ref<CommentSort>('popular')
   // A phone reads fewer levels and opens a deeper branch on its own screen (E09-06); known once the page is shown.
   const phone = ref(false)
@@ -179,7 +189,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
     // A new read already has the comments that came meanwhile: they no longer wait.
     const inTree = new Set(found.comments.map((comment) => comment.id))
     arrived.value = arrived.value.filter((comment) => !inTree.has(comment.id))
-    await Promise.all([addAuthors(found.comments), addOwn()])
+    await Promise.all([addAuthors(found.comments), addOwn(), readModeration()])
   }
 
   const known = (id: string) =>
@@ -247,6 +257,56 @@ export function useComments(postId: () => string, branchId: () => string | null 
         comments,
       ),
     )
+  }
+
+  async function readModeration() {
+    if (!account.value.signedIn) return
+    try {
+      moderation.value = await $fetch<CommentSanctions>('/bff/comment-sanctions', {
+        query: { postId: postId() },
+      })
+    } catch {
+      // No answer: what was known stays.
+    }
+  }
+
+  const moderate = (body: CommentModerationAction) =>
+    $fetch('/bff/comment-sanctions', { method: 'POST', body })
+
+  /**
+   * Deletes a comment as a moderator, or hides it with its replies (E15-04b); `false` when the server did not. It goes
+   * from the page at once and into the list of what may be given back.
+   */
+  async function sanction(
+    id: string,
+    kind: CommentSanctionKind,
+    reason: string,
+    note: string | null,
+  ): Promise<boolean> {
+    try {
+      await moderate({ action: 'put', id, kind, reason, note })
+    } catch {
+      return false
+    }
+    await readModeration()
+    update((comments) =>
+      kind === 'comment_deletion' ? withDeleted(comments, id) : withoutThread(comments, id),
+    )
+    return true
+  }
+
+  /**
+   * Undoes a sanction; `false` when the server did not. One another moderator undid first is undone as well. The tree is
+   * read again: only the server knows the place and the replies of what came back.
+   */
+  async function lift({ commentId, kind }: CommentSanction): Promise<boolean> {
+    try {
+      await moderate({ action: 'lift', id: commentId, kind: kind as CommentSanctionKind })
+    } catch (error) {
+      if ((error as { statusCode?: number }).statusCode !== 404) return false
+    }
+    await load()
+    return true
   }
 
   /** The reader blocked `accountId` (E11-06): that author's comments fold at once. */
@@ -414,6 +474,9 @@ export function useComments(postId: () => string, branchId: () => string | null 
     postAuthor,
     pin,
     removeThread,
+    moderation,
+    sanction,
+    lift,
     sort,
     phone,
     blocked,

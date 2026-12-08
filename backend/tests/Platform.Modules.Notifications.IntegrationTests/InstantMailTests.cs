@@ -220,6 +220,32 @@ public sealed class InstantMailTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.DoesNotContain("Слова модератора", letter.TextBody, StringComparison.Ordinal);
     }
 
+    // A comment a moderator deleted (E15-04b, ADR-0225) is not shown any more: the letter leads to its post.
+    [Fact]
+    public async Task ASanctionOnACommentIsMailedWithItsReasonAndLeadsToThePost()
+    {
+        var post = await _host.PostAsync(_boris, "Чужой пост");
+        await _host.PublishAsync(new PostSanctioned(
+            SanctionId: Guid.NewGuid(),
+            PostId: post,
+            AuthorAccountId: _anna,
+            Kind: SanctionKinds.CommentDeletion,
+            Reason: "Оскорбления и травля",
+            Note: null,
+            OccurredAt: _start,
+            Rule: "2",
+            CommentId: Guid.NewGuid()));
+
+        _host.Clock.Advance(NotificationMailRules.Delay);
+        Assert.Equal(1, await _host.PassAsync());
+
+        var letter = Assert.Single(await _host.DeliveredAsync(1));
+        Assert.StartsWith("Модерация удалила ваш комментарий", letter.Subject, StringComparison.Ordinal);
+        Assert.Contains("Оскорбления и травля (пункт 2 правил)", letter.Subject, StringComparison.Ordinal);
+        Assert.Contains($"/u/-/{post}", letter.TextBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("#comment-", letter.TextBody, StringComparison.Ordinal);
+    }
+
     // Each channel stands on its own (ADR-0212): the row is kept off the feed for the letter, if there is an address for it.
     [Fact]
     public async Task ATypeOffOnTheSiteStillComesByMail()

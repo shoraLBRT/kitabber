@@ -33,6 +33,55 @@ public static class CommentTree
     }
 
     /// <summary>
+    /// <paramref name="ordered"/>, comments in the order of the tree, without the stubs left with nothing under them
+    /// (ADR-0059, ADR-0225): a comment a moderator deleted stays stored for the undo, and so does each stub above a comment
+    /// deleted or hidden this way, but a stub stands in the tree only while it holds the place of a reply shown.
+    /// </summary>
+    public static List<Comment> WithoutEmptyStubs(IReadOnlyList<Comment> ordered)
+    {
+        ArgumentNullException.ThrowIfNull(ordered);
+        var kept = new List<Comment>(ordered.Count);
+        // From the last one up: what stays right after a comment is under it when it is deeper.
+        for (var i = ordered.Count - 1; i >= 0; i--)
+        {
+            if (!ordered[i].IsDeleted || (kept.Count > 0 && kept[^1].Depth > ordered[i].Depth))
+            {
+                kept.Add(ordered[i]);
+            }
+        }
+
+        kept.Reverse();
+        return kept;
+    }
+
+    /// <summary>
+    /// The comments that have a place in the tree as readers see it: each shown one and each stub over a reply shown, as
+    /// <see cref="WithoutEmptyStubs"/> leaves them, for a read that does not load the thread.
+    /// </summary>
+    public static IQueryable<Comment> InPlace(CommentsDbContext db)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Comments.Where(c => c.DeletedAt == null
+            || db.Comments.Any(r => r.PostId == c.PostId && r.DeletedAt == null && r.Path.StartsWith(c.Path)));
+    }
+
+    /// <summary>
+    /// Every comment of the top comment's thread <paramref name="comment"/> stands in, in the order of the tree, for a
+    /// deletion: with those a moderator deleted or hid, which keep their place for the undo (ADR-0225), and without the
+    /// held ones, whose approval finds their place gone (ADR-0172).
+    /// </summary>
+    public static Task<List<Comment>> ThreadAsync(CommentsDbContext db, Comment comment, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(comment);
+        var root = comment.Path.Split(CommentPath.Separator)[0];
+        return db.Comments.IgnoreQueryFilters()
+            .Where(c => c.PostId == comment.PostId && c.Path.StartsWith(root) && c.HeldAt == null)
+            .OrderBy(c => c.Path)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>
     /// What a read shows of <paramref name="ordered"/>, comments in the order of the tree (ADR-0054): those at most
     /// <paramref name="levels"/> levels deeper than <paramref name="start"/> — 0, the post, for a tree; the first
     /// comment's depth for a branch — each with the number of replies under it at any depth, the hidden ones too.
@@ -66,7 +115,8 @@ public static class CommentTree
     /// Deletes <paramref name="commentId"/> from <paramref name="thread"/>, the comments of its thread in the order of
     /// the tree (E09-05, ADR-0059), and gives the comments to remove from the database. A comment with replies stays as
     /// their stub (<see cref="Comment.Delete"/>) and nothing is removed; one without replies is removed, and so is each
-    /// stub above it that is left with no replies, so a stub never stands over an empty place.
+    /// stub above it that is left with no replies, so a stub never stands over an empty place. A reply a moderator deleted
+    /// or hid counts as one: it may come back to its place (ADR-0225).
     /// </summary>
     public static IReadOnlyList<Comment> Delete(IReadOnlyList<Comment> thread, Guid commentId, DateTimeOffset now)
     {
@@ -100,7 +150,8 @@ public static class CommentTree
         for (var parentId = thread[at].ParentId; parentId is { } id && byId.TryGetValue(id, out var parent);)
         {
             var index = thread.Select((c, i) => (c, i)).Single(x => x.c.Id == id).i;
-            if (!parent.IsDeleted || Under(thread, index).Any(c => !removed.Contains(c)))
+            // A stub a moderator made may become the comment again (ADR-0225).
+            if (!parent.IsDeleted || parent.ModeratedAt is not null || Under(thread, index).Any(c => !removed.Contains(c)))
             {
                 break;
             }

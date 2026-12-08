@@ -29,7 +29,8 @@ public sealed class CommentsAccountDeletedConsumer(CommentsDbContext db, TimePro
         }
 
         var comments = await db.Comments.IgnoreQueryFilters()
-            .Where(c => c.AuthorAccountId == account && c.DeletedAt == null)
+            // One a moderator deleted keeps its text for the undo (ADR-0225): it goes with the account too.
+            .Where(c => c.AuthorAccountId == account && (c.DeletedAt == null || c.ModeratedAt != null))
             .ToListAsync(ct);
         var now = time.GetUtcNow();
         foreach (var comment in comments)

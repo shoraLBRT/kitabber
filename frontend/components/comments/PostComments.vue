@@ -6,7 +6,11 @@
 // opens on such a screen. A link to one comment brings it into view and highlights it (E09-07, ADR-0107). For a
 // signed-in reader the comments new since the previous opening are marked, and «К следующему новому» goes through them
 // (E09-08, ADR-0109). Those others write meanwhile wait behind «N новых» and join them once shown (E09-09, ADR-0112).
+// For who moderates the comments (E15-04b, ADR-0225) it asks for the reason of a sanction in one dialog for the whole
+// tree, and lists above the tree what may be given back.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import TopicRemoveDialog from '../post/TopicRemoveDialog.vue'
+import CommentSanctions from './CommentSanctions.vue'
 import CommentTree from './CommentTree.vue'
 import type { FormTarget } from './context'
 import {
@@ -23,6 +27,10 @@ import {
   type CommentPlace,
   type CommentVisit,
 } from '../../api/comments'
+import type { CommentSanction, CommentSanctionKind } from '../../api/comment-moderation'
+import type { SanctionReason } from '../../api/topic-moderation'
+import { t } from '../../i18n'
+import { keepFocus } from '../../utils/focus'
 import { useComments } from '../../composables/useComments'
 import { useLikes, type Likes } from '../../composables/useLikes'
 import { pendingActionWith, tabStorage, takePendingAction } from '../../utils/pending-action'
@@ -51,6 +59,9 @@ const {
   postAuthor,
   pin,
   removeThread,
+  moderation,
+  sanction,
+  lift,
   sort,
   phone,
   retry,
@@ -195,6 +206,51 @@ watch(
   },
 )
 
+// The sanction a moderator chose in a comment's menu (E15-04b, ADR-0225).
+const sanctioning = ref<{ id: string; kind: CommentSanctionKind }>()
+const sanctionOpen = ref(false)
+const sanctionTexts = computed(() => {
+  const what = sanctioning.value?.kind === 'comment_thread_hiding' ? 'hide' : 'delete'
+  return {
+    title: t(`comments.moderation.${what}Title`),
+    text: t(`comments.moderation.${what}Text`),
+    confirm: t(`comments.moderation.${what}Confirm`),
+    done: t(`comments.moderation.${what}Done`),
+    failed: t('comments.moderation.failed'),
+  }
+})
+const loadReasons = () => $fetch<SanctionReason[]>('/bff/moderation-reasons').catch(() => null)
+const tools = ref<HTMLElement>()
+const focusList = () => keepFocus(tools.value, 'summary')
+
+function moderate(id: string, kind: CommentSanctionKind) {
+  sanctioning.value = { id, kind }
+  sanctionOpen.value = true
+}
+
+async function putSanction(reason: string, note: string | null): Promise<boolean> {
+  const chosen = sanctioning.value
+  return chosen ? sanction(chosen.id, chosen.kind, reason, note) : false
+}
+
+// The comment goes with the menu the dialog was opened from: the focus goes to the list where it can be given back. A
+// cancelled dialog has given it back to the menu by then.
+watch(sanctionOpen, async (open) => {
+  if (open) return
+  await nextTick()
+  await focusList()
+})
+
+// What came back is brought into view and takes the focus; when it is still not shown, the list does.
+async function giveBack(given: CommentSanction): Promise<boolean> {
+  if (!(await lift(given))) return false
+  await reveal(given.commentId)
+  const back = document.getElementById(`comment-${given.commentId}`)?.closest('li')
+  await keepFocus(back, '.comment-menu button')
+  await focusList()
+  return true
+}
+
 onMounted(() => {
   void openVisit()
   if (!account.value.signedIn) return
@@ -222,6 +278,7 @@ onMounted(() => {
     :post-author="postAuthor"
     :pin="pin"
     :remove-thread="removeThread"
+    :moderator="moderation.allowed"
     :branch-link="branchLink"
     :branch="branchId !== null"
     :likes="likes"
@@ -240,5 +297,18 @@ onMounted(() => {
     @blocked="blocked"
     @next-new="nextNew()"
     @show-arrived="showArrived()"
-  />
+    @moderate="moderate"
+  >
+    <template v-if="moderation.allowed" #moderation>
+      <div ref="tools">
+        <CommentSanctions :sanctions="moderation.sanctions" :lift="giveBack" />
+        <TopicRemoveDialog
+          v-model:open="sanctionOpen"
+          :load-reasons="loadReasons"
+          :remove="putSanction"
+          :texts="sanctionTexts"
+        />
+      </div>
+    </template>
+  </CommentTree>
 </template>

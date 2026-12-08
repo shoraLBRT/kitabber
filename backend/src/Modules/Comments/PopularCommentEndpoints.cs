@@ -183,6 +183,20 @@ public sealed partial class PopularCommentsCache(
         return result;
     }
 
+    /// <summary>Drops the cached choice: a moderator's sanction on a comment is seen at once (E15-04b, ADR-0225).</summary>
+    public async Task ForgetAsync(CancellationToken ct)
+    {
+        try
+        {
+            await cache.RemoveAsync(Key, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The choice cached before the change stays at most its lifetime.
+            LogCacheFailed(logger, exception);
+        }
+    }
+
     [LoggerMessage(
         Level = LogLevel.Warning,
         Message = "The cache of the popular comments did not answer; they are read from the database")]

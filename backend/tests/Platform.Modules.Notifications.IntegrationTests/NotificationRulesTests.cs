@@ -156,6 +156,20 @@ public sealed class NotificationRulesTests
         Assert.NotEqual(draft.SourceKey, lifted.SourceKey);
     }
 
+    // E15-04b, ADR-0225.
+    [Fact]
+    public void SanctionOfACommentNamesTheCommentWhenPutAndWhenLifted()
+    {
+        var (post, comment, sanction) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var put = Assert.Single(NotificationRules.ForSanction(new Moderation.Contracts.PostSanctioned(
+            sanction, post, _postAuthor, "comment_deletion", "Спам и обман", null, _at, "4", comment)));
+        var lifted = Assert.Single(NotificationRules.ForSanctionLifted(new Moderation.Contracts.PostSanctionLifted(
+            sanction, post, _postAuthor, "comment_deletion", _at, comment)));
+
+        Assert.Equal((post, comment, "comment_deletion"), (put.PostId, put.CommentId, put.Sanction));
+        Assert.Equal((post, comment, "comment_deletion"), (lifted.PostId, lifted.CommentId, lifted.Sanction));
+    }
+
     // E15-05, ADR-0171.
     [Fact]
     public void BanNotifiesTheAccountWithTheTermAndTheReasonFromNoOne()

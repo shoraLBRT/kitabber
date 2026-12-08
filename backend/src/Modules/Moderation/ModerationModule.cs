@@ -29,6 +29,7 @@ public static class ModerationModule
         builder.Services.AddModuleDbContext<ModerationDbContext>(
             builder.Configuration.GetConnectionString(ConnectionStringName)!);
         builder.Services.AddScoped<PostSanctions>();
+        builder.Services.AddScoped<CommentSanctions>();
         builder.Services.AddScoped<TopicAccess>();
         builder.Services.AddScoped<AccountBans>();
         builder.Services.AddScoped<Appeals>();
@@ -44,6 +45,7 @@ public static class ModerationModule
         builder.Services.AddApiEndpoints<ModerationEndpoints>();
         builder.Services.AddApiEndpoints<AdminAccountEndpoints>();
         builder.Services.AddApiEndpoints<AppealEndpoints>();
+        builder.Services.AddApiEndpoints<CommentSanctionEndpoints>();
         builder.Services.AddScoped<PlatformMetrics>();
         builder.Services.AddApiEndpoints<PlatformMetricsEndpoints>();
         return builder;

@@ -4,6 +4,7 @@
 // branch opens on a phone (E09-06), and the comments' likes (E10-01). CommentTree
 // provides it once, so the nested CommentItems do not pass it down level by level.
 import type { InjectionKey, Ref } from 'vue'
+import type { CommentSanctionKind } from '../../api/comment-moderation'
 import type { Profile } from '../../api/profiles'
 import type { Likes } from '../../composables/useLikes'
 import type { GifOperations } from '../../utils/gifs'
@@ -82,6 +83,10 @@ export type CommentTreeContext = {
   pin: (id: string, pinned: boolean) => Promise<boolean>
   /** Deletes a comment with every reply under it, for the post's author (E09-13): `false` when it failed. */
   removeThread: (id: string) => Promise<boolean>
+  /** The reader moderates the comments (E15-04b, ADR-0225): others' comments take the moderator's items. */
+  moderator: Readonly<Ref<boolean>>
+  /** A moderator's sanction of a comment was chosen: the page asks for the reason. */
+  moderate: (id: string, kind: CommentSanctionKind) => void
   /** Forgets a failure once its form has shown it. */
   dismiss: (target: FormTarget) => void
   /** The reader may block the authors of others' comments (E11-06): signed in, with the own comments read. */

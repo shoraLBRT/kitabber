@@ -257,6 +257,10 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("author_account_id");
 
+                    b.Property<Guid?>("CommentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("comment_id");
+
                     b.Property<DateTimeOffset?>("DecidedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("decided_at");
@@ -413,6 +417,10 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("authority");
+
+                    b.Property<Guid?>("CommentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("comment_id");
 
                     b.Property<string>("Document")
                         .HasMaxLength(500)
@@ -580,6 +588,14 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("authority");
 
+                    b.Property<bool>("ByTopicStaff")
+                        .HasColumnType("boolean")
+                        .HasColumnName("by_topic_staff");
+
+                    b.Property<Guid?>("CommentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("comment_id");
+
                     b.Property<string>("Document")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
@@ -621,14 +637,23 @@ namespace Platform.Modules.Moderation.Migrations
                     b.HasKey("Id")
                         .HasName("pk_sanctions");
 
+                    b.HasIndex("CommentId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ux_sanctions_comment_id_kind_holding")
+                        .HasFilter("lifted_at IS NULL AND comment_id IS NOT NULL");
+
                     b.HasIndex("Kind", "PostId")
                         .HasDatabaseName("ix_sanctions_kind_post_id")
                         .HasFilter("lifted_at IS NULL");
 
+                    b.HasIndex("PostId", "AppliedAt")
+                        .HasDatabaseName("ix_sanctions_post_id_applied_at")
+                        .HasFilter("lifted_at IS NULL AND comment_id IS NOT NULL");
+
                     b.HasIndex("PostId", "Kind")
                         .IsUnique()
                         .HasDatabaseName("ux_sanctions_post_id_kind_holding")
-                        .HasFilter("lifted_at IS NULL");
+                        .HasFilter("lifted_at IS NULL AND comment_id IS NULL");
 
                     b.ToTable("sanctions", "moderation");
                 });

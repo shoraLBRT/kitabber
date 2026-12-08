@@ -134,6 +134,12 @@ public interface IPostModeration
     /// </summary>
     Task<IReadOnlyList<WarnedPost>> WarnedAsync(int limit, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Drops the cached pages of the feeds, whose cards show the best comment of a post: a moderator's sanction on a
+    /// comment is seen there at once (E15-04b, ADR-0225).
+    /// </summary>
+    Task RefreshFeedsAsync(CancellationToken cancellationToken);
+
     /// <summary>Erases the post for good: deleted, with its title, text, cover and versions gone.</summary>
     Task<bool> PurgeAsync(Guid postId, CancellationToken cancellationToken);
 }

@@ -101,6 +101,13 @@ describe('a line of the journal', () => {
     expect(journalLineText(dictionary)).toBe('Справочник «Реакции» изменён')
     expect([hasReason(dictionary), hasNote(dictionary), hasReason(line(1))]).toEqual([false, true, true])
     expect(journalObject(line(1))).toBe('пост 0195f3a0')
+    // E15-04b, ADR-0225: a sanction of a comment names the comment.
+    const hidden = line(1, {
+      kind: 'comment_thread_hiding',
+      commentId: '0195f3b7-0000-7000-8000-00000000e001',
+    })
+    expect(journalLineText(hidden)).toBe('Скрытие ветки комментариев · применено')
+    expect(journalObject(hidden)).toBe('комментарий 0195f3b7')
     expect(journalObject(line(1, { postId: null, topicId: '0195f3a0-0000-7000-8000-00000000d001' }))).toBe(
       'тема 0195f3a0',
     )

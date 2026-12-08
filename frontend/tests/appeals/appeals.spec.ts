@@ -192,3 +192,20 @@ describe('appeals', () => {
     expect(isAppealable({ type: 'moderation_sanction_lifted' })).toBe(false)
   })
 })
+
+describe('AppealList: a decision on a comment', () => {
+  it('names it and shows the text of the comment (E15-04b, ADR-0225)', async () => {
+    const hidden = {
+      ...sanction,
+      kind: 'comment_thread_hiding',
+      commentId: banId,
+      commentText: 'Купите здесь',
+    }
+    const load = async () => ({ status: 200, body: [hidden] }) as AppealsOutcome
+    const list = mount(AppealList, { props: { api: { load, file: vi.fn() } }, global: { stubs } })
+    await flushPromises()
+    expect(list.text()).toContain('Комментарий скрыт вместе с ответами')
+    expect(list.get('[data-testid="appeal-comment"]').text()).toBe('Комментарий: «Купите здесь»')
+    list.unmount()
+  })
+})

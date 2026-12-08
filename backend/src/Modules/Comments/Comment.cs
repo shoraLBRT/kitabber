@@ -99,6 +99,28 @@ public sealed class Comment
     /// <summary>Shows the held comment again.</summary>
     public void Release() => HeldAt = null;
 
+    /// <summary>
+    /// When a moderator deleted it (E15-04b, ADR-0225); <c>null</c> for a comment no moderator deleted. It is deleted for
+    /// every read as by its author (<see cref="DeletedAt"/>, an empty <see cref="Text"/>), and what it was waits in
+    /// <see cref="ModeratedText"/> and <see cref="ModeratedPinnedAt"/>, with its attachments, for the sanction to be lifted.
+    /// </summary>
+    public DateTimeOffset? ModeratedAt { get; private set; }
+
+    /// <summary>The text of a comment a moderator deleted, given back when the sanction is lifted.</summary>
+    public string? ModeratedText { get; private set; }
+
+    /// <summary>The pin of a comment a moderator deleted.</summary>
+    public DateTimeOffset? ModeratedPinnedAt { get; private set; }
+
+    /// <summary>When a moderator hid its thread (E15-04b, ADR-0225): the comment with every reply under it.</summary>
+    public DateTimeOffset? ThreadHiddenAt { get; private set; }
+
+    /// <summary>
+    /// When it was hidden with its thread or with one above it (ADR-0225); <c>null</c> for a comment shown. A hidden
+    /// comment is out of every read by the filter of <see cref="CommentsDbContext"/> and is otherwise unchanged.
+    /// </summary>
+    public DateTimeOffset? HiddenAt { get; private set; }
+
     /// <summary>The guest author; <c>null</c> for a native comment.</summary>
     public GuestAuthor? Guest => Kind == CommentKind.Guest && GuestName is not null
         ? new GuestAuthor(GuestName, GuestUrl is null ? null : new Uri(GuestUrl))
@@ -173,9 +195,15 @@ public sealed class Comment
         EditedAt = now;
     }
 
-    /// <summary>The comment becomes the stub of its replies: its text is gone, its place in the tree stays.</summary>
+    /// <summary>
+    /// The comment becomes the stub of its replies: its text is gone, its place in the tree stays. It is for good: of a
+    /// comment a moderator deleted nothing is left to give back either (ADR-0225).
+    /// </summary>
     public void Delete(DateTimeOffset now)
     {
+        ModeratedAt = null;
+        ModeratedText = null;
+        ModeratedPinnedAt = null;
         if (IsDeleted)
         {
             return;
@@ -203,6 +231,73 @@ public sealed class Comment
 
     /// <summary>Takes the pin off.</summary>
     public void Unpin() => PinnedAt = null;
+
+    /// <summary>A moderator deletes it (E15-04b, ADR-0225): <see cref="GiveBack"/> undoes it exactly.</summary>
+    public void TakeDown(DateTimeOffset now)
+    {
+        if (IsDeleted)
+        {
+            throw new InvalidOperationException("A deleted comment is not deleted again.");
+        }
+
+        var (text, pinned) = (Text, PinnedAt);
+        Delete(now);
+        ModeratedAt = now;
+        ModeratedText = text;
+        ModeratedPinnedAt = pinned;
+    }
+
+    /// <summary>
+    /// The comment a moderator deleted is as it was, its pin too; that a post has one pinned comment is kept by
+    /// <see cref="CommentModeration"/>.
+    /// </summary>
+    public void GiveBack()
+    {
+        if (ModeratedAt is null)
+        {
+            throw new InvalidOperationException("Only a comment a moderator deleted is given back.");
+        }
+
+        Text = ModeratedText ?? string.Empty;
+        PinnedAt = ModeratedPinnedAt;
+        DeletedAt = null;
+        ModeratedAt = null;
+        ModeratedText = null;
+        ModeratedPinnedAt = null;
+    }
+
+    /// <summary>
+    /// Hides the thread of <paramref name="root"/> (E15-04b, ADR-0225) among <paramref name="thread"/>, every comment of
+    /// its top comment's thread: the root and the replies under it at any depth, the held ones too.
+    /// </summary>
+    public static void HideThread(IEnumerable<Comment> thread, Comment root, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(thread);
+        ArgumentNullException.ThrowIfNull(root);
+        root.ThreadHiddenAt = now;
+        foreach (var comment in thread.Where(c => c.IsIn(root)))
+        {
+            comment.HiddenAt ??= now;
+        }
+    }
+
+    /// <summary>
+    /// Shows the thread of <paramref name="root"/> again and gives the comments that came back: one that stands in another
+    /// hidden thread, above or below the root, stays hidden with it.
+    /// </summary>
+    public static IReadOnlyList<Comment> ShowThread(IReadOnlyList<Comment> thread, Comment root)
+    {
+        ArgumentNullException.ThrowIfNull(thread);
+        ArgumentNullException.ThrowIfNull(root);
+        root.ThreadHiddenAt = null;
+        var hidden = thread.Where(c => c.ThreadHiddenAt is not null).ToList();
+        var back = thread.Where(c => c.IsIn(root) && !hidden.Any(c.IsIn)).ToList();
+        back.ForEach(c => c.HiddenAt = null);
+        return back;
+    }
+
+    // Whether it is `root` or stands under it: the path of a comment starts with its ancestors' paths.
+    private bool IsIn(Comment root) => Path.StartsWith(root.Path, StringComparison.Ordinal);
 
     private static Comment Create(
         Guid id, Guid postId, Comment? parent, string text, DateTimeOffset now, Func<Fields, Fields> author, bool attached = false)

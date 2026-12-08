@@ -21,6 +21,9 @@ public sealed class ModerationApi : IntegrationApiFactory
 {
     public ModerationApi(PostgresFixture postgres, RedisFixture redis)
         : base(postgres, redis) => WithModule(services => services.AddTestAuthentication());
+
+    // The set of reactions comes with its migration: a comment under a sanction keeps its rating (ADR-0225).
+    protected override IEnumerable<string> KeepTables => ["reactions.reaction_set"];
 }
 
 /// <summary>

@@ -257,7 +257,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             return ApiProblems.NotFound(PostNotFoundCode);
         }
 
-        var tree = await CommentTree.OfPost(db, postId).ToListAsync(ct);
+        var tree = CommentTree.WithoutEmptyStubs(await CommentTree.OfPost(db, postId).ToListAsync(ct));
         var rated = order == CommentSort.Popular ? await ratings.CommentRatingsAsync([postId], ct) : null;
         var shown = CommentTree.Sorted(CommentTree.Shown(tree, 0, levels), order, rated);
         var blocked = await BlockedByReaderAsync(user, blocks, ct);
@@ -286,7 +286,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             return problem;
         }
 
-        var branch = await CommentTree.Branch(db, id).ToListAsync(ct);
+        var branch = CommentTree.WithoutEmptyStubs(await CommentTree.Branch(db, id).ToListAsync(ct));
         if (branch.Count == 0 || await posts.FindPublishedAsync(branch[0].PostId, ct) is not { } post)
         {
             return ApiProblems.NotFound(CommentNotFoundCode);
@@ -307,7 +307,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         IPostDirectory posts,
         CancellationToken ct)
     {
-        var comment = await db.Comments.AsNoTracking()
+        var comment = await CommentTree.InPlace(db).AsNoTracking()
             .Where(c => c.Id == id)
             .Select(c => new { c.PostId, c.Depth, c.Path })
             .FirstOrDefaultAsync(ct);
@@ -353,7 +353,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         // The author's held comments, which the filter hides from every other read (ADR-0172), come back to the author
         // alone, marked (E15-23a, ADR-0183); a rejected one is deleted and stays out.
         var held = await db.Comments.IgnoreQueryFilters().AsNoTracking()
-            .Where(c => c.PostId == postId && c.AuthorAccountId == account && c.HeldAt != null && c.DeletedAt == null)
+            .Where(c => c.PostId == postId && c.AuthorAccountId == account && c.HeldAt != null
+                && c.HiddenAt == null && c.DeletedAt == null)
             .OrderBy(c => c.CreatedAt)
             .ToListAsync(ct);
         List<CommentView> views = [];
@@ -413,12 +414,16 @@ public sealed class CommentEndpoints : IApiEndpoints
         var mentionedBefore = CommentMentions.Notified(comment.Text);
         comment.Edit(text ?? string.Empty, now, attached: rows.Count > 0);
         var under = comment.Path + CommentPath.Separator;
-        var replies = await db.Comments.CountAsync(c => c.PostId == comment.PostId && c.Path.StartsWith(under), ct);
+        var replies = await CommentTree.InPlace(db)
+            .CountAsync(c => c.PostId == comment.PostId && c.Path.StartsWith(under), ct);
+        // A reply a moderator deleted or hid may come back under it (ADR-0225).
+        var replied = replies > 0 || await db.Comments.IgnoreQueryFilters()
+            .AnyAsync(c => c.PostId == comment.PostId && c.Path.StartsWith(under) && c.HeldAt == null, ct);
         // The antispam goes last (ADR-0172). A comment with replies is not held: a hidden node in the middle of a branch
         // breaks the tree, so a verdict «to review» refuses the edit.
         var verdict = await spam.CheckAsync(
             new SpamCheckRequest(
-                SpamContentKinds.Comment, comment.Id, comment.PostId, account, comment.Text, [], MayHold: replies == 0),
+                SpamContentKinds.Comment, comment.Id, comment.PostId, account, comment.Text, [], MayHold: !replied),
             ct);
         if (verdict.IsRejected)
         {
@@ -439,7 +444,12 @@ public sealed class CommentEndpoints : IApiEndpoints
             await outbox.Publish(new CommentMentionsAdded(comment.Id, comment.PostId, account, recipients, now), ct);
         }
 
-        await db.SaveChangesAsync(ct);
+        // A moderator deleted or hid it while it was being changed: the change does not get around that (ADR-0225).
+        if (!await db.TrySaveAsync(ct))
+        {
+            return ApiProblems.NotFound(CommentNotFoundCode);
+        }
+
         var attachments = await CommentAttachments.ViewsAsync(rows, media, ct);
         var mentions = await CommentMentions.ViewsAsync(blogs, [comment.Text], ct);
         return TypedResults.Ok(View(
@@ -479,11 +489,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         }
 
         // Its thread holds every comment the deletion may touch: the stubs above it and the replies under it.
-        var root = comment.Path.Split(CommentPath.Separator)[0];
-        var thread = await db.Comments
-            .Where(c => c.PostId == comment.PostId && c.Path.StartsWith(root))
-            .OrderBy(c => c.Path)
-            .ToListAsync(ct);
+        var thread = await CommentTree.ThreadAsync(db, comment, ct);
         db.Comments.RemoveRange(CommentTree.Delete(thread, comment.Id, now));
         // A stub keeps no attachments (ADR-0139); a removed comment takes its own with it (the foreign key cascades).
         if (comment.IsDeleted)
@@ -491,8 +497,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             db.Attachments.RemoveRange(await db.Attachments.Where(a => a.CommentId == comment.Id).ToListAsync(ct));
         }
 
-        await db.SaveChangesAsync(ct);
-        return TypedResults.NoContent();
+        return await db.TrySaveAsync(ct) ? TypedResults.NoContent() : ApiProblems.NotFound(CommentNotFoundCode);
     }
 
     private static async Task<IResult> CreateAsync(
@@ -606,7 +611,22 @@ public sealed class CommentEndpoints : IApiEndpoints
                 ct);
         }
 
-        await db.SaveChangesAsync(ct);
+        // The comment replied to is held in place while the reply is written: a moderator hiding its thread at the same
+        // time either waits and hides the reply too, or is first and the reply has nowhere to go (ADR-0225).
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            if (parent is not null && !await CommentModeration.HoldInPlaceAsync(db, parent.Id, ct))
+            {
+                return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+                {
+                    ["parentId"] = ["Под этим постом нет такого комментария."],
+                });
+            }
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
         // Those reading the post learn of it once it is kept (ADR-0112); of a held one, not before it is approved.
         if (!verdict.IsHeld)
         {

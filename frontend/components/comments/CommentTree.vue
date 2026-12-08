@@ -11,7 +11,8 @@
 // out (highlighted, E09-07). The comments new since the previous opening are marked «новый» (`fresh`, E09-08,
 // ADR-0109), and «К следующему новому · N» stays under the site's header while the comments are on screen. Those others
 // write meanwhile wait behind «N новых» (E09-09, ADR-0112), which floats there too and takes no room: the tree does
-// not move when it comes.
+// not move when it comes. Who moderates the comments (`moderator`, E15-04b, ADR-0225) has the moderator's items in the
+// menus, and the slot `moderation` above the tree holds what was hidden.
 import { computed, onBeforeUnmount, onMounted, provide, ref, toRef } from 'vue'
 import { ArrowDown, ArrowUp } from 'lucide-vue-next'
 import UiButton from '../ui/UiButton.vue'
@@ -24,6 +25,7 @@ import {
   type CommentSort,
   type CommentsState,
 } from '../../api/comments'
+import type { CommentSanctionKind } from '../../api/comment-moderation'
 import type { Profile } from '../../api/profiles'
 import type { Likes } from '../../composables/useLikes'
 import { commentTreeKey, type BranchStatus, type CommentFailure, type FormTarget } from './context'
@@ -56,6 +58,8 @@ const props = withDefaults(
     pin?: (id: string, pinned: boolean) => Promise<boolean>
     /** Deletes a comment with every reply under it (E09-13, ADR-0184): the post's author's «Удалить ветку». */
     removeThread?: (id: string) => Promise<boolean>
+    /** The reader moderates the comments (E15-04b): others' ones take the moderator's items. */
+    moderator?: boolean
     /** Where a deep branch opens on its own screen (a phone, E09-06); `null` reads it in place. */
     branchLink?: ((commentId: string) => string) | null
     /** The tree is one branch on its own screen (E09-06): no heading, no order, no form under the post. */
@@ -92,6 +96,7 @@ const props = withDefaults(
     postAuthor: false,
     pin: async () => false,
     removeThread: async () => false,
+    moderator: false,
     branchLink: null,
     branch: false,
     likes: null,
@@ -115,6 +120,7 @@ const emit = defineEmits<{
   dismiss: [target: FormTarget]
   'sign-in': [target: FormTarget]
   blocked: [accountId: string]
+  moderate: [id: string, kind: CommentSanctionKind]
   'next-new': []
   'show-arrived': []
 }>()
@@ -147,6 +153,8 @@ provide(commentTreeKey, {
   postAuthor: toRef(props, 'postAuthor'),
   pin: (id, pinned) => props.pin(id, pinned),
   removeThread: (id) => props.removeThread(id),
+  moderator: toRef(props, 'moderator'),
+  moderate: (id, kind) => emit('moderate', id, kind),
   more: (commentId) => emit('more', commentId),
   send: (text, parentId, attachments) => emit('send', text, parentId, attachments),
   upload: (file, kind) => props.upload(file, kind),
@@ -208,6 +216,8 @@ const sortable = computed(() => props.state.status !== 'found' || roots.value.le
         </button>
       </div>
     </div>
+
+    <slot name="moderation" />
 
     <div
       v-if="state.status === 'loading'"

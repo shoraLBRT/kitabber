@@ -1,12 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Platform.Messaging;
+using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Moderation.Contracts;
 
 namespace Platform.Modules.Moderation;
 
 /// <summary>
-/// An appeal of a sanction of a post or of a ban (E15-21, ADR-0192). An author files one per sanction or ban (a unique
+/// An appeal of a sanction of a post or a comment or of a ban (E15-21, ADR-0192, ADR-0225). An author files one per sanction or ban (a unique
 /// index on <see cref="SubjectId"/>); a moderator other than the one who put it decides, once and for good.
 /// </summary>
 public sealed class Appeal
@@ -28,6 +29,9 @@ public sealed class Appeal
 
     /// <summary>The post of a sanction; <c>null</c> for a ban.</summary>
     public Guid? PostId { get; private set; }
+
+    /// <summary>The comment of a sanction of a comment (E15-04b, ADR-0225); <c>null</c> for the rest.</summary>
+    public Guid? CommentId { get; private set; }
 
     /// <summary>The code of the reason of the sanction or the ban.</summary>
     public string Reason { get; private set; } = string.Empty;
@@ -63,6 +67,7 @@ public sealed class Appeal
             SubjectId = sanction.Id,
             Kind = sanction.Kind,
             PostId = sanction.PostId,
+            CommentId = sanction.CommentId,
             Reason = sanction.Reason,
             AuthorAccountId = sanction.AuthorAccountId,
             SanctionedBy = sanction.AppliedBy,
@@ -123,7 +128,9 @@ public sealed record Appealable(
     string? Note,
     DateTimeOffset? Until,
     DateTimeOffset AppliedAt,
-    Appeal? Appeal);
+    Appeal? Appeal,
+    Guid? CommentId = null,
+    string? CommentText = null);
 
 /// <summary>
 /// The appeals of sanctions and bans (E15-21, ADR-0192). The author files one per sanction or ban that holds, a legal
@@ -134,6 +141,8 @@ public sealed class Appeals(
     ModerationDbContext db,
     IModuleOutbox<ModerationDbContext> outbox,
     PostSanctions sanctions,
+    CommentSanctions commentSanctions,
+    ICommentModeration comments,
     AccountBans bans,
     Microsoft.Extensions.Caching.Distributed.IDistributedCache cache,
     TimeProvider time)
@@ -154,17 +163,25 @@ public sealed class Appeals(
         var ids = held.Select(s => s.Id).Concat(banned.Select(b => b.Id)).ToList();
         var appeals = await db.Appeals.AsNoTracking().Where(a => ids.Contains(a.SubjectId)).ToListAsync(ct);
         var bySubject = appeals.ToDictionary(a => a.SubjectId);
+        // Which comment it was: its author reads the text the sanction keeps from the others (ADR-0225).
+        var texts = await CommentTextsAsync(held.Select(s => s.CommentId), ct);
         return
         [
             .. held.Select(s => new Appealable(
                     AppealSubjects.Sanction, s.Id, s.Kind, s.PostId, s.Reason, s.Note, null, s.AppliedAt,
-                    bySubject.GetValueOrDefault(s.Id)))
+                    bySubject.GetValueOrDefault(s.Id), s.CommentId, texts.GetValueOrDefault(s.CommentId ?? Guid.Empty)))
                 .Concat(banned.Select(b => new Appealable(
                     AppealSubjects.Ban, b.Id, b.Kind, null, b.Reason, b.Note, b.Until, b.AppliedAt,
                     bySubject.GetValueOrDefault(b.Id))))
                 .OrderByDescending(a => a.AppliedAt),
         ];
     }
+
+    /// <summary>The texts of the comments the sanctions are on, for who decides and for the author (ADR-0225).</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> CommentTextsAsync(
+        IEnumerable<Guid?> commentIds, CancellationToken ct) =>
+        (await comments.ReadAsync([.. commentIds.OfType<Guid>().Distinct()], ct))
+            .ToDictionary(c => c.Key, c => c.Value.Text);
 
     /// <summary>Files the author's appeal of the sanction or the ban <paramref name="subjectId"/>.</summary>
     public async Task<(AppealOutcome Outcome, Appeal? Appeal)> FileAsync(
@@ -294,7 +311,8 @@ public sealed class Appeals(
         db.Journal.Add(JournalEntry.OfAppeal(appeal));
         await outbox.Publish(
             new AppealDecided(
-                appeal.Id, appeal.AuthorAccountId, appeal.Subject, appeal.Kind, appeal.PostId, overturned, answer, now),
+                appeal.Id, appeal.AuthorAccountId, appeal.Subject, appeal.Kind, appeal.PostId, overturned, answer, now,
+                appeal.CommentId),
             ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -310,6 +328,16 @@ public sealed class Appeals(
     // The sanction or the ban is lifted if it still holds: it may have been lifted or run out since the appeal.
     private async Task<AppealOutcome> LiftAsync(Appeal appeal, Guid moderator, CancellationToken ct)
     {
+        if (appeal is { Subject: AppealSubjects.Sanction, CommentId: { } commentId })
+        {
+            if (await commentSanctions.HoldingAsync(commentId, appeal.Kind, ct) is { } held && held.Id == appeal.SubjectId)
+            {
+                await commentSanctions.LiftAsync(held, moderator, ct, notify: false);
+            }
+
+            return AppealOutcome.Done;
+        }
+
         if (appeal.Subject == AppealSubjects.Sanction)
         {
             if (appeal.PostId is { } postId

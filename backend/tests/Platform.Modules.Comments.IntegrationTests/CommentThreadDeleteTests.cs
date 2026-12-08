@@ -45,4 +45,25 @@ public sealed class CommentThreadDeleteTests
         Assert.Equal([middle, leaf, root], CommentTree.DeleteThread([root, middle, leaf], middle.Id));
         Assert.Equal([root, middle, leaf, sibling], CommentTree.DeleteThread([root, middle, leaf, sibling], root.Id));
     }
+
+    [Fact]
+    public void AStubStandsOnlyOverAShownReplyAndKeepsTheOneAModeratorMayGiveBack()
+    {
+        var root = Comment.CreateNative(_author, _post, parent: null, "Корень", _now);
+        var middle = Comment.CreateNative(_other, _post, root, "Середина", _now.AddMinutes(1));
+        var leaf = Comment.CreateNative(_other, _post, middle, "Лист", _now.AddMinutes(2));
+        var next = Comment.CreateNative(_other, _post, parent: null, "Рядом", _now.AddMinutes(3));
+        middle.TakeDown(_now);
+        Assert.Equal([root, middle, leaf, next], CommentTree.WithoutEmptyStubs([root, middle, leaf, next]));
+
+        // Its author deletes the leaf: the stub a moderator made is not seen, but it is not removed (ADR-0225).
+        Assert.Equal([leaf], CommentTree.Delete([root, middle, leaf], leaf.Id, _now));
+        Assert.Equal([root, next], CommentTree.WithoutEmptyStubs([root, middle, next]));
+        Assert.Empty(CommentTree.Delete([root, middle], root.Id, _now));
+        Assert.Equal([next], CommentTree.WithoutEmptyStubs([root, middle, next]));
+
+        middle.GiveBack();
+        Assert.Equal([root, middle, next], CommentTree.WithoutEmptyStubs([root, middle, next]));
+        Assert.Equal((string.Empty, "Середина"), (root.Text, middle.Text));
+    }
 }

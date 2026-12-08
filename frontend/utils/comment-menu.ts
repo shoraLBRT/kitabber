@@ -2,9 +2,22 @@
 // ссылку», the comment's permanent link (E09-07, ADR-0107), when the page knows its post's address. The author's items:
 // «Редактировать» while the time to change the text lasts and «Удалить» at any time. A signed-in reader's item on
 // someone else's comment: «Заблокировать автора» (E11-06, ADR-0091). The post author's «Закрепить» / «Открепить» on a
-// comment under the post (E09-12, ADR-0167) and «Удалить ветку» (E09-13, ADR-0184). The reader's report comes with its
-// own task, into this same list.
-import { Ban, BookmarkMinus, BookmarkPlus, Link, ListX, Pencil, Pin, PinOff, Trash2 } from 'lucide-vue-next'
+// comment under the post (E09-12, ADR-0167) and «Удалить ветку» (E09-13, ADR-0184). Those who moderate the
+// comments delete someone else's one and hide its thread, with an undo (E15-04b, ADR-0225). The reader's report comes
+// with its own task, into this same list.
+import {
+  Ban,
+  BookmarkMinus,
+  BookmarkPlus,
+  EyeOff,
+  Link,
+  ListX,
+  Pencil,
+  Pin,
+  PinOff,
+  ShieldX,
+  Trash2,
+} from 'lucide-vue-next'
 import type { BookmarkState } from '../api/bookmarks'
 import { canEdit, type Comment } from '../api/comments'
 import type { MenuItem } from '../types/ui'
@@ -12,7 +25,16 @@ import type { useToast } from '../composables/useToast'
 import { t } from '../i18n'
 
 export type CommentMenuAction =
-  'copy-link' | 'bookmark' | 'pin' | 'unpin' | 'edit' | 'delete' | 'delete-thread' | 'block'
+  | 'copy-link'
+  | 'bookmark'
+  | 'pin'
+  | 'unpin'
+  | 'edit'
+  | 'delete'
+  | 'delete-thread'
+  | 'block'
+  | 'moderate-delete'
+  | 'moderate-hide'
 
 export interface CommentMenuItem extends MenuItem {
   id: CommentMenuAction
@@ -25,7 +47,8 @@ export interface CommentMenuItem extends MenuItem {
  * signed in) and has not blocked its author yet; none for a deleted comment, a guest's one aside from the link, or
  * one still being sent. The post's author (`postAuthor`) has «Закрепить», or «Открепить» for the pinned one, on any
  * comment under the post itself (E09-12, ADR-0167), after the bookmark; and «Удалить ветку» last (E09-13, ADR-0184) on
- * any comment under the post that is someone else's or has replies — the own one without replies has «Удалить».
+ * any comment under the post that is someone else's or has replies — the own one without replies has «Удалить». Who moderates the comments (`moderator`,
+ * E15-04b) has «Удалить как модератор» on someone else's, and «Скрыть ветку» when it has replies.
  */
 export function commentMenuItems(
   comment: Comment,
@@ -35,6 +58,7 @@ export function commentMenuItems(
   linked = false,
   bookmark: BookmarkState | null = null,
   postAuthor = false,
+  moderator = false,
 ): CommentMenuItem[] {
   if (comment.deleted) return []
   const items: CommentMenuItem[] = linked
@@ -54,6 +78,12 @@ export function commentMenuItems(
   if (!own) {
     if (canBlock && comment.kind === 'native' && comment.authorAccountId && !comment.authorBlocked)
       items.push({ id: 'block', label: t('blocks.blockAuthor'), icon: Ban, danger: true })
+    if (moderator) {
+      const label = t('comments.moderation.delete')
+      items.push({ id: 'moderate-delete', label, icon: ShieldX, danger: true })
+      if (comment.replies > 0)
+        items.push({ id: 'moderate-hide', label: t('comments.moderation.hide'), icon: EyeOff, danger: true })
+    }
     return [...items, ...thread]
   }
   if (canEdit(comment, now)) items.push({ id: 'edit', label: t('actions.edit'), icon: Pencil })

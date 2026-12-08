@@ -1895,6 +1895,78 @@ function withBlocked(request, shown) {
   )
 }
 
+// A moderator's sanctions of comments (E15-04b, ADR-0225): POST and DELETE
+// /api/v1/moderation/comments/{id}/sanctions/{comment_deletion|comment_thread_hiding} and GET
+// /api/v1/moderation/posts/{id}/comment-sanctions. A test makes its own client a moderator of the platform (POST
+// /__comment-moderator?client=); the sanctions are kept per client address, so the trees of the other tests stay as they
+// are. The real rules are the backend's (CommentSanctionApiTests).
+const commentModerators = new Set() // client addresses
+const commentSanctions = new Map() // client address -> sanctions, newest first
+
+function withSanctions(request, ordered) {
+  const held = commentSanctions.get(clientOf(request)) ?? []
+  if (held.length === 0) return ordered
+  const on = (id, kind) => held.some((item) => item.commentId === id && item.kind === kind)
+  const shown = []
+  let hiddenBelow = Infinity
+  for (const comment of ordered) {
+    if (comment.depth > hiddenBelow) continue
+    hiddenBelow = on(comment.id, 'comment_thread_hiding') ? comment.depth : Infinity
+    if (hiddenBelow !== Infinity) continue
+    shown.push(
+      on(comment.id, 'comment_deletion')
+        ? { ...comment, deleted: true, text: '', authorAccountId: null, guest: null, attachments: [] }
+        : comment,
+    )
+  }
+  // A stub nothing is shown under is not shown either.
+  return shown.filter((comment, at) => !comment.deleted || shown[at + 1]?.depth > comment.depth)
+}
+
+async function commentSanctionRoute(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const client = clientOf(request)
+  const allowed = commentModerators.has(client)
+  const held = commentSanctions.get(client) ?? []
+  const [, postId] = url.pathname.match(/\/posts\/([^/]+)\/comment-sanctions$/) ?? []
+  if (postId)
+    return send(response, 200, {
+      allowed,
+      sanctions: allowed ? held.filter((item) => item.postId === postId) : [],
+    })
+  if (!allowed) return send(response, 403, { status: 403, code: 'moderation.not_topic_staff' })
+  const [, id, kind] = url.pathname.match(/\/comments\/([^/]+)\/sanctions\/([a-z_]+)$/) ?? []
+  const holding = held.find((item) => item.commentId === id && item.kind === kind)
+  if (request.method === 'DELETE') {
+    if (!holding) return send(response, 404, { status: 404, code: 'moderation.not_applied' })
+    commentSanctions.set(
+      client,
+      held.filter((item) => item !== holding),
+    )
+    return send(response, 204)
+  }
+  const comment = findComment(id)
+  if (!comment) return send(response, 404, { status: 404, code: 'moderation.comment_not_found' })
+  if (holding) return send(response, 409, { status: 409, code: 'moderation.already_applied' })
+  const input = JSON.parse((await readBody(request)) || '{}')
+  const reason = sanctionReasons.find((item) => item.code === input.reason)
+  if (!reason) return send(response, 400, invalid({ reason: ['Выберите причину из справочника.'] }))
+  const sanction = {
+    id: randomUUID(),
+    commentId: id,
+    postId: comment.postId,
+    kind,
+    reason: reason.code,
+    reasonTitle: reason.title,
+    note: input.note ?? null,
+    appliedAt: new Date().toISOString(),
+    authorAccountId: comment.authorAccountId ?? null,
+    text: comment.text,
+  }
+  commentSanctions.set(client, [sanction, ...held])
+  return send(response, 201, sanction)
+}
+
 function commentTree(request, response, url) {
   const levels = Number(url.searchParams.get('levels')) || null
   const sort = url.searchParams.get('sort') ?? 'popular'
@@ -1907,7 +1979,10 @@ function commentTree(request, response, url) {
       })
     if (!posts.some((item) => item.id === postId) && !written.has(postId))
       return send(response, 404, { status: 404, code: 'comments.post_not_found' })
-    const ordered = comments.filter((comment) => comment.postId === postId)
+    const ordered = withSanctions(
+      request,
+      comments.filter((comment) => comment.postId === postId),
+    )
     const shown = withCommentPin(request, sortedThreads(shownComments(ordered, 0, levels), sort), postId)
     const closed = commentsClosed(written.get(postId), subject(request))
     return send(response, 200, { postId, maxDepth: 8, comments: withBlocked(request, shown), closed })
@@ -1931,7 +2006,7 @@ function commentTree(request, response, url) {
   if (read === 'place') return send(response, 200, commentPlace(root))
   let end = at + 1
   while (comments[end]?.depth > root.depth) end++
-  const branch = shownComments(comments.slice(at, end), root.depth, levels)
+  const branch = shownComments(withSanctions(request, comments.slice(at, end)), root.depth, levels)
   return send(response, 200, { postId: root.postId, maxDepth: 8, comments: withBlocked(request, branch) })
 }
 
@@ -4892,6 +4967,10 @@ createServer(async (request, response) => {
     holds.set(client ?? '', JSON.parse((await readBody(request)) || '{}'))
     return send(response, 204)
   }
+  if (url.pathname === '/__comment-moderator' && request.method === 'POST') {
+    commentModerators.add(client ?? '')
+    return send(response, 204)
+  }
   if (url.pathname === '/__restrictions' && request.method === 'POST') {
     restrictions.set(client ?? '', JSON.parse((await readBody(request)) || '[]'))
     return send(response, 204)
@@ -5035,6 +5114,15 @@ createServer(async (request, response) => {
       request.method === 'POST')
   )
     return moderateTopicPost(request, response, url)
+  if (
+    (/^\/api\/v1\/moderation\/posts\/[^/]+\/comment-sanctions$/.test(url.pathname) &&
+      request.method === 'GET') ||
+    (/^\/api\/v1\/moderation\/comments\/[^/]+\/sanctions\/comment_(deletion|thread_hiding)$/.test(
+      url.pathname,
+    ) &&
+      ['POST', 'DELETE'].includes(request.method))
+  )
+    return commentSanctionRoute(request, response, url)
   if (url.pathname === '/api/v1/moderation/appeals/mine' && request.method === 'GET')
     return appealsRoute(request, response, '')
   if (url.pathname === '/api/v1/moderation/appeals' && request.method === 'POST')

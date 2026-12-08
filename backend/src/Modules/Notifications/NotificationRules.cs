@@ -140,6 +140,7 @@ public static class NotificationRules
                 $"sanction:{sanctioned.SanctionId:N}",
                 sanctioned.OccurredAt,
                 PostId: sanctioned.PostId,
+                CommentId: sanctioned.CommentId,
                 Sanction: sanctioned.Kind,
                 Reason: sanctioned.Reason,
                 ReasonNote: sanctioned.Note,
@@ -211,6 +212,7 @@ public static class NotificationRules
                 $"appeal:{decided.AppealId:N}",
                 decided.OccurredAt,
                 PostId: decided.PostId,
+                CommentId: decided.CommentId,
                 Sanction: decided.Kind,
                 ReasonNote: decided.Answer),
         ];
@@ -245,6 +247,7 @@ public static class NotificationRules
                 $"sanction-lifted:{lifted.SanctionId:N}",
                 lifted.OccurredAt,
                 PostId: lifted.PostId,
+                CommentId: lifted.CommentId,
                 Sanction: lifted.Kind),
         ];
     }

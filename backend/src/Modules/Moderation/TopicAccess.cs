@@ -8,6 +8,18 @@ using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Moderation;
 
+/// <summary>By which right an account moderates the comments of a post (E15-04b, ADR-0225).</summary>
+public enum CommentRight
+{
+    None,
+
+    /// <summary>It runs the topic of the post: its owner or an appointed moderator.</summary>
+    Topic,
+
+    /// <summary>It moderates the platform.</summary>
+    Platform,
+}
+
 /// <summary>
 /// Who may use a right of a topic moderator on a post (E11-09, ADR-0186): a platform moderator and above everywhere (the
 /// policy of the right, ADR-0168), the owner and the appointed moderators of a topic (<see cref="ITopicStaff"/>) in that
@@ -58,10 +70,24 @@ public sealed class TopicAccess(
             topicId = post.BlogId;
         }
 
-        return topicId is { } topic
-            && await staff.IsStaffAsync(topic, account, ct)
-            && await restrictions.ContentBlockedAsync(account, ct) is null;
+        return topicId is { } topic && await IsStaffAsync(topic, account, ct);
     }
+
+    /// <summary>
+    /// By which right <paramref name="user"/> deletes comments and hides their threads under a post of the topic
+    /// <paramref name="topicId"/> (<c>null</c>: not in a topic), <see cref="Permissions.TopicCommentsDelete"/>.
+    /// </summary>
+    public async Task<CommentRight> OnCommentsAsync(ClaimsPrincipal user, Guid? topicId, CancellationToken ct) =>
+        (await authorization.AuthorizeAsync(user, Permissions.Policy(Permissions.TopicCommentsDelete))).Succeeded
+            ? CommentRight.Platform
+            : topicId is { } topic && AccountOf(user) is { } account && await IsStaffAsync(topic, account, ct)
+                ? CommentRight.Topic
+                : CommentRight.None;
+
+    // A topic moderator is an ordinary account: a general ban takes the right away.
+    private async Task<bool> IsStaffAsync(Guid topicId, Guid account, CancellationToken ct) =>
+        await staff.IsStaffAsync(topicId, account, ct)
+        && await restrictions.ContentBlockedAsync(account, ct) is null;
 
     private static Guid? AccountOf(ClaimsPrincipal user) =>
         Guid.TryParse((user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier))?.Value, out var id)

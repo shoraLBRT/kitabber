@@ -55,7 +55,10 @@ describe('AppealsSection', () => {
       if (call.method === 'GET')
         return {
           status: 200,
-          body: [appealOf(first), appealOf(second, { subject: 'ban', kind: 'general', postId: null })],
+          body: [
+            appealOf(first, { commentText: 'Купите здесь' }),
+            appealOf(second, { subject: 'ban', kind: 'general', postId: null }),
+          ],
         }
       const outcome = JSON.parse(call.body).outcome
       return { status: 200, body: appealOf(call.path.split('/')[5]!, { outcome }) }
@@ -66,6 +69,7 @@ describe('AppealsSection', () => {
     expect(entries).toHaveLength(2)
     expect(entries[0]!.text()).toContain('Снят с публикации')
     expect(entries[0]!.text()).toContain('Модератор: Реклама')
+    expect(entries[0]!.text()).toContain('Комментарий: Купите здесь')
     expect(entries[0]!.text()).toContain('Это обзор, а не реклама')
     expect(entries[1]!.text()).toContain('Бан')
 

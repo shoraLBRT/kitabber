@@ -6,7 +6,8 @@
 // ADR-0091) asks first in BlockDialog and says once the author is blocked (`blocked`). «Скопировать ссылку» (E09-07,
 // ADR-0107) copies the comment's permanent link (`link`) and says so in a toast. «В закладки» (E10-07) is passed on
 // (`bookmark`), and so are the post author's «Закрепить» / «Открепить» (`pin`, E09-12, ADR-0167). The post author's
-// «Удалить ветку» (E09-13, ADR-0184) asks first in its own dialog; `removeThread` deletes the comment with its replies.
+// «Удалить ветку» (E09-13, ADR-0184) asks first in its own dialog; `removeThread` deletes the comment with its replies. A moderator's
+// «Удалить как модератор» and «Скрыть ветку» (E15-04b, ADR-0225) are passed on (`moderate`): the page asks for a reason.
 import { Ellipsis } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
 import type { BookmarkState } from '../../api/bookmarks'
@@ -17,6 +18,7 @@ import UiModal from '../ui/UiModal.vue'
 import UiSheet from '../ui/UiSheet.vue'
 import { phoneQuery, useMediaQuery } from '../../composables/useMediaQuery'
 import { useToast } from '../../composables/useToast'
+import type { CommentSanctionKind } from '../../api/comment-moderation'
 import {
   bookmarkItem,
   copyCommentLink,
@@ -50,7 +52,13 @@ const shown = computed(() => {
   return props.items.map((item) => (item.id === 'bookmark' ? bookmarkItem(bookmark()) : item))
 })
 
-const emit = defineEmits<{ edit: []; blocked: []; bookmark: []; pin: [pinned: boolean] }>()
+const emit = defineEmits<{
+  edit: []
+  blocked: []
+  bookmark: []
+  pin: [pinned: boolean]
+  moderate: [kind: CommentSanctionKind]
+}>()
 
 const label = t('comments.menu')
 const toast = useToast()
@@ -78,6 +86,8 @@ async function choose(id: string) {
   else if (action === 'delete') confirmOpen.value = true
   else if (action === 'delete-thread') threadOpen.value = true
   else if (action === 'block') blockOpen.value = true
+  else if (action === 'moderate-delete') emit('moderate', 'comment_deletion')
+  else if (action === 'moderate-hide') emit('moderate', 'comment_thread_hiding')
   else emit('edit')
 }
 
