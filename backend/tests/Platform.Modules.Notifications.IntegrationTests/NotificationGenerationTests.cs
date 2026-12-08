@@ -297,6 +297,22 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         Assert.Empty(await NotificationsOfAsync(reposter));
     }
 
+    // E07-13, ADR-0232: an invitation to be a co-author notifies the invited person about the post, once.
+    [Fact]
+    public async Task AnInvitationOfACoAuthorNotifiesThePersonOnce()
+    {
+        var author = NewAccount();
+        var invited = NewAccount();
+        var post = Guid.CreateVersion7(_at);
+
+        await PublishAsync(new Posts.Contracts.CoAuthorInvited(post, author, invited, _at));
+        await PublishAsync(new Posts.Contracts.CoAuthorInvited(post, author, invited, _at.AddHours(1)));
+
+        var row = Assert.Single(await NotificationsOfAsync(invited));
+        Assert.Equal((NotificationType.CoAuthorInvitation, author, post), (row.Type, row.ActorAccountId, row.PostId));
+        Assert.Empty(await NotificationsOfAsync(author));
+    }
+
     // E11-12, ADR-0121: an offer of a topic notifies the person it is offered to, about the topic.
     [Fact]
     public async Task AnOfferOfATopicNotifiesItsRecipient()

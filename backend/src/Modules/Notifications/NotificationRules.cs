@@ -301,6 +301,30 @@ public static class NotificationRules
     }
 
     /// <summary>
+    /// The notification of an invitation to be a co-author (E07-13, ADR-0232): the invited person, about the post. The key is
+    /// the post and the person, so inviting again after an answer or a withdrawal never notifies twice.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForCoAuthorInvitation(CoAuthorInvited invited)
+    {
+        ArgumentNullException.ThrowIfNull(invited);
+        if (invited.InvitedAccountId == invited.AuthorAccountId)
+        {
+            return [];
+        }
+
+        return
+        [
+            new NotificationDraft(
+                invited.InvitedAccountId,
+                NotificationType.CoAuthorInvitation,
+                invited.AuthorAccountId,
+                $"co-author:{invited.PostId:N}",
+                invited.OccurredAt,
+                PostId: invited.PostId),
+        ];
+    }
+
+    /// <summary>
     /// The notifications of a new post (E11-04, ADR-0118): each subscriber who turned notifications on, about the post,
     /// the author as the actor. The key is the post, so a repeated event notifies once; the author is never notified.
     /// </summary>

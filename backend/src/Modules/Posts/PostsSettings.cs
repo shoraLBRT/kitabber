@@ -91,6 +91,8 @@ public static class PostsSettings
         },
         .. RateLimitingSettings.Policy(
             TagSuggestionEndpoints.Policy, TagSuggestionEndpoints.PolicyDefaults, "tag suggestions in the editor"),
+        .. RateLimitingSettings.Policy(
+            CoAuthorEndpoints.Policy, CoAuthorEndpoints.PolicyDefaults, "invitations of co-authors"),
     ];
 
     /// <summary>

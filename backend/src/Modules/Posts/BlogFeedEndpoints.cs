@@ -18,7 +18,8 @@ namespace Platform.Modules.Posts;
 /// personal blog — newest first, page by page with the cursor of the fresh feed (ADR-0043). Drafts and deleted posts
 /// are never in it; a blog that does not exist is 404. A page read once is given from the cache like a page of the
 /// fresh feed (E08-09, ADR-0080). The post the author pinned (E04-07, ADR-0126) comes first on the first page, marked
-/// <c>pinned</c>, and is not repeated among the others.
+/// <c>pinned</c>, and is not repeated among the others. A personal blog also shows the posts its owner is the co-author of
+/// (E07-13, ADR-0232).
 /// </summary>
 public sealed class BlogFeedEndpoints : IApiEndpoints
 {
@@ -91,7 +92,7 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
         ICommentDirectory comments,
         CancellationToken ct)
     {
-        if (await blogs.FindAsync(blogId, ct) is null)
+        if (await blogs.FindAsync(blogId, ct) is not { } blog)
         {
             return null;
         }
@@ -104,13 +105,18 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
             .OrderByDescending(p => p.PinnedAt)
             .FirstOrDefaultAsync(ct);
         var posts = pinned is null ? published : published.Where(p => p.Id != pinned.Id);
-        if (page.After is { } after)
+        var newest = Newest(posts, page);
+        if (blog is { Kind: BlogKind.Personal, OwnerAccountId: { } owner })
         {
-            posts = posts.Where(p => EF.Functions.LessThan(
-                ValueTuple.Create(p.PublishedAt!.Value, p.Id), ValueTuple.Create(after.PublishedAt, after.Id)));
+            // Each half is read by its own index and cut to a page, so neither reads the whole blog. No post is in both:
+            // the owner is the author of what is in their own blog, never its co-author.
+            newest = newest.Concat(Newest(
+                db.Posts.AsNoTracking().Where(p => p.CoAuthorAccountId == owner
+                    && p.Status == PostStatus.Published && p.PublishedAt != null),
+                page));
         }
 
-        var rows = await posts
+        var rows = await newest
             .OrderByDescending(p => p.PublishedAt).ThenByDescending(p => p.Id)
             .Take(page.FetchCount)
             .ToListAsync(ct);
@@ -121,5 +127,16 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
         return new CursorPage<FeedPostView>(
             [.. views.Select(v => leading is not null && v.Post.Id == leading.Id ? v with { Pinned = true } : v)],
             result.NextCursor);
+    }
+
+    private static IQueryable<Post> Newest(IQueryable<Post> posts, PageRequest<FreshFeedCursor> page)
+    {
+        if (page.After is { } after)
+        {
+            posts = posts.Where(p => EF.Functions.LessThan(
+                ValueTuple.Create(p.PublishedAt!.Value, p.Id), ValueTuple.Create(after.PublishedAt, after.Id)));
+        }
+
+        return posts.OrderByDescending(p => p.PublishedAt).ThenByDescending(p => p.Id).Take(page.FetchCount);
     }
 }

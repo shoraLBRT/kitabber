@@ -156,6 +156,12 @@ public static class PostImages
         }
     }
 
+    /// <summary>Every uploaded file a cleaned document names: pictures, videos, audio and files.</summary>
+    public static IEnumerable<Guid> AllIds(JsonObject document) =>
+        MediaIds(document).Select(m => m.MediaId)
+            .Concat(VideoIds(document).Select(m => m.MediaId))
+            .Concat(AttachmentIds(document).Select(m => m.MediaId));
+
     private static Guid? MediaOf(JsonNode? picture) =>
         picture?["media"]?.GetValue<string>() is { } value && Guid.TryParse(value, out var id) ? id : null;
 
@@ -164,10 +170,18 @@ public static class PostImages
     /// that name a file which is not a video uploaded by them (<see cref="VideoIds"/>), by the path of the field; empty
     /// when every file is the author's own and of the block's kind. A video still processing, or one whose processing
     /// failed, is the author's own all the same (ADR-0136): the post page shows its poster once it is ready.
+    /// A file of someone else is let through only when it is among <paramref name="alreadyThere"/>, the files the post has
+    /// or had before this edit (E07-13, ADR-0232): the author and the co-author keep each other's files, and neither adds a
+    /// stranger's. It is read only when such a file is met.
     /// </summary>
     public static async Task<Dictionary<string, string[]>> ProblemsAsync(
-        JsonObject document, Guid accountId, IMediaLibrary media, CancellationToken cancellationToken)
+        JsonObject document,
+        Guid accountId,
+        IMediaLibrary media,
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task<IReadOnlySet<Guid>>>? alreadyThere = null)
     {
+        IReadOnlySet<Guid>? there = null;
         ArgumentNullException.ThrowIfNull(media);
         var problems = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var files = new Dictionary<Guid, MediaFileSummary?>();
@@ -185,9 +199,17 @@ public static class PostImages
                 files[id] = file;
             }
 
-            if (file is null || file.Kind != kind || file.OwnerAccountId != accountId)
+            if (file is null || file.Kind != kind)
             {
                 problems[path] = [message];
+            }
+            else if (file.OwnerAccountId != accountId)
+            {
+                there ??= alreadyThere is null ? new HashSet<Guid>() : await alreadyThere(cancellationToken);
+                if (!there.Contains(id))
+                {
+                    problems[path] = [message];
+                }
             }
         }
 

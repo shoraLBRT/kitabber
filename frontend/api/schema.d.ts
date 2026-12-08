@@ -1546,7 +1546,7 @@ export interface paths {
         };
         /** A published post, or the signed-in author's own draft */
         get: operations["GetPost"];
-        /** Replaces the blog, the title and the body of the author's post */
+        /** Replaces the blog, the title and the body of the author's post; a co-author replaces the title and the body */
         put: operations["UpdatePost"];
         post?: never;
         /** Deletes the author's post softly */
@@ -1635,6 +1635,41 @@ export interface paths {
         put?: never;
         /** Brings a version of the author's published post back as a new version, with every check of an edit */
         post: operations["RestorePostVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/posts/{id}/co-author": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Invites a person to be the co-author of the author's published post; the same person again changes nothing */
+        put: operations["InviteCoAuthor"];
+        post?: never;
+        /** The author withdraws the invitation or takes the co-author off; the invited person declines; the co-author leaves */
+        delete: operations["RemoveCoAuthor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/posts/{id}/co-author/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accepts the invitation: the signed-in person becomes the co-author of the post */
+        post: operations["AcceptCoAuthorInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4114,6 +4149,13 @@ export interface components {
             currentPassword: null | string;
             newPassword: null | string;
         };
+        CoAuthorInput: {
+            nickname: null | string;
+        };
+        CoAuthorInvitationView: {
+            forReader: boolean;
+            person: null | components["schemas"]["FeedBlogView"];
+        };
         CommentAttachmentInput: {
             /** Format: uuid */
             media: string;
@@ -4985,6 +5027,9 @@ export interface components {
             /** Format: int32 */
             words: number;
             current: boolean;
+            /** @default false */
+            byCoAuthor: boolean;
+            coAuthor?: null | components["schemas"]["FeedBlogView"];
         };
         PostVersionView: {
             /** Format: int32 */
@@ -5074,6 +5119,10 @@ export interface components {
             openGraphImage?: null | string;
             /** @default false */
             noIndex: boolean;
+            /** Format: uuid */
+            coAuthorAccountId?: null | string;
+            coAuthor?: null | components["schemas"]["FeedBlogView"];
+            coAuthorInvitation?: null | components["schemas"]["CoAuthorInvitationView"];
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];
@@ -10147,6 +10196,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Unavailable For Legal Reasons */
+            451: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     DeletePost: {
@@ -10501,6 +10559,182 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    InviteCoAuthor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoAuthorInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unavailable For Legal Reasons */
+            451: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RemoveCoAuthor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AcceptCoAuthorInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unavailable For Legal Reasons */
+            451: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -45,6 +45,13 @@ public sealed class Post
 
     public Guid AuthorAccountId { get; init; }
 
+    /// <summary>
+    /// The person who accepted the author's invitation to write the post together (E07-13, ADR-0232); <c>null</c> without
+    /// one. The post is shown in their blog too, and they edit its title and text; everything else stays the author's.
+    /// Only <see cref="CoAuthorEndpoints"/> and the erasure of an account change it, in the database.
+    /// </summary>
+    public Guid? CoAuthorAccountId { get; private set; }
+
     /// <summary>The blog (a personal blog or a topic) the post is in.</summary>
     public Guid BlogId { get; private set; }
 
@@ -454,6 +461,7 @@ public sealed class Post
         RepostText = null;
         Tags = [];
         CoverMediaId = null;
+        CoAuthorAccountId = null;
         ModerationHeldAt = null;
         BarredBlogId = null;
         UpdatedAt = now;

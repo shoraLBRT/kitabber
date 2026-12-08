@@ -32,6 +32,9 @@ public enum NotificationEvent
 
     /// <summary>The weekly digest (E12-07, ADR-0213): no notification, so it has only the mail.</summary>
     Digest = 11,
+
+    /// <summary>The invitations to be the co-author of a post (E07-13, ADR-0232).</summary>
+    CoAuthors = 12,
 }
 
 /// <summary>
@@ -42,7 +45,12 @@ public enum NotificationEvent
 public static class NotificationSettingsRules
 {
     /// <summary>The rows in the order the screen shows them.</summary>
-    public static IReadOnlyList<NotificationEvent> Events { get; } = Enum.GetValues<NotificationEvent>();
+    public static IReadOnlyList<NotificationEvent> Events { get; } =
+    [
+        .. Enum.GetValues<NotificationEvent>()
+            .OrderBy(e => e == NotificationEvent.CoAuthors ? (int)NotificationEvent.Mentions : (int)e)
+            .ThenBy(e => (int)e),
+    ];
 
     /// <summary>The row of a type. Every type has one: a new type without a branch here fails its test.</summary>
     public static NotificationEvent EventOf(NotificationType type) => type switch
@@ -51,6 +59,7 @@ public static class NotificationSettingsRules
         NotificationType.PostComment => NotificationEvent.PostComments,
         NotificationType.PostReply => NotificationEvent.PostReplies,
         NotificationType.Mention or NotificationType.PostMention => NotificationEvent.Mentions,
+        NotificationType.CoAuthorInvitation => NotificationEvent.CoAuthors,
         NotificationType.SubscriptionPost => NotificationEvent.SubscriptionPosts,
         NotificationType.Reaction => NotificationEvent.Reactions,
         NotificationType.Repost => NotificationEvent.Reposts,
@@ -76,10 +85,10 @@ public static class NotificationSettingsRules
 
     /// <summary>
     /// What cannot be turned off: on the site, the decisions about the person's own content, account and topics — they
-    /// have a right to know of them, and an offer of a topic waits for their answer.
+    /// have a right to know of them, and an offer of a topic or of a co-authorship waits for their answer.
     /// </summary>
     public static bool IsRequired(NotificationEvent row, NotificationChannel channel) =>
-        channel == NotificationChannel.Site && row is (NotificationEvent.Moderation or NotificationEvent.Topics);
+        channel == NotificationChannel.Site && row is (NotificationEvent.Moderation or NotificationEvent.Topics or NotificationEvent.CoAuthors);
 
     /// <summary>
     /// What is on until the person chooses: everything on the site; push for what is addressed to them or asked for with
@@ -95,6 +104,7 @@ public static class NotificationSettingsRules
         NotificationChannel.Mail => row is NotificationEvent.CommentReplies
             or NotificationEvent.PostReplies
             or NotificationEvent.Mentions
+            or NotificationEvent.CoAuthors
             or NotificationEvent.Topics
             or NotificationEvent.Moderation,
         _ => false,
@@ -114,6 +124,7 @@ public static class NotificationSettingsRules
         NotificationEvent.Topics => "topics",
         NotificationEvent.Moderation => "moderation",
         NotificationEvent.Digest => "digest",
+        NotificationEvent.CoAuthors => "co_authors",
         _ => throw new ArgumentOutOfRangeException(nameof(row), row, "The row has no name."),
     };
 

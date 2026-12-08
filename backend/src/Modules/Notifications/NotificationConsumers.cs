@@ -83,6 +83,17 @@ public sealed class PostRepostedNotificationsConsumer(NotificationWriter writer)
 public sealed class PostRepostedNotificationsConsumerDefinition
     : ModuleConsumerDefinition<PostRepostedNotificationsConsumer, NotificationsDbContext>;
 
+/// <summary>Tells a person they are invited to be the co-author of a post (E07-13, ADR-0232).</summary>
+public sealed class CoAuthorInvitedNotificationsConsumer(NotificationWriter writer) : IConsumer<CoAuthorInvited>
+{
+    public Task Consume(ConsumeContext<CoAuthorInvited> context) =>
+        writer.AddAndAnnounceAsync(context, NotificationRules.ForCoAuthorInvitation(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="CoAuthorInvitedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class CoAuthorInvitedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<CoAuthorInvitedNotificationsConsumer, NotificationsDbContext>;
+
 /// <summary>An offer of a topic notifies the person it is offered to (E11-12, ADR-0121).</summary>
 public sealed class TopicTransferOfferedNotificationsConsumer(NotificationWriter writer) : IConsumer<TopicTransferOffered>
 {

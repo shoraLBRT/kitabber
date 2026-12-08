@@ -35,11 +35,12 @@ public sealed class NotificationSettingsApiTests(PushApi api) : IClassFixture<Pu
         var view = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.Equal(["site", "push", "mail"], view.GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
         Assert.Equal(
-            ["comment_replies", "post_comments", "post_replies", "mentions", "subscription_posts", "reactions", "reposts",
-                "subscribers", "topics", "moderation", "digest"],
+            ["comment_replies", "post_comments", "post_replies", "mentions", "co_authors", "subscription_posts", "reactions",
+                "reposts", "subscribers", "topics", "moderation", "digest"],
             view.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("event").GetString()));
         Assert.Equal((true, false, false), Row(view, "reactions"));
         Assert.Equal((true, true, true), Row(view, "mentions"));
+        Assert.Equal((true, true, true), Row(view, "co_authors"));
         // The digest is asked for, and only by mail (E12-07, ADR-0213).
         Assert.Equal((false, false, false), Row(view, "digest"));
         Assert.Equal(
@@ -47,7 +48,7 @@ public sealed class NotificationSettingsApiTests(PushApi api) : IClassFixture<Pu
             view.GetProperty("events").EnumerateArray().Single(e => e.GetProperty("event").GetString() == "digest")
                 .GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
         Assert.Equal(
-            ["topics", "moderation"],
+            ["co_authors", "topics", "moderation"],
             view.GetProperty("events").EnumerateArray()
                 .Where(e => e.GetProperty("required").EnumerateArray().Any(c => c.GetString() == "site"))
                 .Select(e => e.GetProperty("event").GetString()));

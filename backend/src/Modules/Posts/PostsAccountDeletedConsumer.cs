@@ -25,11 +25,24 @@ public sealed class PostsAccountDeletedConsumer(PostsDbContext db, FeedPageCache
         var deleteAll = context.Message.Content == AccountContentFates.Delete;
         // The history of opened posts is the person's own (E08-10, ADR-0195): it goes whatever becomes of the posts.
         await db.ViewedPosts.Where(v => v.AccountId == account).ExecuteDeleteAsync(ct);
+        // A co-authorship ends with the account, whatever becomes of its own posts: the post is its author's (ADR-0232).
+        await db.CoAuthorInvitations
+            .Where(i => i.AccountId == account
+                || db.Posts.IgnoreQueryFilters().Any(p => p.Id == i.PostId && p.AuthorAccountId == account))
+            .ExecuteDeleteAsync(ct);
+        var left = await db.Posts.IgnoreQueryFilters()
+            .Where(p => p.CoAuthorAccountId == account)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.CoAuthorAccountId, (Guid?)null), ct);
         var posts = await db.Posts.IgnoreQueryFilters()
             .Where(p => p.AuthorAccountId == account && (deleteAll || p.PublishedAt == null || p.DeletedAt != null))
             .ToListAsync(ct);
         if (posts.Count == 0)
         {
+            if (left > 0)
+            {
+                await feed.InvalidateAsync(ct);
+            }
+
             return;
         }
 

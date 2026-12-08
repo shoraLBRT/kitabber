@@ -254,6 +254,22 @@ public sealed class NotificationRulesTests
         Assert.Empty(NotificationRules.ForRepost(reposted with { ReposterAccountId = _postAuthor }));
     }
 
+    // E07-13, ADR-0232: a post and a person make one notification, however often the author invites them.
+    [Fact]
+    public void AnInvitationOfACoAuthorNotifiesThePersonOncePerPost()
+    {
+        var post = Guid.CreateVersion7(_at.AddDays(-3));
+        var invited = new CoAuthorInvited(post, _postAuthor, _actor, _at);
+
+        var draft = Assert.Single(NotificationRules.ForCoAuthorInvitation(invited));
+        Assert.Equal((_actor, NotificationType.CoAuthorInvitation, _postAuthor, post), (draft.RecipientAccountId, draft.Type,
+            draft.ActorAccountId, draft.PostId));
+        Assert.Equal(
+            draft.SourceKey,
+            Assert.Single(NotificationRules.ForCoAuthorInvitation(invited with { OccurredAt = _at.AddDays(1) })).SourceKey);
+        Assert.Empty(NotificationRules.ForCoAuthorInvitation(invited with { InvitedAccountId = _postAuthor }));
+    }
+
     // E09-13, ADR-0184: a thread the post's author deleted tells each author of its comments once, from the post's
     // author and about the post; the post's author is not told about their own comments.
     [Fact]

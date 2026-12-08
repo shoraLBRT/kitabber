@@ -48,7 +48,7 @@ public static class ReaderExclusions
 
     /// <summary>
     /// <paramref name="page"/> without what <paramref name="excluded"/> names: the posts it hides, the posts of the blogs
-    /// it hides and of the authors it blocked, the best comment of a card when its author is blocked, and the cards of
+    /// it hides and of the authors and co-authors (ADR-0232) it blocked, the best comment of a card when its author is blocked, and the cards of
     /// the embedded posts of the blocked authors and of those blocked by law (ADR-0191), which become placeholders (ADR-0160). The cursor
     /// stays the one of the whole page, so the next page follows the cached one and the feed neither repeats nor skips
     /// a post; a page may therefore come shorter than asked, even empty with a next cursor.
@@ -64,16 +64,19 @@ public static class ReaderExclusions
         var blogs = excluded.Blogs.ToHashSet();
         var authors = excluded.Authors.ToHashSet();
         var unavailable = excluded.Unavailable.ToHashSet();
+        var coAuthors = excluded.CoAuthors.ToHashSet();
+        bool ByBlocked(PostView post) => authors.Contains(post.AuthorAccountId)
+            || (post.CoAuthorAccountId is { } coAuthor && coAuthors.Contains(coAuthor));
         return new CursorPage<FeedPostView>(
             [
                 .. page.Items
                     .Where(i => !posts.Contains(i.Post.Id)
                         && !blogs.Contains(i.Post.BlogId)
-                        && !authors.Contains(i.Post.AuthorAccountId)
+                        && !ByBlocked(i.Post)
                         && (i.Original is not { } original
                             || (!posts.Contains(original.Post.Id)
                                 && !blogs.Contains(original.Post.BlogId)
-                                && !authors.Contains(original.Post.AuthorAccountId))))
+                                && !ByBlocked(original.Post))))
                     .Select(i => i.BestComment?.AuthorAccountId is { } commenter && authors.Contains(commenter)
                         ? i with { BestComment = null }
                         : i)

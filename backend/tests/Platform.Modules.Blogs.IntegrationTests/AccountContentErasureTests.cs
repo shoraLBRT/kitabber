@@ -76,6 +76,12 @@ public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyn
         {
             var posts = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
             posts.Posts.AddRange(published, draft, foreign);
+            // A co-authorship and the invitations go with the account, the post of the other stays (E07-13, ADR-0232).
+            posts.Entry(foreign).Property(p => p.CoAuthorAccountId).CurrentValue = account;
+            posts.CoAuthorInvitations.AddRange(
+                new CoAuthorInvitation { PostId = published.Id, AccountId = other, InvitedAt = at },
+                new CoAuthorInvitation { PostId = Guid.CreateVersion7(at), AccountId = account, InvitedAt = at },
+                new CoAuthorInvitation { PostId = Guid.CreateVersion7(at), AccountId = other, InvitedAt = at });
             posts.ViewedPosts.AddRange(
                 new ViewedPost { AccountId = account, PostId = foreign.Id, ViewedAt = at },
                 new ViewedPost { AccountId = other, PostId = foreign.Id, ViewedAt = at });
@@ -108,7 +114,12 @@ public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyn
         var storedComments = check.ServiceProvider.GetRequiredService<CommentsDbContext>().Comments.IgnoreQueryFilters().AsNoTracking();
         var keptDraft = await storedPosts.SingleAsync(p => p.Id == draft.Id, Ct);
         Assert.Null(keptDraft.Title);
-        Assert.Null((await storedPosts.SingleAsync(p => p.Id == foreign.Id, Ct)).DeletedAt);
+        var kept = await storedPosts.SingleAsync(p => p.Id == foreign.Id, Ct);
+        Assert.Equal((null, null, "Чужой"), (kept.DeletedAt, kept.CoAuthorAccountId, kept.Title));
+        var invitation = Assert.Single(await check.ServiceProvider.GetRequiredService<PostsDbContext>()
+            .CoAuthorInvitations.AsNoTracking().ToListAsync(Ct));
+        Assert.Equal(other, invitation.AccountId);
+        Assert.NotEqual(published.Id, invitation.PostId);
         Assert.Equal("Чужой комментарий", (await storedComments.SingleAsync(c => c.Id == foreignComment.Id, Ct)).Text);
         Assert.True(await check.ServiceProvider.GetRequiredService<ReactionsDbContext>().Bookmarks.AnyAsync(b => b.AccountId == other, Ct));
         Assert.True(await check.ServiceProvider.GetRequiredService<PostsDbContext>().ViewedPosts.AnyAsync(v => v.AccountId == other, Ct));

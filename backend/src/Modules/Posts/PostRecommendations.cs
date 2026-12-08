@@ -203,12 +203,14 @@ public sealed class PostRecommendationEndpoints : IApiEndpoints
         var hiddenPosts = excluded.Posts.ToList();
         var hiddenBlogs = excluded.Blogs.ToList();
         var hiddenAuthors = excluded.Authors.ToList();
+        var hiddenCoAuthors = excluded.CoAuthors.ToList();
         // The query filter of PostsDbContext leaves deleted posts out.
         return db.Posts.AsNoTracking()
             .Where(p => p.Status == PostStatus.Published && p.PublishedAt != null && p.RepostOfPostId == null)
             .Where(p => !hiddenPosts.Contains(p.Id)
                 && !hiddenBlogs.Contains(p.BlogId)
-                && !hiddenAuthors.Contains(p.AuthorAccountId));
+                && !hiddenAuthors.Contains(p.AuthorAccountId)
+                && (p.CoAuthorAccountId == null || !hiddenCoAuthors.Contains(p.CoAuthorAccountId.Value)));
     }
 
     /// <summary>The newest <see cref="PoolSize"/> of <paramref name="posts"/>, to be compared.</summary>

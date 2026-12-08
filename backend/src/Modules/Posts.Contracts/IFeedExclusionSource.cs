@@ -19,6 +19,12 @@ public sealed record FeedExclusions(
     /// </summary>
     public IReadOnlyCollection<Guid> Unavailable { get; init; } = [];
 
+    /// <summary>
+    /// The accounts whose posts are kept out also when they are only the co-author (E07-13, ADR-0232): those the reader
+    /// blocked. The authors hidden from guests (ADR-0128) are not among them: who sees a post is its author's choice.
+    /// </summary>
+    public IReadOnlyCollection<Guid> CoAuthors { get; init; } = [];
+
     /// <summary>Nothing is kept out.</summary>
     public static FeedExclusions None { get; } = new([], [], []);
 
@@ -30,6 +36,7 @@ public sealed record FeedExclusions(
             [.. Authors.Union(other.Authors)])
         {
             Unavailable = [.. Unavailable.Union(other.Unavailable)],
+            CoAuthors = [.. CoAuthors.Union(other.CoAuthors)],
         };
 }
 

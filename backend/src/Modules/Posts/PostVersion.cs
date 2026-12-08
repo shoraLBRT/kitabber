@@ -53,8 +53,17 @@ public sealed class PostVersion
 
     public DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>The co-author whose edit made the version (E07-13, ADR-0232); <c>null</c> when the author made it.</summary>
+    public Guid? CoAuthorAccountId { get; init; }
+
     /// <summary>The version of what <paramref name="post"/> holds now.</summary>
-    public static PostVersion Of(Post post, int number, PostVersionKind kind, DateTimeOffset at, int? restoredFrom = null)
+    public static PostVersion Of(
+        Post post,
+        int number,
+        PostVersionKind kind,
+        DateTimeOffset at,
+        int? restoredFrom = null,
+        Guid? coAuthorAccountId = null)
     {
         ArgumentNullException.ThrowIfNull(post);
         return new PostVersion
@@ -70,6 +79,7 @@ public sealed class PostVersion
             CoverMediaId = post.CoverMediaId,
             CommentPolicy = post.CommentPolicy,
             CreatedAt = at,
+            CoAuthorAccountId = coAuthorAccountId,
         };
     }
 }
@@ -118,6 +128,7 @@ public static class PostVersions
         DateTimeOffset now,
         PostVersion? baseline = null,
         int? restoredFrom = null,
+        Guid? coAuthorAccountId = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -131,7 +142,7 @@ public static class PostVersions
         }
 
         var number = last + 1;
-        db.PostVersions.Add(PostVersion.Of(post, number, kind, now, restoredFrom));
+        db.PostVersions.Add(PostVersion.Of(post, number, kind, now, restoredFrom, coAuthorAccountId));
         var dropped = await db.PostVersions
             .Where(v => v.PostId == post.Id && v.Number <= number - Cap)
             .ToListAsync(ct);

@@ -71,6 +71,15 @@ internal sealed class BlogDirectory(
         return await CardsOfAsync(blogs, cancellationToken);
     }
 
+    public async Task<Guid?> FindPersonByNicknameAsync(string? nickname, CancellationToken cancellationToken) =>
+        SubsiteRules.NormalizeNickname(nickname) is { } normalized
+            ? await db.Subsites.AsNoTracking()
+                .Where(s => s.Type == SubsiteType.Personal && s.Nickname == normalized
+                    && s.FrozenAt == null && s.ErasedAt == null)
+                .Select(s => s.OwnerAccountId)
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
+
     public Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken) =>
         guestPrivacy.GetAsync(cancellationToken);
 
