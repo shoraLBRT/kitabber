@@ -1,4 +1,5 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test'
+import { appBannerKey } from '../utils/app-banner'
 
 // Shared fixtures of the e2e tests (docs/TESTING.md): a page that fails the test on any script error or console
 // error (hydration mismatches included) or any breach of the Content-Security-Policy (#497), and small layout helpers.
@@ -7,6 +8,7 @@ export const test = base.extend<{
   missingResources: string[]
   allowedViolations: string[]
   cookieChoice: boolean
+  appBanner: boolean
 }>({
   // Paths a page is expected to fail to load, e.g. the broken avatar of the /ui showcase.
   missingResources: [[], { option: true }],
@@ -16,9 +18,20 @@ export const test = base.extend<{
   // The visitor has already answered the cookie banner (E02-13, ADR-0066), so it covers nothing a test presses;
   // e2e/cookie-consent.spec.ts turns this off to see the banner.
   cookieChoice: [true, { option: true }],
-  page: async ({ page, missingResources, allowedViolations, cookieChoice, baseURL }, use) => {
+  // The visitor has closed the banner «В приложение» before (#591, ADR-0229), for the same reason: the mobile profile is
+  // an iPhone, where it shows. e2e/app-banner.spec.ts turns this on to see the banner.
+  appBanner: [false, { option: true }],
+  page: async ({ page, missingResources, allowedViolations, cookieChoice, appBanner, baseURL }, use) => {
     if (cookieChoice)
       await page.context().addCookies([{ name: 'cookie_consent', value: 'v1.analytics-0', url: baseURL! }])
+    if (!appBanner)
+      await page.context().addInitScript((key) => {
+        try {
+          localStorage.setItem(key, String(Date.now()))
+        } catch {
+          // about:blank has no storage, and no banner either.
+        }
+      }, appBannerKey)
     const errors: string[] = []
     // Every resource or script the policy blocks (or would block, in report-only) fails the test, with what and why.
     await page.addInitScript(() => {

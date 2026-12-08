@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import brand from '../brand/brand.json'
 import { faviconHref } from '../brand/favicon'
 import { locale } from './i18n/config'
+import { installPromptScript } from './utils/app-banner'
 import { appIconPath, manifestPath } from './utils/web-manifest'
 
 export default defineNuxtConfig({
@@ -39,6 +40,8 @@ export default defineNuxtConfig({
         { rel: 'manifest', href: manifestPath },
         { rel: 'apple-touch-icon', sizes: '180x180', href: appIconPath(180) },
       ],
+      // Keeps the browser's offer to install the site until the app starts (#591, ADR-0229).
+      script: [{ innerHTML: installPromptScript }],
     },
   },
   // The API origin for plugins/api.ts: apiBase (NUXT_API_BASE) for server rendering, which reaches the API inside

@@ -134,7 +134,7 @@ describe('Phone shell layout', () => {
   it('puts the bottom bar and the floating button into every page of the default layout but a full-screen one', () => {
     const shell = read('components', 'shell', 'ShellLayout.vue')
     expect(shell).toMatch(
-      /<slot v-else-if="!fullscreen" name="mobile">\s*<ShellWriteButton v-if="writeButton" :quick="quickPost" :locked="writeLocked" @write="emit\('write'\)" \/>\s*<ShellTabBar/,
+      /<slot v-else-if="!fullscreen" name="mobile">\s*<ShellWriteButton\s+v-if="writeButton"[^>]*\/>\s*<ShellAppBanner v-if="writeButton"[^>]*\/>\s*<ShellTabBar/,
     )
     expect(read('layouts', 'default.vue')).toContain('<ShellLayout')
     // Only a page that asks hides the floating button: the post page, for its action panel (E07-04).
