@@ -3390,10 +3390,18 @@
           "Topics"
         ],
         "summary": "Every topic, the most followed first, searched by name or address, page by page with a cursor",
+        "description": "`order` is `subscribers` (the default) or `activity`: the most posts of the last 30 days first.",
         "operationId": "GetTopicCatalog",
         "parameters": [
           {
             "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
             "in": "query",
             "schema": {
               "type": "string"
@@ -21484,7 +21492,9 @@
           "name",
           "nickname",
           "description",
-          "subscriberCount"
+          "subscriberCount",
+          "recentPostCount",
+          "subscribed"
         ],
         "type": "object",
         "properties": {
@@ -21507,6 +21517,13 @@
           "subscriberCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "recentPostCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "subscribed": {
+            "type": "boolean"
           }
         }
       },

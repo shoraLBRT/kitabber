@@ -1059,7 +1059,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every topic, the most followed first, searched by name or address, page by page with a cursor */
+        /**
+         * Every topic, the most followed first, searched by name or address, page by page with a cursor
+         * @description `order` is `subscribers` (the default) or `activity`: the most posts of the last 30 days first.
+         */
         get: operations["GetTopicCatalog"];
         put?: never;
         post?: never;
@@ -5308,6 +5311,9 @@ export interface components {
             description: null | string;
             /** Format: int32 */
             subscriberCount: number;
+            /** Format: int32 */
+            recentPostCount: number;
+            subscribed: boolean;
         };
         TopicInput: {
             name: null | string;
@@ -8240,6 +8246,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                order?: string;
                 cursor?: string;
                 limit?: number;
             };
