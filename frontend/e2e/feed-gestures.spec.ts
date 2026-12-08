@@ -135,7 +135,7 @@ test.describe('жесты ленты на телефоне', () => {
 
     await scrollTo(page, 700)
     await expect(page.getByTestId('shell-header')).toBeInViewport()
-    // Under the header again: below its 64 px.
-    await expect.poll(async () => (await banner.boundingBox())?.y ?? 0).toBeGreaterThan(64)
+    // Under the header again: below its 64 px and the 44 px of the feeds' tabs (E08-04b).
+    await expect.poll(async () => (await banner.boundingBox())?.y ?? 0).toBeGreaterThan(64 + 44)
   })
 })

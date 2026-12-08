@@ -151,6 +151,8 @@ onBeforeUnmount(() => {
         }}</NuxtLink>
       </div>
     </div>
+    <!-- The second row of the phone's header: the tabs of the feeds (E08-04b, ShellFeedTabs). -->
+    <slot name="tabs" />
   </header>
 </template>
 
@@ -159,6 +161,8 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   z-index: 10;
+  display: flex;
+  flex-direction: column;
   /* The notch: with viewport-fit=cover the header grows by the top safe area (E02-06). */
   height: calc(var(--space-16) + env(safe-area-inset-top));
   box-sizing: border-box;
@@ -169,10 +173,11 @@ onBeforeUnmount(() => {
 
 .shell-header__inner {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: var(--space-4);
   box-sizing: border-box;
-  height: 100%;
+  min-height: 0;
   padding: 0 var(--space-6);
 }
 

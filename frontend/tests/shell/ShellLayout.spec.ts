@@ -27,7 +27,7 @@ describe('ShellLayout', () => {
   it('has the header, the main menu, the main content and the right column as landmarks', () => {
     const w = mountShell()
     expect(w.findAll('header')).toHaveLength(1)
-    expect(w.get('nav').attributes('aria-label')).toBe('Основное меню')
+    expect(w.get('[data-column="menu"] nav').attributes('aria-label')).toBe('Основное меню')
     const main = w.get('main')
     expect(main.attributes('id')).toBe('content')
     expect(main.attributes('tabindex')).toBe('-1')

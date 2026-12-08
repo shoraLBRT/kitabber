@@ -2,7 +2,12 @@ import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import ShellLayout from '../../components/shell/ShellLayout.vue'
-import { headerHidden, headerRevealTop, headerScrollSlack } from '../../composables/useHideOnScroll'
+import {
+  headerHidden,
+  headerRevealTop,
+  headerRevealTopWithTabs,
+  headerScrollSlack,
+} from '../../composables/useHideOnScroll'
 import { global } from './fixtures'
 
 // The header hides while the page is scrolled down and comes back when it is scrolled up (E08-14, ADR-0111). Only the
@@ -42,6 +47,18 @@ async function scrollTo(y: number) {
 }
 
 describe('ShellLayout header on scroll', () => {
+  it.each([
+    ['/new', headerRevealTopWithTabs],
+    ['/rating', headerRevealTop],
+  ])('keeps the header of %s until its whole height (%i px) is scrolled', async (currentPath, height) => {
+    wrapper = mount(ShellLayout, { props: { currentPath }, global, attachTo: document.body })
+    const shell = wrapper.get('[data-testid="shell"]')
+    await scrollTo(height)
+    expect(shell.classes()).not.toContain('shell--header-hidden')
+    await scrollTo(height + headerScrollSlack + 1)
+    expect(shell.classes()).toContain('shell--header-hidden')
+  })
+
   it('marks the shell while the header is hidden', async () => {
     wrapper = mount(ShellLayout, {
       props: { currentPath: '/new' },
