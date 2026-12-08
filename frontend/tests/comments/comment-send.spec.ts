@@ -135,6 +135,14 @@ describe('sendComment', () => {
     expect(await sendComment(spam.api, 'p1', 'Ответ', null)).toEqual({ status: 'refused', message: detail })
   })
 
+  it('says the post was blocked by law while it was open (#563)', async () => {
+    const blocked = client(async () => ({ error: { code: 'posts.legal_block' }, response: { status: 451 } }))
+    expect(await sendComment(blocked.api, 'p1', 'Текст', null)).toEqual({
+      status: 'refused',
+      message: 'Комментарии недоступны: доступ к материалу ограничен по требованию закона.',
+    })
+  })
+
   // E11-06 (ADR-0091): the author blocked the person; another 403 stays a plain failure.
   it('tells a black list apart from other refusals', async () => {
     const blocked = client(async () => ({

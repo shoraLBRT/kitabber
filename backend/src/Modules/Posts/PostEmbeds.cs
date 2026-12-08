@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 
 namespace Platform.Modules.Posts;
 
@@ -14,8 +15,8 @@ namespace Platform.Modules.Posts;
 /// </param>
 /// <param name="State">
 /// <c>shown</c> — the card; <c>unpublished</c> — the author took the post off (ADR-0155), drawn as «Пост снят с
-/// публикации»; <c>hidden</c> — the reader may not see it (a blocked author, ADR-0091, or a profile hidden from guests,
-/// ADR-0128), drawn as «Пост недоступен». Only a shown card has the fields below. A deleted post has no card at all
+/// публикации»; <c>hidden</c> — the reader may not see it (a blocked author, ADR-0091, a profile hidden from guests,
+/// ADR-0128, or a post blocked on a request of an authority, ADR-0191), drawn as «Пост недоступен». Only a shown card has the fields below. A deleted post has no card at all
 /// and is drawn as «Пост удалён».
 /// </param>
 /// <param name="Title">The post's title; <c>null</c> without one.</param>
@@ -170,11 +171,11 @@ internal static class PostEmbeds
     /// <paramref name="view"/> as <paramref name="hiddenAuthors"/> may see it: the cards of their posts become
     /// <c>hidden</c> (ADR-0160). The feeds apply it after their cache, the post page to its one post.
     /// </summary>
-    public static PostView ForReader(PostView view, IReadOnlySet<Guid> hiddenAuthors)
+    public static PostView ForReader(
+        PostView view, IReadOnlySet<Guid> hiddenAuthors, IReadOnlySet<Guid>? unavailable = null)
     {
         ArgumentNullException.ThrowIfNull(view);
-        if (view.EmbeddedPosts is not { Count: > 0 } embedded || hiddenAuthors.Count == 0
-            || !embedded.Values.Any(e => e.AuthorAccountId is { } a && hiddenAuthors.Contains(a)))
+        if (view.EmbeddedPosts is not { Count: > 0 } embedded || !embedded.Any(IsHidden))
         {
             return view;
         }
@@ -183,10 +184,28 @@ internal static class PostEmbeds
         {
             EmbeddedPosts = embedded.ToDictionary(
                 e => e.Key,
-                e => e.Value.AuthorAccountId is { } a && hiddenAuthors.Contains(a)
-                    ? new EmbeddedPostView(e.Value.Id, Hidden)
-                    : e.Value),
+                e => IsHidden(e) ? new EmbeddedPostView(e.Value.Id, Hidden) : e.Value),
         };
+
+        // The key is the post the block names, the card's id its original when the block names a repost (ADR-0160).
+        bool IsHidden(KeyValuePair<Guid, EmbeddedPostView> card) =>
+            (card.Value.AuthorAccountId is { } author && hiddenAuthors.Contains(author))
+            || (unavailable is not null && (unavailable.Contains(card.Key) || unavailable.Contains(card.Value.Id)));
+    }
+
+    /// <summary>
+    /// <paramref name="views"/> with the cards of the posts blocked on a request of an authority hidden (ADR-0191, #563),
+    /// asked about at once. The cached pages of the feeds do it after the cache, by <c>FeedExclusions.Unavailable</c>.
+    /// </summary>
+    public static async Task<IReadOnlyList<PostView>> WithoutBlockedAsync(
+        IReadOnlyList<PostView> views, ILegalBlocks legalBlocks, CancellationToken ct)
+    {
+        var embedded = views.SelectMany(v => v.EmbeddedPosts ?? new Dictionary<Guid, EmbeddedPostView>())
+            .SelectMany(e => new[] { e.Key, e.Value.Id })
+            .Distinct()
+            .ToList();
+        var blocked = await legalBlocks.AmongAsync(embedded, ct);
+        return blocked.Count == 0 ? views : [.. views.Select(v => ForReader(v, new HashSet<Guid>(), blocked))];
     }
 
     // The beginning of the text, cut as the best comment of a card is (ADR-0062).

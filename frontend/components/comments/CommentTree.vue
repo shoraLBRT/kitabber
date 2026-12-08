@@ -244,6 +244,10 @@ const sortable = computed(() => props.state.status !== 'found' || roots.value.le
       {{ t('comments.branchNotFound') }}
     </p>
 
+    <p v-else-if="state.status === 'blocked'" class="comments__muted" data-testid="comments-blocked">
+      {{ t('comments.legallyBlocked') }}
+    </p>
+
     <template v-else>
       <p
         v-if="!branch && closed"

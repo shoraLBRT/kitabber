@@ -8,6 +8,7 @@ using Platform.Http.Pagination;
 using Platform.Http.Problems;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Posts;
@@ -32,7 +33,8 @@ internal static class PostReplies
     /// The post a new reply to <paramref name="id"/> answers: the post itself, or the original of a repost; <c>null</c>
     /// when it is missing, deleted or not published.
     /// </summary>
-    public static async Task<Post?> TargetAsync(Guid id, PostsDbContext db, CancellationToken ct)
+    public static async Task<Post?> TargetAsync(
+        Guid id, PostsDbContext db, ILegalBlocks legalBlocks, CancellationToken ct)
     {
         // The query filter of PostsDbContext leaves deleted posts out.
         var target = await db.Posts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
@@ -41,7 +43,11 @@ internal static class PostReplies
             target = await db.Posts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == of, ct);
         }
 
-        return target is { Status: PostStatus.Published, RepostOfPostId: null } ? target : null;
+        // Nor is a post blocked on a request of an authority answered (ADR-0191, #563).
+        return target is { Status: PostStatus.Published, RepostOfPostId: null }
+            && await legalBlocks.FindAsync(target.Id, ct) is null
+                ? target
+                : null;
     }
 
     /// <summary>

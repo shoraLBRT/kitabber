@@ -31,6 +31,22 @@ public static class ApiProblems
     public static IResult Unprocessable(string code, string? detail = null) =>
         Problem(StatusCodes.Status422UnprocessableEntity, code, "Unprocessable content", detail);
 
+    /// <summary>
+    /// Content blocked on a request of an authority (ADR-0191): 451 with who asked (<c>authority</c>) and since when
+    /// (<c>since</c>). Every address that would give it away answers the same.
+    /// </summary>
+    public static IResult UnavailableForLegalReasons(string code, string authority, DateTimeOffset since) =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status451UnavailableForLegalReasons,
+            title: "Unavailable For Legal Reasons",
+            detail: "Доступ к материалу ограничен по требованию закона.",
+            extensions: new Dictionary<string, object?>
+            {
+                [CodeKey] = code,
+                ["authority"] = authority,
+                ["since"] = since,
+            });
+
     /// <summary>A validation failure: <paramref name="errors"/> maps a field (camelCase) to its messages.</summary>
     public static IResult Validation(IDictionary<string, string[]> errors, string? detail = null) =>
         TypedResults.ValidationProblem(

@@ -168,6 +168,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         underPost.MapGet("/", GetTreeAsync)
             .Produces<CommentTreeView>()
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetCommentTree")
             .ProducesValidationProblem()
             .WithSummary("The comments under a published post, popular or newest threads first, all or some levels down");
@@ -179,6 +180,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("CreateComment")
             .WithSummary("Replies to a published post or to one of its comments");
@@ -187,6 +189,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .Produces<OwnCommentsView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetOwnComments")
             .WithSummary("The signed-in account's comments under a published post");
 
@@ -194,12 +197,14 @@ public sealed class CommentEndpoints : IApiEndpoints
         comments.MapGet("/{id:guid}/branch", GetBranchAsync)
             .Produces<CommentTreeView>()
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetCommentBranch")
             .ProducesValidationProblem()
             .WithSummary("A comment and the replies under it in the order of the tree, all or some levels down");
         comments.MapGet("/{id:guid}/place", GetPlaceAsync)
             .Produces<CommentPlaceView>()
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetCommentPlace")
             .WithSummary("Where a comment of a published post stands in its tree: its level and the comments above it");
         comments.MapPatch("/{id:guid}", EditAsync)
@@ -210,6 +215,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("EditComment")
             .WithSummary("Changes the text of the author's own comment while the time to change it lasts");
@@ -220,6 +226,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("DeleteComment")
             .WithSummary("Deletes the author's own comment: one with replies stays as the stub of its replies");
     }
@@ -254,7 +261,7 @@ public sealed class CommentEndpoints : IApiEndpoints
 
         if (await posts.FindPublishedAsync(postId, ct) is not { } post)
         {
-            return ApiProblems.NotFound(PostNotFoundCode);
+            return await PostMissingAsync(posts, postId, PostNotFoundCode, ct);
         }
 
         var tree = CommentTree.WithoutEmptyStubs(await CommentTree.OfPost(db, postId).ToListAsync(ct));
@@ -287,9 +294,14 @@ public sealed class CommentEndpoints : IApiEndpoints
         }
 
         var branch = CommentTree.WithoutEmptyStubs(await CommentTree.Branch(db, id).ToListAsync(ct));
-        if (branch.Count == 0 || await posts.FindPublishedAsync(branch[0].PostId, ct) is not { } post)
+        if (branch.Count == 0)
         {
             return ApiProblems.NotFound(CommentNotFoundCode);
+        }
+
+        if (await posts.FindPublishedAsync(branch[0].PostId, ct) is not { } post)
+        {
+            return await PostMissingAsync(posts, branch[0].PostId, CommentNotFoundCode, ct);
         }
 
         var shown = CommentTree.Shown(branch, branch[0].Depth, levels);
@@ -311,9 +323,14 @@ public sealed class CommentEndpoints : IApiEndpoints
             .Where(c => c.Id == id)
             .Select(c => new { c.PostId, c.Depth, c.Path })
             .FirstOrDefaultAsync(ct);
-        if (comment is null || await posts.FindPublishedAsync(comment.PostId, ct) is null)
+        if (comment is null)
         {
             return ApiProblems.NotFound(CommentNotFoundCode);
+        }
+
+        if (await posts.FindPublishedAsync(comment.PostId, ct) is null)
+        {
+            return await PostMissingAsync(posts, comment.PostId, CommentNotFoundCode, ct);
         }
 
         var ancestors = CommentPath.Ancestors(comment.Path);
@@ -339,7 +356,7 @@ public sealed class CommentEndpoints : IApiEndpoints
 
         if (await posts.FindPublishedAsync(postId, ct) is not { } post)
         {
-            return ApiProblems.NotFound(PostNotFoundCode);
+            return await PostMissingAsync(posts, postId, PostNotFoundCode, ct);
         }
 
         // The author's choice first; else a reader the author blocked is told so before writing (ADR-0091, ADR-0166).
@@ -390,9 +407,14 @@ public sealed class CommentEndpoints : IApiEndpoints
         }
 
         var comment = await db.Comments.SingleOrDefaultAsync(c => c.Id == id, ct);
-        if (comment is null || await posts.FindPublishedAsync(comment.PostId, ct) is null)
+        if (comment is null)
         {
             return ApiProblems.NotFound(CommentNotFoundCode);
+        }
+
+        if (await posts.FindPublishedAsync(comment.PostId, ct) is null)
+        {
+            return await PostMissingAsync(posts, comment.PostId, CommentNotFoundCode, ct);
         }
 
         var now = time.GetUtcNow();
@@ -456,6 +478,16 @@ public sealed class CommentEndpoints : IApiEndpoints
             comment, replies, limits, attachments: attachments.GetValueOrDefault(comment.Id), mentions: mentions));
     }
 
+    /// <summary>
+    /// The answer for comments whose post readers do not see: 451 with who asked when the post is blocked on a request of
+    /// an authority, as the post itself answers (ADR-0191, #563), otherwise 404 with <paramref name="code"/>.
+    /// </summary>
+    internal static async Task<IResult> PostMissingAsync(
+        IPostDirectory posts, Guid postId, string code, CancellationToken ct) =>
+        await posts.FindLegalBlockAsync(postId, ct) is { } block
+            ? ApiProblems.UnavailableForLegalReasons(PostLegalBlock.Code, block.Authority, block.Since)
+            : ApiProblems.NotFound(code);
+
     // The refusal of a comment the antispam rejected (ADR-0172): 422 with a neutral message.
     private static IResult SpamRefusal(SpamVerdict verdict) =>
         ApiProblems.Unprocessable(verdict.Code ?? SpamVerdict.SpamRejectedCode, verdict.Message);
@@ -477,9 +509,14 @@ public sealed class CommentEndpoints : IApiEndpoints
         }
 
         var comment = await db.Comments.SingleOrDefaultAsync(c => c.Id == id, ct);
-        if (comment is null || await posts.FindPublishedAsync(comment.PostId, ct) is null)
+        if (comment is null)
         {
             return ApiProblems.NotFound(CommentNotFoundCode);
+        }
+
+        if (await posts.FindPublishedAsync(comment.PostId, ct) is null)
+        {
+            return await PostMissingAsync(posts, comment.PostId, CommentNotFoundCode, ct);
         }
 
         var now = time.GetUtcNow();
@@ -525,7 +562,7 @@ public sealed class CommentEndpoints : IApiEndpoints
 
         if (await posts.FindPublishedAsync(postId, ct) is not { } post)
         {
-            return ApiProblems.NotFound(PostNotFoundCode);
+            return await PostMissingAsync(posts, postId, PostNotFoundCode, ct);
         }
 
         // The author chose who may write under the post (ADR-0150): a reply is a comment all the same.

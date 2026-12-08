@@ -58,6 +58,7 @@ public sealed class ParticipantEndpoints : IApiEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithName("GetPostParticipants")
             .WithSummary("The people of the discussion under a post to mention: its author, then the latest commenters");
@@ -110,7 +111,7 @@ public sealed class ParticipantEndpoints : IApiEndpoints
 
         if (await posts.FindPublishedAsync(postId, ct) is not { } post)
         {
-            return ApiProblems.NotFound(PostNotFoundCode);
+            return await CommentEndpoints.PostMissingAsync(posts, postId, PostNotFoundCode, ct);
         }
 
         var authors = await db.Comments.AsNoTracking()

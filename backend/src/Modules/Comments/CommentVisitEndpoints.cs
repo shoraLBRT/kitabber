@@ -39,6 +39,7 @@ public sealed class CommentVisitEndpoints : IApiEndpoints
             .Produces<CommentVisitView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("VisitComments")
             .WithSummary("Opens the comments of a published post: the ones new since the previous opening, which moves on");
     }
@@ -59,7 +60,7 @@ public sealed class CommentVisitEndpoints : IApiEndpoints
 
         if (await posts.FindPublishedAsync(postId, ct) is null)
         {
-            return ApiProblems.NotFound(CommentEndpoints.PostNotFoundCode);
+            return await CommentEndpoints.PostMissingAsync(posts, postId, CommentEndpoints.PostNotFoundCode, ct);
         }
 
         var previous = await db.Visits.AsNoTracking()

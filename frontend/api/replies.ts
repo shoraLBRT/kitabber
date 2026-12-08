@@ -77,6 +77,7 @@ export function replyCardOf(id: string, lookup: PostLookup): ReplyCard | null | 
     case 'gone':
       return { id, state: 'unpublished', excerpt: '' }
     case 'sign-in':
+    case 'blocked':
       return { id, state: 'hidden', excerpt: '' }
     case 'not-found':
       return null

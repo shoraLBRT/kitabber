@@ -31,6 +31,7 @@ public sealed class CommentPinEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("PinComment")
             .WithSummary("Pins a comment under the post at the top of its comments, unpinning the previous one");
@@ -41,6 +42,7 @@ public sealed class CommentPinEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("UnpinComment")
             .WithSummary("Takes the pin off a comment of the post's author's post");
     }
@@ -59,9 +61,14 @@ public sealed class CommentPinEndpoints : IApiEndpoints
         }
 
         var comment = await db.Comments.SingleOrDefaultAsync(c => c.Id == id, ct);
-        if (comment is null || await posts.FindPublishedAsync(comment.PostId, ct) is not { } post)
+        if (comment is null)
         {
             return ApiProblems.NotFound(CommentEndpoints.CommentNotFoundCode);
+        }
+
+        if (await posts.FindPublishedAsync(comment.PostId, ct) is not { } post)
+        {
+            return await CommentEndpoints.PostMissingAsync(posts, comment.PostId, CommentEndpoints.CommentNotFoundCode, ct);
         }
 
         if (post.AuthorAccountId != account)
@@ -107,9 +114,14 @@ public sealed class CommentPinEndpoints : IApiEndpoints
         }
 
         var comment = await db.Comments.SingleOrDefaultAsync(c => c.Id == id, ct);
-        if (comment is null || await posts.FindPublishedAsync(comment.PostId, ct) is not { } post)
+        if (comment is null)
         {
             return ApiProblems.NotFound(CommentEndpoints.CommentNotFoundCode);
+        }
+
+        if (await posts.FindPublishedAsync(comment.PostId, ct) is not { } post)
+        {
+            return await CommentEndpoints.PostMissingAsync(posts, comment.PostId, CommentEndpoints.CommentNotFoundCode, ct);
         }
 
         if (post.AuthorAccountId != account)

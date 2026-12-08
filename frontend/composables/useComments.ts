@@ -156,7 +156,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
             maxDepth: found.tree.maxDepth,
             closed: commentsClosedOf(found.tree.closed),
           }
-        : { status: 'error' }
+        : found
     }
     const found = await loadBranch(readerApi(), root, levels)
     if (found.status === 'found' && found.tree.postId !== postId()) return { status: 'not-found' }
@@ -319,6 +319,8 @@ export function useComments(postId: () => string, branchId: () => string | null 
     branches.value = { ...branches.value, [commentId]: 'loading' }
     const found = await loadBranch(readerApi(), commentId, levels)
     const rest = Object.fromEntries(Object.entries(branches.value).filter(([id]) => id !== commentId))
+    // The post was blocked by law meanwhile (#563): its comments go, they are not read again.
+    if (found.status === 'blocked') state.value = { status: 'blocked' }
     branches.value = found.status === 'found' ? rest : { ...rest, [commentId]: 'error' }
     if (found.status !== 'found' || state.value.status !== 'found') return
     state.value = { ...state.value, comments: withBranch(state.value.comments, found.tree.comments) }

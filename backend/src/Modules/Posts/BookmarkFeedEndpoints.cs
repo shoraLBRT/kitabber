@@ -8,6 +8,7 @@ using Platform.Http.Pagination;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Reactions.Contracts;
 
 namespace Platform.Modules.Posts;
@@ -52,6 +53,7 @@ public sealed class BookmarkFeedEndpoints : IApiEndpoints
         IMediaLibrary media,
         IBlogDirectory blogs,
         ICommentDirectory comments,
+        ILegalBlocks legalBlocks,
         CancellationToken ct)
     {
         if (PostEndpoints.AccountOf(user) is not { } account)
@@ -70,7 +72,13 @@ public sealed class BookmarkFeedEndpoints : IApiEndpoints
             : await db.Posts.AsNoTracking()
                 .Where(p => ids.Contains(p.Id) && p.Status == PostStatus.Published && p.PublishedAt != null)
                 .ToListAsync(ct);
-        var views = await PostEndpoints.ViewsAsync(published, db, media, blogs, ct);
+        // A bookmark of a post blocked on a request of an authority has no card until the block is lifted, as one taken
+        // off (ADR-0191, #563); the posts the cards embed are asked about with them.
+        var blocked = await legalBlocks.AmongAsync(
+            [.. published.Select(p => p.Id).Concat(published.Select(p => p.RepostOfPostId).OfType<Guid>()).Distinct()], ct);
+        published.RemoveAll(p => blocked.Contains(p.Id) || (p.RepostOfPostId is { } of && blocked.Contains(of)));
+        var views = await PostEmbeds.WithoutBlockedAsync(
+            await PostEndpoints.ViewsAsync(published, db, media, blogs, ct), legalBlocks, ct);
         var cards = (await FeedPostViews.BuildAsync(views, blogs, comments, ct)).ToDictionary(c => c.Post.Id);
         return TypedResults.Ok(new CursorPage<BookmarkedPostView>(
             [

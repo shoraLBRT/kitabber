@@ -140,6 +140,7 @@ describe('ответы на пост', () => {
     })
     expect(found).toMatchObject({ id: postId, state: 'shown', title: 'Оригинал', author: { name: 'Анна' } })
     expect(replyCardOf(postId, { status: 'gone' })).toMatchObject({ state: 'unpublished' })
+    expect(replyCardOf(postId, { status: 'blocked', authority: 'Суд' })).toMatchObject({ state: 'hidden' })
     expect(replyCardOf(postId, { status: 'sign-in' })).toMatchObject({ state: 'hidden' })
     expect(replyCardOf(postId, { status: 'not-found' })).toBeNull()
     expect(replyCardOf(postId, { status: 'error' })).toBeUndefined()

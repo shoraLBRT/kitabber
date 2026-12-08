@@ -49,7 +49,7 @@ public static class ReaderExclusions
     /// <summary>
     /// <paramref name="page"/> without what <paramref name="excluded"/> names: the posts it hides, the posts of the blogs
     /// it hides and of the authors it blocked, the best comment of a card when its author is blocked, and the cards of
-    /// the embedded posts of the blocked authors, which become placeholders (ADR-0160). The cursor
+    /// the embedded posts of the blocked authors and of those blocked by law (ADR-0191), which become placeholders (ADR-0160). The cursor
     /// stays the one of the whole page, so the next page follows the cached one and the feed neither repeats nor skips
     /// a post; a page may therefore come shorter than asked, even empty with a next cursor.
     /// </summary>
@@ -63,6 +63,7 @@ public static class ReaderExclusions
         var posts = excluded.Posts.ToHashSet();
         var blogs = excluded.Blogs.ToHashSet();
         var authors = excluded.Authors.ToHashSet();
+        var unavailable = excluded.Unavailable.ToHashSet();
         return new CursorPage<FeedPostView>(
             [
                 .. page.Items
@@ -76,12 +77,12 @@ public static class ReaderExclusions
                     .Select(i => i.BestComment?.AuthorAccountId is { } commenter && authors.Contains(commenter)
                         ? i with { BestComment = null }
                         : i)
-                    // The cards of embedded posts by blocked authors become placeholders (ADR-0160).
+                    // The cards of embedded posts by blocked authors, and of those blocked by law, become placeholders (ADR-0160).
                     .Select(i => i with
                     {
-                        Post = PostEmbeds.ForReader(i.Post, authors),
+                        Post = PostEmbeds.ForReader(i.Post, authors, unavailable),
                         Original = i.Original is { } original
-                            ? original with { Post = PostEmbeds.ForReader(original.Post, authors) }
+                            ? original with { Post = PostEmbeds.ForReader(original.Post, authors, unavailable) }
                             : null,
                     }),
             ],

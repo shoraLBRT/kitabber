@@ -74,6 +74,8 @@ public static class ModerationModule
         services.AddScoped<IFeedExclusionSource, ModerationFeedExclusions>();
         // A notification mail names no post readers may not open (E12-07, ADR-0213).
         services.AddScoped<IHeldContent, HeldContent>();
+        // The directory of the Posts module leaves out the posts blocked by law (#563, ADR-0191).
+        services.AddScoped<ILegalBlocks, LegalBlocks>();
         return services;
     }
 
@@ -107,7 +109,8 @@ public static class ModerationModule
 /// <summary>
 /// What every feed leaves out by moderation (E15-04, ADR-0089, ADR-0169): the posts with a <c>feed_exclusion</c> or a
 /// <c>legal_block</c> (ADR-0191) that holds and the posts waiting in the review queue of the antispam (E15-08,
-/// ADR-0172), for every reader and every guest. All but the blocked ones stay reachable by their link.
+/// ADR-0172), for every reader and every guest. All but the blocked ones stay reachable by their link;
+/// the blocked ones are <see cref="FeedExclusions.Unavailable"/> too, so a card that embeds one hides it (#563).
 /// </summary>
 internal sealed class ModerationFeedExclusions(ModerationDbContext db) : IFeedExclusionSource
 {
@@ -120,12 +123,17 @@ internal sealed class ModerationFeedExclusions(ModerationDbContext db) : IFeedEx
     {
         var posts = await db.Sanctions.AsNoTracking()
             .Where(s => (s.Kind == SanctionKinds.FeedExclusion || s.Kind == SanctionKinds.LegalBlock) && s.LiftedAt == null)
-            .Select(s => s.PostId)
+            .Select(s => new { s.PostId, Blocked = s.Kind == SanctionKinds.LegalBlock })
             .Union(db.ReviewItems.AsNoTracking()
                 .Where(i => i.ContentKind == SpamContentKinds.Post && i.Status == ReviewStatuses.Pending && i.Held)
-                .Select(i => i.ContentId))
+                .Select(i => new { PostId = i.ContentId, Blocked = false }))
             .ToListAsync(ct);
-        return posts.Count == 0 ? FeedExclusions.None : new FeedExclusions(posts, [], []);
+        return posts.Count == 0
+            ? FeedExclusions.None
+            : new FeedExclusions([.. posts.Select(p => p.PostId).Distinct()], [], [])
+            {
+                Unavailable = [.. posts.Where(p => p.Blocked).Select(p => p.PostId)],
+            };
     }
 }
 
@@ -168,4 +176,17 @@ internal sealed class LegalBlocks(ModerationDbContext db) : ILegalBlocks
             .Where(s => s.PostId == postId && s.Kind == SanctionKinds.LegalBlock && s.LiftedAt == null)
             .Select(s => new LegalBlockNotice(s.Authority ?? string.Empty, s.AppliedAt))
             .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlySet<Guid>> AmongAsync(
+        IReadOnlyCollection<Guid> postIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(postIds);
+        return postIds.Count == 0
+            ? new HashSet<Guid>()
+            : (await db.Sanctions.AsNoTracking()
+                .Where(s => postIds.Contains(s.PostId) && s.Kind == SanctionKinds.LegalBlock && s.LiftedAt == null)
+                .Select(s => s.PostId)
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+    }
 }
