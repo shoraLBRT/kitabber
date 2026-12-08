@@ -79,6 +79,7 @@ const menuItems = computed(() =>
         // does no bookmark work per comment.
         bookmarks ? noBookmark : null,
         tree.postAuthor.value,
+        tree.moderator.value,
       ),
 )
 const bookmarkOf = bookmarks ? () => bookmarks.of('comment', comment.value.id) : null
@@ -270,6 +271,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         @blocked="blockable && tree.blocked(blockable.accountId)"
         @bookmark="bookmarks?.toggle('comment', comment.id)"
         @pin="pin"
+        @moderate="(kind) => tree.moderate(comment.id, kind)"
       />
     </div>
     <CommentEdit

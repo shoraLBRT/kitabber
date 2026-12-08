@@ -16,6 +16,8 @@ export const appealKinds: Record<string, string> = {
   topic_removal: 'Убран из темы',
   unpublishing: 'Снят с публикации',
   deletion: 'Удаление поста',
+  comment_deletion: 'Удаление комментария',
+  comment_thread_hiding: 'Скрытие ветки комментариев',
   general: 'Бан',
   messages: 'Запрет сообщений',
 }

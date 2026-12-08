@@ -81,6 +81,7 @@ onMounted(load)
         <p class="appeals__text">
           Причина: {{ a.reason }}<template v-if="a.note">. Модератор: {{ a.note }}</template>
         </p>
+        <p v-if="a.commentText" class="appeals__text">Комментарий: {{ a.commentText }}</p>
         <blockquote class="appeals__quote">{{ a.text }}</blockquote>
         <label class="appeals__field">
           <span class="appeals__label">Ответ автору</span>

@@ -100,6 +100,8 @@ const sanctions = [
   'deletion',
   'purge',
   'legal_block',
+  'comment_deletion',
+  'comment_thread_hiding',
 ] as const
 
 const rejectedKinds = ['comment', 'image'] as const
@@ -244,10 +246,11 @@ export function notificationLink(notification: Notification): string | null {
   )
     return null
   // An appeal upheld leads to the page of appeals, where the decision stays with the answer; one overturned to the post
-  // it gave back, or nowhere for a ban (E15-21).
+  // or the comment it gave back (the common path below), or nowhere for a ban (E15-21).
   if (notification.type === 'moderation_appeal_upheld') return '/appeals'
-  if (notification.type === 'moderation_appeal_overturned')
-    return notification.postId ? `/u/-/${notification.postId}` : null
+  if (notification.type === 'moderation_appeal_overturned' && !notification.postId) return null
+  // A comment a moderator deleted or hid is not shown: the row leads to its post (E15-04b, ADR-0225).
+  if (notification.type === 'moderation_sanction' && notification.postId) return `/u/-/${notification.postId}`
   // A comment taken off is not shown: the row leads to its post; an image belongs to no post (E15-16).
   if (notification.type === 'moderation_content_rejected')
     return notification.postId ? `/u/-/${notification.postId}` : null

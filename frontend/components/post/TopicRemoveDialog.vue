@@ -3,6 +3,7 @@
 // moderators' list and, if they like, words to the author (required with «Другое»). The reasons are read when the
 // dialog opens (`loadReasons`), with a retry when that fails; `remove` sends it, `true` once done — the dialog then
 // closes and the page shows the post in the author's blog. The server checks the same and that the topic is theirs.
+// The sanctions of comments (E15-04b, ADR-0225) ask for a reason in the same dialog, with their own words (`texts`).
 import { computed, ref, useId, watch } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import UiField from '../ui/UiField.vue'
@@ -11,12 +12,33 @@ import { useToast } from '../../composables/useToast'
 import { noteMaxLength, removalProblem, type SanctionReason } from '../../api/topic-moderation'
 import { t } from '../../i18n'
 
+type ReasonDialogTexts = {
+  title: string
+  text: string
+  confirm: string
+  done: string
+  failed: string
+}
+
 const props = defineProps<{
   /** The reasons a moderator gives; `null` when they could not be read. */
   loadReasons: () => Promise<SanctionReason[] | null>
   /** Removes the post with the reason and the words; `true` once done. */
   remove: (reason: string, note: string | null) => Promise<boolean>
+  /** The words of the dialog; those of «Убрать из темы» by default. */
+  texts?: ReasonDialogTexts
 }>()
+
+const words = computed<ReasonDialogTexts>(
+  () =>
+    props.texts ?? {
+      title: t('post.topicRemoveTitle'),
+      text: t('post.topicRemoveText'),
+      confirm: t('post.topicRemoveConfirm'),
+      done: t('post.topicRemoveDone'),
+      failed: t('post.topicActionFailed'),
+    },
+)
 
 const open = defineModel<boolean>('open', { default: false })
 
@@ -62,8 +84,8 @@ async function confirm() {
   try {
     if (await props.remove(reason.value, note.value.trim() || null)) {
       open.value = false
-      toast.show(t('post.topicRemoveDone'), { tone: 'success' })
-    } else toast.show(t('post.topicActionFailed'), { tone: 'error' })
+      toast.show(words.value.done, { tone: 'success' })
+    } else toast.show(words.value.failed, { tone: 'error' })
   } finally {
     sending.value = false
   }
@@ -71,9 +93,9 @@ async function confirm() {
 </script>
 
 <template>
-  <UiModal v-model:open="open" :title="t('post.topicRemoveTitle')">
+  <UiModal v-model:open="open" :title="words.title">
     <div class="topic-remove" data-testid="topic-remove-dialog">
-      <p class="topic-remove__text">{{ t('post.topicRemoveText') }}</p>
+      <p class="topic-remove__text">{{ words.text }}</p>
       <div v-if="failed" class="topic-remove__failed">
         <p role="alert" class="topic-remove__error">{{ t('post.topicRemoveReasonsFailed') }}</p>
         <UiButton variant="secondary" @click="load()">{{ t('common.retry') }}</UiButton>
@@ -114,7 +136,7 @@ async function confirm() {
         data-testid="topic-remove-confirm"
         @click="confirm"
       >
-        {{ t('post.topicRemoveConfirm') }}
+        {{ words.confirm }}
       </UiButton>
     </template>
   </UiModal>

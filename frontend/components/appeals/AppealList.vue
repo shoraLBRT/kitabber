@@ -24,7 +24,14 @@ const sending = ref<string>()
 
 const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' })
 
-const postKinds = ['feed_exclusion', 'topic_removal', 'unpublishing', 'deletion'] as const
+const postKinds = [
+  'feed_exclusion',
+  'topic_removal',
+  'unpublishing',
+  'deletion',
+  'comment_deletion',
+  'comment_thread_hiding',
+] as const
 const banKinds = ['general', 'messages'] as const
 
 async function load() {
@@ -105,6 +112,9 @@ async function file(item: Appealable) {
             title(item)
           }}</NuxtLink>
           <template v-else>{{ title(item) }}</template>
+        </p>
+        <p v-if="item.commentText" class="appeals__reason" data-testid="appeal-comment">
+          {{ t('appeals.comment', { text: item.commentText }) }}
         </p>
         <p class="appeals__reason">{{ reason(item) }}</p>
         <p class="appeals__time">

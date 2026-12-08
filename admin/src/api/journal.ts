@@ -36,6 +36,8 @@ export const journalKinds: { code: string; title: string }[] = [
   { code: 'deletion', title: 'Удаление поста' },
   { code: 'purge', title: 'Окончательное удаление' },
   { code: 'legal_block', title: 'Скрытие по требованию закона' },
+  { code: 'comment_deletion', title: 'Удаление комментария' },
+  { code: 'comment_thread_hiding', title: 'Скрытие ветки комментариев' },
   { code: 'topic_pin', title: 'Закреп в теме' },
   { code: 'editorial', title: 'Материал редакции' },
   { code: 'home_pin', title: 'Закреп на главной' },
@@ -139,9 +141,10 @@ export function journalLineText(line: ModerationJournalLine): string {
     : `${kind} · ${title(journalActions, line.action)}`
 }
 
-/** The object of a line: the post, the topic or the account it is about, as a short label; `null` for none. */
+/** The object of a line: the comment, the post, the topic or the account it is about, as a short label; `null` for none. */
 export function journalObject(line: ModerationJournalLine): string | null {
   const short = (id: string) => id.slice(0, 8)
+  if (line.commentId) return `комментарий ${short(line.commentId)}`
   if (line.postId) return `пост ${short(line.postId)}`
   if (line.topicId) return `тема ${short(line.topicId)}`
   if (line.authorAccountId && !/^0{8}-/.test(line.authorAccountId))
