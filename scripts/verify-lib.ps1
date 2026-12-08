@@ -30,6 +30,40 @@ function Skip-Step([string]$Reason) {
     throw [System.OperationCanceledException]::new($Reason)
 }
 
+# Runs built .NET tests with TRX reports. A test process in which no test has started or ended for $HangTimeout is
+# killed, the run fails and names the test it was stuck on (#333). The time counts from the last test event of that
+# process, not from the start of the suite; it stays above DockerTimeouts.Start (Platform.Testing: 3 minutes in CI, 10
+# locally), and in CI it leaves room inside the job's timeout-minutes. The small dump is there for its side effect too:
+# with the type none only testhost is killed, and the xUnit v3 process under it stays behind and locks the binaries.
+# -v q prints only the names of failed tests, so the reason all of them share when Docker hangs is printed here, once.
+function Invoke-DotnetTest([string]$Target, [string]$ResultsDirectory, [string]$HangTimeout = $(if ($env:CI) { '5m' } else { '15m' })) {
+    $began = Get-Date
+    dotnet test $Target --nologo --no-build -v q --logger trx --results-directory $ResultsDirectory --blame-hang-timeout $HangTimeout --blame-hang-dump-type mini
+    if ($LASTEXITCODE -and (Test-Path $ResultsDirectory)) {
+        Get-ChildItem -Path $ResultsDirectory -Recurse -File -Filter *.trx | Where-Object LastWriteTime -ge $began |
+            ForEach-Object { [regex]::Matches([System.IO.File]::ReadAllText($_.FullName), 'Docker is not responding: [^<
+]*') } |
+            ForEach-Object { [System.Net.WebUtility]::HtmlDecode($_.Value).Trim() } | Sort-Object -Unique | ForEach-Object { Write-Output "  $_" }
+    }
+}
+
+# 'ok', 'down' (docker info failed) or 'hung' (it did not finish in time and was killed, #333).
+function Get-DockerState([int]$TimeoutSeconds = 30, [string]$Executable = 'docker', [string]$Arguments = 'info') {
+    $start = [System.Diagnostics.ProcessStartInfo]::new($Executable, $Arguments)
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::Start($start)
+    # Read and dropped, so that a full pipe does not stop the process.
+    $null = $process.StandardOutput.ReadToEndAsync()
+    $null = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+        try { $process.Kill() } catch { Write-Host "  could not stop ${Executable}: $_" }
+        return 'hung'
+    }
+    if ($process.ExitCode) { 'down' } else { 'ok' }
+}
+
 # Test reports: TRX (dotnet test --logger trx) and JUnit XML (Vitest, Playwright) under $Directory.
 function Get-TestReports([string]$Directory) {
     if (-not (Test-Path $Directory)) { return @() }
