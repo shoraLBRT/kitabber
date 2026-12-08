@@ -5,16 +5,16 @@
 // (?titles=1, ?period=, ?order=), so a search can be shared and survives a reload. The field with «Отмена» searches
 // again on Enter; «Отмена» leaves the search. The blocks «Блоги», «Темы» and «Посты» are read at once through the
 // site's own server (they depend on the reader's subscriptions and black list), each block's «Показать ещё» reads that
-// block's next page, and a change of the filters reads «Посты» again. The topics and the recommended posts of the
-// section come with E14-05 and E14-06.
+// block's next page, and a change of the filters reads «Посты» again. The topics of the section are at /rating/topics
+// (E14-05, ADR-0220); RatingShell.vue holds the field and the links between the lists.
 import { computed, onMounted, ref, watch, type Ref } from 'vue'
 import SearchResults, { type FoundBlock, type SearchBlock } from '~/components/search/SearchResults.vue'
+import RatingShell from '~/components/rating/RatingShell.vue'
 import BlogRatingSection from '~/components/rating/BlogRatingSection.vue'
 import { ratingPeriodOf } from '~/api/blog-rating'
 import {
   appendFound,
   filtersOf,
-  maxQueryLength,
   normalizeQuery,
   resultsQuery,
   searchResultsApi,
@@ -33,10 +33,6 @@ const query = computed(() => (typeof route.query.q === 'string' ? normalizeQuery
 const filters = computed(() => filtersOf(route.query))
 const ratingPeriod = computed(() => ratingPeriodOf(route.query.period))
 const heading = computed(() => (query.value ? t('searchResults.title') : t('nav.rating')))
-const field = ref(query.value)
-watch(query, (value) => {
-  field.value = value
-})
 
 useHead(() => ({
   title: query.value ? `${heading.value}: ${query.value}` : heading.value,
@@ -120,15 +116,12 @@ watch(
   },
 )
 
-function search() {
-  const value = normalizeQuery(field.value)
-  if (!value || value.length > maxQueryLength) return
+function search(value: string) {
   if (value === query.value) loadAll()
   else void router.push({ path: '/rating', query: resultsQuery(value, filters.value) })
 }
 
 function cancel() {
-  field.value = ''
   void router.push({ path: '/rating' })
 }
 
@@ -148,30 +141,7 @@ const { busy, toggle } = useRowSubscriptions(mark, (id) => `subscribe-search:${i
 </script>
 
 <template>
-  <section class="rating-search" aria-labelledby="rating-search-title" data-testid="rating-search">
-    <h1 id="rating-search-title" class="visually-hidden">{{ heading }}</h1>
-    <form class="rating-search__form" role="search" @submit.prevent="search()">
-      <input
-        v-model="field"
-        type="search"
-        class="rating-search__field"
-        :aria-label="t('searchResults.field')"
-        :placeholder="t('searchResults.placeholder')"
-        :maxlength="maxQueryLength"
-        enterkeyhint="search"
-        data-testid="rating-search-field"
-      />
-      <button
-        v-if="query || field"
-        type="button"
-        class="rating-search__cancel"
-        data-testid="rating-search-cancel"
-        @click="cancel()"
-      >
-        {{ t('searchResults.cancel') }}
-      </button>
-    </form>
-
+  <RatingShell :heading="heading" :query="query" section="blogs" @search="search" @cancel="cancel()">
     <SearchResults
       v-if="query"
       :key="query"
@@ -187,43 +157,5 @@ const { busy, toggle } = useRowSubscriptions(mark, (id) => `subscribe-search:${i
       @filters="changeFilters"
     />
     <BlogRatingSection v-else :period="ratingPeriod" />
-  </section>
+  </RatingShell>
 </template>
-
-<style scoped>
-.rating-search {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.rating-search__form {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.rating-search__field {
-  flex: 1;
-  min-width: 0;
-  min-height: var(--size-touch);
-  padding: 0 var(--space-3);
-  border: var(--size-border) solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-}
-
-.rating-search__cancel {
-  flex: none;
-  min-height: var(--size-touch);
-  padding: 0 var(--space-2);
-  border: 0;
-  background: none;
-  color: var(--color-accent);
-  font: inherit;
-  cursor: pointer;
-}
-</style>

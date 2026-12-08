@@ -12,6 +12,7 @@ export const sitemapPages = [
   '/new',
   ...topPeriods.map(topPeriodPath),
   '/rating',
+  '/rating/topics',
   '/topics',
   '/about',
   '/rules',

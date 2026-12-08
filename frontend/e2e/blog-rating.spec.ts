@@ -76,6 +76,8 @@ test.describe('рейтинг блогов', () => {
     await expect(button).toHaveCount(1)
     await press(button)
     await expect(button).toHaveText('Вы подписаны')
+    // The text changes before the server answers: leaving the page then would cancel the subscription.
+    await expect(button).not.toHaveAttribute('aria-disabled', 'true')
     rating = await open(page, '/rating?period=week')
     await expect(rating.getByTestId('rated-blog-subscribe')).toHaveText('Вы подписаны')
   })

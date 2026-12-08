@@ -18,6 +18,8 @@ const card = (id: string, name: string): TopicCard => ({
   nickname: name,
   description: null,
   subscriberCount: 0,
+  recentPostCount: 0,
+  subscribed: false,
 })
 
 function client(answer: unknown) {

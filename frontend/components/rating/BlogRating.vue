@@ -54,26 +54,26 @@ function changeText(blog: RatedBlog): string {
 </script>
 
 <template>
-  <section class="blog-rating" :aria-labelledby="id" data-testid="blog-rating">
-    <h2 :id="id" class="blog-rating__title">{{ t('blogRating.title') }}</h2>
-    <nav class="blog-rating__periods" :aria-label="t('blogRating.period')" data-testid="blog-rating-periods">
+  <section class="rating-list" :aria-labelledby="id" data-testid="blog-rating">
+    <h2 :id="id" class="rating-list__title">{{ t('blogRating.title') }}</h2>
+    <nav class="rating-list__switch" :aria-label="t('blogRating.period')" data-testid="blog-rating-periods">
       <NuxtLink
         v-for="item in ratingPeriods"
         :key="item"
         :to="ratingPath(item)"
-        class="blog-rating__period"
+        class="rating-list__choice"
         :aria-current="item === period ? 'page' : undefined"
         :data-period="item"
         >{{ t(`blogRating.periods.${item}`) }}</NuxtLink
       >
     </nav>
-    <p class="blog-rating__hint">{{ t(`blogRating.hints.${period}`) }}</p>
+    <p class="rating-list__hint">{{ t(`blogRating.hints.${period}`) }}</p>
 
     <div v-if="state.status === 'loading'" aria-busy="true" data-testid="blog-rating-loading">
       <span class="visually-hidden" role="status">{{ t('blogRating.loading') }}</span>
-      <div v-for="row in 5" :key="row" class="blog-rating__row">
+      <div v-for="row in 5" :key="row" class="rating-list__row">
         <UiSkeleton shape="avatar" size="md" />
-        <span class="blog-rating__text"><UiSkeleton width="50%" /></span>
+        <span class="rating-list__text"><UiSkeleton width="50%" /></span>
       </div>
     </div>
 
@@ -91,12 +91,12 @@ function changeText(blog: RatedBlog): string {
     }}</UiState>
 
     <template v-else>
-      <ol class="blog-rating__items" :aria-labelledby="id">
-        <li v-for="blog in state.blogs" :key="blog.id" class="blog-rating__row" data-testid="rated-blog">
-          <span class="blog-rating__standing">
-            <span class="blog-rating__place" data-testid="rated-blog-place">{{ blog.place }}</span>
+      <ol class="rating-list__items" :aria-labelledby="id">
+        <li v-for="blog in state.blogs" :key="blog.id" class="rating-list__row" data-testid="rated-blog">
+          <span class="rating-list__standing">
+            <span class="rating-list__place" data-testid="rated-blog-place">{{ blog.place }}</span>
             <span
-              class="blog-rating__change"
+              class="rating-list__change"
               :data-change="placeChange(blog).kind"
               :title="changeText(blog)"
               data-testid="rated-blog-change"
@@ -105,11 +105,11 @@ function changeText(blog: RatedBlog): string {
               <span class="visually-hidden">{{ changeText(blog) }}</span>
             </span>
           </span>
-          <NuxtLink :to="subsitePath({ ...blog, type: 'personal' })" class="blog-rating__link">
+          <NuxtLink :to="subsitePath({ ...blog, type: 'personal' })" class="rating-list__link">
             <UiAvatar :name="blogTitle(blog)" :sources="blog.avatarSources" size="md" decorative />
-            <span class="blog-rating__text">
-              <span class="blog-rating__name" data-testid="rated-blog-name">{{ blogTitle(blog) }}</span>
-              <span class="blog-rating__score" data-testid="rated-blog-score">{{
+            <span class="rating-list__text">
+              <span class="rating-list__name" data-testid="rated-blog-name">{{ blogTitle(blog) }}</span>
+              <span class="rating-list__score" data-testid="rated-blog-score">{{
                 t('blogRating.score', { rating: formatNumber(blog.rating) })
               }}</span>
             </span>
@@ -127,7 +127,7 @@ function changeText(blog: RatedBlog): string {
           </UiButton>
         </li>
       </ol>
-      <p v-if="moreFailed" class="blog-rating__hint" role="alert">{{ t('blogRating.moreFailed') }}</p>
+      <p v-if="moreFailed" class="rating-list__hint" role="alert">{{ t('blogRating.moreFailed') }}</p>
       <UiButton
         v-if="state.hasMore"
         variant="secondary"
@@ -140,117 +140,4 @@ function changeText(blog: RatedBlog): string {
   </section>
 </template>
 
-<style scoped>
-.blog-rating {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.blog-rating__title {
-  margin: 0;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-}
-
-.blog-rating__periods {
-  display: flex;
-  gap: var(--space-4);
-}
-
-.blog-rating__period {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--size-touch);
-  border-bottom: var(--size-focus-ring) solid transparent;
-  color: var(--color-muted);
-  font-weight: var(--font-weight-medium);
-  text-decoration: none;
-}
-
-.blog-rating__period:hover {
-  color: var(--color-text);
-}
-
-.blog-rating__period[aria-current='page'] {
-  border-bottom-color: var(--color-accent);
-  color: var(--color-text);
-}
-
-.blog-rating__hint,
-.blog-rating__score {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--font-size-sm);
-}
-
-.blog-rating__items {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.blog-rating__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-2) 0;
-}
-
-.blog-rating__standing {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  min-width: var(--size-touch);
-}
-
-.blog-rating__place {
-  font-weight: var(--font-weight-bold);
-}
-
-.blog-rating__change {
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
-}
-
-.blog-rating__change[data-change='up'] {
-  color: var(--color-success);
-}
-
-.blog-rating__change[data-change='down'] {
-  color: var(--color-danger);
-}
-
-.blog-rating__link {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  color: inherit;
-  text-decoration: none;
-}
-
-.blog-rating__text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.blog-rating__name {
-  overflow: hidden;
-  font-weight: var(--font-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>
+<style scoped src="./rating-list.css"></style>

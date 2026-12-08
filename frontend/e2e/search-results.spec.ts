@@ -69,6 +69,8 @@ test.describe('результаты поиска', () => {
     await press(button)
     await expect(button).toHaveText('Вы подписаны')
     await expect(button).toHaveAttribute('aria-pressed', 'true')
+    // The text changes before the server answers: leaving the page then would cancel the subscription.
+    await expect(button).not.toHaveAttribute('aria-disabled', 'true')
     // Her own blog has no button.
     await expect(
       results.getByTestId('search-block-blogs').getByTestId('subscription-card-button'),

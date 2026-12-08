@@ -12,6 +12,8 @@ const books: TopicCard = {
   nickname: 'books',
   description: 'Что читать и как читать.',
   subscriberCount: 41,
+  recentPostCount: 3,
+  subscribed: false,
 }
 const science: TopicCard = {
   id: '0195f3a0-0000-7000-8000-0000000000b5',
@@ -19,6 +21,8 @@ const science: TopicCard = {
   nickname: 'science',
   description: null,
   subscriberCount: 0,
+  recentPostCount: 12,
+  subscribed: false,
 }
 
 function mountCatalog(state: CatalogState, props: Record<string, unknown> = {}) {

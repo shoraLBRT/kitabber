@@ -83,6 +83,10 @@ Chromium) — в `e2e/` и `playwright.config.ts` каждого пакета; �
 `Blogs.Contracts.IBlogRatingRules`, а посты, скрытые модерацией из лент, — у `IFeedExclusionSource` модуля Moderation
 (#589), и заменяет места в `posts.blog_ratings`; их отдаёт `GET /api/v1/rating/blogs`.
 
+Активность тем (E14-05, ADR-0220): `GET /api/v1/topics/catalog` модуля Blogs спрашивает у `Posts.Contracts.ITopicActivity` число
+постов каждой темы за 30 дней, без того, что `IFeedExclusionSource` скрывает от гостей, и 5 минут держит числа в общем
+кэше (`TopicActivityCache`).
+
 Карма (E10-06, ADR-0185): фоновая служба `KarmaService` в API раз в минуту запускает `KarmaCalculator` модуля Reactions
 под advisory-блокировкой PostgreSQL. Он суммирует `reactions.ratings` по автору цели в `reactions.karma`; авторов
 рейтингов, сохранённых до кармы, спрашивает у Posts и Comments через `IPostDirectory.AuthorsAsync` и
