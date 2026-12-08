@@ -2,11 +2,16 @@
 :root {
   --font-family-sans: 'Noto Naskh Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-family-serif: 'Noto Naskh Arabic', Georgia,'Times New Roman', 'PT Serif', serif;
+  --font-family-reading: var(--font-family-sans);
   --font-family-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-md: 1rem;
   --font-size-reading: 1.125rem;
+  --font-size-reading-small: 1rem;
+  --font-size-reading-medium: 1.125rem;
+  --font-size-reading-large: 1.25rem;
+  --font-size-reading-xlarge: 1.375rem;
   --font-size-lg: 1.25rem;
   --font-size-xl: 1.5rem;
   --font-size-2xl: 1.875rem;
@@ -47,6 +52,30 @@
   --size-tab-bar: 56px;
   --size-editor-width: 800px;
   --size-editor-height: 700px;
+}
+
+[data-reading-size='small'] {
+  --font-size-reading: var(--font-size-reading-small);
+}
+
+[data-reading-size='medium'] {
+  --font-size-reading: var(--font-size-reading-medium);
+}
+
+[data-reading-size='large'] {
+  --font-size-reading: var(--font-size-reading-large);
+}
+
+[data-reading-size='xlarge'] {
+  --font-size-reading: var(--font-size-reading-xlarge);
+}
+
+[data-reading-font='sans'] {
+  --font-family-reading: var(--font-family-sans);
+}
+
+[data-reading-font='serif'] {
+  --font-family-reading: var(--font-family-serif);
 }
 
 :root,

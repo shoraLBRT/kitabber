@@ -272,6 +272,18 @@ namespace Platform.Modules.Preferences.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("incoming_messages");
 
+                    b.Property<string>("ReadingFont")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("reading_font");
+
+                    b.Property<string>("ReadingSize")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("reading_size");
+
                     b.Property<string>("Theme")
                         .IsRequired()
                         .HasMaxLength(16)

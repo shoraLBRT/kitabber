@@ -35,6 +35,24 @@ export function scales(): Record<string, string> {
   )
 }
 
+/**
+ * The reading choices of a person (E02-09, ADR-0230): `data-reading-size` and `data-reading-font` on <html> point the
+ * two reading roles to other tokens. Without the attributes the roles keep their defaults of tokens.json.
+ */
+export function readingChoices(): Record<string, Record<string, string>> {
+  const sizes = Object.keys(tokens.font.size)
+    .filter((name) => name.startsWith('reading-'))
+    .map((name) => [
+      `[data-reading-size='${name.slice('reading-'.length)}']`,
+      { '--font-size-reading': `var(--font-size-${name})` },
+    ])
+  const fonts = ['sans', 'serif'].map((name) => [
+    `[data-reading-font='${name}']`,
+    { '--font-family-reading': `var(--font-family-${name})` },
+  ])
+  return Object.fromEntries([...sizes, ...fonts])
+}
+
 /** Window widths where the layouts change (docs/spec.md, section 5). CSS variables cannot be used in media queries. */
 export const breakpoints = tokens.breakpoint
 
@@ -52,6 +70,9 @@ export function tokensCss(): string {
     '/* Generated from brand/brand.json and brand/tokens.json by brand/tokens.ts. Do not edit by hand. */\n' +
     block(':root', scales()) +
     '\n' +
+    Object.entries(readingChoices())
+      .map(([selector, vars]) => block(selector, vars) + '\n')
+      .join('') +
     block(":root,\n[data-theme='light']", light) +
     '\n' +
     block("[data-theme='dark']", dark) +

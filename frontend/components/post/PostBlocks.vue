@@ -372,8 +372,25 @@ function openTag(event: MouseEvent) {
   gap: var(--space-3);
   min-width: 0;
   max-width: var(--size-measure);
+  font-family: var(--font-family-reading);
   font-size: var(--font-size-reading);
   line-height: var(--line-height-reading);
+}
+
+/* The reading font and size (E02-09, ADR-0230) are of the text: what is pressed or played keeps the interface's,
+   and so do the site's own notes. */
+.post-blocks__empty,
+.post-blocks__unknown,
+.post-blocks__file,
+.post-blocks :deep(.code-block),
+.post-blocks :deep(.embed-frame),
+.post-blocks :deep(.embedded-post),
+.post-blocks :deep(.link-card),
+.post-blocks :deep(.poll-block),
+.post-blocks :deep(.video-player),
+.post-blocks :deep(.image-viewer) {
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-reading-medium);
 }
 
 .post-blocks__text,

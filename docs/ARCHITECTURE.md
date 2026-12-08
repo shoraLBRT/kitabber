@@ -105,7 +105,8 @@ Chromium) — в `e2e/` и `playwright.config.ts` каждого пакета; �
 колонку (`<main id="content">`) и правую колонку виджетов и переключает раскладки по точкам перелома из токенов.
 Его подключает раскладка Nuxt `frontend/layouts/default.vue`; витрины дизайна идут в раскладке `bare`. Пункты меню и
 их адреса — один список `frontend/utils/navigation.ts`, общий для десктопа и телефона; выбор темы —
-`frontend/composables/useTheme.ts`, до первой отрисовки её ставят сервер сайта или скрипт в `<head>` (ADR-0210). Каркас телефона (E02-06) стоит в слоте `mobile` у `ShellLayout`: нижняя панель
+`frontend/composables/useTheme.ts`, до первой отрисовки её ставят сервер сайта или скрипт в `<head>` (ADR-0210); шрифт чтения и
+размер текста — `frontend/composables/useReading.ts` (ADR-0230). Каркас телефона (E02-06) стоит в слоте `mobile` у `ShellLayout`: нижняя панель
 `ShellTabBar` (ниже 925 px) и плавающая «Написать» `ShellWriteButton` (ниже 640 px); экран «Меню» `ShellMenuScreen` —
 страница `frontend/pages/menu.vue`. Высота панели — `--size-tab-bar` с отступами и рамкой; одно и то же выражение
 используют отступ под содержимым, кнопка и тосты.

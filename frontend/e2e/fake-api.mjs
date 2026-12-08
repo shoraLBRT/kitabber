@@ -4368,7 +4368,11 @@ async function manageTopic(request, response, topicId, path) {
 // The account's settings (E04-08, ADR-0070): GET /api/v1/preferences/me and PUT /api/v1/preferences/me/general.
 // Kept per client address, as the profile edits are: two browsers of one test sending the same `x-forwarded-for` are
 // two devices of the same person.
-const preferences = new Map() // client address -> { theme }
+// «Основные» of an account of its own (`x-fake-account`) are kept per account: a request the browser sends while it
+// leaves a page comes without the test's `x-forwarded-for`, and the site's server would remember the defaults.
+const preferences = new Map() // account or client address -> { theme, readingFont, readingSize }
+const generalKey = (request) => (subject(request) === owner ? clientOf(request) : subject(request))
+const generalDefaults = { theme: 'system', readingFont: 'sans', readingSize: 'medium' }
 // client address -> { freshMinRating, homeFeed, autoplayVideo } (E08-07, E08-13, PUT /api/v1/preferences/me/feeds)
 const feedPreferences = new Map()
 const feedDefaults = { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false }
@@ -4376,11 +4380,15 @@ const homeFeeds = ['popular', 'fresh', 'my']
 // client address -> who may write (E13-08, ADR-0204, PUT /api/v1/preferences/me/messages)
 const messagePreferences = new Map()
 const incomingChoices = ['everyone', 'subscriptions', 'nobody']
-const themes = ['system', 'light', 'dark']
+const generalChoices = {
+  theme: ['system', 'light', 'dark'],
+  readingFont: ['sans', 'serif'],
+  readingSize: ['small', 'medium', 'large', 'xlarge'],
+}
 
 function preferencesOf(request) {
   return {
-    general: preferences.get(clientOf(request)) ?? { theme: 'system' },
+    general: preferences.get(generalKey(request)) ?? generalDefaults,
     feeds: feedPreferences.get(clientOf(request)) ?? feedDefaults,
     messages: { incoming: messagePreferences.get(clientOf(request)) ?? 'everyone' },
   }
@@ -4472,13 +4480,20 @@ async function privacyRoute(request, response) {
 async function saveGeneral(request, response) {
   if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
   const input = JSON.parse((await readBody(request)) || '{}')
-  if (!themes.includes(input.theme))
+  // What is left out keeps its value (E02-09, ADR-0230); a request that names nothing is refused.
+  const given = Object.keys(generalChoices).filter((name) => input[name] != null)
+  const wrong = given.filter((name) => !generalChoices[name].includes(input[name]))
+  if (given.length === 0) wrong.push('theme')
+  if (wrong.length > 0)
     return send(response, 400, {
       status: 400,
       code: 'validation_failed',
-      errors: { theme: ['Тема — system, light или dark.'] },
+      errors: Object.fromEntries(wrong.map((name) => [name, ['invalid']])),
     })
-  preferences.set(clientOf(request), { theme: input.theme })
+  preferences.set(generalKey(request), {
+    ...preferencesOf(request).general,
+    ...Object.fromEntries(given.map((name) => [name, input[name]])),
+  })
   return send(response, 200, preferencesOf(request))
 }
 

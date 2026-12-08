@@ -490,6 +490,7 @@ async function goFromSheet(id: string) {
 
 .post__title {
   margin: 0;
+  font-family: var(--font-family-reading);
   font-size: var(--font-size-3xl);
   font-weight: var(--font-weight-bold);
   overflow-wrap: anywhere;

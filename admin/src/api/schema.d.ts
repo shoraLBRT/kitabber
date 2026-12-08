@@ -4473,10 +4473,14 @@ export interface components {
             blog: null | components["schemas"]["SuggestedBlogView"];
         };
         GeneralPreferencesInput: {
-            theme: null | string;
+            theme?: null | string;
+            readingFont?: null | string;
+            readingSize?: null | string;
         };
         GeneralPreferencesView: {
             theme: string;
+            readingFont: string;
+            readingSize: string;
         };
         GifRefInput: {
             ref: null | string;

@@ -13,7 +13,11 @@ namespace Platform.Modules.Preferences;
 
 /// <summary>The section «Основные» of the settings.</summary>
 /// <param name="Theme">The colour theme: <c>system</c>, <c>light</c> or <c>dark</c>.</param>
-public sealed record GeneralPreferencesView(string Theme);
+/// <param name="ReadingFont">The font of the text of posts: <c>sans</c> or <c>serif</c> (E02-09, ADR-0230).</param>
+/// <param name="ReadingSize">
+/// The size of the text of posts: <c>small</c>, <c>medium</c>, <c>large</c> or <c>xlarge</c> (E02-09, ADR-0230).
+/// </param>
+public sealed record GeneralPreferencesView(string Theme, string ReadingFont, string ReadingSize);
 
 /// <summary>The section «Ленты» of the settings (E08-07, ADR-0106; E08-13, ADR-0110).</summary>
 /// <param name="FreshMinRating">
@@ -42,9 +46,20 @@ public sealed record PreferencesView(
 /// <param name="Incoming">Who may write: <c>everyone</c>, <c>subscriptions</c> or <c>nobody</c>.</param>
 public sealed record MessagePreferencesInput(string? Incoming);
 
-/// <summary>A new choice in the section «Основные».</summary>
-/// <param name="Theme">The colour theme: <c>system</c>, <c>light</c> or <c>dark</c>.</param>
-public sealed record GeneralPreferencesInput(string? Theme);
+/// <summary>
+/// A new choice in the section «Основные»: at least one of the settings; those left out keep their saved values, so the
+/// theme switch of the menu changes only the theme (ADR-0230).
+/// </summary>
+/// <param name="Theme">The colour theme: <c>system</c>, <c>light</c> or <c>dark</c>; left out, the saved one stays.</param>
+/// <param name="ReadingFont">
+/// The font of the text of posts: <c>sans</c> or <c>serif</c>; left out, the saved one stays.
+/// </param>
+/// <param name="ReadingSize">
+/// The size of the text of posts: <c>small</c>, <c>medium</c>, <c>large</c> or <c>xlarge</c>; left out, the saved one
+/// stays.
+/// </param>
+public sealed record GeneralPreferencesInput(
+    string? Theme = null, string? ReadingFont = null, string? ReadingSize = null);
 
 /// <summary>
 /// A new choice in the section «Ленты» (ADR-0110). The rating filter is always taken (<c>null</c> is «все»); the home
@@ -124,15 +139,42 @@ public sealed class PreferenceEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (PreferenceRules.ParseTheme(input.Theme) is not { } theme)
+        var errors = new Dictionary<string, string[]>();
+        var theme = PreferenceRules.ParseTheme(input.Theme);
+        // A request that names no setting is refused as one without a theme, as it was before the others came.
+        if (theme is null && (input.Theme is not null || input is { ReadingFont: null, ReadingSize: null }))
         {
-            return ApiProblems.Validation(new Dictionary<string, string[]>
-            {
-                ["theme"] = ["Тема — system, light или dark."],
-            });
+            errors["theme"] = ["Тема — system, light или dark."];
         }
 
-        return await SaveAsync(account, saved => saved.Theme = theme, db, time, ct);
+        var font = PreferenceRules.ParseReadingFont(input.ReadingFont);
+        if (input.ReadingFont is not null && font is null)
+        {
+            errors["readingFont"] = ["Шрифт чтения — sans или serif."];
+        }
+
+        var size = PreferenceRules.ParseReadingSize(input.ReadingSize);
+        if (input.ReadingSize is not null && size is null)
+        {
+            errors["readingSize"] = ["Размер текста — small, medium, large или xlarge."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ApiProblems.Validation(errors);
+        }
+
+        return await SaveAsync(
+            account,
+            saved =>
+            {
+                saved.Theme = theme ?? saved.Theme;
+                saved.ReadingFont = font ?? saved.ReadingFont;
+                saved.ReadingSize = size ?? saved.ReadingSize;
+            },
+            db,
+            time,
+            ct);
     }
 
     private static async Task<IResult> PutFeedsAsync(
@@ -237,7 +279,10 @@ public sealed class PreferenceEndpoints : IApiEndpoints
 
     private static PreferencesView View(AccountPreferences preferences) =>
         new(
-            new GeneralPreferencesView(PreferenceRules.NameOf(preferences.Theme)),
+            new GeneralPreferencesView(
+                PreferenceRules.NameOf(preferences.Theme),
+                PreferenceRules.NameOf(preferences.ReadingFont),
+                PreferenceRules.NameOf(preferences.ReadingSize)),
             new FeedPreferencesView(
                 preferences.FreshMinRating,
                 PreferenceRules.NameOf(preferences.HomeFeed),

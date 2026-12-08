@@ -99,6 +99,51 @@ public sealed class PreferenceApiTests(PreferencesApi api) : IClassFixture<Prefe
     }
 
     [Fact]
+    public async Task ReadingFontAndSizeAreRememberedForEveryDeviceAndStayWhenLeftOut()
+    {
+        using var laptop = api.CreateClient();
+        using var phone = api.CreateClient();
+
+        using var initial = await SendAsync(phone, HttpMethod.Get, _own, _anna);
+        Assert.Equal(("system", "sans", "medium"), await GeneralOf(initial));
+
+        using var font = await SendAsync(laptop, HttpMethod.Put, _general, _anna, new { readingFont = "serif" });
+        Assert.Equal(HttpStatusCode.OK, font.StatusCode);
+        Assert.Equal(("system", "serif", "medium"), await GeneralOf(font));
+        using var size = await SendAsync(laptop, HttpMethod.Put, _general, _anna, new { readingSize = "xlarge" });
+        Assert.Equal(("system", "serif", "xlarge"), await GeneralOf(size));
+
+        // The theme switch of the menu sends only the theme.
+        using var theme = await SendAsync(phone, HttpMethod.Put, _general, _anna, new { theme = "dark" });
+        Assert.Equal(("dark", "serif", "xlarge"), await GeneralOf(theme));
+
+        using var read = await SendAsync(phone, HttpMethod.Get, _own, _anna);
+        Assert.Equal(("dark", "serif", "xlarge"), await GeneralOf(read));
+        using var other = await SendAsync(phone, HttpMethod.Get, _own, _boris);
+        Assert.Equal(("system", "sans", "medium"), await GeneralOf(other));
+        Assert.Equal(1, await RowsAsync());
+    }
+
+    [Theory]
+    [InlineData("comic", null, "readingFont")]
+    [InlineData(null, "20px", "readingSize")]
+    [InlineData("serif", "huge", "readingSize")]
+    public async Task ReadingSettingOutsideTheTokensIsAValidationErrorAndChangesNothing(
+        string? readingFont, string? readingSize, string field)
+    {
+        using var client = api.CreateClient();
+
+        using var response = await SendAsync(
+            client, HttpMethod.Put, _general, _anna, new { theme = "dark", readingFont, readingSize });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("validation_failed", problem.GetProperty("code").GetString());
+        Assert.Equal([field], problem.GetProperty("errors").EnumerateObject().Select(error => error.Name));
+        Assert.Equal(0, await RowsAsync());
+    }
+
+    [Fact]
     public async Task FreshFeedThresholdIsRememberedForEveryDevice()
     {
         using var laptop = api.CreateClient();
@@ -266,6 +311,15 @@ public sealed class PreferenceApiTests(PreferencesApi api) : IClassFixture<Prefe
     private static async Task<string?> ThemeOf(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>(Ct))
             .GetProperty("general").GetProperty("theme").GetString();
+
+    private static async Task<(string? Theme, string? Font, string? Size)> GeneralOf(HttpResponseMessage response)
+    {
+        var general = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("general");
+        return (
+            general.GetProperty("theme").GetString(),
+            general.GetProperty("readingFont").GetString(),
+            general.GetProperty("readingSize").GetString());
+    }
 
     private static async Task<JsonElement> FeedsOf(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("feeds");
