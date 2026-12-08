@@ -144,7 +144,7 @@ test.describe('Android', () => {
       await expect(banner(page)).toHaveCount(0)
       return
     }
-    await press(banner(page).getByRole('button', { name: 'Установить' }))
+    await press(banner(page).getByRole('button', { name: 'Установить', exact: true }))
     await expect(banner(page)).toHaveCount(0)
     expect(await prompts(page)).toBe(1)
   })
@@ -156,7 +156,7 @@ test.describe('Android', () => {
       `document.addEventListener('readystatechange', () => { if (document.readyState === 'interactive') ${offer('dismissed')} })`,
     )
     await open(page)
-    await press(banner(page).getByRole('button', { name: 'Установить' }))
+    await press(banner(page).getByRole('button', { name: 'Установить', exact: true }))
     await expect(banner(page)).toHaveCount(0)
     expect(await prompts(page)).toBe(1)
     await page.reload()

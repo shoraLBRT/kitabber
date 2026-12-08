@@ -1657,8 +1657,12 @@
   (`utils/web-manifest.ts`), значки `/app-icons/{180,192,512}.png` из `brand.json` (`server/utils/share-image.ts`), `theme-color`
   по выбранной теме (`app.vue`). Сервис-воркер один — `/push-sw.js`: push (`utils/push-worker.ts`) и страница «Нет подключения»
   (`utils/shell-worker.ts`, `server/utils/offline-page.ts`, `/offline.html`); регистрирует `plugins/service-worker.client.ts`. Хранится
-  только эта страница, остальное всегда из сети. Новый воркер ждёт закрытия вкладок старого. Не сделано: баннер «В
-  приложение» (#591).
+  только эта страница, остальное всегда из сети. Новый воркер ждёт закрытия вкладок старого.
+- Баннер «В приложение» (#591, [ADR-0229](adr/0229-app-banner.md), предложено, spec §5): `ShellAppBanner` в `ShellLayout`, на телефоне над
+  нижней панелью, на страницах с плавающей «Написать» (она поднимается). На Android «Установить» открывает окно браузера:
+  `beforeinstallprompt` ловит скрипт в `<head>` (`utils/app-banner.ts`), состояние — `composables/useAppBanner.ts`. На iOS —
+  объяснение про «На экран „Домой“». Нет в установленном приложении, до ответа о cookie и там, где установить нельзя. Закрытый
+  не возвращается 90 дней (`localStorage` `app-banner.closed`). Сквозные тесты начинают с закрытым баннером (фикстура `appBanner`).
 - Браузерные push (E12-06, #189, [ADR-0200](adr/0200-web-push.md), FR-NOTIFY): таблица
   `notifications.push_subscriptions` (браузер — одна строка, переходит к аккаунту, сохранившему её последним; удаляется
   с аккаунтом). API: `GET /api/v1/notifications/push/key` (404 при выключенном push), `POST
