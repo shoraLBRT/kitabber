@@ -1,0 +1,85 @@
+{
+  "about": "Бота разжаловали в группе и удалили из канала",
+  "batches": [
+    [
+      {
+        "update_id": 500000035,
+        "my_chat_member": {
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "from": {
+            "id": 7100000001,
+            "is_bot": false,
+            "first_name": "Автор",
+            "last_name": "Примеров",
+            "username": "avtor_fixture"
+          },
+          "date": 1767259100,
+          "old_chat_member": {
+            "user": {
+              "id": 7000000001,
+              "is_bot": true,
+              "first_name": "Мост",
+              "username": "bridge_fixture_bot"
+            },
+            "status": "administrator",
+            "can_be_edited": false,
+            "can_manage_chat": true
+          },
+          "new_chat_member": {
+            "user": {
+              "id": 7000000001,
+              "is_bot": true,
+              "first_name": "Мост",
+              "username": "bridge_fixture_bot"
+            },
+            "status": "member"
+          }
+        }
+      },
+      {
+        "update_id": 500000036,
+        "my_chat_member": {
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "from": {
+            "id": 7100000001,
+            "is_bot": false,
+            "first_name": "Автор",
+            "last_name": "Примеров",
+            "username": "avtor_fixture"
+          },
+          "date": 1767259110,
+          "old_chat_member": {
+            "user": {
+              "id": 7000000001,
+              "is_bot": true,
+              "first_name": "Мост",
+              "username": "bridge_fixture_bot"
+            },
+            "status": "administrator",
+            "can_be_edited": false,
+            "can_manage_chat": true
+          },
+          "new_chat_member": {
+            "user": {
+              "id": 7000000001,
+              "is_bot": true,
+              "first_name": "Мост",
+              "username": "bridge_fixture_bot"
+            },
+            "status": "kicked",
+            "until_date": 0
+          }
+        }
+      }
+    ]
+  ]
+}

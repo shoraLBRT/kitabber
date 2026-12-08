@@ -8,7 +8,7 @@
 
 ## Образы
 
-Пять образов, список — только в `scripts/images.ps1`. Реестр — GHCR, имя — `ghcr.io/<владелец>/<репозиторий>/<образ>`
+Шесть образов, список — только в `scripts/images.ps1`. Реестр — GHCR, имя — `ghcr.io/<владелец>/<репозиторий>/<образ>`
 (в нижнем регистре).
 
 | Образ | Что внутри | Dockerfile |
@@ -16,6 +16,7 @@
 | `api` | `backend/src/Api`, порт 8080, `/health/live`, `/health/ready`, `/metrics` (ADR-0015); лимиты частоты в Redis, адрес клиента из `X-Forwarded-For` Caddy (`Http__TrustedProxies`, ADR-0016) | `backend/Dockerfile`, цель `api` |
 | `workers` | `backend/src/Workers` | `backend/Dockerfile`, цель `workers` |
 | `migrator` | `backend/src/Migrator`, по умолчанию `migrate` | `backend/Dockerfile`, цель `migrator` |
+| `telegram-gateway` | `backend/src/Telegram/Gateway`, без портов (ADR-0236) | `backend/Dockerfile`, цель `telegram-gateway` |
 | `frontend` | сервер Nuxt (`.output`), порт 3000 | `frontend/Dockerfile` |
 | `admin` | сборка Vite за nginx без root, порт 8080 | `admin/Dockerfile` |
 
@@ -66,6 +67,43 @@ Caddy, а также телеметрия (ниже). Наружу смотри�
 (события просмотров, ADR-0234) по умолчанию выключен: сервис `clickhouse` стоит в профиле `analytics` compose-файла и
 запускается, когда владелец его включит (ниже). Остальная инфраструктура (хранилище файлов, почта) добавится на стенд вместе с задачами, которые начнут ею
 пользоваться; управляемые сервисы хостинга можно подставить вместо контейнеров, поменяв строки подключения.
+
+### Шлюз Telegram
+
+[ADR-0236](adr/0236-telegram-gateway-delivery.md). По умолчанию выключен: сервис `telegram-gateway` стоит в профиле
+`telegram`. Пока на его события не подписан модуль переноса постов (#226), включать его стоит только для проверки связи.
+
+Чтобы включить, владелец:
+
+1. Создаёт в `@BotFather` бота моста — не того, через которого входят люди.
+2. Заводит на брокере виртуальный хост и пользователя шлюза с правами только на две очереди (команды выполняются в
+   контейнере `rabbitmq` стенда, пароль — свой):
+
+   ```sh
+   rabbitmqctl add_vhost telegram
+   rabbitmqctl set_permissions -p telegram platform '.*' '.*' '.*'
+   rabbitmqctl add_user telegram-gateway '<пароль>'
+   Q='^telegram-(events|commands)(_error|_skipped)?$'
+   rabbitmqctl set_permissions -p telegram telegram-gateway "$Q" "$Q" "$Q"
+   ```
+
+3. Задаёт секреты окружения: `TELEGRAM_BRIDGE_URL` = `amqp://platform:<RABBITMQ_PASSWORD>@rabbitmq:5672/telegram`,
+   `TELEGRAM_GATEWAY_URL` = `amqp://telegram-gateway:<пароль>@rabbitmq:5672/telegram`, `TELEGRAM_BOT_TOKEN`.
+
+При выкладке руками — те же значения в env-файле и `COMPOSE_PROFILES=telegram`.
+
+**На другом сервере** (там, где Telegram доступен) вместо шагов с `TELEGRAM_GATEWAY_URL` и `TELEGRAM_BOT_TOKEN` запускается
+один контейнер; портов он не открывает. В `gateway.env` (права 600) — `Telegram__Gateway__BotToken`,
+`ConnectionStrings__TelegramRabbitMq=amqps://telegram-gateway:<пароль>@<адрес стенда>:5671/telegram` и пути `/tls/…` в
+`Telegram__RabbitMq__CaFile`, `Telegram__RabbitMq__CertificateFile`, `Telegram__RabbitMq__KeyFile` ([CONFIG.md](CONFIG.md)):
+
+```sh
+docker run -d --name telegram-gateway --restart unless-stopped --env-file gateway.env \
+  -v /etc/telegram-gateway/tls:/tls:ro ghcr.io/<владелец>/<репозиторий>/telegram-gateway:<тег стенда>
+```
+
+Файлы в `/tls` должен читать пользователь образа (UID 1654). **Порт 5671 стенд пока не открывает — это #650**; до неё шлюз
+на другом сервере не подключить. Второй шлюз с тем же токеном запускать нельзя: Telegram ответит обоим ошибкой 409.
 
 ### Телеметрия стенда
 
@@ -244,6 +282,9 @@ docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrat
    | `ANALYTICS_PROVIDER` | переменная, необязательная | `ClickHouse` включает сбор показов и открытий (ADR-0234); без неё сбор выключен |
    | `CLICKHOUSE_PASSWORD` | секрет, нужен с `ANALYTICS_PROVIDER` | пароль пользователя `platform` в ClickHouse (длинный случайный) |
    | `CLICKHOUSE_URL` | переменная, необязательная | адрес внешнего ClickHouse (HTTP-интерфейс; база и пользователь `platform`); без неё выкладка запускает ClickHouse на стенде — ему нужно ещё около 1 ГБ памяти |
+   | `TELEGRAM_BRIDGE_URL` | секрет, необязательный | брокер моста с Telegram для воркеров (ниже, «Шлюз Telegram»); без него мост выключен |
+   | `TELEGRAM_BOT_TOKEN` | секрет, необязательный | токен бота моста; с ним выкладка запускает шлюз на самом стенде. Если шлюз на другом сервере — не задавать |
+   | `TELEGRAM_GATEWAY_URL` | секрет, необязательный | брокер моста для шлюза на стенде под своим пользователем; без него — `TELEGRAM_BRIDGE_URL` |
 
    При выкладке руками со своим ClickHouse на стенде добавьте в env-файл `COMPOSE_PROFILES=analytics`.
 

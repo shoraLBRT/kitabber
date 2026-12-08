@@ -53,11 +53,7 @@ public static class MessagingServiceCollectionExtensions
 
             bus.UsingRabbitMq((context, cfg) =>
             {
-                cfg.Host(rabbitMq.Host, rabbitMq.Port, rabbitMq.VirtualHost, host =>
-                {
-                    host.Username(rabbitMq.Username);
-                    host.Password(rabbitMq.Password);
-                });
+                cfg.Host(rabbitMq);
                 ConfigureRetries(cfg);
                 cfg.ConfigureEndpoints(context);
             });

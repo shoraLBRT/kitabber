@@ -30,6 +30,29 @@ public sealed class ModuleBoundaryTests
         Assert.Empty(ModuleBoundaries.CheckTables(tables));
     }
 
+    // E19-02 (#219), ADR-0003: the core does not talk to Telegram, and the gateway knows nothing of the core.
+    [Fact]
+    public void OnlyTheGatewayTalksToTelegramAndItKnowsOnlyTheQueue()
+    {
+        var core = ModuleBoundaries.ReadClosure(_bin, ModuleBoundaries.Hosts).Select(a => a.Name).ToList();
+        var gateway = ModuleBoundaries.ReadClosure(_bin, [ModuleBoundaries.TelegramGateway]);
+
+        Assert.Contains("Platform.Telegram.Bridge", core);
+        Assert.DoesNotContain(ModuleBoundaries.TelegramGateway, core);
+        Assert.Empty(ModuleBoundaries.CheckTelegramAddresses(_bin, core));
+        Assert.Empty(ModuleBoundaries.CheckReferences(gateway));
+        Assert.Empty(ModuleBoundaries.CheckTelegramGateway(gateway));
+
+        // Not vacuous: the address is found where it is, also in code that is not allowed to have it.
+        Assert.Contains(
+            ModuleBoundaries.ReadStrings(Path.Combine(_bin, ModuleBoundaries.TelegramGateway + ".dll")),
+            s => s.Contains(ModuleBoundaries.TelegramApiHost, StringComparison.Ordinal));
+        var caller = typeof(ModuleBoundaryTests).Assembly.GetName().Name!;
+        Assert.Contains(caller, Assert.Single(ModuleBoundaries.CheckTelegramAddresses(_bin, [caller])), StringComparison.Ordinal);
+        Assert.Contains(gateway, a => a.Name == "Platform.Telegram.Contracts");
+        Assert.Single(ModuleBoundaries.CheckTelegramGateway([new AssemblyNode("Platform.Telegram.Gateway", ["Platform.Persistence"])]));
+    }
+
     [Fact]
     public void ModuleReferencingAnotherModulesInternalsIsReported()
     {
@@ -79,6 +102,8 @@ public sealed class ModuleBoundaryTests
     [InlineData("Platform.Messaging", "Platform.Modules.Feed", "shared platform assembly")]
     [InlineData("Platform.Modules.Posts", "Telegram.Bot", "only Platform.Telegram.Gateway")]
     [InlineData("Platform.Api", "WTelegramClient", "only Platform.Telegram.Gateway")]
+    [InlineData("Platform.Workers", "WTelegramBot", "only Platform.Telegram.Gateway")]
+    [InlineData("Platform.Workers", "Platform.Telegram.Gateway", "through the queue")]
     [InlineData("Platform.Modules.Posts", "Microsoft.AspNetCore.Identity", "credentials live only")]
     [InlineData("Platform.Modules.Identity.Contracts", "Microsoft.Extensions.Identity.Core", "credentials live only")]
     [InlineData("Platform.Api", "BCrypt.Net-Next", "credentials live only")]

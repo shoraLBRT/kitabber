@@ -1,0 +1,236 @@
+{
+  "about": "По одному сообщению с каждым видом файла и с содержимым, которого в договоре нет",
+  "batches": [
+    [
+      {
+        "update_id": 500000013,
+        "channel_post": {
+          "message_id": 130,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258600,
+          "video": {
+            "file_id": "fixture-file-video",
+            "file_unique_id": "fixture-video",
+            "file_size": 314572800,
+            "width": 1920,
+            "height": 1080,
+            "duration": 754,
+            "mime_type": "video/mp4",
+            "file_name": "obrezka.mp4"
+          },
+          "caption": "Обрезка яблони"
+        }
+      },
+      {
+        "update_id": 500000014,
+        "channel_post": {
+          "message_id": 131,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258610,
+          "animation": {
+            "file_id": "fixture-file-gif",
+            "file_unique_id": "fixture-gif",
+            "file_size": 90000,
+            "width": 320,
+            "height": 240,
+            "duration": 3,
+            "mime_type": "video/mp4"
+          },
+          "document": {
+            "file_id": "fixture-file-gif",
+            "file_unique_id": "fixture-gif",
+            "file_size": 90000,
+            "mime_type": "video/mp4"
+          }
+        }
+      },
+      {
+        "update_id": 500000015,
+        "channel_post": {
+          "message_id": 132,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258620,
+          "document": {
+            "file_id": "fixture-file-pdf",
+            "file_unique_id": "fixture-pdf",
+            "file_size": 40000,
+            "mime_type": "application/pdf",
+            "file_name": "plan.pdf"
+          }
+        }
+      },
+      {
+        "update_id": 500000016,
+        "channel_post": {
+          "message_id": 133,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258630,
+          "audio": {
+            "file_id": "fixture-file-audio",
+            "file_unique_id": "fixture-audio",
+            "file_size": 5000000,
+            "duration": 240,
+            "mime_type": "audio/mpeg",
+            "file_name": "ptitsy.mp3"
+          }
+        }
+      },
+      {
+        "update_id": 500000017,
+        "channel_post": {
+          "message_id": 134,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258640,
+          "voice": {
+            "file_id": "fixture-file-voice",
+            "file_unique_id": "fixture-voice",
+            "file_size": 30000,
+            "duration": 12,
+            "mime_type": "audio/ogg"
+          }
+        }
+      },
+      {
+        "update_id": 500000018,
+        "channel_post": {
+          "message_id": 135,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258650,
+          "video_note": {
+            "file_id": "fixture-file-note",
+            "file_unique_id": "fixture-note",
+            "file_size": 800000,
+            "length": 384,
+            "duration": 20
+          }
+        }
+      },
+      {
+        "update_id": 500000019,
+        "channel_post": {
+          "message_id": 136,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258660,
+          "poll": {
+            "id": "5000000000000000001",
+            "question": "Что сажаем?",
+            "options": [
+              {
+                "text": "Чеснок",
+                "voter_count": 0
+              },
+              {
+                "text": "Лук",
+                "voter_count": 0
+              }
+            ],
+            "total_voter_count": 0,
+            "is_closed": false,
+            "is_anonymous": true,
+            "type": "regular",
+            "allows_multiple_answers": false
+          }
+        }
+      },
+      {
+        "update_id": 500000020,
+        "channel_post": {
+          "message_id": 137,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258670,
+          "content_of_tomorrow": {
+            "answer": 42
+          }
+        }
+      }
+    ]
+  ]
+}

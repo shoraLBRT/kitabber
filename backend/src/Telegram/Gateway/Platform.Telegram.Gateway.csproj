@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+    <!-- The Telegram gateway (ADR-0003, ADR-0236): the only program that talks to Telegram. It can stand on a server of
+         its own, knows no module and has no way to the database, the cache or the API. -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Telegram.Gateway</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="MassTransit" />
+        <PackageReference Include="MassTransit.RabbitMQ" />
+        <PackageReference Include="Microsoft.Extensions.Hosting" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../Configuration/Platform.Configuration.csproj" />
+        <ProjectReference Include="../../Messaging/Platform.Messaging.csproj" />
+        <ProjectReference Include="../../Observability/Platform.Observability.csproj" />
+        <ProjectReference Include="../Bridge/Platform.Telegram.Bridge.csproj" />
+        <ProjectReference Include="../Contracts/Platform.Telegram.Contracts.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Remove="Fake/Scenarios/*.json" />
+        <EmbeddedResource Include="Fake/Scenarios/*.json" LogicalName="scenarios/%(Filename)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Platform.Telegram.IntegrationTests" />
+    </ItemGroup>
+
+</Project>

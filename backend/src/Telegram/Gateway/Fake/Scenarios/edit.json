@@ -1,0 +1,94 @@
+{
+  "about": "Пост, две его правки и правка без видимых изменений",
+  "batches": [
+    [
+      {
+        "update_id": 500000006,
+        "channel_post": {
+          "message_id": 110,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258300,
+          "text": "Полив раз в неделю."
+        }
+      }
+    ],
+    [
+      {
+        "update_id": 500000007,
+        "edited_channel_post": {
+          "message_id": 110,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258300,
+          "edit_date": 1767258360,
+          "text": "Полив два раза в неделю."
+        }
+      }
+    ],
+    [
+      {
+        "update_id": 500000008,
+        "edited_channel_post": {
+          "message_id": 110,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258300,
+          "edit_date": 1767258420,
+          "text": "Полив два раза в неделю, вечером."
+        }
+      },
+      {
+        "update_id": 500000009,
+        "edited_channel_post": {
+          "message_id": 110,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258300,
+          "edit_date": 1767258420,
+          "text": "Полив два раза в неделю, вечером."
+        }
+      }
+    ]
+  ]
+}

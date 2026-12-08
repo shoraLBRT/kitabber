@@ -1,0 +1,84 @@
+{
+  "about": "Владелец добавил бота администратором в канал и в группу обсуждения",
+  "batches": [
+    [
+      {
+        "update_id": 500000001,
+        "my_chat_member": {
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "from": {
+            "id": 7100000001,
+            "is_bot": false,
+            "first_name": "Автор",
+            "last_name": "Примеров",
+            "username": "avtor_fixture"
+          },
+          "date": 1767258000,
+          "old_chat_member": {
+            "user": {
+              "id": 7000000001,
+              "is_bot": true,
+              "first_name": "Мост",
+              "username": "bridge_fixture_bot"
+            },
+            "status": "left"
+          },
+          "new_chat_member": {
+            "user": {
+              "id": 7000000001,
+              "is_bot": true,
+              "first_name": "Мост",
+              "username": "bridge_fixture_bot"
+            },
+            "status": "administrator",
+            "can_be_edited": false,
+            "can_manage_chat": true
+          }
+        }
+      },
+      {
+        "update_id": 500000002,
+        "my_chat_member": {
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "from": {
+            "id": 7100000001,
+            "is_bot": false,
+            "first_name": "Автор",
+            "last_name": "Примеров",
+            "username": "avtor_fixture"
+          },
+          "date": 1767258030,
+          "old_chat_member": {
+            "user": {
+              "id": 7000000001,
+              "is_bot": true,
+              "first_name": "Мост",
+              "username": "bridge_fixture_bot"
+            },
+            "status": "left"
+          },
+          "new_chat_member": {
+            "user": {
+              "id": 7000000001,
+              "is_bot": true,
+              "first_name": "Мост",
+              "username": "bridge_fixture_bot"
+            },
+            "status": "administrator",
+            "can_be_edited": false,
+            "can_manage_chat": true
+          }
+        }
+      }
+    ]
+  ]
+}

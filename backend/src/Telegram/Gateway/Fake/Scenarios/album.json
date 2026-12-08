@@ -1,0 +1,147 @@
+{
+  "about": "Альбом из трёх фото: части приходят двумя порциями и не по порядку номеров, подпись у первой",
+  "batches": [
+    [
+      {
+        "update_id": 500000010,
+        "channel_post": {
+          "message_id": 121,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258500,
+          "media_group_id": "13500000000000001",
+          "photo": [
+            {
+              "file_id": "fixture-file-album2s",
+              "file_unique_id": "fixture-album2s",
+              "file_size": 1200,
+              "width": 90,
+              "height": 60
+            },
+            {
+              "file_id": "fixture-file-album2m",
+              "file_unique_id": "fixture-album2m",
+              "file_size": 24000,
+              "width": 320,
+              "height": 213
+            },
+            {
+              "file_id": "fixture-file-album2l",
+              "file_unique_id": "fixture-album2l",
+              "file_size": 180000,
+              "width": 1280,
+              "height": 853
+            }
+          ]
+        }
+      },
+      {
+        "update_id": 500000011,
+        "channel_post": {
+          "message_id": 120,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258500,
+          "media_group_id": "13500000000000001",
+          "photo": [
+            {
+              "file_id": "fixture-file-album1s",
+              "file_unique_id": "fixture-album1s",
+              "file_size": 1200,
+              "width": 90,
+              "height": 60
+            },
+            {
+              "file_id": "fixture-file-album1m",
+              "file_unique_id": "fixture-album1m",
+              "file_size": 24000,
+              "width": 320,
+              "height": 213
+            },
+            {
+              "file_id": "fixture-file-album1l",
+              "file_unique_id": "fixture-album1l",
+              "file_size": 180000,
+              "width": 1280,
+              "height": 853
+            }
+          ],
+          "caption": "Три грядки",
+          "caption_entities": [
+            {
+              "offset": 0,
+              "length": 10,
+              "type": "italic"
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "update_id": 500000012,
+        "channel_post": {
+          "message_id": 122,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258501,
+          "media_group_id": "13500000000000001",
+          "photo": [
+            {
+              "file_id": "fixture-file-album3s",
+              "file_unique_id": "fixture-album3s",
+              "file_size": 1200,
+              "width": 90,
+              "height": 60
+            },
+            {
+              "file_id": "fixture-file-album3m",
+              "file_unique_id": "fixture-album3m",
+              "file_size": 24000,
+              "width": 320,
+              "height": 213
+            },
+            {
+              "file_id": "fixture-file-album3l",
+              "file_unique_id": "fixture-album3l",
+              "file_size": 180000,
+              "width": 1280,
+              "height": 853
+            }
+          ],
+          "has_media_spoiler": true
+        }
+      }
+    ]
+  ]
+}

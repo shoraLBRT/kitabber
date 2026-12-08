@@ -109,6 +109,11 @@
   <Folder Name="/src/Persistence/">
     <Project Path="src/Persistence/Platform.Persistence.csproj" />
   </Folder>
+  <Folder Name="/src/Telegram/">
+    <Project Path="src/Telegram/Bridge/Platform.Telegram.Bridge.csproj" />
+    <Project Path="src/Telegram/Contracts/Platform.Telegram.Contracts.csproj" />
+    <Project Path="src/Telegram/Gateway/Platform.Telegram.Gateway.csproj" />
+  </Folder>
   <Folder Name="/src/Workers/">
     <Project Path="src/Workers/Platform.Workers.csproj" />
   </Folder>
@@ -146,6 +151,7 @@
     <Project Path="tests/Platform.Messaging.IntegrationTests/Platform.Messaging.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Persistence.IntegrationTests/Platform.Persistence.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Seeding.Tests/Platform.Seeding.Tests.csproj" />
+    <Project Path="tests/Platform.Telegram.IntegrationTests/Platform.Telegram.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Testing/Platform.Testing.csproj" />
   </Folder>
   <Folder Name="/tools/" />

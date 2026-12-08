@@ -439,6 +439,18 @@ openssl rand -base64 32                                                         
 | `Analytics:ClickHouse:User` | `Analytics__ClickHouse__User` | нет | нет | `platform` | пользователь |
 | `Analytics:ClickHouse:Password` | `Analytics__ClickHouse__Password` | да | при `ClickHouse` | — | пароль пользователя |
 
+### Мост с Telegram: воркеры
+
+Сторона ядра ([ADR-0236](adr/0236-telegram-gateway-delivery.md)). Без строки подключения мост выключен. Если брокер моста не
+отвечает, воркеры работают без него.
+
+| Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
+| --- | --- | --- | --- | --- | --- |
+| `ConnectionStrings:TelegramRabbitMq` | `ConnectionStrings__TelegramRabbitMq` | да | нет | — | брокер между ядром и шлюзом: `amqp://` или `amqps://user:password@host:port/vhost`; может быть тем же, что у ядра |
+| `Telegram:RabbitMq:CaFile` | `Telegram__RabbitMq__CaFile` | нет | нет | — | для `amqps://`: файл PEM центра сертификации, который подписал сертификат брокера; без него — центры, которым доверяет система |
+| `Telegram:RabbitMq:CertificateFile` | `Telegram__RabbitMq__CertificateFile` | нет | вместе с `KeyFile` | — | файл PEM сертификата клиента, если брокер его требует |
+| `Telegram:RabbitMq:KeyFile` | `Telegram__RabbitMq__KeyFile` | нет | вместе с `CertificateFile` | — | файл PEM его закрытого ключа |
+
 ### Поиск: модуль Search в воркерах
 
 Индексы постов, блогов и тем ([ADR-0094](adr/0094-search-indexing.md)). Полная переиндексация —
@@ -477,6 +489,22 @@ Web Push с ключами VAPID ([ADR-0200](adr/0200-web-push.md)). API отд�
 | `Notifications:Mail:UnsubscribeKey` | `Notifications__Mail__UnsubscribeKey` | да | если задан `SiteUrl` | — | ключ подписи ссылок «Отписаться» ([ADR-0214](adr/0214-unsubscribe-link-and-muted-threads.md)), не короче 32 символов: `openssl rand -base64 32`. Один и тот же в API и воркерах |
 | `Notifications:Mail:PreviousUnsubscribeKey` | `Notifications__Mail__PreviousUnsubscribeKey` | да | нет | — | прежний ключ после смены: ссылки уже отправленных писем продолжают отписывать; новые им не подписываются |
 | `Notifications:Mail:IntervalSeconds` | `Notifications__Mail__IntervalSeconds` | нет | нет | `60` | только воркеры: как часто искать письма к отправке, в секундах; `0` — не искать на этом экземпляре |
+
+## Шлюз Telegram (`backend/src/Telegram/Gateway`)
+
+[ADR-0236](adr/0236-telegram-gateway-delivery.md). Плюс настройки наблюдаемости (выше). В Development — фейк и брокер из
+`compose.yaml`: `dotnet run --project backend/src/Telegram/Gateway`. Запускается в одном экземпляре на бота.
+
+| Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
+| --- | --- | --- | --- | --- | --- |
+| `Telegram:Gateway:Provider` | `Telegram__Gateway__Provider` | нет | нет | `BotApi` | откуда события: `BotApi` или `Fake` — записанные сценарии, Telegram не вызывается |
+| `Telegram:Gateway:BotToken` | `Telegram__Gateway__BotToken` | да | при `BotApi` | — | токен бота моста; это не бот входа (`Identity:External:Telegram:BotToken`) |
+| `Telegram:Gateway:ApiUrl` | `Telegram__Gateway__ApiUrl` | нет | нет | `https://api.telegram.org` | адрес Bot API: Telegram или свой сервер Bot API |
+| `Telegram:Gateway:Scenarios` | `Telegram__Gateway__Scenarios` | нет | нет | все | сценарии фейка через запятую: имена файлов `Fake/Scenarios` без `.json` |
+| `ConnectionStrings:TelegramRabbitMq` | `ConnectionStrings__TelegramRabbitMq` | да | да | — | брокер моста, тот же виртуальный хост, что у воркеров |
+| `Telegram:RabbitMq:CaFile` | `Telegram__RabbitMq__CaFile` | нет | нет | — | для `amqps://`: файл PEM центра сертификации, который подписал сертификат брокера; без него — центры, которым доверяет система |
+| `Telegram:RabbitMq:CertificateFile` | `Telegram__RabbitMq__CertificateFile` | нет | вместе с `KeyFile` | — | файл PEM сертификата клиента, если брокер его требует |
+| `Telegram:RabbitMq:KeyFile` | `Telegram__RabbitMq__KeyFile` | нет | вместе с `CertificateFile` | — | файл PEM его закрытого ключа |
 
 ## Мигратор (`backend/src/Migrator`)
 

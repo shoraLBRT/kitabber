@@ -2,6 +2,7 @@ using System.Text.Json;
 using Platform.Api;
 using Platform.Migrator;
 using Platform.Seeding;
+using Platform.Telegram.Gateway;
 using Platform.Workers;
 
 namespace Platform.Configuration.Tests;
@@ -17,6 +18,7 @@ public sealed class SettingsCatalogTests
         .. PlatformConfigurationExtensions.HostSettings,
         .. ApiSettings.All,
         .. WorkerHost.Settings,
+        .. GatewayHost.Settings,
         .. MigratorApp.Settings,
         .. SeedApp.Settings,
     ];
