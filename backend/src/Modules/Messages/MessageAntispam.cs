@@ -37,7 +37,7 @@ public sealed class MessageAntispam(MessagesDbContext db, IMessageSpam spam, Mes
     public const string RepeatedTextCode = "messages.repeated_text";
 
     /// <summary>How many outdated rows one message clears at most.</summary>
-    private const int CleanupBatch = 100;
+    private const int _cleanupBatch = 100;
 
     /// <summary>
     /// What one account writes goes one after another until the transaction ends. It is taken before the lock of a dialog
@@ -104,7 +104,7 @@ public sealed class MessageAntispam(MessagesDbContext db, IMessageSpam spam, Mes
         await db.Database.ExecuteSqlAsync(
             $"""
             DELETE FROM messages.sent_texts WHERE ctid = ANY (ARRAY(
-                SELECT ctid FROM messages.sent_texts WHERE at <= {cutoff} LIMIT {CleanupBatch} FOR UPDATE SKIP LOCKED))
+                SELECT ctid FROM messages.sent_texts WHERE at <= {cutoff} LIMIT {_cleanupBatch} FOR UPDATE SKIP LOCKED))
             """,
             ct);
     }

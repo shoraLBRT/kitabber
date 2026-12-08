@@ -45,6 +45,7 @@ export const journalKinds: { code: string; title: string }[] = [
   { code: 'review_post', title: 'Проверка поста' },
   { code: 'review_comment', title: 'Проверка комментария' },
   { code: 'review_image', title: 'Проверка картинки' },
+  { code: 'review_message', title: 'Проверка рассылки в сообщениях' },
   { code: 'appeal', title: 'Обжалование' },
   { code: 'antispam_entry', title: 'Списки антиспама' },
   { code: 'antispam_action', title: 'Действие списка антиспама' },

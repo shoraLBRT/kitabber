@@ -194,13 +194,23 @@ export type ChatMessage = Omit<DirectMessage, 'images'> & {
   state?: 'sending' | 'failed' | 'refused'
 }
 
-/** Why the recipient did not let a message in (E13-08, ADR-0204): sending it again changes nothing. */
-export type SendRefusal = 'blocked' | 'closed' | 'subscriptionsOnly'
+/**
+ * Why a message was not let in: by the recipient (E13-08, ADR-0204), or by the antispam (E13-09, ADR-0218). Sending it
+ * again changes nothing.
+ */
+export type SendRefusal = 'blocked' | 'closed' | 'subscriptionsOnly' | 'newDialogs' | 'repeatedText'
 
 const refusals: Record<string, SendRefusal> = {
   'messages.recipient_blocked': 'blocked',
   'messages.recipient_closed': 'closed',
   'messages.recipient_subscriptions_only': 'subscriptionsOnly',
+  'messages.new_dialogs_limit': 'newDialogs',
+  'messages.repeated_text': 'repeatedText',
+}
+
+/** The antispam's refusals (ADR-0218): the person may change the text or write later, so it goes back to the field. */
+export function refusedForNow(refusal: SendRefusal): boolean {
+  return refusal === 'newDialogs' || refusal === 'repeatedText'
 }
 
 /** The problem code of an answer; `null` without one. */
@@ -209,7 +219,7 @@ export function problemCode(result: DialogsOutcome): string | null {
   return typeof code === 'string' ? code : null
 }
 
-/** The refusal of a send's or an edit's answer: a 403 with one of the recipient's codes; `null` for anything else. */
+/** The refusal of a send's or an edit's answer: a 403 with one of the codes above; `null` for anything else. */
 export function sendRefusal(result: DialogsOutcome): SendRefusal | null {
   return result.status === 403 ? (refusals[problemCode(result) ?? ''] ?? null) : null
 }

@@ -75,5 +75,31 @@ test.describe('кто может писать', () => {
       )
       await expectNoHorizontalScroll(page)
     })
+
+    // E13-09, ADR-0218; what counts as a mailing is tested by the backend (MessageAntispamApiTests).
+    test('текст, отклонённый антиспамом, возвращается в поле с объяснением', async ({ page, request }) => {
+      const client = await signIn(page)
+      await request.post(`${api}/__dialog-refusal`, {
+        headers: { 'x-forwarded-for': client },
+        data: { code: 'messages.repeated_text' },
+      })
+      await page.goto('/messages')
+      await waitForHydration(page)
+      await press(page.getByTestId('dialog-list').getByTestId('dialog-link').filter({ hasText: 'Борис' }))
+      const screen = page.getByTestId('dialog-screen')
+      await expect(screen.getByTestId('dialog-peer')).toHaveText('Борис')
+
+      await screen.getByTestId('dialog-text').fill('Один и тот же текст')
+      await press(screen.getByTestId('dialog-send'))
+
+      await expect(screen.getByTestId('dialog-refused')).toHaveText(
+        'Вы уже отправили этот текст нескольким людям. Измените его или напишите позже.',
+      )
+      await expect(screen.getByTestId('dialog-text')).toHaveValue('Один и тот же текст')
+      await expect(
+        screen.getByTestId('dialog-message').filter({ hasText: 'Один и тот же текст' }),
+      ).toHaveCount(0)
+      await expectNoHorizontalScroll(page)
+    })
   })
 })

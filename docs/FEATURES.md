@@ -1546,6 +1546,14 @@
   `deleted_message_keys`, события `messages.edited` и `messages.deleted`. Сайт: `MessageMenu.vue` («…», шторка, долгое нажатие —
   `useLongPress`), `MessageEdit.vue`, подтверждение удаления и догон после обрыва в `DialogScreen.vue`, живой `DialogList.vue`,
   `utils/clipboard.ts`. Тесты: `MessageActionApiTests`, `tests/messages/MessageActions.spec.ts`, `e2e/message-actions.spec.ts`.
+- Антиспам в сообщениях (E13-09, #208, [ADR-0218](adr/0218-message-antispam.md), предложено, FR-MSG). Messages:
+  `MessageAntispam` под блокировкой отправителя — лимит новых диалогов нового аккаунта (`dialogs.started_by_account_id`, 403
+  `messages.new_dialogs_limit`) и один текст многим людям (таблица `sent_texts` с отпечатками, 403 `messages.repeated_text`),
+  в том числе при правке; настройки `Messages:Antispam:*`. Moderation: `IMessageSpam` (кто новый, отпечаток, очередь), вид
+  очереди `message` с `ReviewItemView.mailing`, журнал `review_message`. Posts: `IAuthorPosts`. Сайт: отклонённый текст
+  возвращается в поле `DialogScreen.vue` с объяснением. Админка: «Рассылка в сообщениях» в «Проверке», «Не спам» и «Это
+  спам». Тесты: `MessageAntispamApiTests`, `tests/messages/DialogScreen.spec.ts`, `e2e/message-privacy.spec.ts`,
+  `admin/tests/antispam.spec.ts`.
 - Отметки прочтения (E13-06, #207, [ADR-0217](adr/0217-message-read-marks.md), предложено, FR-MSG). Messages:
   `DialogView.peerReadUpTo`, событие `messages.read` собеседнику, когда `POST /dialogs/{id}/read` сдвинул отметку. Сайт:
   «· доставлено» и «· прочитано» у своих сообщений в `DialogScreen.vue` (`deliveryOf`), скрытая вкладка не отмечает
@@ -1562,7 +1570,7 @@
   сразу с тостом, откат при сбое, скелетон и «Повторить»), `/bff/preferences/messages`; на экране диалога отказ —
   состояние `refused` («Не отправлено.» без повтора) и объяснение над полем (`sendRefusal`). Фейковый API —
   `messages.incoming` в настройках и `/__dialog-refusal`. Не сделано: поле заранее не блокируется (узнаём при
-  отправке), антиспам для новых аккаунтов.
+  отправке).
 - Рейтинг блогов (E14-04, #195, [ADR-0206](adr/0206-blog-rating.md), FR-SEARCH): `/rating` без запроса — «Топ блогов» за
   месяц или неделю (`?period=week`): место, изменение (▲, ▼, «—», «новый»), рейтинг, «Подписаться», «Показать ещё»
   (`components/rating/`, `api/blog-rating.ts`, `/bff/blog-rating`); с `?q=` — прежний поиск. Формула: сумма рейтингов

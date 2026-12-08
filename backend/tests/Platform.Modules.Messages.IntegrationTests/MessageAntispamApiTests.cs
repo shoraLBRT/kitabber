@@ -18,18 +18,18 @@ namespace Platform.Modules.Messages.IntegrationTests;
 /// <summary>E13-09 (ADR-0218): the rules of the antispam of messages without a database.</summary>
 public sealed class MessageAntispamRulesTests
 {
-    private const string Offer = "Заработок от 5000 рублей в день, пишите мне прямо сейчас!";
+    private const string _offer = "Заработок от 5000 рублей в день, пишите мне прямо сейчас!";
 
     private static string? Print(string text) => MessageSpam.FingerprintOf(text, AntispamLimits.Default.DuplicateMinLength);
 
     [Fact]
     public void AVariationOfTheTextIsTheSameText()
     {
-        Assert.NotNull(Print(Offer));
-        Assert.Equal(Print(Offer), Print("  ЗАРАБОТОК от 5000 рублей,\nв день — пишите мне прямо сейчас!!! 🔥"));
+        Assert.NotNull(Print(_offer));
+        Assert.Equal(Print(_offer), Print("  ЗАРАБОТОК от 5000 рублей,\nв день — пишите мне прямо сейчас!!! 🔥"));
         // Latin letters that look like the Cyrillic ones.
-        Assert.Equal(Print(Offer), Print(Offer.Replace('о', 'o').Replace('е', 'e')));
-        Assert.NotEqual(Print(Offer), Print("Завтра собираемся у входа в парк, приходите к пяти вечера"));
+        Assert.Equal(Print(_offer), Print(_offer.Replace('о', 'o').Replace('е', 'e')));
+        Assert.NotEqual(Print(_offer), Print("Завтра собираемся у входа в парк, приходите к пяти вечера"));
     }
 
     [Theory]
@@ -95,7 +95,7 @@ public sealed class MessageAntispamApi : IntegrationApiFactory
 /// </summary>
 public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixture<MessageAntispamApi>, IAsyncLifetime
 {
-    private const string Offer = "Заработок от 5000 рублей в день, пишите мне прямо сейчас!";
+    private const string _offer = "Заработок от 5000 рублей в день, пишите мне прямо сейчас!";
 
     private readonly Guid[] _people = new Guid[8];
     private HttpClient _client = null!;
@@ -190,25 +190,25 @@ public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixt
     public async Task TheSameTextToManyPeopleIsRefusedAndIsOneItemOfTheQueue()
     {
         var start = api.Time.GetUtcNow();
-        await WriteAsync(_sender, _people[0], Offer);
+        await WriteAsync(_sender, _people[0], _offer);
         var answer = await WriteAsync(_people[0], _sender, "Не пишите мне больше, у меня больная мама");
         api.Time.Advance(TimeSpan.FromMinutes(5));
         var key = Guid.NewGuid();
-        await WriteAsync(_sender, _people[1], Offer, key);
+        await WriteAsync(_sender, _people[1], _offer, key);
         api.Time.Advance(TimeSpan.FromMinutes(5));
 
-        var refused = await ToAsync(_sender, _people[2], Offer.ToUpperInvariant() + "!!");
+        var refused = await ToAsync(_sender, _people[2], _offer.ToUpperInvariant() + "!!");
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
         Assert.Equal(MessageAntispam.RepeatedTextCode, refused.Body.GetProperty("code").GetString());
-        Assert.Equal(HttpStatusCode.Forbidden, (await ToAsync(_sender, _people[3], Offer)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ToAsync(_sender, _people[3], _offer)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/with/{_sender}", _people[2])).Status);
 
         // A retry of a message already kept is that message; the same text to the same person is no new recipient.
-        Assert.Equal(HttpStatusCode.OK, (await ToAsync(_sender, _people[1], Offer, key)).Status);
-        await WriteAsync(_sender, _people[1], Offer);
+        Assert.Equal(HttpStatusCode.OK, (await ToAsync(_sender, _people[1], _offer, key)).Status);
+        await WriteAsync(_sender, _people[1], _offer);
         // Another text goes, and another person may write the same one.
         await WriteAsync(_sender, _people[2], "Здравствуйте, у меня вопрос о вашем посте про карты");
-        await WriteAsync(_people[4], _people[5], Offer);
+        await WriteAsync(_people[4], _people[5], _offer);
 
         var item = Assert.Single(await QueueAsync());
         Assert.Equal(SpamContentKinds.Message, item.GetProperty("contentKind").GetString());
@@ -221,7 +221,7 @@ public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixt
 
         // The moderator sees the text and the sender, not the dialogs, the recipients or their answers.
         var card = await SendAsync(HttpMethod.Get, $"/api/v1/moderation/review/{item.GetProperty("id").GetGuid()}", _moderator);
-        Assert.Equal(Offer.ToUpperInvariant() + "!!", card.Body.GetProperty("text").GetString());
+        Assert.Equal(_offer.ToUpperInvariant() + "!!", card.Body.GetProperty("text").GetString());
         var raw = card.Body.GetRawText();
         Assert.DoesNotContain("мама", raw, StringComparison.Ordinal);
         Assert.All(_people, p => Assert.DoesNotContain(p.ToString(), raw, StringComparison.Ordinal));
@@ -243,7 +243,7 @@ public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixt
         Assert.Equal(AntispamEndpoints.ReviewNotApplicableCode, hidden.Body.GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Post, path + "/reject", _moderator)).Status);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await ToAsync(_sender, _people[2], Offer)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ToAsync(_sender, _people[2], _offer)).Status);
         Assert.Empty(await QueueAsync());
         await using (var scope = api.Services.CreateAsyncScope())
         {
@@ -268,7 +268,7 @@ public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixt
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Post, path, _sender)).Status);
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Post, path, _moderator)).Status);
         Assert.Empty(await QueueAsync());
-        Assert.Equal(HttpStatusCode.Forbidden, (await ToAsync(_sender, _people[2], Offer)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ToAsync(_sender, _people[2], _offer)).Status);
         Assert.Empty(await QueueAsync());
     }
 
@@ -278,14 +278,14 @@ public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixt
         var first = await WriteAsync(_sender, _people[0], "Раз");
         var second = await WriteAsync(_sender, _people[1], "Два");
         var third = await WriteAsync(_sender, _people[2], "Три");
-        Assert.Equal(HttpStatusCode.OK, (await EditAsync(first, Offer)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await EditAsync(second, Offer)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(first, _offer)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(second, _offer)).Status);
 
         // Neither changing the text back nor deleting the message makes the recipient not have got it.
         Assert.Equal(HttpStatusCode.OK, (await EditAsync(first, "Раз")).Status);
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, PathOf(second), _sender)).Status);
 
-        var refused = await EditAsync(third, Offer);
+        var refused = await EditAsync(third, _offer);
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
         Assert.Equal(MessageAntispam.RepeatedTextCode, refused.Body.GetProperty("code").GetString());
         var kept = await SendAsync(HttpMethod.Get, $"/api/v1/dialogs/{third.GetProperty("dialogId").GetGuid()}/messages", _people[2]);
@@ -296,7 +296,7 @@ public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixt
     [Fact]
     public async Task TheSameTextSentAtOnceDoesNotPassTheLimitAndIsQueuedOnce()
     {
-        var answers = await Task.WhenAll(_people.Select(p => ToAsync(_sender, p, Offer)));
+        var answers = await Task.WhenAll(_people.Select(p => ToAsync(_sender, p, _offer)));
         Assert.Equal(2, answers.Count(a => a.Status == HttpStatusCode.Created));
         Assert.Equal(6, answers.Count(a => a.Status == HttpStatusCode.Forbidden));
         Assert.Single(await QueueAsync());
@@ -305,9 +305,9 @@ public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixt
     [Fact]
     public async Task RetriesAtOnceOfTheLastAllowedMessageAreThatMessage()
     {
-        await WriteAsync(_sender, _people[0], Offer);
+        await WriteAsync(_sender, _people[0], _offer);
         var key = Guid.NewGuid();
-        var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => ToAsync(_sender, _people[1], Offer, key)));
+        var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => ToAsync(_sender, _people[1], _offer, key)));
         Assert.Single(answers, a => a.Status == HttpStatusCode.Created);
         Assert.Equal(3, answers.Count(a => a.Status == HttpStatusCode.OK));
         Assert.Single(answers.Select(a => a.Body.GetProperty("id").GetGuid()).Distinct());
@@ -325,7 +325,7 @@ public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixt
         Assert.Equal(0, await SentTextsAsync());
         Assert.Equal(HttpStatusCode.BadRequest, (await ToAsync(_sender, _people[0], "  ")).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(
-            HttpMethod.Post, $"/api/v1/dialogs/with/{_people[0]}/messages", null, new { text = Offer })).Status);
+            HttpMethod.Post, $"/api/v1/dialogs/with/{_people[0]}/messages", null, new { text = _offer })).Status);
     }
 
     [Fact]
@@ -341,9 +341,9 @@ public sealed class MessageAntispamApiTests(MessageAntispamApi api) : IClassFixt
     // The text to the two people who may get it, and to a third.
     private async Task MailAsync()
     {
-        await WriteAsync(_sender, _people[0], Offer);
-        await WriteAsync(_sender, _people[1], Offer);
-        Assert.Equal(HttpStatusCode.Forbidden, (await ToAsync(_sender, _people[2], Offer)).Status);
+        await WriteAsync(_sender, _people[0], _offer);
+        await WriteAsync(_sender, _people[1], _offer);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ToAsync(_sender, _people[2], _offer)).Status);
     }
 
     private Post Published()
