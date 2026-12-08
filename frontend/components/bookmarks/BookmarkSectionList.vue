@@ -13,6 +13,8 @@ import { blogCommentPath, type BlogComment } from '../../api/blog-comments'
 import type { BookmarkedComment, BookmarkedPost, BookmarkSectionTab } from '../../api/bookmark-section'
 import { blogPath, blogTitle, type Profile } from '../../api/profiles'
 import type { BookmarkSectionState } from '../../composables/useBookmarkSection'
+import { feedCardBlog } from '../../api/feeds'
+import { useSubscriptionMarks } from '../../composables/useBlogSubscriptions'
 import { bookmarksKey } from '../../composables/useBookmarks'
 import { locale, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
@@ -48,6 +50,11 @@ onMounted(() => {
     { immediate: true },
   )
 })
+
+// Their «Подписаться» (E11-03a, ADR-0227), read the same way.
+const subscriptions = useSubscriptionMarks(() =>
+  posts.value.flatMap((item) => (item.card ? (feedCardBlog(item.card)?.id ?? []) : [])),
+)
 
 function profileOf(comment: BlogComment): Profile | null {
   return comment.authorAccountId ? (props.authors.get(comment.authorAccountId) ?? null) : null
@@ -92,7 +99,7 @@ const postTitle = (comment: BlogComment) => comment.postTitle ?? t('blogComments
       data-testid="bookmarked-posts"
     >
       <li v-for="item in posts" :key="item.postId" data-testid="bookmarked-post">
-        <FeedCard v-if="item.card" :item="item.card" :bookmarks="bookmarks" />
+        <FeedCard v-if="item.card" :item="item.card" :bookmarks="bookmarks" :subscriptions="subscriptions" />
         <p v-else class="bookmark-section__stub" data-testid="bookmark-stub">
           {{ t('bookmarkSection.postGone') }}
         </p>

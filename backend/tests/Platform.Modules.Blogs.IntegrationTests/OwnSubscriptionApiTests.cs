@@ -162,6 +162,59 @@ public sealed class OwnSubscriptionApiTests(ProfilesApi api) : IClassFixture<Pro
         Assert.Equal(HttpStatusCode.BadRequest, badLimit.Status);
     }
 
+    [Fact]
+    public async Task TheMarksTellWhatTheAccountFollowsAndMayFollow()
+    {
+        var reader = NewAccount();
+        var own = Subsite.CreatePersonal(reader, api.Time.GetUtcNow());
+        await api.SaveAsync<BlogsDbContext>(own);
+        var ownTopic = Subsite.CreateTopic("Моя тема", "mine", reader, api.Time.GetUtcNow());
+        await api.SaveAsync<BlogsDbContext>(ownTopic);
+        var author = await PersonalAsync("Автор", "author");
+        var science = await TopicAsync("Наука", "science");
+        var hidden = Subsite.CreateTopic("Скрытая", "hidden", NewAccount(), api.Time.GetUtcNow());
+        hidden.SetHiddenByAdmin(true);
+        await api.SaveAsync<BlogsDbContext>(hidden);
+        await FollowAsync(reader, science);
+        await FollowAsync(NewAccount(), author);
+
+        var body = await GetAsync(
+            Marks(own.Id, ownTopic.Id, author.Id, science.Id, science.Id, hidden.Id, Guid.CreateVersion7()), reader);
+
+        var marks = body.GetProperty("blogs").EnumerateArray().ToDictionary(
+            b => b.GetProperty("id").GetGuid(),
+            b => (Subscribed: b.GetProperty("subscribed").GetBoolean(), Can: b.GetProperty("canSubscribe").GetBoolean()));
+        Assert.Equal(5, marks.Count);
+        Assert.Equal((false, false), marks[own.Id]);
+        Assert.Equal((false, true), marks[ownTopic.Id]);
+        Assert.Equal((false, true), marks[author.Id]);
+        Assert.Equal((true, true), marks[science.Id]);
+        Assert.Equal((false, false), marks[hidden.Id]);
+    }
+
+    [Fact]
+    public async Task TheMarksNeedAnAccountAndTakeAtMostAHundredBlogs()
+    {
+        var reader = NewAccount();
+        using var guest = await _client.GetAsync(Marks(Guid.CreateVersion7()), Ct);
+        var none = await GetAsync("/api/v1/subscriptions/marks", reader);
+        var most = await SendAsync(HttpMethod.Get, Marks(Many(OwnSubscriptionRules.MaxMarks)), reader);
+        var tooMany = await SendAsync(HttpMethod.Get, Marks(Many(OwnSubscriptionRules.MaxMarks + 1)), reader);
+        var malformed = await SendAsync(HttpMethod.Get, "/api/v1/subscriptions/marks?ids=books", reader);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+        Assert.Empty(none.GetProperty("blogs").EnumerateArray());
+        Assert.Equal(HttpStatusCode.OK, most.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, malformed.Status);
+        Assert.True(malformed.Body.GetProperty("errors").TryGetProperty("ids", out _));
+    }
+
+    private static Guid[] Many(int count) => [.. Enumerable.Range(0, count).Select(_ => Guid.NewGuid())];
+
+    private static string Marks(params Guid[] ids) =>
+        $"/api/v1/subscriptions/marks?{string.Join('&', ids.Select(id => $"ids={id}"))}";
+
     private Guid NewAccount() => Guid.CreateVersion7(api.Time.GetUtcNow());
 
     private async Task<Subsite> PersonalAsync(string name, string nickname)

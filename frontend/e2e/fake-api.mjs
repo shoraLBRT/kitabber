@@ -4070,6 +4070,24 @@ function ownSubscriptionList(request, response, url) {
   return sendListPage(response, url, cards)
 }
 
+// GET /api/v1/subscriptions/marks?ids=… (E11-03a, ADR-0227): the state of «Подписаться» on the cards of a feed.
+function subscriptionMarks(request, response, url) {
+  const reader = subject(request)
+  if (!reader) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const asked = new Set(url.searchParams.getAll('ids'))
+  if (asked.size > 100)
+    return send(response, 400, { status: 400, code: 'validation', errors: { ids: ['Не больше 100.'] } })
+  return send(response, 200, {
+    blogs: blogs
+      .filter((blog) => asked.has(blog.id))
+      .map((blog) => ({
+        id: blog.id,
+        subscribed: subscribedBy(request).has(blog.id),
+        canSubscribe: !(blog.type === 'personal' && blog.owner === reader),
+      })),
+  })
+}
+
 async function unsubscribeFromMany(request, response) {
   if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
   const { blogIds } = JSON.parse((await readBody(request)) || '{}')
@@ -5192,6 +5210,8 @@ createServer(async (request, response) => {
       : subscriptionList(request, response, url, listedBlog)
   if (url.pathname === '/api/v1/subscriptions' && request.method === 'GET')
     return ownSubscriptionList(request, response, url)
+  if (url.pathname === '/api/v1/subscriptions/marks' && request.method === 'GET')
+    return subscriptionMarks(request, response, url)
   if (url.pathname === '/api/v1/subscriptions/unsubscribe' && request.method === 'POST')
     return unsubscribeFromMany(request, response)
   if (url.pathname === '/api/v1/bookmarks/posts' && request.method === 'GET')

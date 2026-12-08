@@ -4,6 +4,7 @@ import { canonicalPath, isClosedPage } from './utils/indexing'
 import { canonicalUrl } from './utils/share'
 import { themeColorMeta } from './utils/web-manifest'
 import { bookmarksKey, useBookmarks } from './composables/useBookmarks'
+import { blogSubscriptionsKey, useBlogSubscriptions } from './composables/useBlogSubscriptions'
 
 const route = useRoute()
 
@@ -14,6 +15,9 @@ useHead(() => ({ meta: themeColorMeta(theme.value) }))
 // One store of the person's bookmarks for every page (E10-07, ADR-0113): a bookmark put on a post's page shows on its
 // feed card back in the feed without another read.
 provide(bookmarksKey, useBookmarks())
+
+// The same for «Подписаться» on the cards and in a post's header (E11-03a, ADR-0227).
+provide(blogSubscriptionsKey, useBlogSubscriptions())
 
 // The closed pages (the person's sections, sign-in, the editor, search…) ask search engines not to index them (E17-01,
 // ADR-0207); a hidden blog and a post guests cannot read ask for it on their own pages.

@@ -16,10 +16,12 @@
 // answers as an embedded post's card over its title; a published post lists its replies under the comments
 // (PostReplies), and «Ответить постом» of the menu and of that list opens the editor at /write?reply=<id>. What to read
 // next closes the page (PostRecommendations, E07-12, ADR-0211).
+// «Подписаться» in the header (E11-03a, ADR-0227) follows the post's topic, or its author's blog without one.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { postPreviewKey } from '../../utils/post-preview'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
+import SubscribeButton from '../blog/SubscribeButton.vue'
 import ModerationWarning from './ModerationWarning.vue'
 import PostActions from './PostActions.vue'
 import PostBlocks from './PostBlocks.vue'
@@ -49,6 +51,7 @@ import { blogPath, blogTitle } from '../../api/profiles'
 import type { SanctionReason } from '../../api/topic-moderation'
 import { isUnpublished, subsitePath, type Post, type PostLookup } from '../../api/posts'
 import type { Likes } from '../../composables/useLikes'
+import type { BlogSubscriptions } from '../../composables/useBlogSubscriptions'
 import type { Bookmarks } from '../../composables/useBookmarks'
 import { asideQuery, useMediaQuery } from '../../composables/useMediaQuery'
 import { locale, t } from '../../i18n'
@@ -81,6 +84,8 @@ const props = defineProps<{
   likes?: Likes | null
   /** The bookmarks of the published post and of its comments (E10-07); without them no «В закладки» is shown. */
   bookmarks?: Bookmarks | null
+  /** The person's subscriptions (E11-03a): «Подписаться» in the header of a published post; without them none. */
+  subscriptions?: BlogSubscriptions | null
   /**
    * The reader is signed in: someone else's post then offers «Заблокировать автора» (E11-06) and, once published,
    * «Скрыть» (E11-07) in its menu.
@@ -348,6 +353,12 @@ async function goFromSheet(id: string) {
           >
         </template>
       </p>
+      <SubscribeButton
+        v-if="subscriptions && publishedId && !preview && !(found.own && found.blog.type === 'personal')"
+        :blog="found.blog"
+        :subscriptions="subscriptions"
+        data-testid="post-subscribe"
+      />
       <PostMenu
         v-if="!preview"
         :own="found.own"

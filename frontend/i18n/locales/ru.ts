@@ -1128,6 +1128,8 @@ export default {
   subscription: {
     subscribe: 'Подписаться',
     subscribed: 'Вы подписаны',
+    subscribeTo: 'Подписаться на «{name}»',
+    subscribedTo: 'Вы подписаны на «{name}»',
     subscribers: {
       one: '{shown} подписчик',
       few: '{shown} подписчика',

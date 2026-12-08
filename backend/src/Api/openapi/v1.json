@@ -4658,6 +4658,59 @@
         }
       }
     },
+    "/api/v1/subscriptions/marks": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Which of the given blogs and topics the account follows or may follow, for the cards of a feed",
+        "operationId": "GetSubscriptionMarks",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionMarksView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/subscriptions/unsubscribe": {
       "post": {
         "tags": [
@@ -22001,6 +22054,40 @@
           },
           "own": {
             "type": "boolean"
+          }
+        }
+      },
+      "SubscriptionMark": {
+        "required": [
+          "id",
+          "subscribed",
+          "canSubscribe"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscribed": {
+            "type": "boolean"
+          },
+          "canSubscribe": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SubscriptionMarksView": {
+        "required": [
+          "blogs"
+        ],
+        "type": "object",
+        "properties": {
+          "blogs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionMark"
+            }
           }
         }
       },

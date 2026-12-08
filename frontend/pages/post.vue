@@ -9,6 +9,7 @@ import PostView from '~/components/post/PostView.vue'
 import { lookUpPost, subsitePath, type Post, type PostLookup } from '~/api/posts'
 import type { SanctionReason } from '~/api/topic-moderation'
 import type { ManagementLookup } from '~/api/topic-management'
+import { useSubscriptionMarks } from '~/composables/useBlogSubscriptions'
 import { bookmarksKey } from '~/composables/useBookmarks'
 import { t } from '../i18n'
 import { postMarkup, postMeta, postTitle } from '../utils/seo'
@@ -76,6 +77,11 @@ onMounted(() => {
     { immediate: true },
   )
 })
+
+// «Подписаться» of the published post's topic or blog (E11-03a, ADR-0227), from the store the feed cards use.
+const subscriptions = useSubscriptionMarks(() =>
+  state.value.status === 'found' && state.value.post.status === 'published' ? [state.value.blog.id] : [],
+)
 
 // The view counter (E07-06, ADR-0071): the opening of a reader's published post and, with consent, its reading time.
 usePostViews(() =>
@@ -251,6 +257,7 @@ useHead(() =>
     :load-reasons="loadReasons"
     :likes="likes"
     :bookmarks="bookmarks"
+    :subscriptions="subscriptions"
     :signed-in="account.signedIn"
     @retry="refresh()"
     @updated="onUpdated"

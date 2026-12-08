@@ -18,6 +18,15 @@ export type FeedBlog = components['schemas']['FeedBlogView']
  */
 export type FeedComment = components['schemas']['FeedCommentView']
 
+/**
+ * The blog a card's «Подписаться» is about (E11-03a, ADR-0227): the topic of the post, or its author's blog for a post
+ * without one; of a repost, the original's.
+ */
+export function feedCardBlog(item: FeedPost): FeedBlog | null {
+  const shown = item.post.repostOfPostId && item.original ? item.original : item
+  return shown.topic ?? shown.author
+}
+
 export type FeedLookup = { status: 'found'; page: FeedPage } | { status: 'error' }
 
 /** What a feed shows: the posts read so far and whether there is a next page. */
