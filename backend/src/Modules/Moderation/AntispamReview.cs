@@ -15,7 +15,8 @@ public enum ReviewOutcome
 
     /// <summary>
     /// The decision does not apply to the item: «Скрыть» of a comment only flagged (#540, ADR-0181), which is visible
-    /// and may have replies, so it is deleted instead; «Скрыть» of an image (E15-19, ADR-0187), which is already hidden.
+    /// and may have replies, so it is deleted instead; «Скрыть» of an image (E15-19, ADR-0187), which is already hidden,
+    /// or of a mailing in private messages (E13-09, ADR-0218), where there is nothing to hide.
     /// </summary>
     NotApplicable,
 }
@@ -54,6 +55,10 @@ public sealed record ReviewStats(
 /// A comment or an image taken off («Отклонить», or «Скрыть» of a held comment) tells its author through
 /// <see cref="ContentRejected"/> in the same transaction (E15-16, ADR-0190), with the reason of the journal line; a post
 /// is told by its sanction.
+/// </para>
+/// <para>
+/// A mailing in private messages (E13-09, ADR-0218) is already refused: the decision only closes the item and says in the
+/// journal whether it was spam. The messages sent before stay, no one is notified, and a ban is the moderator's own step.
 /// </para>
 /// </summary>
 public sealed class AntispamReview(
@@ -167,7 +172,8 @@ public sealed class AntispamReview(
         }
 
         if (status == ReviewStatuses.Hidden
-            && ((item.ContentKind == SpamContentKinds.Comment && !item.Held) || item.ContentKind == SpamContentKinds.Image))
+            && ((item.ContentKind == SpamContentKinds.Comment && !item.Held)
+                || item.ContentKind is SpamContentKinds.Image or SpamContentKinds.Message))
         {
             return item.Status == ReviewStatuses.Pending ? ReviewOutcome.NotApplicable : ReviewOutcome.AlreadyDecided;
         }
@@ -194,7 +200,8 @@ public sealed class AntispamReview(
                 _ => JournalAction.Rejected,
             };
             db.Journal.Add(JournalEntry.OfReview(item, action, moderator, now));
-            if (action != JournalAction.Approved && item.ContentKind != SpamContentKinds.Post)
+            if (action != JournalAction.Approved
+                && item.ContentKind is (SpamContentKinds.Comment or SpamContentKinds.Image))
             {
                 var reason = SanctionReasons.Find(ReasonOf(item.ContentKind));
                 var comment = item.ContentKind == SpamContentKinds.Comment;
@@ -244,4 +251,21 @@ public sealed class AntispamReview(
 
         return ReviewOutcome.Done;
     }
+}
+
+/// <summary>What the rules of the antispam ask the review queue.</summary>
+internal static class ReviewItemQueries
+{
+    /// <summary>
+    /// How many posts of <paramref name="author"/> wait hidden in the queue, but for <paramref name="except"/>: published
+    /// as they are, they have not passed yet, so they do not count to tell a new account (ADR-0188, ADR-0218).
+    /// </summary>
+    public static Task<int> WaitingPostsAsync(
+        this IQueryable<ReviewItem> items, Guid author, Guid? except, CancellationToken ct) =>
+        items.AsNoTracking()
+            .Where(i => i.ContentKind == SpamContentKinds.Post && i.AuthorAccountId == author
+                && i.ContentId != except && i.Status == ReviewStatuses.Pending && i.Held)
+            .Select(i => i.ContentId)
+            .Distinct()
+            .CountAsync(ct);
 }

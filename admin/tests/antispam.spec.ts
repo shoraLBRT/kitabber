@@ -297,6 +297,40 @@ describe('ReviewSection', () => {
     wrapper.unmount()
   })
 
+  // E13-09, ADR-0218.
+  it('shows a mailing in messages by its text and numbers, and asks only whether it is spam', async () => {
+    const mailing = {
+      recipients: 5,
+      firstSentAt: '2026-12-08T08:00:00Z',
+      lastSentAt: '2026-12-08T09:00:00Z',
+    }
+    const item = reviewItem(1, { contentKind: 'message', held: false, reasons: ['mailing'], mailing })
+    const { api, calls } = fakeApi(({ method, path }) =>
+      method === 'POST'
+        ? undefined
+        : /^\/api\/v1\/moderation\/review(\?|$)/.test(path)
+          ? { status: 200, body: { items: [item], nextCursor: null } }
+          : { status: 404, body: {} },
+    )
+    const wrapper = mount(ReviewSection, { props: { api, permissions: ['review.queue'] } })
+    await flushPromises()
+    await wrapper.get('[data-testid="review-list"] button').trigger('click')
+    await flushPromises()
+
+    const card = wrapper.get('[data-testid="review-item"]')
+    expect(card.text()).toContain('Один текст многим людям')
+    expect(card.get('[data-testid="review-mailing"]').text()).toMatch(/^5, с .+ по/su)
+    expect(card.text()).not.toContain('post-1')
+    expect(card.find('[data-testid="review-flagged"]').exists()).toBe(false)
+    expect(buttons(wrapper, 'Скрыть')).toHaveLength(0)
+    await buttons(wrapper, 'Это спам')[0]!.trigger('click')
+    expect(card.text()).toContain('отправленные сообщения останутся')
+    await buttons(wrapper, 'Да, это спам')[0]!.trigger('click')
+    await flushPromises()
+    expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/item-1/reject'))).toBe(true)
+    expect(wrapper.get('[role="status"]').text()).toBe('Рассылка: это спам.')
+  })
+
   it('takes out an item another moderator decided and keeps one on a failure', async () => {
     let status = 409
     const { api } = fakeApi((c) =>

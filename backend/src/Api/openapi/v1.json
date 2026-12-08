@@ -20707,7 +20707,8 @@
           "status",
           "createdAt",
           "decidedBy",
-          "decidedAt"
+          "decidedAt",
+          "mailing"
         ],
         "type": "object",
         "properties": {
@@ -20761,6 +20762,38 @@
               "null",
               "string"
             ],
+            "format": "date-time"
+          },
+          "mailing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReviewMailingView"
+              }
+            ]
+          }
+        }
+      },
+      "ReviewMailingView": {
+        "required": [
+          "recipients",
+          "firstSentAt",
+          "lastSentAt"
+        ],
+        "type": "object",
+        "properties": {
+          "recipients": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "firstSentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSentAt": {
+            "type": "string",
             "format": "date-time"
           }
         }

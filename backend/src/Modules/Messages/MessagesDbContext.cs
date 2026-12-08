@@ -23,6 +23,9 @@ public sealed class MessagesDbContext(DbContextOptions<MessagesDbContext> option
     /// <summary>The keys of the deleted messages (E13-05, ADR-0216).</summary>
     public DbSet<DeletedMessageKey> DeletedKeys => Set<DeletedMessageKey>();
 
+    /// <summary>Who got which text from whom lately (E13-09, ADR-0218).</summary>
+    public DbSet<SentText> SentTexts => Set<SentText>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -33,6 +36,14 @@ public sealed class MessagesDbContext(DbContextOptions<MessagesDbContext> option
             // One dialog per pair: the pair is kept in one order (Dialog.Pair), so (a, b) and (b, a) are the same row.
             dialog.HasIndex(d => new { d.FirstAccountId, d.SecondAccountId }).IsUnique();
             dialog.HasIndex(d => d.SecondAccountId);
+            dialog.HasIndex(d => new { d.StartedByAccountId, d.CreatedAt });
+        });
+        modelBuilder.Entity<SentText>(text =>
+        {
+            text.ToTable("sent_texts");
+            text.HasKey(t => new { t.SenderAccountId, t.Fingerprint, t.RecipientAccountId });
+            text.Property(t => t.Fingerprint).HasMaxLength(64);
+            text.HasIndex(t => t.At);
         });
         modelBuilder.Entity<DirectMessage>(message =>
         {

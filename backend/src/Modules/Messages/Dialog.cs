@@ -17,6 +17,12 @@ public sealed class Dialog
 
     public required DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>
+    /// Who wrote first: the new dialogs of a new account are counted by it (E13-09, ADR-0218). <c>null</c> for a dialog made
+    /// before it was kept. The dialog outlives its messages, so deleting them gives no new dialogs.
+    /// </summary>
+    public Guid? StartedByAccountId { get; init; }
+
     /// <summary>When its latest message was sent: the order of the list of dialogs (E13-02, ADR-0202).</summary>
     public required DateTimeOffset LastMessageAt { get; set; }
 

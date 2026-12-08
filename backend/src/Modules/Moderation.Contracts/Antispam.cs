@@ -9,6 +9,12 @@ public static class SpamContentKinds
 
     /// <summary>An uploaded image the classifier held (E15-19, ADR-0187); it is not checked by the antispam itself.</summary>
     public const string Image = "image";
+
+    /// <summary>
+    /// The same text one account sent to many people in private messages (E13-09, ADR-0218): the Messages module counts
+    /// and refuses it, and the queue item keeps the text, the sender and the numbers, nothing of the dialogs.
+    /// </summary>
+    public const string Message = "message";
 }
 
 /// <summary>What the antispam answers about a piece of content (E15-08, ADR-0172).</summary>

@@ -283,6 +283,35 @@ describe('DialogScreen', () => {
     )
   })
 
+  // E13-09, ADR-0218.
+  it('gives back to the field what the antispam refused, unless the next message is being written', async () => {
+    const answer = { status: 403, body: { code: 'messages.repeated_text' } }
+    const send = vi.fn(async (): Promise<DialogsOutcome> => answer)
+    const w = await mounted(fakeApi({ send }))
+    const field = w.get<HTMLTextAreaElement>('[data-testid="dialog-text"]')
+    const before = w.findAll('[data-testid="dialog-message"]').length
+    await field.setValue('Один текст всем')
+    await w.get('[data-testid="dialog-composer"]').trigger('submit')
+    await flushPromises()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(field.element.value).toBe('Один текст всем')
+    expect(w.findAll('[data-testid="dialog-message"]')).toHaveLength(before)
+    expect(w.get('[data-testid="dialog-refused"]').text()).toBe(
+      'Вы уже отправили этот текст нескольким людям. Измените его или напишите позже.',
+    )
+
+    let refuse: (answer: DialogsOutcome) => void = () => {}
+    send.mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)))
+    await w.get('[data-testid="dialog-composer"]').trigger('submit')
+    await field.setValue('Следующее')
+    refuse(answer)
+    await flushPromises()
+    expect(field.element.value).toBe('Следующее')
+    const kept = w.findAll('[data-testid="dialog-message"]').at(-1)!
+    expect(kept.attributes('data-state')).toBe('refused')
+    expect(kept.text()).toContain('Один текст всем')
+  })
+
   it('does not send an empty or too long message', async () => {
     const api = fakeApi()
     const w = await mounted(api)
@@ -389,6 +418,7 @@ describe('message helpers', () => {
   it('read the recipient’s refusal from a 403 with its code only', () => {
     expect(sendRefusal({ status: 403, body: { code: 'messages.recipient_closed' } })).toBe('closed')
     expect(sendRefusal({ status: 403, body: { code: 'messages.recipient_blocked' } })).toBe('blocked')
+    expect(sendRefusal({ status: 403, body: { code: 'messages.new_dialogs_limit' } })).toBe('newDialogs')
     expect(sendRefusal({ status: 403, body: { code: 'account.restricted' } })).toBeNull()
     expect(sendRefusal({ status: 404, body: { code: 'messages.recipient_closed' } })).toBeNull()
     expect(sendRefusal({ status: 0 })).toBeNull()

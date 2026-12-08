@@ -7,7 +7,8 @@
 // confirms, Esc cancels. On a phone the item takes the list's place. Flagged content (#540, ADR-0181) is visible
 // meanwhile: «Одобрить» just closes the item, and a flagged comment is deleted or approved, never hidden.
 // An image the classifier held (E15-19, ADR-0187) shows the API's re-encoded copy; it is approved or deleted, never
-// hidden.
+// hidden. A mailing in private messages (E13-09, ADR-0218) is refused already: the item has its text, its sender and how
+// many people got it, nothing of the dialogs, and the moderator only says whether it was spam.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
 import {
@@ -58,7 +59,12 @@ const pace = computed(() => {
     .join(' · ')
 })
 const canSeeUsers = computed(() => props.permissions.includes('accounts.view'))
-const kinds: Record<string, string> = { post: 'Пост', comment: 'Комментарий', image: 'Изображение' }
+const kinds: Record<string, string> = {
+  post: 'Пост',
+  comment: 'Комментарий',
+  image: 'Изображение',
+  message: 'Рассылка в сообщениях',
+}
 const kindOf = (i: ReviewItem) => kinds[i.contentKind] ?? i.contentKind
 const short = (value: string) => (value.length > 140 ? `${value.slice(0, 140).trimEnd()}…` : value)
 const banTitle = (kind: string) => banKinds.find((k) => k.kind === kind)?.title ?? kind
@@ -68,12 +74,18 @@ const decisions: { decision: Decision; title: string; key: string }[] = [
   { decision: 'hide', title: 'Скрыть', key: 'H' },
   { decision: 'reject', title: 'Удалить', key: 'D' },
 ]
-const decisionTitle = (d: Decision) => decisions.find((x) => x.decision === d)!.title
-const flagged = (i: ReviewItem) => i.held === false
+const mailingTitles: Record<Decision, string> = { approve: 'Не спам', hide: 'Скрыть', reject: 'Это спам' }
+const isMailing = (i: ReviewItem) => i.contentKind === 'message'
+const decisionTitle = (i: ReviewItem, d: Decision) =>
+  isMailing(i) ? mailingTitles[d] : decisions.find((x) => x.decision === d)!.title
+const flagged = (i: ReviewItem) => i.held === false && !isMailing(i)
 const available = (i: ReviewItem) =>
   decisions.filter(
     (d) =>
-      !(d.decision === 'hide' && ((flagged(i) && i.contentKind === 'comment') || i.contentKind === 'image')),
+      !(
+        d.decision === 'hide' &&
+        ((flagged(i) && i.contentKind === 'comment') || i.contentKind === 'image' || isMailing(i))
+      ),
   )
 
 function question(current: ReviewItem, decision: Decision): string {
@@ -82,6 +94,11 @@ function question(current: ReviewItem, decision: Decision): string {
     return decision === 'approve'
       ? 'Одобрить: изображение снова увидят читатели?'
       : 'Удалить: изображение будет удалено как откровенный контент?'
+  }
+  if (isMailing(current)) {
+    return decision === 'approve'
+      ? 'Не спам: рассылка уйдёт из очереди без последствий для отправителя?'
+      : 'Это спам: решение попадёт в журнал, отправленные сообщения останутся. Запретить писать можно в карточке автора.'
   }
   const post = current.contentKind === 'post'
   if (decision === 'approve') {
@@ -171,9 +188,11 @@ async function confirm(decision: Decision) {
   const following = items.value?.[Math.min(at, (items.value?.length ?? 0) - 1)]
   selected.value = null
   message.value = result.ok
-    ? current.contentKind === 'image'
-      ? `${kindOf(current)} ${doneImage[decision]}.`
-      : `${kindOf(current)} ${decision === 'approve' && flagged(current) ? 'одобрен' : done[decision]}.`
+    ? isMailing(current)
+      ? `Рассылка: ${mailingTitles[decision].toLowerCase()}.`
+      : current.contentKind === 'image'
+        ? `${kindOf(current)} ${doneImage[decision]}.`
+        : `${kindOf(current)} ${decision === 'approve' && flagged(current) ? 'одобрен' : done[decision]}.`
     : 'Этот элемент уже проверил другой модератор.'
   void loadStats()
   if (following) await open(following.id)
@@ -308,7 +327,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <li v-for="r in item.reasons" :key="r">{{ reasonTitle(r) }}</li>
             </ul>
           </dd>
-          <template v-if="item.contentKind !== 'image'">
+          <template v-if="item.mailing">
+            <dt>Получателей</dt>
+            <dd data-testid="review-mailing">
+              {{ item.mailing.recipients }}, с {{ when(item.mailing.firstSentAt) }} по
+              {{ when(item.mailing.lastSentAt) }}
+            </dd>
+          </template>
+          <template v-if="item.contentKind !== 'image' && !isMailing(item)">
             <dt>Пост</dt>
             <dd>
               <code>{{ item.postId }}</code>
@@ -342,7 +368,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               :disabled="busy"
               @click="confirm(asking)"
             >
-              Да, {{ decisionTitle(asking).toLowerCase() }}
+              Да, {{ decisionTitle(item, asking).toLowerCase() }}
             </button>
             <button type="button" class="review__button" :disabled="busy" @click="asking = null">
               Отмена
@@ -359,7 +385,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             :aria-keyshortcuts="d.key"
             @click="ask(d.decision)"
           >
-            {{ d.title }}
+            {{ decisionTitle(item, d.decision) }}
           </button>
         </div>
       </article>

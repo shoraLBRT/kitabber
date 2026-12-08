@@ -92,12 +92,7 @@ internal sealed class SpamCheck(
             return false;
         }
 
-        var waiting = await db.ReviewItems.AsNoTracking()
-            .Where(i => i.ContentKind == SpamContentKinds.Post && i.AuthorAccountId == request.AuthorAccountId
-                && i.ContentId != request.ContentId && i.Status == ReviewStatuses.Pending && i.Held)
-            .Select(i => i.ContentId)
-            .Distinct()
-            .CountAsync(ct);
+        var waiting = await db.ReviewItems.WaitingPostsAsync(request.AuthorAccountId, request.ContentId, ct);
         return before - waiting < limits.PremoderatedPosts;
     }
 

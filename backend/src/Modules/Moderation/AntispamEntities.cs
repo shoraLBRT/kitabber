@@ -214,6 +214,18 @@ public sealed class ReviewItem
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>
+    /// For a mailing in private messages (E13-09, ADR-0218): how many people got the text before it was refused;
+    /// <c>null</c> for other content, as the two times are.
+    /// </summary>
+    public int? Recipients { get; private set; }
+
+    /// <summary>When the first of them got it.</summary>
+    public DateTimeOffset? FirstSentAt { get; private set; }
+
+    /// <summary>When the last of them got it.</summary>
+    public DateTimeOffset? LastSentAt { get; private set; }
+
     public Guid? DecidedBy { get; private set; }
 
     public DateTimeOffset? DecidedAt { get; private set; }
@@ -240,6 +252,15 @@ public sealed class ReviewItem
             Held = held,
             CreatedAt = at,
         };
+
+    /// <summary>The numbers of the mailing as they are now (E13-09, ADR-0218).</summary>
+    public void CountMailing(Contracts.MessageMailing mailing)
+    {
+        ArgumentNullException.ThrowIfNull(mailing);
+        Recipients = mailing.Recipients;
+        FirstSentAt = mailing.FirstSentAt;
+        LastSentAt = mailing.LastSentAt;
+    }
 
     /// <summary>
     /// A new verdict of the same content: the newer text and reasons; a verdict to hide hides a flagged item, and a

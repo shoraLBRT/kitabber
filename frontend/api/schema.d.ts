@@ -5108,6 +5108,15 @@ export interface components {
             decidedBy: null | string;
             /** Format: date-time */
             decidedAt: null | string;
+            mailing: null | components["schemas"]["ReviewMailingView"];
+        };
+        ReviewMailingView: {
+            /** Format: int32 */
+            recipients: number;
+            /** Format: date-time */
+            firstSentAt: string;
+            /** Format: date-time */
+            lastSentAt: string;
         };
         ReviewStats: {
             /** Format: int32 */

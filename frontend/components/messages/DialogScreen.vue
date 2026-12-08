@@ -9,7 +9,8 @@
 // server error) it is sent again with the same key, and the API keeps it once. When every try failed it stays as «Не
 // отправлено» with «Отправить ещё раз», which sends it again with the same key. A message the recipient does not let in
 // (E13-08, ADR-0204: they blocked the person or narrowed who may write) is not retried: it stays «Не отправлено» with no
-// button, and a notice above the field says why. Up to four pictures go with a message, or without any text (E13-04,
+// button, and a notice above the field says why. What the antispam refused (E13-09, ADR-0218) goes back to the field with
+// its pictures, to be changed or sent later, unless the person is already writing the next message. Up to four pictures go with a message, or without any text (E13-04,
 // ADR-0215): each is uploaded as soon as it is picked and waits under the field with «Убрать фото».
 //
 // A message's «…» or a long press on it (E13-05, ADR-0216): copy its text, change or delete the own one. A change and a
@@ -46,6 +47,7 @@ import {
   peerName,
   pendingMessage,
   problemCode,
+  refusedForNow,
   sendDeleted,
   sendRefusal,
   sendWithRetry,
@@ -95,6 +97,8 @@ const refusalText: Record<SendRefusal, string> = {
   blocked: t('messages.dialog.refusedBlocked'),
   closed: t('messages.dialog.refusedClosed'),
   subscriptionsOnly: t('messages.dialog.refusedSubscriptionsOnly'),
+  newDialogs: t('messages.dialog.refusedNewDialogs'),
+  repeatedText: t('messages.dialog.refusedRepeatedText'),
 }
 const tooLong = computed(() => text.value.trim().length > messageMaxLength)
 const end = ref<HTMLElement | null>(null)
@@ -407,6 +411,17 @@ async function deliver(pending: ChatMessage) {
   }
   const refused = sendRefusal(result)
   if (refused) refusal.value = refused
+  if (refused && refusedForNow(refused) && text.value.trim() === '' && drafts.value.length === 0) {
+    messages.value = messages.value.filter((m) => !(m.state && m.clientId === key))
+    text.value = pending.text
+    drafts.value = pending.images.map((image) => ({
+      key: ++picked,
+      local: image.local ?? '',
+      status: 'ready',
+      image,
+    }))
+    return
+  }
   messages.value = messages.value.map((m) =>
     m.clientId === key && m.state ? { ...m, state: refused ? 'refused' : 'failed' } : m,
   )
