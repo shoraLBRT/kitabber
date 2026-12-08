@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Security.Cryptography;
+using Platform.Analytics;
 using Platform.Caching;
 using Platform.Configuration;
 using Platform.Http.RateLimiting;
@@ -25,7 +26,7 @@ public static class ApiSettings
 {
     public static IReadOnlyList<Setting> All { get; } =
     [
-        .. ObservabilitySettings.All, .. CacheSettings.All, .. RateLimitingSettings.All, .. IdentitySettings.All,
+        .. ObservabilitySettings.All, .. CacheSettings.All, .. AnalyticsSettings.Events, .. RateLimitingSettings.All, .. IdentitySettings.All,
         .. MessagingSettings.All, .. MediaSettings.All, .. CommentsSettings.All, .. PostsSettings.All, .. PollsSettings.All,
         .. BlogsSettings.All, .. AntispamSettings.All, .. MessageAntispamSettings.All, .. SearchModule.ApiSettings,
         .. Platform.Modules.Reactions.KarmaSettings.All, .. Platform.Modules.Notifications.Push.WebPushSettings.All,

@@ -290,6 +290,16 @@ openssl rand -base64 32                                                         
 Значение — целое число от 0 до 3600; иное останавливает API при старте. На сколько отстаёт `viewCount` в ответах API,
 столько и длится пауза между сбросами.
 
+### События для аналитики: API
+
+Засчитанные показы и открытия копятся в Redis для аналитической базы, доставляют их воркеры (ниже) —
+[ADR-0234](adr/0234-view-events-in-clickhouse.md), схема — [ANALYTICS.md](ANALYTICS.md). К самой базе API не обращается.
+
+| Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
+| --- | --- | --- | --- | --- | --- |
+| `Analytics:Provider` | `Analytics__Provider` | нет | нет | `Off` | аналитическая база: `ClickHouse`, `InMemory` (фейк для тестов) или `Off` — события не копятся; пустое значение — `Off`. Одинаково в API и воркерах; в Development — `ClickHouse` |
+| `Analytics:MaxPending` | `Analytics__MaxPending` | нет | нет | `100000` | сколько событий одного потока могут ждать доставки, от 1 до 1000000; новые сверх этого теряются (метрика `analytics.events.dropped`) |
+
 ### Темы: модуль Blogs в API
 
 Создание темы человеком — [ADR-0084](adr/0084-topic-creation-by-people.md).
@@ -413,6 +423,21 @@ openssl rand -base64 32                                                         
 
 Письма в Development ловит Mailpit из `compose.yaml`: веб-интерфейс — `http://localhost:8025` (порт
 `MAILPIT_UI_PORT` из `.env`).
+
+### События для аналитики: воркеры
+
+Доставка событий в ClickHouse пакетами ([ADR-0234](adr/0234-view-events-in-clickhouse.md)). Таблицы воркеры создают сами,
+база и пользователь должны быть; пользователю нужны права `CREATE TABLE`, `ALTER TABLE` и `INSERT` в этой базе. Если
+база не отвечает, воркеры работают, а события ждут в Redis.
+
+| Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
+| --- | --- | --- | --- | --- | --- |
+| `Analytics:Provider` | `Analytics__Provider` | нет | нет | `Off` | как в API; `Off` — ничего не доставляется |
+| `Analytics:DeliverySeconds` | `Analytics__DeliverySeconds` | нет | нет | `5` | пауза между доставками в секундах, от 1 до 3600; после неудачи удваивается, до 5 минут |
+| `Analytics:ClickHouse:Url` | `Analytics__ClickHouse__Url` | нет | при `ClickHouse` | — | HTTP-интерфейс ClickHouse: `http://clickhouse:8123`; в Development — `http://localhost:8123` |
+| `Analytics:ClickHouse:Database` | `Analytics__ClickHouse__Database` | нет | нет | `platform` | база событий |
+| `Analytics:ClickHouse:User` | `Analytics__ClickHouse__User` | нет | нет | `platform` | пользователь |
+| `Analytics:ClickHouse:Password` | `Analytics__ClickHouse__Password` | да | при `ClickHouse` | — | пароль пользователя |
 
 ### Поиск: модуль Search в воркерах
 

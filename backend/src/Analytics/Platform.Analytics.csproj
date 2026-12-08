@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Events for the analytics database (E16-18, ADR-0234): a module appends rows to a bounded buffer in Redis, the
+      workers deliver them to ClickHouse in batches over its HTTP interface, with no client library. No request and no
+      write to PostgreSQL waits for ClickHouse.
+    -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Analytics</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Platform.Analytics.IntegrationTests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../Caching/Platform.Caching.csproj" />
+        <ProjectReference Include="../Configuration/Platform.Configuration.csproj" />
+    </ItemGroup>
+
+</Project>

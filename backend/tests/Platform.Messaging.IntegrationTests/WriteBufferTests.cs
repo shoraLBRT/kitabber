@@ -33,6 +33,35 @@ public sealed class WriteBufferTests(RedisFixture redis)
         await AssertBatches(services.GetRequiredService<IWriteBuffer>(), time);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ManyEntriesGoOnceAndNeverPastTheCapacity(bool inRedis)
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var services = Provider(
+            inRedis
+                ? new() { ["ConnectionStrings:Redis"] = redis.ConnectionString }
+                : new() { ["Cache:Provider"] = "InMemory" },
+            time);
+        var buffer = services.GetRequiredService<IWriteBuffer>();
+        var name = $"test-{Guid.NewGuid():N}";
+        Task<int> Append(string once, params string[] entries) =>
+            buffer.AppendManyOnceAsync(name, once, TimeSpan.FromMinutes(5), entries, capacity: 4, Ct);
+
+        Assert.Equal(0, await Append("a", "1", "2", "3"));
+        Assert.Equal(0, await Append("a", "1", "2", "3"));
+        var claimed = await buffer.ClaimAsync(name, _lease, Ct);
+        Assert.Equal(["1", "2", "3"], claimed!.Entries);
+
+        // A claimed batch still holds its place; a completed one frees it.
+        Assert.Equal(1, await Append("b", "4", "5"));
+        Assert.Equal(1, await Append("c", "6"));
+        await buffer.CompleteAsync(claimed, Ct);
+        Assert.Equal(0, await Append("d", "7", "8"));
+        Assert.Equal(["4", "7", "8"], (await buffer.ClaimAsync(name, _lease, Ct))!.Entries);
+    }
+
     [Fact]
     public async Task RedisEntriesOutliveTheProcessThatAppendedThem()
     {

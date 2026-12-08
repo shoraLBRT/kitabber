@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Platform.Analytics;
 using Platform.Caching;
 
 namespace Platform.Modules.Posts;
@@ -12,9 +13,12 @@ namespace Platform.Modules.Posts;
 /// inserted with <c>ON CONFLICT DO NOTHING</c> and the post's counter grows only by the rows really inserted, and a
 /// reading time is kept with <c>GREATEST</c>. So a batch applied twice — its instance stopped before completing it and
 /// another claimed it again — changes nothing the second time, and the database stays the one that dedupes.
+/// Each new view also becomes an event for the analytics database (ADR-0234): it goes to a buffer of its own in Redis,
+/// once per batch, so the counters never wait for that database.
 /// </summary>
 public sealed partial class ViewFlusher(
-    IWriteBuffer buffer, IServiceScopeFactory scopes, ILogger<ViewFlusher> log) : IDisposable
+    IWriteBuffer buffer, IAnalyticsEvents analytics, IServiceScopeFactory scopes, ILogger<ViewFlusher> log)
+    : IDisposable
 {
     /// <summary>The name of the view buffer in <see cref="IWriteBuffer"/>.</summary>
     public const string Buffer = "posts-views";
@@ -45,7 +49,7 @@ public sealed partial class ViewFlusher(
             var applied = 0;
             for (var i = 0; i < _maxBatches && await buffer.ClaimAsync(Buffer, Lease, ct) is { } batch; i++)
             {
-                await ApplyAsync(batch.Entries, ct);
+                await ApplyAsync(batch, ct);
                 await buffer.CompleteAsync(batch, ct);
                 applied += batch.Entries.Count;
             }
@@ -60,10 +64,10 @@ public sealed partial class ViewFlusher(
 
     public void Dispose() => _gate.Dispose();
 
-    private async Task ApplyAsync(IReadOnlyList<string> lines, CancellationToken ct)
+    private async Task ApplyAsync(WriteBatch batch, CancellationToken ct)
     {
-        var entries = new List<ViewEntry>(lines.Count);
-        foreach (var line in lines)
+        var entries = new List<ViewEntry>(batch.Entries.Count);
+        foreach (var line in batch.Entries)
         {
             if (ViewEntry.Parse(line) is { } entry)
             {
@@ -84,8 +88,17 @@ public sealed partial class ViewFlusher(
         var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
 
         // Views first, so the reading times of the same batch find the opening they belong to.
+        var part = 0;
         foreach (var chunk in entries.Where(e => e.Kind != ViewEntry.Read).Chunk(_chunk))
         {
+            if (analytics.Enabled)
+            {
+                // Before the rows are written, while they still show which views are new. Stopped in between, the batch
+                // is applied again: the mark keeps the events from going twice, and the rows are written then.
+                var events = await NewViewsAsync(db, chunk, ct);
+                await analytics.AppendAsync(ViewEvents.Stream, $"{batch.Id}:{part++}", events, ct);
+            }
+
             await ApplyViewsAsync(db, chunk, ct);
         }
 
@@ -93,6 +106,39 @@ public sealed partial class ViewFlusher(
         {
             await ApplyReadingAsync(db, chunk, ct);
         }
+    }
+
+    // The views ApplyViewsAsync is about to count, by the same rules, as rows of the analytics database.
+    private static async Task<List<ViewEventRow>> NewViewsAsync(PostsDbContext db, ViewEntry[] views, CancellationToken ct)
+    {
+        var ids = views.Select(v => v.PostId).Distinct().ToArray();
+        var posts = await db.Posts.AsNoTracking()
+            .Where(p => ids.Contains(p.Id) && p.Status == PostStatus.Published)
+            .Select(p => new { p.Id, p.BlogId, p.AuthorAccountId })
+            .ToDictionaryAsync(p => p.Id, ct);
+        var viewers = views.Select(v => v.Viewer).Distinct().ToArray();
+        var periods = views.Select(v => v.Period).Distinct().ToArray();
+        var counted = (await db.ViewMarks.AsNoTracking()
+                .Where(m => ids.Contains(m.PostId) && viewers.Contains(m.Viewer) && periods.Contains(m.PeriodStart))
+                .Select(m => new { m.PostId, m.Kind, m.Viewer, m.PeriodStart })
+                .ToListAsync(ct))
+            .Select(m => (m.PostId, m.Kind, m.Viewer, m.PeriodStart))
+            .ToHashSet();
+
+        var rows = new List<ViewEventRow>(views.Length);
+        foreach (var view in views)
+        {
+            var kind = view.Kind == ViewEntry.Open ? ViewKind.Open : ViewKind.Impression;
+            if (posts.TryGetValue(view.PostId, out var post)
+                && post.AuthorAccountId != view.Account
+                && counted.Add((view.PostId, kind, view.Viewer, view.Period)))
+            {
+                rows.Add(ViewEventRow.Create(
+                    kind == ViewKind.Open ? ViewEvents.Open : ViewEvents.Impression, post.Id, post.BlogId, view.At));
+            }
+        }
+
+        return rows;
     }
 
     private static Task<int> ApplyViewsAsync(PostsDbContext db, ViewEntry[] views, CancellationToken ct)

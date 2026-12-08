@@ -9,6 +9,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="../Analytics/Platform.Analytics.csproj" />
         <ProjectReference Include="../Caching/Platform.Caching.csproj" />
         <ProjectReference Include="../Mail/Platform.Mail.csproj" />
         <ProjectReference Include="../Messaging/Platform.Messaging.csproj" />

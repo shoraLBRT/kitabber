@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/src/" />
+  <Folder Name="/src/Analytics/">
+    <Project Path="src/Analytics/Platform.Analytics.csproj" />
+  </Folder>
   <Folder Name="/src/Api/">
     <Project Path="src/Api/Platform.Api.csproj" />
   </Folder>
@@ -119,6 +122,7 @@
     <Project Path="tests/ArchitectureFixtures/Platform.Modules.FixtureFeed/Platform.Modules.FixtureFeed.csproj" />
     <Project Path="tests/ArchitectureFixtures/Platform.Modules.FixtureNotes.Contracts/Platform.Modules.FixtureNotes.Contracts.csproj" />
     <Project Path="tests/ArchitectureFixtures/Platform.Modules.FixtureNotes/Platform.Modules.FixtureNotes.csproj" />
+    <Project Path="tests/Platform.Analytics.IntegrationTests/Platform.Analytics.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Api.IntegrationTests/Platform.Api.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Architecture.Tests/Platform.Architecture.Tests.csproj" />
     <Project Path="tests/Platform.Api.Tests/Platform.Api.Tests.csproj" />

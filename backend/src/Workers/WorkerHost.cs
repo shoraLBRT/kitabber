@@ -1,4 +1,5 @@
 using MassTransit;
+using Platform.Analytics;
 using Platform.Caching;
 using Platform.Configuration;
 using Platform.Mail;
@@ -31,7 +32,7 @@ public static class WorkerHost
     /// <summary>The service name in traces, metrics and logs (ADR-0015).</summary>
     public const string ServiceName = "platform-workers";
 
-    public static IReadOnlyList<Setting> Settings { get; } = [.. MessagingSettings.All, .. CacheSettings.All, .. MailSettings.All, .. ObservabilitySettings.All, .. BlogsModule.WorkerSettings, .. SearchModule.Settings, .. MediaSettings.Worker, .. PostsSettings.Worker, .. Platform.Modules.Notifications.Push.WebPushSettings.All, .. Platform.Modules.Notifications.Mails.NotificationMailSettings.Workers];
+    public static IReadOnlyList<Setting> Settings { get; } = [.. MessagingSettings.All, .. CacheSettings.All, .. MailSettings.All, .. AnalyticsSettings.Delivery, .. ObservabilitySettings.All, .. BlogsModule.WorkerSettings, .. SearchModule.Settings, .. MediaSettings.Worker, .. PostsSettings.Worker, .. Platform.Modules.Notifications.Push.WebPushSettings.All, .. Platform.Modules.Notifications.Mails.NotificationMailSettings.Workers];
 
     public static HostApplicationBuilder CreateBuilder(string[] args, Action<IBusRegistrationConfigurator>? configureBus = null)
     {
@@ -50,6 +51,8 @@ public static class WorkerHost
         builder.Services.AddCommentsWorkers(builder.Configuration);
         builder.Services.AddReactionsWorkers(builder.Configuration);
         builder.Services.AddMessagesWorkers(builder.Configuration);
+        // The streams are registered by the modules above (ADR-0234).
+        builder.Services.AddAnalyticsDelivery(builder.Configuration);
         Configure(builder.Services, builder.Configuration, bus =>
         {
             AddModules(bus);

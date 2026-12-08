@@ -7,8 +7,8 @@ namespace Platform.Modules.Posts;
 
 /// <summary>
 /// Counts views (E07-06, ADR-0071). Fast counters in Redis with a batched flush to the database (E10-09, ADR-0083)
-/// are <see cref="BufferedViewCounter"/>; the raw events for the analytics database (E16-18, #217) are sent by a
-/// decorator around it; the endpoints and the rules stay as they are.
+/// are <see cref="BufferedViewCounter"/>; the events for the analytics database (E16-18, ADR-0234) are taken by
+/// <see cref="ViewFlusher"/>, where a view is known to count; the endpoints and the rules stay as they are.
 /// </summary>
 internal interface IViewCounter
 {

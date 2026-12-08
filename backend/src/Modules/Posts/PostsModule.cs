@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Analytics;
 using Platform.Caching;
 using Platform.Http;
 using Platform.Http.RateLimiting;
@@ -48,6 +49,8 @@ public static class PostsModule
         builder.Services.AddApiEndpoints<TagSuggestionEndpoints>();
         builder.Services.AddSingleton<ViewSaltCache>();
         builder.Services.AddScoped<IViewCounter, BufferedViewCounter>();
+        // The flush hands the counted views to the analytics database (E16-18, ADR-0234).
+        builder.Services.AddAnalyticsEvents(builder.Configuration);
         builder.Services.AddSingleton<ViewFlusher>();
         builder.Services.AddHostedService<ViewFlushService>();
         builder.Services.AddApiEndpoints<PostViewEndpoints>();
@@ -100,6 +103,8 @@ public static class PostsModule
         services.AddScoped<Media.Contracts.IMediaReferences, PostMediaReferences>();
         services.AddScoped<BlogRatingCalculator>();
         services.AddHostedService<BlogRatingService>();
+        // The events of views the workers deliver to the analytics database (E16-18, ADR-0234).
+        services.AddSingleton(ViewEvents.Stream);
         return services;
     }
 
