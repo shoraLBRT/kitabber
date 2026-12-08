@@ -18,6 +18,7 @@ $images = [ordered]@{
     'api'      = 'backend/Dockerfile', 'api', '.'
     'workers'  = 'backend/Dockerfile', 'workers', '.'
     'migrator' = 'backend/Dockerfile', 'migrator', '.'
+    'telegram-gateway' = 'backend/Dockerfile', 'telegram-gateway', '.'
     'frontend' = 'frontend/Dockerfile', $null, 'frontend'
     'admin'    = 'admin/Dockerfile', $null, 'admin'
 }

@@ -1,0 +1,137 @@
+{
+  "about": "Повтор уже отданной порции и старая редакция после новой: в итоге верна третья",
+  "batches": [
+    [
+      {
+        "update_id": 500000031,
+        "channel_post": {
+          "message_id": 150,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767259000,
+          "text": "Первая редакция"
+        }
+      },
+      {
+        "update_id": 500000032,
+        "edited_channel_post": {
+          "message_id": 150,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767259000,
+          "edit_date": 1767259010,
+          "text": "Вторая редакция"
+        }
+      }
+    ],
+    [
+      {
+        "update_id": 500000031,
+        "channel_post": {
+          "message_id": 150,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767259000,
+          "text": "Первая редакция"
+        }
+      },
+      {
+        "update_id": 500000032,
+        "edited_channel_post": {
+          "message_id": 150,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767259000,
+          "edit_date": 1767259010,
+          "text": "Вторая редакция"
+        }
+      }
+    ],
+    [
+      {
+        "update_id": 500000033,
+        "edited_channel_post": {
+          "message_id": 150,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767259000,
+          "edit_date": 1767259020,
+          "text": "Третья редакция"
+        }
+      }
+    ],
+    [
+      {
+        "update_id": 500000034,
+        "edited_channel_post": {
+          "message_id": 150,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767259000,
+          "edit_date": 1767259010,
+          "text": "Вторая редакция"
+        }
+      }
+    ]
+  ]
+}

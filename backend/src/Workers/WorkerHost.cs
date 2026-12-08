@@ -17,6 +17,7 @@ using Platform.Modules.Preferences;
 using Platform.Modules.Reactions;
 using Platform.Modules.Search;
 using Platform.Observability;
+using Platform.Telegram.Bridge;
 
 namespace Platform.Workers;
 
@@ -32,7 +33,7 @@ public static class WorkerHost
     /// <summary>The service name in traces, metrics and logs (ADR-0015).</summary>
     public const string ServiceName = "platform-workers";
 
-    public static IReadOnlyList<Setting> Settings { get; } = [.. MessagingSettings.All, .. CacheSettings.All, .. MailSettings.All, .. AnalyticsSettings.Delivery, .. ObservabilitySettings.All, .. BlogsModule.WorkerSettings, .. SearchModule.Settings, .. MediaSettings.Worker, .. PostsSettings.Worker, .. Platform.Modules.Notifications.Push.WebPushSettings.All, .. Platform.Modules.Notifications.Mails.NotificationMailSettings.Workers];
+    public static IReadOnlyList<Setting> Settings { get; } = [.. MessagingSettings.All, .. CacheSettings.All, .. MailSettings.All, .. AnalyticsSettings.Delivery, .. TelegramBridgeSettings.Core, .. ObservabilitySettings.All, .. BlogsModule.WorkerSettings, .. SearchModule.Settings, .. MediaSettings.Worker, .. PostsSettings.Worker, .. Platform.Modules.Notifications.Push.WebPushSettings.All, .. Platform.Modules.Notifications.Mails.NotificationMailSettings.Workers];
 
     public static HostApplicationBuilder CreateBuilder(string[] args, Action<IBusRegistrationConfigurator>? configureBus = null)
     {
@@ -53,9 +54,12 @@ public static class WorkerHost
         builder.Services.AddMessagesWorkers(builder.Configuration);
         // The streams are registered by the modules above (ADR-0234).
         builder.Services.AddAnalyticsDelivery(builder.Configuration);
+        // The only way between the core and the Telegram gateway; off without its broker (ADR-0236).
+        builder.Services.AddTelegramBridge(builder.Configuration);
         Configure(builder.Services, builder.Configuration, bus =>
         {
             AddModules(bus);
+            bus.AddTelegramBridge(builder.Configuration);
             configureBus?.Invoke(bus);
         });
         return builder;

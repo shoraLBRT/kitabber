@@ -15,6 +15,8 @@ backend/                   решение .NET (Platform.slnx)
   src/Workers/             Platform.Workers — хост фоновых воркеров: шина, потребители и outbox модулей (ADR-0005)
   src/Messaging/           Platform.Messaging — шина MassTransit на RabbitMQ, outbox и inbox модуля (ADR-0005)
   src/Caching/             Platform.Caching — кэш IDistributedCache и счётчики IRateCounter на Redis (ADR-0005)
+  src/Telegram/            мост с Telegram (ADR-0236): Contracts — сообщения и ITelegramGateway; Bridge — сторона ядра в воркерах;
+                           Gateway — отдельный сервис, единственный, кто говорит с Telegram, и фейк со сценариями
   src/Analytics/           Platform.Analytics — события для ClickHouse: буфер в Redis, доставка воркерами, фейк (ADR-0234); схема — ANALYTICS.md
   src/Mail/                Platform.Mail — шаблоны писем (Templates/<культура>/), очередь SendEmail, SMTP и фейк (ADR-0017)
   src/Realtime/            Platform.Realtime — канал реального времени: хаб SignalR, темы, билеты хаба, Redis backplane (ADR-0019); воркеры только отправляют через backplane (ADR-0123)
@@ -302,8 +304,9 @@ backend). Сборки различаются по имени, поэтому п
 2. Контракты не ссылаются ни на чьи внутренности, в том числе своего модуля; на чужие контракты — можно.
 3. Общие сборки (`Persistence`, `Messaging` и др.) не ссылаются на внутренности модулей.
 4. Внутренности модулей подключают только хосты: они собирают приложение.
-5. Библиотеки Telegram (`Telegram.Bot`, `WTelegramClient`, `TdLib`) — только в `Platform.Telegram.Gateway*`
-   (сервис-шлюз за `ITelegramGateway`, ADR-0003).
+5. Библиотеки Telegram (`Telegram.Bot`, `WTelegramBot`, `WTelegramClient`, `TdLib`) и адрес `api.telegram.org` — только в
+   `Platform.Telegram.Gateway*` (сервис-шлюз за `ITelegramGateway`, ADR-0003). Ядро на шлюз не ссылается, а шлюз — ни на
+   модули, ни на базу, ни на Redis: между ними только очередь (ADR-0236).
 6. Библиотеки хранения и хеширования учётных данных (ASP.NET Core Identity, сервер OpenIddict, BCrypt и др.) —
    только во внутренностях модуля `Identity` (ADR-0002); проверка токенов (`OpenIddict.Validation`) разрешена всем.
 7. `DbContext` модуля (`IModuleDbContext`) живёт только во внутренностях модуля, и его схема — имя модуля в

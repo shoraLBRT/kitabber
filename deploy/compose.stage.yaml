@@ -109,12 +109,31 @@ services:
       # Where the workers deliver the events when ANALYTICS_PROVIDER is ClickHouse: the service below, or another one.
       Analytics__ClickHouse__Url: ${CLICKHOUSE_URL:-http://clickhouse:8123}
       Analytics__ClickHouse__Password: ${CLICKHOUSE_PASSWORD:-}
+      # The broker between the core and the Telegram gateway (ADR-0236): the bridge is off while it is empty.
+      ConnectionStrings__TelegramRabbitMq: ${TELEGRAM_BRIDGE_URL:-}
       # The antivirus of uploads (ADR-0182): clamd in the network; a check it cannot take leaves the file unchecked.
       Media__Antivirus__Host: clamav
     depends_on:
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
       opensearch: { condition: service_healthy }
+
+  # The Telegram gateway (E19-02, ADR-0236), only with COMPOSE_PROFILES=telegram: deploy.yml sets it when
+  # TELEGRAM_BOT_TOKEN is given. It gets no access to the database, Redis or the storage. One instance per bot.
+  # Where Telegram is blocked it runs on another server instead (docs/DEPLOY.md).
+  telegram-gateway:
+    image: ${IMAGE_REGISTRY:?set in the env file}/telegram-gateway:${IMAGE_TAG:?set in the env file}
+    restart: unless-stopped
+    logging: *logging
+    profiles: [telegram]
+    environment:
+      DOTNET_ENVIRONMENT: Staging
+      Telegram__Gateway__Provider: ${TELEGRAM_PROVIDER:-BotApi}
+      Telegram__Gateway__BotToken: ${TELEGRAM_BOT_TOKEN:-}
+      # Its own user of the broker, with rights to the bridge's queues only; without it the core's address is used.
+      ConnectionStrings__TelegramRabbitMq: ${TELEGRAM_GATEWAY_URL:-${TELEGRAM_BRIDGE_URL:-}}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=stage
 
   frontend:
     image: ${IMAGE_REGISTRY:?set in the env file}/frontend:${IMAGE_TAG:?set in the env file}

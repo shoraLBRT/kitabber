@@ -1325,6 +1325,14 @@
   половина которой секунду была на экране (пачкой раз в 3 с и при уходе), и время видимости страницы — только с
   согласием «Аналитические». Учёт за внутренним `IViewCounter`; уборка старых строк
   `post_views` — #645.
+- Шлюз Telegram (E19-02, #219, [ADR-0236](adr/0236-telegram-gateway-delivery.md), FR-TG): `backend/src/Telegram`. Сервис
+  `Platform.Telegram.Gateway` длинным опросом получает события бота (`BotApiUpdateSource`), переводит их в договор
+  `Platform.Telegram.Contracts` (`TelegramMessageReceived`, `TelegramAccessChanged`, `TelegramGatewayStatusReported`) и
+  отдаёт в очередь; `offset` сдвигается после подтверждения брокера (`UpdatePoller`). В воркерах `TelegramBridge` переносит
+  события в шину ядра, а команды `ITelegramGateway` — в очередь шлюза; без `ConnectionStrings:TelegramRabbitMq` выключен.
+  Фейк: сценарии `Gateway/Fake/Scenarios/*.json`; в тесте модуля — `FakeTelegramGateway.PlayAsync("album")` (ссылка на проект
+  шлюза только из тестов). Подписчиков на события ещё нет (#220–#229). Тесты: `Platform.Telegram.IntegrationTests`,
+  `ModuleBoundaryTests`.
 - События просмотров в аналитической базе (E16-18, #217, [ADR-0234](adr/0234-view-events-in-clickhouse.md), FR-STATS,
   предложено): `ViewFlusher` превращает каждый засчитанный показ и открытие в строку `view_events` (`event_id`,
   `kind`, `post_id`, `blog_id`, `hour` — без читателя) и кладёт в буфер Redis (`IAnalyticsEvents`,
@@ -2452,7 +2460,7 @@
   `SeedData.Id(kind, n)` и константы контрактов (`IdentityDemo`, `BlogsDemo`, `PostsDemo`); согласованность ссылок
   и повторный запуск без добавлений проверяет `MvpDemoSeedTests`. Медиа в сидере пока нет. Правила —
   [ADR-0009](adr/0009-demo-data-and-factories.md).
-- Образы и выкладка (E01-03): `scripts/images.ps1` собирает пять образов — `api`, `workers`, `migrator`
+- Образы и выкладка (E01-03): `scripts/images.ps1` собирает шесть образов — `telegram-gateway`, `api`, `workers`, `migrator`
   (`backend/Dockerfile`, три цели), `frontend` (сервер Nuxt) и `admin` (Vite за nginx без root); базовые образы
   закреплены по дайджесту. Workflow `images` на каждом PR собирает их и прогоняет смоук выкладки, после слияния в
   `main` публикует в GHCR (`ghcr.io/<владелец>/<репозиторий>/<образ>`, теги `sha-<коммит>` и `latest`; релиз

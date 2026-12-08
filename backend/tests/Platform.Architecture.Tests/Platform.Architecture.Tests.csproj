@@ -24,6 +24,7 @@
         <ProjectReference Include="../../src/Api/Platform.Api.csproj" />
         <ProjectReference Include="../../src/Migrator/Platform.Migrator.csproj" />
         <ProjectReference Include="../../src/Persistence/Platform.Persistence.csproj" />
+        <ProjectReference Include="../../src/Telegram/Gateway/Platform.Telegram.Gateway.csproj" />
         <ProjectReference Include="../../src/Workers/Platform.Workers.csproj" />
         <ProjectReference Include="../../tools/Seed/Platform.Seed.csproj" />
         <!-- The fixture modules with deliberate violations; no host references them. -->

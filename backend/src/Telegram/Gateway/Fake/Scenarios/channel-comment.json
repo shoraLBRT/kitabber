@@ -1,0 +1,155 @@
+{
+  "about": "Комментарии не от людей: от другого канала и от анонимного администратора группы; репост чужого канала",
+  "batches": [
+    [
+      {
+        "update_id": 500000028,
+        "message": {
+          "message_id": 210,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1767258900,
+          "message_thread_id": 201,
+          "from": {
+            "id": 136817688,
+            "is_bot": true,
+            "first_name": "Channel",
+            "username": "Channel_Bot"
+          },
+          "sender_chat": {
+            "id": -1001000000009,
+            "title": "Соседний огород",
+            "username": "ogorod_fixture",
+            "type": "channel"
+          },
+          "reply_to_message": {
+            "message_id": 201,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1767258702,
+            "from": {
+              "id": 777000,
+              "is_bot": false,
+              "first_name": "Telegram"
+            },
+            "sender_chat": {
+              "id": -1001000000001,
+              "title": "Записки садовника",
+              "username": "sadovnik_fixture",
+              "type": "channel"
+            },
+            "forward_origin": {
+              "type": "channel",
+              "chat": {
+                "id": -1001000000001,
+                "title": "Записки садовника",
+                "username": "sadovnik_fixture",
+                "type": "channel"
+              },
+              "message_id": 140,
+              "date": 1767258700
+            },
+            "is_automatic_forward": true,
+            "text": "Чем подкормить розы?"
+          },
+          "text": "У нас тоже розы."
+        }
+      },
+      {
+        "update_id": 500000029,
+        "message": {
+          "message_id": 211,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1767258910,
+          "message_thread_id": 201,
+          "from": {
+            "id": 1087968824,
+            "is_bot": true,
+            "first_name": "Group",
+            "username": "GroupAnonymousBot"
+          },
+          "sender_chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "reply_to_message": {
+            "message_id": 201,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1767258702,
+            "from": {
+              "id": 777000,
+              "is_bot": false,
+              "first_name": "Telegram"
+            },
+            "sender_chat": {
+              "id": -1001000000001,
+              "title": "Записки садовника",
+              "username": "sadovnik_fixture",
+              "type": "channel"
+            },
+            "forward_origin": {
+              "type": "channel",
+              "chat": {
+                "id": -1001000000001,
+                "title": "Записки садовника",
+                "username": "sadovnik_fixture",
+                "type": "channel"
+              },
+              "message_id": 140,
+              "date": 1767258700
+            },
+            "is_automatic_forward": true,
+            "text": "Чем подкормить розы?"
+          },
+          "text": "Спасибо!"
+        }
+      },
+      {
+        "update_id": 500000030,
+        "channel_post": {
+          "message_id": 141,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258920,
+          "forward_origin": {
+            "type": "channel",
+            "chat": {
+              "id": -1001000000009,
+              "title": "Соседний огород",
+              "username": "ogorod_fixture",
+              "type": "channel"
+            },
+            "message_id": 77,
+            "date": 1767258050
+          },
+          "text": "Ярмарка в субботу."
+        }
+      }
+    ]
+  ]
+}

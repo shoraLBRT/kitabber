@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -43,7 +44,17 @@ public static class ModuleBoundaries
         ["Platform.Api", "Platform.Workers", "Platform.Migrator", "Platform.Seed"];
 
     /// <summary>Telegram protocol libraries: only the gateway behind <c>ITelegramGateway</c> uses them (ADR-0003).</summary>
-    public static readonly IReadOnlyList<string> TelegramLibraries = ["Telegram.Bot", "WTelegramClient", "TdLib"];
+    public static readonly IReadOnlyList<string> TelegramLibraries = ["Telegram.Bot", "WTelegramBot", "WTelegramClient", "TdLib"];
+
+    /// <summary>
+    /// The address of Telegram's API: code that calls it without a library has it in a string. Links people open in a
+    /// browser (<c>t.me</c>, <c>oauth.telegram.org</c>) are not calls of the core.
+    /// </summary>
+    public const string TelegramApiHost = "api.telegram.org";
+
+    /// <summary>What the gateway must not reach: it may stand on another server and knows only the queue (ADR-0236).</summary>
+    public static readonly IReadOnlyList<string> ForbiddenToTelegramGateway =
+        [ModulePrefix, "Platform.Persistence", "Platform.Caching", "Platform.Http", "Npgsql", "StackExchange.Redis", "AWSSDK"];
 
     /// <summary>Credential storage and hashing libraries: only the Identity module uses them (ADR-0002).</summary>
     public static readonly IReadOnlyList<string> CredentialLibraries =
@@ -111,6 +122,32 @@ public static class ModuleBoundaries
         }
 
         return violations;
+    }
+
+    /// <summary>Every assembly but the gateway that holds the address of Telegram's API.</summary>
+    public static IReadOnlyList<string> CheckTelegramAddresses(string directory, IEnumerable<string> assemblies)
+    {
+        ArgumentNullException.ThrowIfNull(assemblies);
+        return
+        [
+            .. assemblies
+                .Where(name => !IsTelegramGateway(name)
+                    && ReadStrings(Path.Combine(directory, name + ".dll"))
+                        .Any(s => s.Contains(TelegramApiHost, StringComparison.OrdinalIgnoreCase)))
+                .Select(name => $"{name}: holds the address {TelegramApiHost}; only {TelegramGateway} talks to Telegram"),
+        ];
+    }
+
+    /// <summary>Every reference in the gateway's closure to something it must not reach.</summary>
+    public static IReadOnlyList<string> CheckTelegramGateway(IEnumerable<AssemblyNode> closure)
+    {
+        ArgumentNullException.ThrowIfNull(closure);
+        return
+        [
+            .. closure.SelectMany(node => node.References
+                .Where(reference => Matches(reference, ForbiddenToTelegramGateway))
+                .Select(reference => $"{node.Name} -> {reference}: the gateway reaches the core only through the queue")),
+        ];
     }
 
     /// <summary>Every module database context in the wrong place or with a schema that is not its module's.</summary>
@@ -194,6 +231,21 @@ public static class ModuleBoundaries
             .Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name))
             .ToList();
         return new AssemblyNode(name, references);
+    }
+
+    /// <summary>The string literals of an assembly's code.</summary>
+    public static IReadOnlyList<string> ReadStrings(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var pe = new PEReader(stream);
+        var metadata = pe.GetMetadataReader();
+        var strings = new List<string>();
+        for (var handle = MetadataTokens.UserStringHandle(1); !handle.IsNil; handle = metadata.GetNextHandle(handle))
+        {
+            strings.Add(metadata.GetUserString(handle));
+        }
+
+        return strings;
     }
 
     /// <summary>The module database contexts declared in the given assemblies (loaded from the test's output).</summary>
@@ -337,8 +389,12 @@ public static class ModuleBoundaries
             }
         }
 
-        if (Matches(to, TelegramLibraries) && from != TelegramGateway
-            && !from.StartsWith(TelegramGateway + ".", StringComparison.Ordinal))
+        if (IsTelegramGateway(to) && !IsTelegramGateway(from))
+        {
+            return $"{from} -> {to}: the gateway is a service of its own; talk to it through the queue, with ITelegramGateway";
+        }
+
+        if (Matches(to, TelegramLibraries) && !IsTelegramGateway(from))
         {
             return $"{from} -> {to}: only {TelegramGateway} talks to Telegram; use ITelegramGateway";
         }
@@ -350,6 +406,9 @@ public static class ModuleBoundaries
 
         return null;
     }
+
+    private static bool IsTelegramGateway(string assembly) =>
+        assembly == TelegramGateway || assembly.StartsWith(TelegramGateway + ".", StringComparison.Ordinal);
 
     private static bool Matches(string assembly, IReadOnlyList<string> prefixes) =>
         prefixes.Any(p => assembly.StartsWith(p, StringComparison.Ordinal));

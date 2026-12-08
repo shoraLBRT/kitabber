@@ -1,0 +1,340 @@
+{
+  "about": "Пост, его копия в группе, комментарий, ответ на него, правка ответа; комментарий бота и вход в группу не переносятся",
+  "batches": [
+    [
+      {
+        "update_id": 500000021,
+        "channel_post": {
+          "message_id": 140,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258700,
+          "text": "Чем подкормить розы?"
+        }
+      },
+      {
+        "update_id": 500000022,
+        "message": {
+          "message_id": 201,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1767258702,
+          "from": {
+            "id": 777000,
+            "is_bot": false,
+            "first_name": "Telegram"
+          },
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "forward_origin": {
+            "type": "channel",
+            "chat": {
+              "id": -1001000000001,
+              "title": "Записки садовника",
+              "username": "sadovnik_fixture",
+              "type": "channel"
+            },
+            "message_id": 140,
+            "date": 1767258700
+          },
+          "is_automatic_forward": true,
+          "text": "Чем подкормить розы?"
+        }
+      }
+    ],
+    [
+      {
+        "update_id": 500000023,
+        "message": {
+          "message_id": 202,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1767258760,
+          "message_thread_id": 201,
+          "from": {
+            "id": 7100000002,
+            "is_bot": false,
+            "first_name": "Читатель",
+            "username": "chitatel_fixture"
+          },
+          "reply_to_message": {
+            "message_id": 201,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1767258702,
+            "from": {
+              "id": 777000,
+              "is_bot": false,
+              "first_name": "Telegram"
+            },
+            "sender_chat": {
+              "id": -1001000000001,
+              "title": "Записки садовника",
+              "username": "sadovnik_fixture",
+              "type": "channel"
+            },
+            "forward_origin": {
+              "type": "channel",
+              "chat": {
+                "id": -1001000000001,
+                "title": "Записки садовника",
+                "username": "sadovnik_fixture",
+                "type": "channel"
+              },
+              "message_id": 140,
+              "date": 1767258700
+            },
+            "is_automatic_forward": true,
+            "text": "Чем подкормить розы?"
+          },
+          "text": "Золой, весной."
+        }
+      },
+      {
+        "update_id": 500000024,
+        "message": {
+          "message_id": 203,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1767258800,
+          "message_thread_id": 201,
+          "from": {
+            "id": 7100000003,
+            "is_bot": false,
+            "first_name": "Гость",
+            "last_name": "Вымышленный"
+          },
+          "reply_to_message": {
+            "message_id": 202,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1767258760,
+            "message_thread_id": 201,
+            "from": {
+              "id": 7100000002,
+              "is_bot": false,
+              "first_name": "Читатель",
+              "username": "chitatel_fixture"
+            },
+            "reply_to_message": {
+              "message_id": 201,
+              "chat": {
+                "id": -1001000000002,
+                "title": "Записки садовника: обсуждение",
+                "type": "supergroup"
+              },
+              "date": 1767258702,
+              "from": {
+                "id": 777000,
+                "is_bot": false,
+                "first_name": "Telegram"
+              },
+              "sender_chat": {
+                "id": -1001000000001,
+                "title": "Записки садовника",
+                "username": "sadovnik_fixture",
+                "type": "channel"
+              },
+              "forward_origin": {
+                "type": "channel",
+                "chat": {
+                  "id": -1001000000001,
+                  "title": "Записки садовника",
+                  "username": "sadovnik_fixture",
+                  "type": "channel"
+                },
+                "message_id": 140,
+                "date": 1767258700
+              },
+              "is_automatic_forward": true,
+              "text": "Чем подкормить розы?"
+            },
+            "text": "Золой, весной."
+          },
+          "text": "А осенью?"
+        }
+      }
+    ],
+    [
+      {
+        "update_id": 500000025,
+        "edited_message": {
+          "message_id": 203,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1767258800,
+          "message_thread_id": 201,
+          "from": {
+            "id": 7100000003,
+            "is_bot": false,
+            "first_name": "Гость",
+            "last_name": "Вымышленный"
+          },
+          "reply_to_message": {
+            "message_id": 202,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1767258760,
+            "message_thread_id": 201,
+            "from": {
+              "id": 7100000002,
+              "is_bot": false,
+              "first_name": "Читатель",
+              "username": "chitatel_fixture"
+            },
+            "reply_to_message": {
+              "message_id": 201,
+              "chat": {
+                "id": -1001000000002,
+                "title": "Записки садовника: обсуждение",
+                "type": "supergroup"
+              },
+              "date": 1767258702,
+              "from": {
+                "id": 777000,
+                "is_bot": false,
+                "first_name": "Telegram"
+              },
+              "sender_chat": {
+                "id": -1001000000001,
+                "title": "Записки садовника",
+                "username": "sadovnik_fixture",
+                "type": "channel"
+              },
+              "forward_origin": {
+                "type": "channel",
+                "chat": {
+                  "id": -1001000000001,
+                  "title": "Записки садовника",
+                  "username": "sadovnik_fixture",
+                  "type": "channel"
+                },
+                "message_id": 140,
+                "date": 1767258700
+              },
+              "is_automatic_forward": true,
+              "text": "Чем подкормить розы?"
+            },
+            "text": "Золой, весной."
+          },
+          "text": "А осенью чем?",
+          "edit_date": 1767258830
+        }
+      },
+      {
+        "update_id": 500000026,
+        "message": {
+          "message_id": 204,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1767258840,
+          "message_thread_id": 201,
+          "from": {
+            "id": 7200000001,
+            "is_bot": true,
+            "first_name": "Счётчик",
+            "username": "counter_fixture_bot"
+          },
+          "reply_to_message": {
+            "message_id": 201,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1767258702,
+            "from": {
+              "id": 777000,
+              "is_bot": false,
+              "first_name": "Telegram"
+            },
+            "sender_chat": {
+              "id": -1001000000001,
+              "title": "Записки садовника",
+              "username": "sadovnik_fixture",
+              "type": "channel"
+            },
+            "forward_origin": {
+              "type": "channel",
+              "chat": {
+                "id": -1001000000001,
+                "title": "Записки садовника",
+                "username": "sadovnik_fixture",
+                "type": "channel"
+              },
+              "message_id": 140,
+              "date": 1767258700
+            },
+            "is_automatic_forward": true,
+            "text": "Чем подкормить розы?"
+          },
+          "text": "Комментариев: 2"
+        }
+      },
+      {
+        "update_id": 500000027,
+        "message": {
+          "message_id": 205,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1767258850,
+          "from": {
+            "id": 7100000003,
+            "is_bot": false,
+            "first_name": "Гость",
+            "last_name": "Вымышленный"
+          },
+          "new_chat_members": [
+            {
+              "id": 7100000003,
+              "is_bot": false,
+              "first_name": "Гость",
+              "last_name": "Вымышленный"
+            }
+          ]
+        }
+      }
+    ]
+  ]
+}

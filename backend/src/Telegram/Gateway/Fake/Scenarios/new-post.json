@@ -1,0 +1,104 @@
+{
+  "about": "Новый пост с разметкой; пара суррогатов в заголовке проверяет смещения в UTF-16",
+  "batches": [
+    [
+      {
+        "update_id": 500000003,
+        "channel_post": {
+          "message_id": 101,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258100,
+          "text": "Когда сажать чеснок 🧄\n\nОзимый чеснок сажают за месяц до морозов. Подробнее — в таблице, а вот правило:\nglubina = 2 * vysota",
+          "entities": [
+            {
+              "offset": 0,
+              "length": 22,
+              "type": "bold"
+            },
+            {
+              "offset": 78,
+              "length": 9,
+              "type": "text_link",
+              "url": "https://example.org/garlic"
+            },
+            {
+              "offset": 104,
+              "length": 20,
+              "type": "pre",
+              "language": "python"
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "update_id": 500000004,
+        "channel_post": {
+          "message_id": 102,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258160,
+          "text": "Сегодня без новостей."
+        }
+      },
+      {
+        "update_id": 500000005,
+        "channel_post": {
+          "message_id": 103,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1767258170,
+          "pinned_message": {
+            "message_id": 101,
+            "sender_chat": {
+              "id": -1001000000001,
+              "title": "Записки садовника",
+              "username": "sadovnik_fixture",
+              "type": "channel"
+            },
+            "chat": {
+              "id": -1001000000001,
+              "title": "Записки садовника",
+              "username": "sadovnik_fixture",
+              "type": "channel"
+            },
+            "date": 1767258100,
+            "text": "Когда сажать чеснок 🧄\n\nОзимый чеснок сажают за месяц до морозов. Подробнее — в таблице, а вот правило:\nglubina = 2 * vysota"
+          }
+        }
+      }
+    ]
+  ]
+}

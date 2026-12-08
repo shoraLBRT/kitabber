@@ -26,6 +26,7 @@
         <ProjectReference Include="../Modules/Moderation/Platform.Modules.Moderation.csproj" />
         <ProjectReference Include="../Modules/Search/Platform.Modules.Search.csproj" />
         <ProjectReference Include="../Observability/Platform.Observability.csproj" />
+        <ProjectReference Include="../Telegram/Bridge/Platform.Telegram.Bridge.csproj" />
     </ItemGroup>
 
 </Project>

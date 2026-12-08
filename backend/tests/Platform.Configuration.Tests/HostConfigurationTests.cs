@@ -1,3 +1,4 @@
+using Platform.Telegram.Gateway;
 using Platform.Workers;
 
 namespace Platform.Configuration.Tests;
@@ -28,6 +29,26 @@ public sealed class HostConfigurationTests
         using var host = builder.Build();
 
         Assert.NotNull(host.Services);
+    }
+
+    [Fact]
+    public void TelegramGatewayBuildsInDevelopmentWithTheFake()
+    {
+        // The gateway validates its container in every environment.
+        using var host = GatewayHost.CreateBuilder(
+            ["--contentRoot", HostSettings.ContentRoot("Telegram/Gateway"), "--environment", PlatformEnvironments.Development]).Build();
+
+        Assert.NotNull(host.Services);
+    }
+
+    [Fact]
+    public void TelegramGatewayDoesNotStartWithoutItsTokenAndBrokerAndNamesThem()
+    {
+        var e = Assert.Throws<InvalidConfigurationException>(() => GatewayHost.CreateBuilder(
+            ["--contentRoot", HostSettings.ContentRoot("Telegram/Gateway"), "--environment", PlatformEnvironments.Production]));
+
+        Assert.Contains("Telegram:Gateway:BotToken is required (environment variable Telegram__Gateway__BotToken)", e.Message, StringComparison.Ordinal);
+        Assert.Contains("ConnectionStrings:TelegramRabbitMq is required (environment variable ConnectionStrings__TelegramRabbitMq)", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

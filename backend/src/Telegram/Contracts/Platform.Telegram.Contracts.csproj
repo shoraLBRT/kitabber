@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- What the core and the Telegram gateway say to each other (ADR-0003, ADR-0236): no Telegram library, no module. -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Telegram.Contracts</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="MassTransit.Abstractions" />
+    </ItemGroup>
+
+</Project>

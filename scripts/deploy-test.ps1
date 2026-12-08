@@ -157,6 +157,11 @@ if (-not $Smoke) {
     elseif ($env:CI) { $problems.Add('CI must validate deploy/compose.stage.yaml: docker is not installed') }
     else { Write-Host '  (docker is not installed: docker compose config of deploy/compose.stage.yaml skipped)' }
 
+    # 2c. The Telegram gateway (ADR-0236) is off by default, and has no way to the stores of the core.
+    $gateway = Get-ComposeService 'telegram-gateway'
+    Assert ($gateway -match '(?m)^    profiles: \[telegram\]\s*$') 'deploy/compose.stage.yaml: telegram-gateway must run only with the profile telegram'
+    Assert ($gateway -notmatch '\*backend|POSTGRES|REDIS|MEDIA_STORAGE') 'deploy/compose.stage.yaml: telegram-gateway must not get access to the database, Redis or the storage'
+
     # 3. The deploy script migrates before it replaces the containers.
     $deploy = Read-Text 'scripts/deploy.ps1'
     $migrate = $deploy.IndexOf('run --rm --quiet-pull migrator migrate')
@@ -228,11 +233,14 @@ $httpPort = Get-FreePort
 do { $httpsPort = Get-FreePort } while ($httpsPort -eq $httpPort)
 $project = "kitabber-deploy-smoke-$PID"
 $grafanaPassword = New-Password
+$rabbitPassword = New-Password
 Set-Content -Encoding ascii -LiteralPath $envFile @(
     "STAGE_PROJECT=$project", "IMAGE_REGISTRY=$Registry", "IMAGE_TAG=$Tag",
     'SITE_ADDRESS=http://site.localhost', 'ADMIN_ADDRESS=http://admin.localhost',
     "HTTP_PORT=$httpPort", "HTTPS_PORT=$httpsPort",
-    "POSTGRES_PASSWORD=$(New-Password)", "REDIS_PASSWORD=$(New-Password)", "RABBITMQ_PASSWORD=$(New-Password)",
+    "POSTGRES_PASSWORD=$(New-Password)", "REDIS_PASSWORD=$(New-Password)", "RABBITMQ_PASSWORD=$rabbitPassword",
+    # The Telegram gateway with its fake (ADR-0236): the smoke test never calls Telegram.
+    'COMPOSE_PROFILES=telegram', 'TELEGRAM_PROVIDER=Fake', "TELEGRAM_BRIDGE_URL=amqp://platform:${rabbitPassword}@rabbitmq:5672/",
     # The workers start without reaching SMTP: a letter would only fail and wait in the queue.
     'SMTP_HOST=smtp.invalid', 'SMTP_PORT=587', 'SMTP_SECURITY=StartTls', 'SMTP_USERNAME=smoke', "SMTP_PASSWORD=$(New-Password)", 'MAIL_FROM=noreply@site.localhost',
     # The unsubscribe links of the mails (ADR-0214): a key made for this run.

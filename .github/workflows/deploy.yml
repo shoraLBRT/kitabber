@@ -80,6 +80,8 @@ jobs:
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
           ANALYTICS_PROVIDER: ${{ vars.ANALYTICS_PROVIDER }}
           CLICKHOUSE_PASSWORD: ${{ secrets.CLICKHOUSE_PASSWORD }}
+          TELEGRAM_BRIDGE_URL: ${{ secrets.TELEGRAM_BRIDGE_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           missing=""
           for name in DEPLOY_HOST DEPLOY_USER SITE_ADDRESS ADMIN_ADDRESS DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS \
@@ -92,6 +94,8 @@ jobs:
           done
           # Analytics is optional (ADR-0234); turned on, it needs a password.
           if [ -n "$ANALYTICS_PROVIDER" ] && [ -z "$CLICKHOUSE_PASSWORD" ]; then missing="$missing CLICKHOUSE_PASSWORD"; fi
+          # So is the bridge with Telegram (ADR-0236); a gateway on the stand needs the broker.
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -z "$TELEGRAM_BRIDGE_URL" ]; then missing="$missing TELEGRAM_BRIDGE_URL"; fi
           if [ -n "$missing" ]; then
             echo "::error::environment '$STAND' lacks:$missing (docs/DEPLOY.md)"
             exit 1
@@ -136,6 +140,9 @@ jobs:
           ANALYTICS_PROVIDER: ${{ vars.ANALYTICS_PROVIDER }}
           CLICKHOUSE_URL: ${{ vars.CLICKHOUSE_URL }}
           CLICKHOUSE_PASSWORD: ${{ secrets.CLICKHOUSE_PASSWORD }}
+          TELEGRAM_BRIDGE_URL: ${{ secrets.TELEGRAM_BRIDGE_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_GATEWAY_URL: ${{ secrets.TELEGRAM_GATEWAY_URL }}
         run: |
           umask 077
           {
@@ -147,11 +154,15 @@ jobs:
                         SMTP_HOST SMTP_PORT SMTP_SECURITY SMTP_USERNAME SMTP_PASSWORD MAIL_FROM MAIL_UNSUBSCRIBE_KEY MAIL_UNSUBSCRIBE_PREVIOUS_KEY \
                         IDENTITY_SIGNING_KEY IDENTITY_ENCRYPTION_KEY SESSION_PASSWORD \
                         MEDIA_STORAGE_URL MEDIA_STORAGE_REGION MEDIA_STORAGE_BUCKET MEDIA_STORAGE_ACCESS_KEY MEDIA_STORAGE_SECRET_KEY IMGPROXY_KEY IMGPROXY_SALT \
-                        GRAFANA_ADDRESS GRAFANA_ADMIN_PASSWORD ANALYTICS_PROVIDER CLICKHOUSE_URL CLICKHOUSE_PASSWORD; do
+                        GRAFANA_ADDRESS GRAFANA_ADMIN_PASSWORD ANALYTICS_PROVIDER CLICKHOUSE_URL CLICKHOUSE_PASSWORD                         TELEGRAM_BRIDGE_URL TELEGRAM_GATEWAY_URL TELEGRAM_BOT_TOKEN; do
               echo "$name=${!name}"
             done
+            profiles=""
             # Without an address of another ClickHouse the stand runs its own (docs/DEPLOY.md).
-            if [ "$ANALYTICS_PROVIDER" = ClickHouse ] && [ -z "$CLICKHOUSE_URL" ]; then echo "COMPOSE_PROFILES=analytics"; fi
+            if [ "$ANALYTICS_PROVIDER" = ClickHouse ] && [ -z "$CLICKHOUSE_URL" ]; then profiles="analytics"; fi
+            # With the token of the bridge's bot the stand runs the Telegram gateway; without it, it is on another server or off.
+            if [ -n "$TELEGRAM_BOT_TOKEN" ]; then profiles="${profiles:+$profiles,}telegram"; fi
+            echo "COMPOSE_PROFILES=$profiles"
           } > "$RUNNER_TEMP/stand.env"
       - name: Log in to GHCR
         env:
