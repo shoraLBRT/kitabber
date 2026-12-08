@@ -5,7 +5,8 @@
 - Требования: [spec.md](spec.md), [telegram-bridge.md](telegram-bridge.md),
   [unified-accounts.md](unified-accounts.md), [content-policy.md](content-policy.md).
 - Решения: [ADR-0001](adr/0001-stack.md) (стек, принято), [ADR-0002](adr/0002-identity.md) (аккаунты,
-  предложено), [ADR-0003](adr/0003-telegram-bridge.md) (Telegram, предложено).
+  предложено), [ADR-0003](adr/0003-telegram-bridge.md) (Telegram, предложено; сверено с
+  документацией в #218, живая проверка — #647).
   [ADR-0004](adr/0004-database-migrations.md) (миграции EF Core, схема и история миграций на модуль, принято в
   задаче E01-05).
   [ADR-0005](adr/0005-messaging-and-cache.md) (MassTransit 8 на RabbitMQ, outbox в схеме модуля, Redis, принято в
