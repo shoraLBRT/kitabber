@@ -19,16 +19,25 @@ export type DialogSummary = components['schemas']['DialogSummaryView']
 /** A page of the list. */
 export type DialogPage = components['schemas']['CursorPageOfDialogSummaryView']
 
+/** A search of the dialogs is at most this many characters, as the API checks (E13-07). */
+export const dialogSearchMaxLength = 50
+
+/** The query of a page of the list: the search by the other person (E13-07) and the cursor; empty values are left out. */
+export function dialogsQuery(cursor?: string | null, search = '') {
+  const q = search.trim()
+  return { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) }
+}
+
 export interface DialogsApi {
-  load(cursor?: string | null): Promise<DialogsOutcome>
+  load(cursor?: string | null, search?: string): Promise<DialogsOutcome>
   unread(): Promise<DialogsOutcome>
 }
 
 /** The API calls with the person's token: the site's server makes them (server/routes/bff). */
 export function ownDialogs(client: ApiClient) {
   return {
-    load: (cursor?: string | null) =>
-      outcome(() => client.GET('/api/v1/dialogs', { params: { query: cursor ? { cursor } : {} } })),
+    load: (cursor?: string | null, search?: string) =>
+      outcome(() => client.GET('/api/v1/dialogs', { params: { query: dialogsQuery(cursor, search) } })),
     unread: () => outcome(() => client.GET('/api/v1/dialogs/unread')),
     with: (accountId: string) =>
       outcome(() => client.GET('/api/v1/dialogs/with/{accountId}', { params: { path: { accountId } } })),
@@ -86,7 +95,7 @@ async function bff(
 /** The calls as the browser makes them: through the site's own server, which answers with the API's status. */
 export function dialogsApi(): DialogsApi {
   return {
-    load: (cursor) => bff('/bff/dialogs', cursor ? { cursor } : {}),
+    load: (cursor, search) => bff('/bff/dialogs', dialogsQuery(cursor, search)),
     unread: () => bff('/bff/dialogs/unread'),
   }
 }

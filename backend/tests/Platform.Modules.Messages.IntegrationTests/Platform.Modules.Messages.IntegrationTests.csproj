@@ -20,6 +20,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="../../src/Modules/Blogs/Platform.Modules.Blogs.csproj" />
         <ProjectReference Include="../../src/Modules/Messages/Platform.Modules.Messages.csproj" />
         <ProjectReference Include="../../src/Modules/Identity/Platform.Modules.Identity.csproj" />
         <ProjectReference Include="../Platform.Testing/Platform.Testing.csproj" />

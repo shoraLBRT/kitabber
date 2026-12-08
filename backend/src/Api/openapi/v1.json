@@ -15040,9 +15040,16 @@
         "tags": [
           "Messages"
         ],
-        "summary": "The dialogs of the signed-in account, latest activity first, with the last message and unread",
+        "summary": "The dialogs of the signed-in account, latest activity first, searched by the other person's name",
         "operationId": "ListDialogs",
         "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "cursor",
             "in": "query",
