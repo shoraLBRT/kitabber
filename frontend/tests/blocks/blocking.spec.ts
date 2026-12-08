@@ -44,6 +44,7 @@ const anna: Profile = {
   onboardingPending: false,
   notifyNewPosts: false,
   hidden: false,
+  noIndex: false,
 }
 
 let wrapper: VueWrapper | undefined

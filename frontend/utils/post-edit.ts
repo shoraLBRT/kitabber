@@ -19,6 +19,8 @@ export interface LocalPostEdit {
   body: PostDocument
   cover: string | null
   comments: CommentPolicy
+  /** Whether search engines are asked not to index it (ADR-0228); missing in a record written before the choice. */
+  noIndex?: boolean
   /** When the record was written, ms since the epoch: the newest one wins when several wait. */
   savedAt?: number
 }

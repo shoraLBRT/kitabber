@@ -41,7 +41,7 @@ internal sealed class BlogDirectory(
     public async Task<IReadOnlyDictionary<Guid, BlogAddress>> OpenAddressesAsync(
         IReadOnlyCollection<Guid> blogIds, CancellationToken cancellationToken) =>
         await db.Subsites.AsNoTracking()
-            .Where(s => blogIds.Contains(s.Id) && !s.HiddenByAdmin && s.FrozenAt == null && s.ErasedAt == null)
+            .Where(s => blogIds.Contains(s.Id) && !s.NoIndex && !s.HiddenByAdmin && s.FrozenAt == null && s.ErasedAt == null)
             .Select(s => new BlogAddress(s.Id, s.Type == SubsiteType.Personal ? "personal" : "topic", s.Nickname))
             .ToDictionaryAsync(a => a.Id, cancellationToken);
 

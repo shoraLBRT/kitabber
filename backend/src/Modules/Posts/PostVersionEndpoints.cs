@@ -169,7 +169,8 @@ public sealed class PostVersionEndpoints : IApiEndpoints
 
     // A rollback is an edit (ADR-0156): the version's document goes through the same save as the author's edit — the
     // block schemas, link cards, pictures and cover still the author's, the checks of publishing, the polls — and
-    // becomes a new version; nothing in the history is rewritten.
+    // becomes a new version; nothing in the history is rewritten. The choice for search engines is not a part of a version:
+    // an old text brought back does not open a closed page again (ADR-0228).
     private static async Task<IResult> RestoreAsync(
         Guid id,
         int number,

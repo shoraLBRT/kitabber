@@ -70,6 +70,7 @@ function post(extra: Partial<Post> = {}): Post {
     premoderated: false,
     editorial: false,
     homePinned: false,
+    noIndex: false,
     ...extra,
   }
 }

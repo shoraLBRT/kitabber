@@ -7,6 +7,8 @@
 import BlogSettingsForm from '~/components/settings/BlogSettingsForm.vue'
 import NicknameForm from '~/components/settings/NicknameForm.vue'
 import CommentDefaultForm from '~/components/settings/CommentDefaultForm.vue'
+import BlogIndexingForm from '~/components/settings/BlogIndexingForm.vue'
+import { blogIndexingApi } from '~/api/blog-indexing'
 import { commentDefaultApi } from '~/api/comment-default'
 import UiButton from '~/components/ui/UiButton.vue'
 import type { MediaUpload } from '~/api/media'
@@ -36,6 +38,7 @@ const { data, pending, refresh } = await useAsyncData(
 )
 
 const commentDefault = commentDefaultApi()
+const indexing = blogIndexingApi()
 
 const save = (input: ProfileInput) =>
   $fetch<ProfileSave>('/bff/own-profile', { method: 'PUT', body: input }).catch((): ProfileSave => ({
@@ -123,6 +126,10 @@ function onUnauthorized() {
 
     <div v-if="!pending && data" class="settings__card">
       <CommentDefaultForm :api="commentDefault" />
+    </div>
+
+    <div v-if="!pending && data" class="settings__card">
+      <BlogIndexingForm :api="indexing" />
     </div>
   </section>
 </template>

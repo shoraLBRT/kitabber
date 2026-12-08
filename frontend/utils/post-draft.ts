@@ -21,6 +21,8 @@ export interface LocalPostDraft {
   cover?: string | null
   /** Who may comment (E05-24, ADR-0150); missing in a record written before the choice. */
   comments?: CommentPolicy
+  /** Whether search engines are asked not to index it (ADR-0228); missing in a record written before the choice. */
+  noIndex?: boolean
   /** When the record was written, ms since the epoch: the newest one wins when several wait. */
   savedAt?: number
 }

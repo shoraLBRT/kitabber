@@ -140,6 +140,8 @@ const topicId = ref<string | null>(opened ? opened.blogId : (props.initial?.topi
 const cover = ref<string | null>(opened?.cover?.media ?? null)
 // A new post starts with the default of the author's blog (ADR-0166).
 const comments = ref<CommentPolicy>(opened?.comments ?? props.defaultComments ?? 'everyone')
+// Whether search engines are asked not to index the post (ADR-0228).
+const noIndex = ref(opened?.noIndex ?? false)
 // The post this one replies to (ADR-0163): kept by the draft or the post, or named by the address of a new reply.
 const replyTo = ref<ReplyTarget | null>(
   opened ? (opened.replyTo ?? null) : props.replyToId ? { id: props.replyToId, card: undefined } : null,
@@ -214,6 +216,7 @@ const content = (): DraftContent => ({
   body: document.value,
   cover: cover.value,
   comments: comments.value,
+  noIndex: noIndex.value,
 })
 // What the editor shows once it is ready is the start, not a change: the engine's own form of the document (an empty
 // paragraph, say) is not saved. A text that came back from the browser is sent to the server then.
@@ -227,7 +230,7 @@ watch(
   },
 )
 watch(
-  [title, topicId, document, cover, comments],
+  [title, topicId, document, cover, comments, noIndex],
   () => {
     if ((!autosave && !editing) || editor.value?.state !== 'ready') return
     const next = JSON.stringify(content())
@@ -253,6 +256,7 @@ function keepEdit() {
       body: copy(document.value),
       cover: cover.value,
       comments: comments.value,
+      noIndex: noIndex.value,
     },
     tab,
   )
@@ -270,6 +274,7 @@ async function submitEdit() {
       body: document.value,
       cover: cover.value,
       comments: comments.value,
+      noIndex: noIndex.value,
     })
     if (outcome.status === 'saved') {
       forgetPostEdit(storage, post.id, tab)
@@ -404,6 +409,7 @@ async function submit() {
       body: document.value,
       cover: cover.value,
       comments: comments.value,
+      noIndex: noIndex.value,
       ...(replyTo.value ? { replyToPostId: replyTo.value.id } : {}),
     })
     if (outcome.status === 'published') {
@@ -502,6 +508,7 @@ async function keepApart({ tab: from, draft }: (typeof recovered.apart)[number])
     body: draft.body,
     cover: draft.cover ?? null,
     comments: draft.comments,
+    noIndex: draft.noIndex,
   })
   if (outcome?.status === 'saved') forgetPostDraft(storage, draft.draftId, from)
 }
@@ -513,12 +520,14 @@ onMounted(() => {
     title.value = editRestored.title
     cover.value = editRestored.cover
     comments.value = editRestored.comments
+    noIndex.value = editRestored.noIndex ?? noIndex.value
   }
   if (restored) {
     title.value = restored.title
     topicId.value = restored.topicId
     if (restored.cover !== undefined) cover.value = restored.cover
     if (restored.comments) comments.value = restored.comments
+    if (restored.noIndex !== undefined) noIndex.value = restored.noIndex
   }
   for (const record of recovered.apart) void keepApart(record)
 })
@@ -643,6 +652,7 @@ defineExpose({ unsaved })
     <PostSettings
       v-model:cover="cover"
       v-model:comments="comments"
+      v-model:no-index="noIndex"
       :upload="uploadImage"
       :sources="coverSources"
     />

@@ -93,6 +93,7 @@ describe('PostView with a table of contents', () => {
     onboardingPending: false,
     notifyNewPosts: false,
     hidden: false,
+    noIndex: false,
     cover: null,
   }
   const post = (extra: Partial<Post> = {}): Post => ({
@@ -119,6 +120,7 @@ describe('PostView with a table of contents', () => {
     premoderated: false,
     editorial: false,
     homePinned: false,
+    noIndex: false,
     ...extra,
   })
   const found = (p: Post): PostLookup => ({

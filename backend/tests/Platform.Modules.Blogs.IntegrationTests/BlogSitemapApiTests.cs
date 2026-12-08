@@ -39,6 +39,8 @@ public sealed class BlogSitemapApiTests(ProfilesApi api) : IClassFixture<Profile
         var named = Personal(null);
         var hidden = Personal("hidden_one");
         hidden.SetPrivacy(hiddenProfile: true, showPostsToEveryone: true);
+        var closed = Personal("closed_one");
+        closed.SetNoIndex(true);
         var frozen = Personal("frozen_one");
         frozen.Freeze(now);
         var erased = Personal("erased_one");
@@ -47,7 +49,7 @@ public sealed class BlogSitemapApiTests(ProfilesApi api) : IClassFixture<Profile
         var hiddenTopic = Subsite.CreateTopic("Скрытая", "concealed", Guid.CreateVersion7(), now);
         hiddenTopic.SetHiddenByAdmin(true);
         await api.SaveAsync<BlogsDbContext>(
-            anna, named, hidden, frozen, erased, topic, hiddenTopic, Subsite.CreatePersonal(Guid.CreateVersion7(), now));
+            anna, named, hidden, closed, frozen, erased, topic, hiddenTopic, Subsite.CreatePersonal(Guid.CreateVersion7(), now));
 
         Assert.Equal(1, await PartsAsync());
         Assert.Equal(

@@ -3,7 +3,7 @@
 import { readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { canonicalPath, isClosedPage } from '../../utils/indexing'
+import { canonicalPath, isBlogClosed, isClosedPage, isPostClosed } from '../../utils/indexing'
 import { robotsDisallowed, sitemapPages } from '../../utils/sitemap'
 
 const pages = join(import.meta.dirname, '../../pages')
@@ -125,5 +125,16 @@ describe('pages closed to search engines', () => {
     expect(isClosedPage('/rating', { period: 'month' })).toBe(false)
     expect(isClosedPage('/rating/topics', { order: 'activity' })).toBe(false)
     expect(isClosedPage('/rating', { q: '' })).toBe(false)
+  })
+
+  // #586 (ADR-0228)
+  it('closes what its author closed: a post alone, or a blog with the posts in it', () => {
+    const openBlog = { hidden: false, noIndex: false }
+    expect(isBlogClosed(openBlog)).toBe(false)
+    expect(isBlogClosed({ hidden: false, noIndex: true })).toBe(true)
+    expect(isBlogClosed({ hidden: true, noIndex: false })).toBe(true)
+    expect(isPostClosed({ noIndex: false }, openBlog)).toBe(false)
+    expect(isPostClosed({ noIndex: true }, openBlog)).toBe(true)
+    expect(isPostClosed({ noIndex: false }, { noIndex: true })).toBe(true)
   })
 })

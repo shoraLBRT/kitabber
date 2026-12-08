@@ -2786,6 +2786,8 @@ async function writePost(request, response, url) {
     // The settings of publishing (E05-24, ADR-0150): the cover is the author's upload, missing keeps who may comment.
     cover: coverOf(uploads.some((file) => file.id === input.cover) ? input.cover : null),
     comments: input.comments ?? existing?.comments ?? commentDefaultOf(request),
+    // Closed to search engines by the author (ADR-0228): missing keeps the choice.
+    noIndex: input.noIndex ?? existing?.noIndex ?? false,
     updatedAt: now,
     // An edit after the first publication marks the post «изменено» (E07-09, ADR-0156).
     editedAt: existing?.publishedAt ? now : (existing?.editedAt ?? null),
@@ -4437,6 +4439,18 @@ async function commentDefaultRoute(request, response) {
   return send(response, 200, { comments: commentDefaultOf(request) })
 }
 
+// Whether search engines may index the own blog (ADR-0228): GET and PUT /api/v1/profiles/me/indexing, kept per client
+// address; the blog then says so to every reader of the same address.
+const closedBlogs = new Map() // client address -> boolean
+const blogClosed = (request) => closedBlogs.get(clientOf(request)) ?? false
+
+async function blogIndexingRoute(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  if (request.method === 'PUT')
+    closedBlogs.set(clientOf(request), JSON.parse((await readBody(request)) || '{}').noIndex === true)
+  return send(response, 200, { noIndex: blogClosed(request) })
+}
+
 // The privacy of the own blog (E04-10, ADR-0128): GET and PUT /api/v1/profiles/me/privacy, kept per client address like
 // the edits. A hidden own blog answers a guest of the same address with its name, nickname and avatar only.
 const privacy = new Map() // client address -> { hiddenProfile, showPostsToEveryone }
@@ -4891,6 +4905,7 @@ function profile(request, response, url) {
       ...rest,
       ...withheld,
       hidden,
+      noIndex: personal && blogOwner === owner && blogClosed(request),
       registeredAt: blogOwner === reader ? registeredAt : null,
       owner: ownersBlog ? { id: ownersBlog.id, name: ownersBlog.name, nickname: ownersBlog.nickname } : null,
       accountId: personal ? blogOwner : null,
@@ -5179,6 +5194,8 @@ createServer(async (request, response) => {
     return saveMessagePreferences(request, response)
   if (url.pathname === '/api/v1/profiles/me' && request.method === 'PUT')
     return editProfile(request, response)
+  if (url.pathname === '/api/v1/profiles/me/indexing' && ['GET', 'PUT'].includes(request.method))
+    return blogIndexingRoute(request, response)
   if (url.pathname === '/api/v1/profiles/me/privacy' && ['GET', 'PUT'].includes(request.method))
     return privacyRoute(request, response)
   if (url.pathname === '/api/v1/profiles/me/comments' && ['GET', 'PUT'].includes(request.method))

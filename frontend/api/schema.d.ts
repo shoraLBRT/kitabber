@@ -983,6 +983,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/me/indexing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the signed-in account's personal blog asks search engines not to index it */
+        get: operations["GetOwnBlogIndexing"];
+        /** Closes the signed-in account's personal blog and its posts to search engines or opens them (ADR-0228) */
+        put: operations["UpdateOwnBlogIndexing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles/{id}": {
         parameters: {
             query?: never;
@@ -4017,6 +4035,9 @@ export interface components {
             /** Format: date-time */
             editedAt: null | string;
         };
+        BlogIndexingSettings: {
+            noIndex: boolean;
+        };
         BlogSitemapView: {
             /** Format: int32 */
             parts: number;
@@ -4887,6 +4908,7 @@ export interface components {
             comments?: null | string;
             /** Format: uuid */
             replyToPostId?: null | string;
+            noIndex?: null | boolean;
         };
         PostMentionView: {
             /** Format: uuid */
@@ -5025,6 +5047,8 @@ export interface components {
             moderationWarning?: null | string;
             /** Format: uri */
             openGraphImage?: null | string;
+            /** @default false */
+            noIndex: boolean;
         };
         PreferencesView: {
             general: components["schemas"]["GeneralPreferencesView"];
@@ -5079,6 +5103,8 @@ export interface components {
             rules?: null | string;
             /** Format: uri */
             openGraphImage?: null | string;
+            /** @default false */
+            noIndex: boolean;
         };
         ProfileCover: {
             /** Format: uuid */
@@ -8158,6 +8184,68 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetOwnBlogIndexing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogIndexingSettings"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateOwnBlogIndexing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogIndexingSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogIndexingSettings"];
                 };
             };
             /** @description Unauthorized */

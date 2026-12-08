@@ -28,6 +28,8 @@ export interface PostEditInput {
   cover: string | null
   /** Who may comment (ADR-0150); missing keeps the post's choice. */
   comments?: CommentPolicy
+  /** Whether search engines are asked not to index it (ADR-0228); missing keeps the choice. */
+  noIndex?: boolean
 }
 
 export type PostEditOutcome =
@@ -81,6 +83,7 @@ export async function savePostEdit(client: ApiClient, input: PostEditInput): Pro
         body: input.body,
         cover: input.cover,
         comments: input.comments,
+        noIndex: input.noIndex,
         expectedRevision: input.revision,
       },
     })

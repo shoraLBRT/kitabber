@@ -148,6 +148,21 @@ public sealed class SubsiteRulesTests
     }
 
     [Fact]
+    public void OnlyAPersonalBlogIsClosedToSearchEnginesAndStaysSoWhenErased()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var blog = Subsite.CreatePersonal(Guid.CreateVersion7(), now);
+        var topic = Subsite.CreateTopic("Книги", "books", Guid.CreateVersion7(), now);
+
+        Assert.False(blog.NoIndex);
+        blog.SetNoIndex(true);
+        blog.Erase(now);
+
+        Assert.True(blog.NoIndex);
+        Assert.Throws<InvalidOperationException>(() => topic.SetNoIndex(true));
+    }
+
+    [Fact]
     public void AvatarIsSetAndRemovedButNeverAnEmptyId()
     {
         var blog = Subsite.CreatePersonal(Guid.CreateVersion7(_now), _now);

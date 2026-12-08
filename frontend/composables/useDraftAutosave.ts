@@ -12,7 +12,8 @@ import { forgetPostDraft, savePostDraft } from '../utils/post-draft'
 
 /**
  * What the editor writes: the title as typed, the topic (`null` for «Без темы»), the blocks and the settings of
- * publishing (E05-24, ADR-0150) — the cover's file and who may comment.
+ * publishing (E05-24, ADR-0150) — the cover's file, who may comment and whether search engines may index it
+ * (ADR-0228).
  */
 export interface DraftContent {
   title: string
@@ -20,6 +21,7 @@ export interface DraftContent {
   body: PostDocument
   cover?: string | null
   comments?: CommentPolicy
+  noIndex?: boolean
 }
 
 /**
@@ -96,6 +98,7 @@ export function useDraftAutosave(options: AutosaveOptions) {
     body: content.body,
     cover: content.cover ?? null,
     comments: content.comments,
+    noIndex: content.noIndex,
   })
 
   /** A text that lost to another version becomes a draft of its own; the other version stays as it is. */

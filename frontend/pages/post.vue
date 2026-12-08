@@ -12,6 +12,7 @@ import type { ManagementLookup } from '~/api/topic-management'
 import { useSubscriptionMarks } from '~/composables/useBlogSubscriptions'
 import { bookmarksKey } from '~/composables/useBookmarks'
 import { t } from '../i18n'
+import { isPostClosed } from '../utils/indexing'
 import { postMarkup, postMeta, postTitle } from '../utils/seo'
 
 definePageMeta({
@@ -191,7 +192,8 @@ function onUpdated(post: Post) {
 
 // What search engines and link previews read (E05-24, ADR-0150; E17-01, ADR-0207), rendered on the server where they
 // look: the title, the description, the Open Graph tags and the schema.org markup of a published post (utils/seo.ts). A
-// post that is a draft, gone, blocked or kept from guests has only the title of its state and asks not to be indexed.
+// post that is a draft, gone, blocked or kept from guests has only the title of its state and asks not to be indexed. One
+// its author or its blog closed to search engines (ADR-0228) asks so too, but a link to it keeps its card.
 const shared = computed(() =>
   state.value.status === 'found' && state.value.post.status === 'published' ? state.value : null,
 )
@@ -212,7 +214,10 @@ useHead(() => ({
 }))
 
 useSeoMeta({
-  robots: () => (shared.value || state.value.status === 'loading' ? undefined : 'noindex'),
+  robots: () =>
+    state.value.status === 'loading' || (shared.value && !isPostClosed(shared.value.post, shared.value.blog))
+      ? undefined
+      : 'noindex',
   description: () => meta.value?.description,
   ogType: () => meta.value?.ogType,
   ogTitle: () => meta.value?.ogTitle,

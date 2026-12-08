@@ -365,6 +365,10 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("nickname_changed_at");
 
+                    b.Property<bool>("NoIndex")
+                        .HasColumnType("boolean")
+                        .HasColumnName("no_index");
+
                     b.Property<DateTimeOffset?>("OnboardedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("onboarded_at");

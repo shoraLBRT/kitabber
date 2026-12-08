@@ -20,6 +20,7 @@ export default defineEventHandler(async (event) => {
     // The settings of publishing (E05-24, ADR-0150): the cover's file and who may comment; the API checks both.
     cover: text(body.cover),
     comments: commentPolicies.find((policy) => policy === body.comments),
+    noIndex: typeof body.noIndex === 'boolean' ? body.noIndex : undefined,
     // The post a new draft replies to (E07-10, ADR-0163); the API checks it and sets it once.
     replyToPostId: text(body.replyToPostId),
   })
