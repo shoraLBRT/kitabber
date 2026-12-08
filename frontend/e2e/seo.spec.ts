@@ -125,7 +125,7 @@ test.describe('мета-теги и микроразметка', () => {
       expect((await head(page, path)).meta.robots, path).toBe('noindex')
     const branch = `${postAddress}/comments/0195f3a0-0000-7000-8000-0000000000d1`
     expect((await head(page, branch)).meta.robots).toBe('noindex')
-    for (const path of ['/', '/new', '/rating', '/rating/topics', '/topics', '/rules'])
+    for (const path of ['/', '/popular', '/new', '/rating', '/rating/topics', '/topics', '/rules'])
       expect((await head(page, path)).robots, path).toBe(0)
 
     await signIn(page)

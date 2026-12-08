@@ -3096,9 +3096,8 @@ function myFeed(request, response, url) {
 // that much (none of the posts above reaches +5, every one reaches −10); another value is refused as the API does.
 const freshThresholds = ['-10', '5', '10']
 
-function filteredFreshFeed(request, response, url) {
-  const threshold = url.searchParams.get('minRating')
-  const arrived = arrivals.get(clientOf(request)) ?? []
+// What both main feeds, «Свежее» and «Популярное», do with the posts for this client.
+function mainFeed(request) {
   // The post the editorial staff pinned on the main feeds (E07-14, ADR-0194) leads the first page whatever the
   // threshold, marked `pinned`, and is not repeated below.
   const pinnedId = homePins.get(clientOf(request))
@@ -3109,22 +3108,29 @@ function filteredFreshFeed(request, response, url) {
   // «Скрывать просмотренные» (E08-10, ADR-0195): the client's opened posts, the pinned one included, leave the feed.
   const hidden = hiddenViewed(request)
   const shown = leading && hidden.has(pinned.id) ? null : leading
-  const notPinned = (post) => post.id !== pinned?.id && !hidden.has(post.id)
+  const kept = (post) => post.id !== pinned?.id && !hidden.has(post.id)
   const warned = (post) => {
     const moderationWarning = warningOf(request, post.id)
     return moderationWarning ? { ...post, moderationWarning } : post
   }
-  if (threshold === null) return freshFeed(response, url, notPinned, arrived, shown, warned)
+  return { leading: shown, kept, shownAs: warned }
+}
+
+function filteredFreshFeed(request, response, url) {
+  const threshold = url.searchParams.get('minRating')
+  const arrived = arrivals.get(clientOf(request)) ?? []
+  const { leading, kept, shownAs } = mainFeed(request)
+  if (threshold === null) return freshFeed(response, url, kept, arrived, leading, shownAs)
   if (!freshThresholds.includes(threshold))
     return send(response, 400, { status: 400, code: 'validation_failed', errors: { minRating: ['invalid'] } })
   const rating = (post) => othersLikes.get(`post:${post.id}`) ?? 0
   return freshFeed(
     response,
     url,
-    (post) => notPinned(post) && rating(post) >= Number(threshold),
+    (post) => kept(post) && rating(post) >= Number(threshold),
     arrived,
-    shown,
-    warned,
+    leading,
+    shownAs,
   )
 }
 
@@ -3228,6 +3234,11 @@ function freshFeed(response, url, only = () => true, arrived = [], leading = nul
   const sorted = [...posts, ...arrived]
     .filter(only)
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id))
+  return orderedFeed(response, url, sorted, leading, shownAs)
+}
+
+// One page of the posts already in the feed's order, with the pinned post before those of the first page.
+function orderedFeed(response, url, sorted, leading = null, shownAs = (post) => post) {
   const cursor = url.searchParams.get('cursor')
   const start = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : 0
   if (!Number.isInteger(start) || start < 0)
@@ -3261,13 +3272,15 @@ function topFeed(response, url) {
     .sort(
       (a, b) => likes(b) - likes(a) || b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id),
     )
-  const cursor = url.searchParams.get('cursor')
-  const start = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : 0
-  if (!Number.isInteger(start) || start < 0)
-    return send(response, 400, { status: 400, code: 'invalid_cursor' })
-  const end = start + feedPageSize
-  const nextCursor = end < sorted.length ? Buffer.from(String(end)).toString('base64url') : null
-  return send(response, 200, { items: sorted.slice(start, end).map(feedItem), nextCursor })
+  return orderedFeed(response, url, sorted)
+}
+
+// «Популярное» (E08-05a, ADR-0086): GET /api/v1/feeds/popular, the posts above in a fixed order of hotness that is not the
+// order of the fresh feed («Книги осени», «Привет, мир», the short post), two per page like it. The pinned post and
+// «Скрывать просмотренные» are those of the fresh feed.
+function popularFeed(request, response, url) {
+  const { leading, kept, shownAs } = mainFeed(request)
+  return orderedFeed(response, url, [posts[2], posts[0], posts[1]].filter(kept), leading, shownAs)
 }
 
 // A feed item carries the author's personal blog and the post's topic (E08-02, ADR-0052).
@@ -5139,6 +5152,8 @@ createServer(async (request, response) => {
     return editorialFeed(request, response, url)
   if (url.pathname === '/api/v1/feeds/fresh' && request.method === 'GET')
     return filteredFreshFeed(request, response, url)
+  if (url.pathname === '/api/v1/feeds/popular' && request.method === 'GET')
+    return popularFeed(request, response, url)
   if (url.pathname === '/api/v1/feeds/my' && request.method === 'GET') return myFeed(request, response, url)
   if (url.pathname === '/api/v1/feeds/viewed' && request.method === 'GET')
     return viewedFeed(request, response, url)

@@ -40,6 +40,14 @@ const closedAddresses = [
   /\/[0-9a-f]{8}-[^/]*\/comments\/[^/]+$/,
 ]
 
+/** Open pages that show what another address shows: search engines are told of that other one (E08-05a, ADR-0222). */
+const canonicalPaths: Record<string, string> = { '/popular': '/' }
+
+/** The path `rel=canonical` names for a page: its own, unless the same page has a main address. */
+export function canonicalPath(path: string): string {
+  return canonicalPaths[path.replace(/\/+$/, '').toLowerCase()] ?? path
+}
+
 /** Whether the page at the address asks search engines not to index it. */
 export function isClosedPage(path: string, query: Record<string, unknown> = {}): boolean {
   const address = (path.replace(/\/+$/, '') || '/').toLowerCase()

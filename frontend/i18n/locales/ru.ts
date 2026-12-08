@@ -114,7 +114,6 @@ export default {
     register: 'Регистрация',
     write: 'Новый пост',
     editPost: 'Правка поста',
-    popularPlaceholder: 'Здесь появятся посты. Лента ещё не подключена.',
   },
   auth: {
     signIn: 'Вход',
@@ -509,12 +508,14 @@ export default {
     myFindAuthors: 'Найти авторов в «Свежем»',
     // The top of a period in «Популярном» (E08-06, ADR-0104).
     topPeriods: 'Период',
+    topHot: 'Горячее',
     topDay: 'За день',
     topWeek: 'За неделю',
     topMonth: 'За месяц',
     topYear: 'За год',
     topAll: 'За всё время',
     topEmpty: 'За этот период постов пока нет. Загляните в другой период или в «Свежее».',
+    popularEmpty: 'Популярных постов пока нет. Загляните в «Свежее».',
     topFresh: 'Открыть «Свежее»',
     // The rating filter of «Свежее» (E08-07, ADR-0106).
     freshRating: 'Рейтинг',

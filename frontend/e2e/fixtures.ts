@@ -82,7 +82,7 @@ export async function waitForHydration(page: Page): Promise<void> {
   })
 }
 
-/** Makes the page tall enough to scroll (the feed is still a placeholder); waits for hydration first. */
+/** Makes the page tall enough to scroll (the fake feeds are short); waits for hydration first. */
 export async function makeScrollable(page: Page): Promise<void> {
   await waitForHydration(page)
   await page.evaluate(() => {

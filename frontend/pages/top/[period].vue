@@ -3,7 +3,7 @@
 // the posts published within the period by rating, highest first, page by page like the other feeds (useFeed,
 // ADR-0051). Each period has its own address and its own history entry; the switch above the feed leads between them.
 // The feed is public, so the first page is rendered on the server and the browser asks the API directly. An address
-// with another period is the usual 404 page. The «Популярное» feed by hotness at /popular is E08-05a (#406).
+// with another period is the usual 404 page. The feed by hotness is pages/popular.vue.
 import FeedView from '~/components/feed/FeedView.vue'
 import PullToRefresh from '~/components/feed/PullToRefresh.vue'
 import TopPeriodSwitch from '~/components/feed/TopPeriodSwitch.vue'

@@ -3,7 +3,7 @@
 import { readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isClosedPage } from '../../utils/indexing'
+import { canonicalPath, isClosedPage } from '../../utils/indexing'
 import { robotsDisallowed, sitemapPages } from '../../utils/sitemap'
 
 const pages = join(import.meta.dirname, '../../pages')
@@ -11,6 +11,7 @@ const post = '0195f3a0-0000-7000-8000-0000000000c1-privet'
 
 const open: Record<string, string[]> = {
   'index.vue': ['/'],
+  'popular.vue': ['/popular'],
   'new.vue': ['/new'],
   'top/[period].vue': ['/top/week'],
   'rating/index.vue': ['/rating'],
@@ -90,13 +91,25 @@ describe('pages closed to search engines', () => {
   })
 
   // E17-02 (#197, ADR-0208).
-  it('lists every open page of the site itself in the sitemap, and no closed one', () => {
+  it('lists every open page of the site itself in the sitemap by its main address, and no closed one', () => {
     const own = Object.entries(open)
       .filter(([file]) => !file.includes('[') && file !== 'post.vue')
       .flatMap(([, addresses]) => addresses)
+      .filter((address) => canonicalPath(address) === address)
     const listed = sitemapPages.filter((path) => !path.startsWith('/top/'))
     expect([...listed].sort()).toEqual(own.sort())
     expect(sitemapPages.filter((path) => isClosedPage(path))).toEqual([])
+  })
+
+  // E08-05a (#406, ADR-0222): the home page and /popular show the same feed.
+  it('names the home page as the main address of «Популярное», and any other page as its own', () => {
+    expect(['/popular', '/popular/', '/', '/new', '/top/week'].map(canonicalPath)).toEqual([
+      '/',
+      '/',
+      '/',
+      '/new',
+      '/top/week',
+    ])
   })
 
   it('lets crawlers fetch every page: a closed one is closed by its noindex, which they must see', () => {

@@ -8,6 +8,7 @@ import {
   loadBlogFeed,
   loadFreshFeed,
   loadMyFeed,
+  loadPopularFeed,
   loadTopFeed,
   isTopPeriod,
   topPeriodPath,
@@ -89,6 +90,29 @@ describe('loadBlogFeed', () => {
     const gone = clientAnswering(404, { code: 'posts.blog_not_found' }).client
     expect(await loadBlogFeed(gone, 'b1')).toEqual({ status: 'error' })
     expect(await loadBlogFeed(clientAnswering(500, {}).client, 'b1')).toEqual({ status: 'error' })
+  })
+})
+
+describe('loadPopularFeed', () => {
+  it('reads a page by hotness, passing the cursor back as it is (E08-05a)', async () => {
+    const page = { items: [post('p1')], nextCursor: null }
+    const { client, fetch } = clientAnswering(200, page)
+    expect(await loadPopularFeed(client)).toEqual({ status: 'found', page })
+    await loadPopularFeed(client, 'eyJhIjoxfQ')
+    const urls = fetch.mock.calls.map((call) => (call as unknown as [Request])[0].url)
+    expect(urls).toEqual([
+      'http://api.test/api/v1/feeds/popular',
+      'http://api.test/api/v1/feeds/popular?cursor=eyJhIjoxfQ',
+    ])
+  })
+
+  it('is a failure when the API refuses or does not answer', async () => {
+    expect(await loadPopularFeed(clientAnswering(500, {}).client)).toEqual({ status: 'error' })
+    const fetch = vi.fn(async () => {
+      throw new TypeError('offline')
+    })
+    const client = createApiClient({ baseUrl: 'http://api.test', fetch })
+    expect(await loadPopularFeed(client)).toEqual({ status: 'error' })
   })
 })
 
