@@ -22,6 +22,9 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
     /// <summary>The index that keeps one pending item of the review queue on a content (E15-08, ADR-0172).</summary>
     public const string PendingReviewIndex = "ux_review_items_content_pending";
 
+    /// <summary>The index that keeps one sanction of a kind on a comment while it holds (E15-04b, ADR-0225).</summary>
+    public const string HoldingCommentIndex = "ux_sanctions_comment_id_kind_holding";
+
     public const int KindMaxLength = 32;
 
     /// <summary>The one appeal of a sanction or a ban (E15-21, ADR-0192): a second one is refused.</summary>
@@ -73,7 +76,13 @@ public sealed class ModerationDbContext(DbContextOptions<ModerationDbContext> op
             // One sanction of a kind holds on a post: a second one, even from a parallel request, is refused.
             sanction.HasIndex(s => new { s.PostId, s.Kind }).IsUnique()
                 .HasDatabaseName(HoldingIndex)
-                .HasFilter("lifted_at IS NULL");
+                .HasFilter("lifted_at IS NULL AND comment_id IS NULL");
+            // The same on a comment (ADR-0225), and the sanctions on the comments of a post, read with its page.
+            sanction.HasIndex(s => new { s.CommentId, s.Kind }).IsUnique()
+                .HasDatabaseName(HoldingCommentIndex)
+                .HasFilter("lifted_at IS NULL AND comment_id IS NOT NULL");
+            sanction.HasIndex(s => new { s.PostId, s.AppliedAt })
+                .HasFilter("lifted_at IS NULL AND comment_id IS NOT NULL");
             // The posts every feed leaves out (ADR-0089), read on each feed request.
             sanction.HasIndex(s => new { s.Kind, s.PostId }).HasFilter("lifted_at IS NULL");
         });

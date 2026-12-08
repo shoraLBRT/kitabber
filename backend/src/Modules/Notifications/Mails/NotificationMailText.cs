@@ -78,7 +78,9 @@ public static class NotificationMailText
 
         if (n.PostId is { } post && row.PostShown)
         {
-            return n.CommentId is { } comment && n.Type != NotificationType.ModerationContentRejected
+            // A comment a moderator took off has no place to lead to.
+            return n.CommentId is { } comment
+                && n.Type is not (NotificationType.ModerationContentRejected or NotificationType.ModerationSanction)
                 ? $"/u/-/{post}#comment-{comment}"
                 : $"/u/-/{post}";
         }
@@ -121,6 +123,8 @@ public static class NotificationMailText
             SanctionKinds.Deletion => "удалила ваш пост",
             SanctionKinds.Purge => "окончательно удалила ваш пост",
             SanctionKinds.LegalBlock => "скрыла ваш пост по требованию закона",
+            SanctionKinds.CommentDeletion => "удалила ваш комментарий",
+            SanctionKinds.CommentThreadHiding => "скрыла ваш комментарий вместе с ответами",
             _ => "изменила статус вашего поста",
         },
         NotificationType.ModerationSanctionLifted => n.Sanction switch
@@ -130,6 +134,8 @@ public static class NotificationMailText
             SanctionKinds.Unpublishing => "вернула ваш пост в публикацию",
             SanctionKinds.Deletion => "восстановила ваш пост",
             SanctionKinds.LegalBlock => "вернула доступ к вашему посту",
+            SanctionKinds.CommentDeletion => "вернула ваш комментарий",
+            SanctionKinds.CommentThreadHiding => "вернула ваш комментарий вместе с ответами",
             _ => "изменила статус вашего поста",
         },
         NotificationType.AccountRestricted => n.Sanction == RestrictionKinds.Messages

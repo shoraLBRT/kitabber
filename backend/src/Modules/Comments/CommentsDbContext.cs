@@ -39,6 +39,23 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
     /// <summary>The pictures and videos attached to comments (E09-10, ADR-0139); they go with their comment.</summary>
     public DbSet<CommentAttachment> Attachments => Set<CommentAttachment>();
 
+    /// <summary>
+    /// Saves the change; <c>false</c> when a comment it touches was deleted or hidden since it was read (ADR-0225), and
+    /// then nothing is saved.
+    /// </summary>
+    public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -54,7 +71,13 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
             comment.Property(c => c.Id).ValueGeneratedNever();
             // A comment the antispam held is hidden from every read until a moderator decides (E15-08, ADR-0172); only
             // CommentModeration reads past the filter.
-            comment.HasQueryFilter(c => c.HeldAt == null);
+            // So is one a moderator hid with its thread (E15-04b, ADR-0225), until the sanction is lifted.
+            comment.HasQueryFilter(c => c.HeldAt == null && c.HiddenAt == null);
+            // A change by the author or the post's author that was read before a moderator's sanction is refused, not
+            // written over it (TrySaveAsync).
+            comment.Property(c => c.DeletedAt).IsConcurrencyToken();
+            comment.Property(c => c.HiddenAt).IsConcurrencyToken();
+            comment.Property(c => c.ModeratedText).HasMaxLength(CommentRules.MaxTextLength);
             // The byte collation: the order of the paths is the order of the tree, whatever the database's locale.
             comment.Property(c => c.Path).UseCollation("C");
             comment.Property(c => c.Kind).HasConversion<string>().HasMaxLength(16);

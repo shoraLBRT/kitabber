@@ -10,8 +10,8 @@ using Platform.Realtime;
 namespace Platform.Modules.Comments;
 
 /// <summary>
-/// The decisions of the review queue on comments (E15-08, ADR-0172), over the table <c>comments</c>: the only reads
-/// past the filter that hides a held comment. Approving a comment held when written announces it now, with the event
+/// The decisions of the review queue on comments (E15-08, ADR-0172), over the table <c>comments</c>: the reads
+/// past the filter that hides a held comment, and the sanctions on comments (E15-04b, ADR-0225). Approving a comment held when written announces it now, with the event
 /// and the real-time message it would have had then.
 /// </summary>
 internal sealed class CommentModeration(
@@ -41,7 +41,8 @@ internal sealed class CommentModeration(
             return false;
         }
 
-        var announce = comment.HeldWhenWritten;
+        // One hidden with its thread meanwhile (ADR-0225) is not shown yet, so no one is told of it.
+        var announce = comment.HeldWhenWritten && comment.HiddenAt is null;
         comment.Release();
         var post = announce ? await posts.FindPublishedAsync(comment.PostId, ct) : null;
         if (post is not null && comment.AuthorAccountId is { } author)
@@ -103,11 +104,7 @@ internal sealed class CommentModeration(
 
         // As the author's deletion (ADR-0059): its thread holds the stubs above it and the replies under it.
         var now = time.GetUtcNow();
-        var root = comment.Path.Split(CommentPath.Separator)[0];
-        var thread = await db.Comments
-            .Where(c => c.PostId == comment.PostId && c.Path.StartsWith(root))
-            .OrderBy(c => c.Path)
-            .ToListAsync(ct);
+        var thread = await CommentTree.ThreadAsync(db, comment, ct);
         db.Comments.RemoveRange(CommentTree.Delete(thread, comment.Id, now));
         // A stub keeps no attachments (ADR-0139); a removed comment takes its own with it (the foreign key cascades).
         if (comment.IsDeleted)
@@ -117,6 +114,150 @@ internal sealed class CommentModeration(
 
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, ModeratedComment>> ReadAsync(
+        IReadOnlyCollection<Guid> commentIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(commentIds);
+        if (commentIds.Count == 0)
+        {
+            return new Dictionary<Guid, ModeratedComment>();
+        }
+
+        var found = await db.Comments.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => commentIds.Contains(c.Id))
+            .ToListAsync(cancellationToken);
+        var mentions = await CommentMentions.ViewsAsync(
+            blogs, found.Select(c => c.ModeratedText ?? c.Text), cancellationToken);
+        return found.ToDictionary(c => c.Id, c => new ModeratedComment(
+            c.Id,
+            c.PostId,
+            c.AuthorAccountId,
+            CommentMentions.PlainText(c.ModeratedText ?? c.Text, mentions),
+            c.IsDeleted && c.ModeratedAt is null,
+            c.HeldAt is not null));
+    }
+
+    public Task<bool> TakeDownAsync(Guid commentId, CancellationToken cancellationToken) =>
+        ChangeAsync(
+            commentId,
+            (_, comment) =>
+            {
+                if (comment.IsDeleted || comment.HeldAt is not null)
+                {
+                    return false;
+                }
+
+                comment.TakeDown(time.GetUtcNow());
+                return true;
+            },
+            cancellationToken);
+
+    public Task<bool> GiveBackAsync(Guid commentId, CancellationToken cancellationToken) =>
+        ChangeAsync(
+            commentId,
+            (_, comment) =>
+            {
+                if (comment.ModeratedAt is null)
+                {
+                    return false;
+                }
+
+                comment.GiveBack();
+                return true;
+            },
+            cancellationToken);
+
+    public Task<bool> HideThreadAsync(Guid commentId, CancellationToken cancellationToken) =>
+        ChangeAsync(
+            commentId,
+            (thread, comment) =>
+            {
+                if (comment.IsDeleted || comment.HeldAt is not null || comment.ThreadHiddenAt is not null)
+                {
+                    return false;
+                }
+
+                Comment.HideThread(thread, comment, time.GetUtcNow());
+                return true;
+            },
+            cancellationToken);
+
+    public Task<bool> ShowThreadAsync(Guid commentId, CancellationToken cancellationToken) =>
+        ChangeAsync(
+            commentId,
+            (thread, comment) =>
+            {
+                if (comment.ThreadHiddenAt is null)
+                {
+                    return false;
+                }
+
+                // Its author may have deleted the account meanwhile and the replies' authors theirs: then there is nothing
+                // to show, though the thread is no longer hidden.
+                return Comment.ShowThread(thread, comment).Any(c => !c.IsDeleted);
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Keeps the comment <paramref name="commentId"/> as it is until the transaction ends, for a reply to it; <c>false</c>
+    /// when it is gone, deleted or hidden.
+    /// </summary>
+    internal static async Task<bool> HoldInPlaceAsync(CommentsDbContext db, Guid commentId, CancellationToken ct) =>
+        (await db.Database.SqlQuery<Guid>(
+            $"""
+            SELECT id AS "Value" FROM comments.comments
+            WHERE id = {commentId} AND deleted_at IS NULL AND hidden_at IS NULL AND held_at IS NULL
+            FOR KEY SHARE
+            """).ToListAsync(ct)).Count == 1;
+
+    // A change of a sanction, on the whole thread locked first: the author's edit, a deletion or a reply under way ends
+    // before the thread is read, and what comes after finds the comment changed.
+    private async Task<bool> ChangeAsync(
+        Guid commentId, Func<IReadOnlyList<Comment>, Comment, bool> change, CancellationToken ct)
+    {
+        var at = await db.Comments.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.Id == commentId)
+            .Select(c => new { c.PostId, c.Path })
+            .SingleOrDefaultAsync(ct);
+        if (at is null)
+        {
+            return false;
+        }
+
+        var root = at.Path.Split(CommentPath.Separator)[0];
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            SELECT id FROM comments.comments
+            WHERE post_id = {at.PostId} AND starts_with(path, {root})
+            ORDER BY path
+            FOR UPDATE
+            """,
+            ct);
+        var thread = await db.Comments.IgnoreQueryFilters()
+            .Where(c => c.PostId == at.PostId && c.Path.StartsWith(root))
+            .OrderBy(c => c.Path)
+            .ToListAsync(ct);
+        var comment = thread.SingleOrDefault(c => c.Id == commentId);
+        var shown = thread.Where(c => c.PinnedAt is not null && c.HiddenAt is null).ToList();
+        if (comment is null)
+        {
+            return false;
+        }
+
+        var changed = change(thread, comment);
+        // One pinned comment per post (ADR-0167): a pin that comes back gives way to the one put meanwhile.
+        if (thread.FirstOrDefault(c => c.PinnedAt is not null && c.HiddenAt is null && !shown.Contains(c)) is { } pinned
+            && await db.Comments.AnyAsync(c => c.PostId == at.PostId && c.Id != pinned.Id && c.PinnedAt != null, ct))
+        {
+            pinned.Unpin();
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return changed;
     }
 
     private Task<Comment?> HeldAsync(Guid commentId, CancellationToken ct) =>

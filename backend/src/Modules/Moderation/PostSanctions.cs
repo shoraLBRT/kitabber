@@ -36,7 +36,7 @@ public sealed class PostSanctions(
     /// <summary>The sanctions that hold on <paramref name="postId"/>, oldest first.</summary>
     public async Task<IReadOnlyList<Sanction>> HoldingAsync(Guid postId, CancellationToken ct) =>
         await db.Sanctions.AsNoTracking()
-            .Where(s => s.PostId == postId && s.LiftedAt == null)
+            .Where(s => s.PostId == postId && s.CommentId == null && s.LiftedAt == null)
             .OrderBy(s => s.AppliedAt)
             .ToListAsync(ct);
 

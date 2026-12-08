@@ -1,7 +1,7 @@
 namespace Platform.Modules.Moderation.Contracts;
 
 /// <summary>
-/// The sanctions a moderator puts on a post (FR-MOD, E15-04, ADR-0169). Every one but <see cref="Purge"/> is lifted
+/// The sanctions a moderator puts on a post (FR-MOD, E15-04, ADR-0169) or a comment (E15-04b, ADR-0225). Every one but <see cref="Purge"/> is lifted
 /// again («Отменить»); the names are those of the API and the journal and are never renamed.
 /// </summary>
 public static class SanctionKinds
@@ -28,7 +28,19 @@ public static class SanctionKinds
     /// </summary>
     public const string LegalBlock = "legal_block";
 
-    /// <summary>The sanctions that are lifted again, in the order of the admin panel.</summary>
+    /// <summary>
+    /// A comment is deleted (E15-04b, ADR-0225): with replies it stays as their stub, without them nothing is seen; its
+    /// text and attachments are kept until it is lifted.
+    /// </summary>
+    public const string CommentDeletion = "comment_deletion";
+
+    /// <summary>A comment is hidden with every reply under it (E15-04b, ADR-0225); lifting it shows the thread again.</summary>
+    public const string CommentThreadHiding = "comment_thread_hiding";
+
+    /// <summary>The sanctions of a comment, each lifted again (ADR-0225).</summary>
+    public static IReadOnlyList<string> OfComments { get; } = [CommentDeletion, CommentThreadHiding];
+
+    /// <summary>The sanctions of a post that are lifted again, in the order of the admin panel.</summary>
     public static IReadOnlyList<string> Reversible { get; } = [FeedExclusion, TopicRemoval, Unpublishing, Deletion];
 }
 
@@ -70,18 +82,19 @@ public static class SanctionReasons
 }
 
 /// <summary>
-/// A moderator put a sanction on a post (E15-04, ADR-0169): an internal event, published through the outbox of the
+/// A moderator put a sanction on a post (E15-04, ADR-0169) or on a comment (E15-04b, ADR-0225): an internal event, published through the outbox of the
 /// Moderation module with the sanction and its journal line. It carries what the author is told, so the Notifications
 /// module notifies them without asking anyone; the moderator is not in it — the author hears from «Модерация».
 /// </summary>
 /// <param name="SanctionId">The sanction; for a purge, a new id of the action.</param>
-/// <param name="PostId">The post.</param>
-/// <param name="AuthorAccountId">The post's author, who is notified.</param>
+/// <param name="PostId">The post; for a comment, the one it is under.</param>
+/// <param name="AuthorAccountId">The author of the post or the comment, who is notified.</param>
 /// <param name="Kind">One of <see cref="SanctionKinds"/>.</param>
 /// <param name="Reason">The name of the reason (<see cref="SanctionReason.Title"/>).</param>
 /// <param name="Note">The moderator's words to the author; <c>null</c> without any.</param>
 /// <param name="OccurredAt">When the sanction was put.</param>
 /// <param name="Rule">The point of the rules (<see cref="SanctionReason.Rule"/>); <c>null</c> for «Другое».</param>
+/// <param name="CommentId">The comment; <c>null</c> for a sanction of a post.</param>
 public sealed record PostSanctioned(
     Guid SanctionId,
     Guid PostId,
@@ -90,20 +103,23 @@ public sealed record PostSanctioned(
     string Reason,
     string? Note,
     DateTimeOffset OccurredAt,
-    string? Rule = null);
+    string? Rule = null,
+    Guid? CommentId = null);
 
-/// <summary>A moderator lifted a sanction of a post (E15-04, ADR-0169); the author is told.</summary>
+/// <summary>A moderator lifted a sanction of a post (E15-04, ADR-0169) or a comment (ADR-0225); the author is told.</summary>
 /// <param name="SanctionId">The sanction lifted.</param>
-/// <param name="PostId">The post.</param>
-/// <param name="AuthorAccountId">The post's author, who is notified.</param>
-/// <param name="Kind">One of <see cref="SanctionKinds.Reversible"/>.</param>
+/// <param name="PostId">The post; for a comment, the one it is under.</param>
+/// <param name="AuthorAccountId">The author of the post or the comment, who is notified.</param>
+/// <param name="Kind">One of <see cref="SanctionKinds.Reversible"/> or <see cref="SanctionKinds.OfComments"/>.</param>
 /// <param name="OccurredAt">When it was lifted.</param>
+/// <param name="CommentId">The comment; <c>null</c> for a sanction of a post.</param>
 public sealed record PostSanctionLifted(
     Guid SanctionId,
     Guid PostId,
     Guid AuthorAccountId,
     string Kind,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt,
+    Guid? CommentId = null);
 
 /// <summary>
 /// A moderator took a comment or an image off in the review queue (E15-16, ADR-0190): rejected it, or hid a held

@@ -1,7 +1,8 @@
 namespace Platform.Modules.Moderation;
 
 /// <summary>
-/// A sanction a moderator put on a post (E15-04, ADR-0169), one of <see cref="Contracts.SanctionKinds.Reversible"/>.
+/// A sanction a moderator put on a post (E15-04, ADR-0169), one of <see cref="Contracts.SanctionKinds.Reversible"/>, or on
+/// a comment (E15-04b, ADR-0225), one of <see cref="Contracts.SanctionKinds.OfComments"/>.
 /// It holds while <see cref="LiftedAt"/> is <c>null</c>; a post has at most one sanction of a kind that holds (a
 /// unique index), and lifting keeps the row with who lifted it and when.
 /// </summary>
@@ -13,10 +14,19 @@ public sealed class Sanction
 
     public Guid Id { get; private set; }
 
-    /// <summary>The post the sanction is on.</summary>
+    /// <summary>The post the sanction is on, or the post of the comment it is on.</summary>
     public Guid PostId { get; private set; }
 
-    /// <summary>The post's author, who is told.</summary>
+    /// <summary>The comment the sanction is on (E15-04b, ADR-0225); <c>null</c> for a sanction of a post.</summary>
+    public Guid? CommentId { get; private set; }
+
+    /// <summary>
+    /// Whether the staff of the post's topic put it on a comment by their right (ADR-0186, ADR-0225): they lift only such
+    /// ones; <c>false</c> for one a moderator of the platform put and for a sanction of a post.
+    /// </summary>
+    public bool ByTopicStaff { get; private set; }
+
+    /// <summary>The author of the post or the comment, who is told; empty for a guest comment.</summary>
     public Guid AuthorAccountId { get; private set; }
 
     /// <summary>One of <see cref="Contracts.SanctionKinds.Reversible"/>.</summary>
@@ -28,7 +38,10 @@ public sealed class Sanction
     /// <summary>The moderator's words to the author; <c>null</c> without any.</summary>
     public string? Note { get; private set; }
 
-    /// <summary>The topic the post was removed from, for <see cref="Contracts.SanctionKinds.TopicRemoval"/>.</summary>
+    /// <summary>
+    /// The topic the post was removed from, for <see cref="Contracts.SanctionKinds.TopicRemoval"/>; for a sanction of a
+    /// comment, the topic its post was in.
+    /// </summary>
     public Guid? FromBlogId { get; private set; }
 
     /// <summary>
@@ -74,6 +87,25 @@ public sealed class Sanction
             AppliedBy = by,
             AppliedAt = at,
         };
+
+    /// <summary>A sanction of a comment (E15-04b, ADR-0225).</summary>
+    public static Sanction PutOnComment(
+        Guid commentId,
+        Guid postId,
+        Guid author,
+        string kind,
+        string reason,
+        string? note,
+        Guid? topicId,
+        bool byTopicStaff,
+        Guid by,
+        DateTimeOffset at)
+    {
+        var sanction = Put(postId, author, kind, reason, note, topicId, by, at);
+        sanction.CommentId = commentId;
+        sanction.ByTopicStaff = byTopicStaff;
+        return sanction;
+    }
 
     public void Lift(Guid by, DateTimeOffset at)
     {
@@ -138,6 +170,9 @@ public sealed class JournalEntry
     /// <summary>The post; <c>null</c> for a ban of an account.</summary>
     public Guid? PostId { get; private set; }
 
+    /// <summary>The comment of a sanction of a comment and of its appeal (ADR-0225); <c>null</c> for everything else.</summary>
+    public Guid? CommentId { get; private set; }
+
     /// <summary>The post's author, or the banned account.</summary>
     public Guid AuthorAccountId { get; private set; }
 
@@ -174,6 +209,7 @@ public sealed class JournalEntry
             Action = action,
             Kind = sanction.Kind,
             PostId = sanction.PostId,
+            CommentId = sanction.CommentId,
             AuthorAccountId = sanction.AuthorAccountId,
             Reason = action == JournalAction.Applied ? sanction.Reason : null,
             Note = action == JournalAction.Applied ? sanction.Note : null,
@@ -402,6 +438,7 @@ public sealed class JournalEntry
             Action = appeal.Outcome == Contracts.AppealOutcomes.Overturned ? JournalAction.Approved : JournalAction.Rejected,
             Kind = Appeals.JournalKind,
             PostId = appeal.PostId,
+            CommentId = appeal.CommentId,
             AuthorAccountId = appeal.AuthorAccountId,
             Reason = appeal.Reason,
             Note = appeal.Answer,

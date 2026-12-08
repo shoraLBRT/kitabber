@@ -76,6 +76,7 @@ public sealed record SanctionView(
 /// <param name="TopicId">The topic of an administrator's action on a topic (ADR-0176); <c>null</c> for everything else.</param>
 /// <param name="Authority">Who asked for a legal block put (ADR-0191); <c>null</c> for everything else.</param>
 /// <param name="Document">The document of the request of a legal block put; <c>null</c> for everything else.</param>
+/// <param name="CommentId">The comment of a sanction of a comment and of its appeal (ADR-0225); <c>null</c> for the rest.</param>
 public sealed record JournalEntryView(
     long Id,
     DateTimeOffset At,
@@ -90,7 +91,8 @@ public sealed record JournalEntryView(
     DateTimeOffset? Until = null,
     Guid? TopicId = null,
     string? Authority = null,
-    string? Document = null);
+    string? Document = null,
+    Guid? CommentId = null);
 
 /// <summary>What a moderator gives with a ban: the reason, words to the account and the term.</summary>
 /// <param name="Reason">A code of <c>GET /api/v1/moderation/reasons</c>.</param>
@@ -519,7 +521,7 @@ public sealed class ModerationEndpoints : IApiEndpoints
             : Answer(outcome);
     }
 
-    private static string? NoteOf(SanctionRequest? request) =>
+    internal static string? NoteOf(SanctionRequest? request) =>
         string.IsNullOrWhiteSpace(request?.Note) ? null : request.Note.Trim();
 
     private static async Task<IResult> HoldingAsync(Guid postId, PostSanctions sanctions, CancellationToken ct) =>
@@ -660,7 +662,8 @@ public sealed class ModerationEndpoints : IApiEndpoints
         e.Until,
         e.TopicId,
         e.Authority,
-        e.Document);
+        e.Document,
+        e.CommentId);
 
     private static SanctionView View(Sanction s) =>
         new(s.Id, s.PostId, s.Kind, s.Reason, s.Note, s.AppliedBy, s.AppliedAt, s.FromBlogId, s.Authority, s.Document);
@@ -678,6 +681,6 @@ public sealed class ModerationEndpoints : IApiEndpoints
     };
 
     // The policy let only a signed-in account with the right through.
-    private static Guid AccountOf(ClaimsPrincipal user) =>
+    internal static Guid AccountOf(ClaimsPrincipal user) =>
         Guid.Parse((user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier))!.Value);
 }

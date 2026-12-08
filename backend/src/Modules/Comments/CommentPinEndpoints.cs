@@ -85,7 +85,10 @@ public sealed class CommentPinEndpoints : IApiEndpoints
                 .ToListAsync(ct);
             previous.ForEach(c => c.Unpin());
             comment.Pin(time.GetUtcNow());
-            await db.SaveChangesAsync(ct);
+            if (!await db.TrySaveAsync(ct))
+            {
+                return ApiProblems.NotFound(CommentEndpoints.CommentNotFoundCode);
+            }
         }
 
         return TypedResults.NoContent();
@@ -117,7 +120,10 @@ public sealed class CommentPinEndpoints : IApiEndpoints
         if (comment.PinnedAt is not null)
         {
             comment.Unpin();
-            await db.SaveChangesAsync(ct);
+            if (!await db.TrySaveAsync(ct))
+            {
+                return ApiProblems.NotFound(CommentEndpoints.CommentNotFoundCode);
+            }
         }
 
         return TypedResults.NoContent();

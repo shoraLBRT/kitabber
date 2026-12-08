@@ -35,6 +35,8 @@ public sealed record AppealDecisionRequest(string? Outcome, string? Answer);
 /// <param name="DecidedAt">When it was decided; <c>null</c> while it waits.</param>
 /// <param name="Note">The words of the moderator who put the sanction or the ban, for the one who decides.</param>
 /// <param name="Until">The term of a ban; <c>null</c> for good and for a sanction.</param>
+/// <param name="CommentId">The comment of a sanction of a comment (ADR-0225); <c>null</c> for the rest.</param>
+/// <param name="CommentText">That comment's text, for the one who decides.</param>
 public sealed record AppealView(
     Guid Id,
     string Subject,
@@ -49,7 +51,9 @@ public sealed record AppealView(
     string? Answer,
     DateTimeOffset? DecidedAt,
     string? Note = null,
-    DateTimeOffset? Until = null);
+    DateTimeOffset? Until = null,
+    Guid? CommentId = null,
+    string? CommentText = null);
 
 /// <summary>A sanction or a ban of the author that holds, with its appeal if one was filed.</summary>
 /// <param name="Subject"><c>sanction</c> or <c>ban</c>.</param>
@@ -63,6 +67,8 @@ public sealed record AppealView(
 /// <param name="Appeal">The appeal; <c>null</c> while none is filed, and then one may be.</param>
 /// <param name="ReasonTitle">The name of the reason, as the notification gave it.</param>
 /// <param name="Rule">The point of the rules of the reason; <c>null</c> for «Другое».</param>
+/// <param name="CommentId">The comment of a sanction of a comment (ADR-0225); <c>null</c> for the rest.</param>
+/// <param name="CommentText">That comment's text: its author sees which one it was.</param>
 public sealed record AppealableView(
     string Subject,
     Guid SubjectId,
@@ -74,7 +80,9 @@ public sealed record AppealableView(
     DateTimeOffset AppliedAt,
     AppealView? Appeal,
     string ReasonTitle,
-    string? Rule);
+    string? Rule,
+    Guid? CommentId = null,
+    string? CommentText = null);
 
 /// <summary>
 /// The appeals of moderators' decisions (E15-21, ADR-0192). The author reads the sanctions and bans that hold on them
@@ -184,7 +192,9 @@ public sealed class AppealEndpoints : IApiEndpoints
                 a.Subject, a.SubjectId, a.Kind, a.PostId, a.Reason, a.Note, a.Until, a.AppliedAt,
                 a.Appeal is { } appeal ? View(appeal) : null,
                 SanctionReasons.Find(a.Reason)?.Title ?? a.Reason,
-                SanctionReasons.Find(a.Reason)?.Rule))
+                SanctionReasons.Find(a.Reason)?.Rule,
+                a.CommentId,
+                a.CommentText))
             .ToList());
 
     private static async Task<IResult> FileAsync(
@@ -207,10 +217,10 @@ public sealed class AppealEndpoints : IApiEndpoints
     {
         var pending = await appeals.PendingAsync(AccountOf(user), Math.Clamp(limit ?? MaxQueue, 1, MaxQueue), ct);
         var subjects = await appeals.SubjectsAsync([.. pending.Select(a => a.SubjectId)], ct);
+        var texts = await appeals.CommentTextsAsync(pending.Select(a => a.CommentId), ct);
         return TypedResults.Ok(pending
-            .Select(a => subjects.TryGetValue(a.SubjectId, out var s)
-                ? View(a) with { Note = s.Note, Until = s.Until }
-                : View(a))
+            .Select(a => View(a) with { CommentText = texts.GetValueOrDefault(a.CommentId ?? Guid.Empty) })
+            .Select(a => subjects.TryGetValue(a.SubjectId, out var s) ? a with { Note = s.Note, Until = s.Until } : a)
             .ToList());
     }
 
@@ -229,7 +239,7 @@ public sealed class AppealEndpoints : IApiEndpoints
 
     private static AppealView View(Appeal a) => new(
         a.Id, a.Subject, a.SubjectId, a.Kind, a.PostId, a.Reason, a.AuthorAccountId, a.Text, a.FiledAt, a.Outcome,
-        a.Answer, a.DecidedAt);
+        a.Answer, a.DecidedAt, CommentId: a.CommentId);
 
     private static IResult Answer(AppealOutcome outcome) => outcome switch
     {

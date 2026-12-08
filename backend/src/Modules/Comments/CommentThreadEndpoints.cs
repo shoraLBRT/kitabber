@@ -48,7 +48,7 @@ public sealed class CommentThreadEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var comment = await db.Comments.SingleOrDefaultAsync(c => c.Id == id, ct);
+        var comment = await CommentTree.InPlace(db).SingleOrDefaultAsync(c => c.Id == id, ct);
         if (comment is null || await posts.FindPublishedAsync(comment.PostId, ct) is not { } post)
         {
             return ApiProblems.NotFound(CommentEndpoints.CommentNotFoundCode);
@@ -62,13 +62,10 @@ public sealed class CommentThreadEndpoints : IApiEndpoints
 
         // Its thread holds every comment the deletion may touch: the stubs above it and the replies under it. A held
         // reply stays out of reads and of this one; a moderator's approval finds its place gone (CommentModeration).
-        var root = comment.Path.Split(CommentPath.Separator)[0];
-        var thread = await db.Comments
-            .Where(c => c.PostId == comment.PostId && c.Path.StartsWith(root))
-            .OrderBy(c => c.Path)
-            .ToListAsync(ct);
+        var thread = await CommentTree.ThreadAsync(db, comment, ct);
         var removed = CommentTree.DeleteThread(thread, comment.Id);
-        var deleted = removed.Where(c => !c.IsDeleted).ToList();
+        // Those a moderator deleted or hid go with their place, but their authors have been told already (ADR-0225).
+        var deleted = removed.Where(c => !c.IsDeleted && c.HiddenAt is null).ToList();
         db.Comments.RemoveRange(removed);
         await outbox.Publish(
             new CommentThreadDeleted(
@@ -83,7 +80,8 @@ public sealed class CommentThreadEndpoints : IApiEndpoints
                 deleted.Count,
                 time.GetUtcNow()),
             ct);
-        await db.SaveChangesAsync(ct);
-        return TypedResults.NoContent();
+        return await db.TrySaveAsync(ct)
+            ? TypedResults.NoContent()
+            : ApiProblems.NotFound(CommentEndpoints.CommentNotFoundCode);
     }
 }

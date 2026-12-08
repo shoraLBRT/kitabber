@@ -6,7 +6,10 @@ namespace Platform.Modules.Moderation.Contracts;
 /// </summary>
 public static class AppealSubjects
 {
-    /// <summary>A sanction of a post, one of <see cref="SanctionKinds.Reversible"/>.</summary>
+    /// <summary>
+    /// A sanction of a post, one of <see cref="SanctionKinds.Reversible"/>, or of a comment
+    /// (<see cref="SanctionKinds.OfComments"/>, ADR-0225).
+    /// </summary>
     public const string Sanction = "sanction";
 
     /// <summary>A ban of an account, one of <see cref="RestrictionKinds"/>.</summary>
@@ -40,6 +43,7 @@ public static class AppealOutcomes
 /// <param name="Overturned">Whether the decision was overturned.</param>
 /// <param name="Answer">The moderator's words to the author; <c>null</c> without any.</param>
 /// <param name="OccurredAt">When the appeal was decided.</param>
+/// <param name="CommentId">The comment of a sanction of a comment (ADR-0225); <c>null</c> for the rest.</param>
 public sealed record AppealDecided(
     Guid AppealId,
     Guid AuthorAccountId,
@@ -48,4 +52,5 @@ public sealed record AppealDecided(
     Guid? PostId,
     bool Overturned,
     string? Answer,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt,
+    Guid? CommentId = null);

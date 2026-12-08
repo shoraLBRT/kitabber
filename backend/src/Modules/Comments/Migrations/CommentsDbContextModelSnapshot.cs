@@ -256,6 +256,7 @@ namespace Platform.Modules.Comments.Migrations
                         .HasColumnName("created_at");
 
                     b.Property<DateTimeOffset?>("DeletedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
@@ -281,11 +282,29 @@ namespace Platform.Modules.Comments.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("held_at");
 
+                    b.Property<DateTimeOffset?>("HiddenAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("hidden_at");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("ModeratedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("moderated_at");
+
+                    b.Property<DateTimeOffset?>("ModeratedPinnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("moderated_pinned_at");
+
+                    b.Property<string>("ModeratedText")
+                        .HasMaxLength(5000)
+                        .HasColumnType("character varying(5000)")
+                        .HasColumnName("moderated_text");
 
                     b.Property<Guid?>("ParentId")
                         .HasColumnType("uuid")
@@ -320,6 +339,10 @@ namespace Platform.Modules.Comments.Migrations
                         .HasMaxLength(5000)
                         .HasColumnType("character varying(5000)")
                         .HasColumnName("text");
+
+                    b.Property<DateTimeOffset?>("ThreadHiddenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("thread_hidden_at");
 
                     b.HasKey("Id")
                         .HasName("pk_comments");
