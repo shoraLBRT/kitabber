@@ -27,8 +27,20 @@ namespace Platform.Modules.Posts;
 /// <param name="Title">The title then; <c>null</c> for a post without one.</param>
 /// <param name="Words">How many words the text had.</param>
 /// <param name="Current">Whether it is what the post holds now.</param>
+/// <param name="ByCoAuthor">Whether the post's co-author made it (E07-13, ADR-0232), not the author.</param>
+/// <param name="CoAuthor">
+/// The personal blog of the co-author who made it; <c>null</c> for the author's version and when that blog is gone.
+/// </param>
 public sealed record PostVersionSummary(
-    int Number, string Kind, int? RestoredFrom, DateTimeOffset CreatedAt, string? Title, int Words, bool Current);
+    int Number,
+    string Kind,
+    int? RestoredFrom,
+    DateTimeOffset CreatedAt,
+    string? Title,
+    int Words,
+    bool Current,
+    bool ByCoAuthor = false,
+    FeedBlogView? CoAuthor = null);
 
 /// <summary>The history of a post, the newest version first (E07-09, ADR-0156).</summary>
 /// <param name="Items">The versions the post keeps.</param>
@@ -107,7 +119,8 @@ public sealed class PostVersionEndpoints : IApiEndpoints
             .WithSummary("Brings a version of the author's published post back as a new version, with every check of an edit");
     }
 
-    private static async Task<IResult> ListAsync(Guid id, ClaimsPrincipal user, PostsDbContext db, CancellationToken ct)
+    private static async Task<IResult> ListAsync(
+        Guid id, ClaimsPrincipal user, PostsDbContext db, IBlogDirectory blogs, CancellationToken ct)
     {
         var (post, refused) = await AuthorsPostAsync(id, user, db, ct);
         if (refused is not null)
@@ -120,6 +133,11 @@ public sealed class PostVersionEndpoints : IApiEndpoints
             .OrderByDescending(v => v.Number)
             .Take(PostVersions.Cap)
             .ToListAsync(ct);
+        var coAuthors = (await blogs.CardsAsync(
+                [], [.. versions.Select(v => v.CoAuthorAccountId).OfType<Guid>().Distinct()], ct))
+            .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
+            .GroupBy(c => c.OwnerAccountId!.Value)
+            .ToDictionary(g => g.Key, g => FeedPostViews.View(g.First()));
         return TypedResults.Ok(new PostVersionList(
             [
                 .. versions.Select(v => new PostVersionSummary(
@@ -129,7 +147,9 @@ public sealed class PostVersionEndpoints : IApiEndpoints
                     v.CreatedAt,
                     v.Title,
                     PostText.Of(v.Body).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length,
-                    v.Revision == post!.Revision)),
+                    v.Revision == post!.Revision,
+                    v.CoAuthorAccountId is not null,
+                    v.CoAuthorAccountId is { } coAuthor ? coAuthors.GetValueOrDefault(coAuthor) : null)),
             ],
             PostVersions.Cap));
     }

@@ -11,6 +11,27 @@ public sealed class PostRulesTests
     private static readonly Guid _blog = Guid.CreateVersion7(_now.AddSeconds(2));
     private static readonly string _body = PostFactory.Body("Текст.");
 
+    // E07-13, ADR-0232.
+    [Fact]
+    public void ACoAuthorEditsAPublishedPostAndOnlyTheAuthorChangesTheRest()
+    {
+        var post = Post.CreateDraft(_author, _blog, "Заголовок", _body, _now);
+        typeof(Post).GetProperty(nameof(Post.CoAuthorAccountId))!.SetValue(post, _stranger);
+        Assert.False(PostRules.MayEdit(post, _stranger));
+        Assert.True(PostRules.MayEdit(post, _author));
+
+        post.Publish(_now);
+        Assert.True(PostRules.MayEdit(post, _stranger));
+        Assert.False(PostRules.MayChange(post, _stranger));
+        Assert.False(PostRules.MayEdit(post, _blog));
+        Assert.Equal(RepostRefusal.OwnPost, PostRules.RepostRefusalOf(post, _stranger, null));
+
+        post.Delete(_now);
+        Assert.False(PostRules.MayEdit(post, _stranger));
+        post.Purge(_now);
+        Assert.Null(post.CoAuthorAccountId);
+    }
+
     [Fact]
     public void NewPostIsANativeDraftWithoutASource()
     {

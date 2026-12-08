@@ -12,6 +12,8 @@ import type { PostDocument } from '../editor/document'
 /** A published post opened for editing: what the editor shows, and the post's address. */
 export interface EditablePost extends Draft {
   path: string
+  /** The reader is the co-author (E07-13, ADR-0232): they edit the title and the text, the settings stay the author's. */
+  coAuthored?: boolean
 }
 
 export type PostEditLookup =
@@ -45,7 +47,7 @@ export type PostEditOutcome =
 /** The address of the editor of the published post `id`. */
 export const postEditorPath = (id: string) => `/write?post=${encodeURIComponent(id)}`
 
-/** The reader's own published post, not a repost, for the editor; anything else is `missing`. */
+/** The published post the reader wrote or is the co-author of, not a repost, for the editor; anything else is `missing`. */
 export async function loadPostForEdit(
   client: ApiClient,
   id: string,
@@ -55,12 +57,12 @@ export async function loadPostForEdit(
   if (found.status === 'error') return { status: 'error' }
   if (
     found.status !== 'found' ||
-    !found.own ||
+    !(found.own || found.coAuthored) ||
     found.post.status !== 'published' ||
     found.post.repostOfPostId
   )
     return { status: 'missing' }
-  return { status: 'found', post: { ...editableOf(found.post), path: found.path } }
+  return { status: 'found', post: { ...editableOf(found.post), path: found.path, coAuthored: !found.own } }
 }
 
 /** The first message of each field of a validation problem (ADR-0006: `errors` keyed by field). */

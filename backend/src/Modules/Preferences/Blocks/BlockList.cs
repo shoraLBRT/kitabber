@@ -25,6 +25,6 @@ public sealed class BlockList(PreferencesDbContext db) : IBlockList, IFeedExclus
     public async Task<FeedExclusions> ForReaderAsync(Guid accountId, CancellationToken cancellationToken)
     {
         var blocked = await BlockedByAsync(accountId, cancellationToken);
-        return blocked.Count == 0 ? FeedExclusions.None : new FeedExclusions([], [], [.. blocked]);
+        return blocked.Count == 0 ? FeedExclusions.None : new FeedExclusions([], [], [.. blocked]) { CoAuthors = [.. blocked] };
     }
 }

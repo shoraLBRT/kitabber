@@ -28,10 +28,18 @@ export type PostCover = components['schemas']['PostCoverView']
  * the blog itself for a post in a personal blog; `null` when the author's blog cannot be read, so the header goes
  * without the author rather than the page failing. `own` says whether the reader wrote it (E07-05, ADR-0053): the «…»
  * menu then holds the author's items. The site's server decides it from its session, so the page never learns the
- * reader's account id.
+ * reader's account id. `coAuthored` says in the same way whether the reader is the post's co-author (E07-13, ADR-0232).
  */
 export type PostLookup =
-  | { status: 'found'; post: Post; blog: Profile; author: Profile | null; path: string; own: boolean }
+  | {
+      status: 'found'
+      post: Post
+      blog: Profile
+      author: Profile | null
+      path: string
+      own: boolean
+      coAuthored?: boolean
+    }
   | { status: 'not-found' }
   // The author hid the profile and keeps the posts from guests (E04-10, ADR-0128).
   | { status: 'sign-in' }
@@ -107,6 +115,7 @@ export async function lookUpPost(
       author: await authorOf(client, post, blog),
       path: postPath(blog, post),
       own: reader !== null && reader.toLowerCase() === post.authorAccountId.toLowerCase(),
+      coAuthored: reader !== null && reader.toLowerCase() === post.coAuthorAccountId?.toLowerCase(),
     }
   } catch {
     return { status: 'error' }

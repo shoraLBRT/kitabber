@@ -75,6 +75,11 @@ public sealed record PostSourceView(string Channel, string Message, string? Url)
 /// <param name="Nickname">Its short address now, without <c>@</c>; <c>null</c> until the owner sets it.</param>
 public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 
+/// <summary>An invitation to be the co-author of a post that waits for an answer (E07-13, ADR-0232).</summary>
+/// <param name="ForReader">Whether the reader is the invited person, who accepts or declines; otherwise the author.</param>
+/// <param name="Person">The personal blog of the invited person; <c>null</c> when it is gone.</param>
+public sealed record CoAuthorInvitationView(bool ForReader, FeedBlogView? Person);
+
 /// <summary>A post (FR-POST).</summary>
 /// <param name="Id">The post's identifier.</param>
 /// <param name="BlogId">The blog it is in.</param>
@@ -174,6 +179,14 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// The author asks search engines not to index the post (ADR-0228). This is the post's own choice: the page is closed
 /// also when its blog is.
 /// </param>
+/// <param name="CoAuthorAccountId">
+/// The co-author, who accepted the author's invitation (E07-13, ADR-0232); <c>null</c> without one.
+/// </param>
+/// <param name="CoAuthor">The personal blog of the co-author; <c>null</c> without a co-author and when the blog is gone.</param>
+/// <param name="CoAuthorInvitation">
+/// The invitation that waits for an answer: only <c>GET /posts/{id}</c> and the co-author's own addresses give it, only to
+/// the author and the invited person; <c>null</c> for everyone else.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -208,11 +221,15 @@ public sealed record PostView(
     bool HomePinned = false,
     string? ModerationWarning = null,
     Uri? OpenGraphImage = null,
-    bool NoIndex = false);
+    bool NoIndex = false,
+    Guid? CoAuthorAccountId = null,
+    FeedBlogView? CoAuthor = null,
+    CoAuthorInvitationView? CoAuthorInvitation = null);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
-/// by its author; only the author edits, publishes and deletes. Publishing needs a confirmed email and passes the
+/// by its author; only the author publishes and deletes, and a co-author edits the title and the text of a published post
+/// beside the author (E07-13, ADR-0232). Publishing needs a confirmed email and passes the
 /// checks of <see cref="PostChecks"/> (E05-09, ADR-0046).
 /// </summary>
 public sealed class PostEndpoints : IApiEndpoints
@@ -274,8 +291,9 @@ public sealed class PostEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("UpdatePost")
-            .WithSummary("Replaces the blog, the title and the body of the author's post");
+            .WithSummary("Replaces the blog, the title and the body of the author's post; a co-author replaces the title and the body");
         posts.MapDelete("/{id:guid}", DeleteAsync)
             .AllowedWhileRestricted("Deleting one's own post cleans up.")
             .RequireAuthorization()
@@ -327,7 +345,7 @@ public sealed class PostEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var (body, invalid) = await SavedBodyAsync(input.Body, account, validator, cards, media, ct);
+        var (body, invalid) = await SavedBodyAsync(input.Body, account, account, validator, cards, media, null, ct);
         if (invalid is not null)
         {
             return invalid;
@@ -427,6 +445,7 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         var view = await ForAuthorAsync(await ViewAsync(post, db, media, blogs, legalBlocks, ct), AccountOf(user), held, ct);
+        view = await CoAuthorEndpoints.WithInvitationAsync(view, AccountOf(user), db, blogs, ct);
         if (view.EmbeddedPosts is { Count: > 0 })
         {
             // The cards of the embedded posts follow the reader's rules, as the feeds do (ADR-0160).
@@ -461,7 +480,15 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         var post = await db.Posts.SingleOrDefaultAsync(p => p.Id == id, ct);
-        if (ChangeProblem(post, account) is { } refused)
+        if (post is not null && post.AuthorAccountId != account && PostRules.MayEdit(post, account))
+        {
+            // A co-author edits only what they may read as any reader (ADR-0232).
+            if (await HiddenProblemAsync(post, account, held, legalBlocks, ct) is { } hidden)
+            {
+                return hidden;
+            }
+        }
+        else if (ChangeProblem(post, account) is { } refused)
         {
             return refused;
         }
@@ -494,12 +521,28 @@ public sealed class PostEndpoints : IApiEndpoints
     /// <summary>
     /// Saves <paramref name="input"/> as the new content of the author's <paramref name="post"/> with every check of an
     /// edit; an edit of a published post is a new version (E07-09, ADR-0156), <paramref name="restoredFrom"/> naming the
-    /// version a rollback brings back.
+    /// version a rollback brings back. An edit by the co-author (E07-13, ADR-0232) changes the title and the body: the blog,
+    /// the cover, who may comment and the choice for search engines stay as the author set them, whatever the input says.
     /// </summary>
     internal static async Task<IResult> SaveEditAsync(
         Post post, PostInput input, Guid account, EditServices services, int? restoredFrom, CancellationToken ct)
     {
         var (db, outbox, blogs, validator, cards, polls, media, feed, spam, held, legalBlocks, time) = services;
+
+        var byCoAuthor = account != post.AuthorAccountId;
+        if (byCoAuthor)
+        {
+            input = input with { BlogId = null, Cover = post.CoverMediaId, Comments = null, NoIndex = null };
+        }
+
+        // Two people edit a post with a co-author: an edit must say what it was made from (ADR-0232).
+        if (post.CoAuthorAccountId is not null && input.ExpectedRevision is null)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>
+            {
+                ["expectedRevision"] = ["У поста есть соавтор: укажите версию, с которой сделана правка."],
+            });
+        }
 
         // The post changed since the editor read it, e.g. in another tab (ADR-0131): nothing is overwritten.
         if (input.ExpectedRevision is { } expected && expected != post.Revision)
@@ -507,13 +550,16 @@ public sealed class PostEndpoints : IApiEndpoints
             return RevisionConflict();
         }
 
-        var (body, invalid) = await SavedBodyAsync(input.Body, account, validator, cards, media, ct);
+        var (body, invalid) = await SavedBodyAsync(
+            input.Body, account, post.AuthorAccountId, validator, cards, media, token => FilesOfAsync(db, post, token), ct);
         if (invalid is not null)
         {
             return invalid;
         }
 
-        var (commentPolicy, unset) = await SettingsAsync(input, post.CommentPolicy, account, media, ct);
+        var (commentPolicy, unset) = byCoAuthor
+            ? (post.CommentPolicy, null)
+            : await SettingsAsync(input, post.CommentPolicy, account, media, ct);
         if (unset is not null)
         {
             return unset;
@@ -537,7 +583,7 @@ public sealed class PostEndpoints : IApiEndpoints
             return ApiProblems.Validation(unpublishable, "The post does not pass the checks of publishing.");
         }
 
-        (body, var pollsInvalid) = await WithPollsAsync(body, post.Id, account, polls, ct);
+        (body, var pollsInvalid) = await WithPollsAsync(body, post.Id, post.AuthorAccountId, polls, ct);
         if (pollsInvalid is not null)
         {
             return pollsInvalid;
@@ -567,6 +613,7 @@ public sealed class PostEndpoints : IApiEndpoints
                 post.UpdatedAt,
                 baseline,
                 restoredFrom,
+                byCoAuthor ? account : null,
                 ct);
 
             // What readers find the post by changed (ADR-0094); a draft is not in search.
@@ -576,7 +623,8 @@ public sealed class PostEndpoints : IApiEndpoints
             // an edit that waits for a moderator (ADR-0172).
             if (!verdict.IsHeld && PostMentions.Notified(post.Body).Except(mentionedBefore).ToList() is { Count: > 0 } added)
             {
-                await outbox.Publish(new PostMentioned(post.Id, post.AuthorAccountId, added, post.UpdatedAt), ct);
+                // From whoever wrote the mention, so a black list with the co-author in it holds (ADR-0232).
+                await outbox.Publish(new PostMentioned(post.Id, account, added, post.UpdatedAt), ct);
             }
         }
 
@@ -791,10 +839,35 @@ public sealed class PostEndpoints : IApiEndpoints
 
     // A post no one but its author may see is not found for anyone else; a published post of another author is
     // refused.
-    private static IResult? ChangeProblem(Post? post, Guid account) =>
+    internal static IResult? ChangeProblem(Post? post, Guid account) =>
         post is null || !PostRules.MaySee(post, account) ? ApiProblems.NotFound(PostNotFoundCode)
         : !PostRules.MayChange(post, account) ? ApiProblems.Forbidden(NotAuthorCode, "Only the author changes a post.")
         : null;
+
+    /// <summary>
+    /// Why <paramref name="account"/>, who is not the author, does not have <paramref name="post"/> before them: not
+    /// published, waiting for a moderator out of sight (ADR-0188) or blocked by law (ADR-0191); <c>null</c> when they read it.
+    /// </summary>
+    internal static async Task<IResult?> HiddenProblemAsync(
+        Post? post, Guid account, IHeldContent held, ILegalBlocks legalBlocks, CancellationToken ct)
+    {
+        if (post is null || !PostRules.MaySee(post, account))
+        {
+            return ApiProblems.NotFound(PostNotFoundCode);
+        }
+
+        return await LegallyBlocked.ProblemAsync(legalBlocks, post.Id, post.RepostOfPostId, ct)
+            ?? (await held.PostHoldAsync(post.Id, ct) == PostHold.Premoderated ? ApiProblems.NotFound(PostNotFoundCode) : null);
+    }
+
+    // The files the post and its versions name: whose they are was checked when each of them was saved (ADR-0232).
+    private static async Task<IReadOnlySet<Guid>> FilesOfAsync(PostsDbContext db, Post post, CancellationToken ct)
+    {
+        var bodies = await db.PostVersions.AsNoTracking().Where(v => v.PostId == post.Id).Select(v => v.Body).ToListAsync(ct);
+        return bodies.Append(post.Body)
+            .SelectMany(b => PostImages.AllIds(JsonNode.Parse(b)!.AsObject()))
+            .ToHashSet();
+    }
 
     private static IResult? BlogProblem(BlogSummary? blog, Guid account) =>
         blog is null
@@ -829,13 +902,15 @@ public sealed class PostEndpoints : IApiEndpoints
     }
 
     // The body to store: cleaned by the block schemas, its link cards filled by the server (ADR-0144), and only pictures
-    // of the author in it; or the problem with it.
+    // of the account that saves it, or already in the post, in it; or the problem with it. The cards are the author's.
     private static async Task<(string Body, IResult? Problem)> SavedBodyAsync(
         JsonElement input,
         Guid account,
+        Guid author,
         IBlockDocumentValidator validator,
         ILinkCards cards,
         IMediaLibrary media,
+        Func<CancellationToken, Task<IReadOnlySet<Guid>>>? alreadyThere,
         CancellationToken ct)
     {
         if (CleanBody(input, validator, out var body) is { } invalid)
@@ -844,9 +919,14 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         var document = JsonNode.Parse(body)!.AsObject();
-        await PostLinkCards.FillAsync(document, account, cards, ct);
+        var pictures = await PostLinkCards.FillAsync(document, author, cards, ct);
         body = document.ToJsonString();
-        return (body, await ImageProblemAsync(body, account, media, ct));
+        return (body, await ImageProblemAsync(
+            body,
+            account,
+            media,
+            async token => alreadyThere is null ? pictures : (await alreadyThere(token)).Union(pictures).ToHashSet(),
+            ct));
     }
 
     // The body with the server's ids of its polls, saved under the post (ADR-0146); or the problem with them. It runs
@@ -894,8 +974,12 @@ public sealed class PostEndpoints : IApiEndpoints
 
     // A picture only its author uploaded may be in a post (ADR-0049).
     private static async Task<IResult?> ImageProblemAsync(
-        string body, Guid account, IMediaLibrary media, CancellationToken ct) =>
-        await PostImages.ProblemsAsync(JsonNode.Parse(body)!.AsObject(), account, media, ct) is { Count: > 0 } problems
+        string body,
+        Guid account,
+        IMediaLibrary media,
+        Func<CancellationToken, Task<IReadOnlySet<Guid>>> alreadyThere,
+        CancellationToken ct) =>
+        await PostImages.ProblemsAsync(JsonNode.Parse(body)!.AsObject(), account, media, ct, alreadyThere) is { Count: > 0 } problems
             ? ApiProblems.Validation(problems, "The body names pictures the author did not upload.")
             : null;
 
@@ -956,8 +1040,11 @@ public sealed class PostEndpoints : IApiEndpoints
             ct);
         var mentioned = bodies.Select(PostMentions.OfBody).ToList();
         var ids = mentioned.SelectMany(m => m).Concat(embedded.Values.Select(p => p.BlogId)).Distinct().ToList();
-        var owners = embedded.Values.Select(p => p.AuthorAccountId).Distinct().ToList();
-        var found = ids.Count == 0 ? [] : await blogs.CardsAsync(ids, owners, ct);
+        var owners = embedded.Values.Select(p => p.AuthorAccountId)
+            .Concat(posts.Select(p => p.CoAuthorAccountId).OfType<Guid>())
+            .Distinct()
+            .ToList();
+        var found = ids.Count + owners.Count == 0 ? [] : await blogs.CardsAsync(ids, owners, ct);
         var blogsById = found.DistinctBy(c => c.Id).ToDictionary(c => c.Id);
         var personalByOwner = found
             .Where(c => c.Kind == BlogKind.Personal && c.OwnerAccountId is not null)
@@ -977,7 +1064,8 @@ public sealed class PostEndpoints : IApiEndpoints
                 mentioned[i].Where(cards.ContainsKey).ToDictionary(id => id, id => cards[id]),
                 post.CoverMediaId is { } cover ? covers.GetValueOrDefault(cover) : null,
                 embeds[i].Where(embeddedCards.ContainsKey).ToDictionary(id => id, id => embeddedCards[id]),
-                pictures[i] is { } picture ? covers.GetValueOrDefault(picture)?.OpenGraphImage : null)),
+                pictures[i] is { } picture ? covers.GetValueOrDefault(picture)?.OpenGraphImage : null,
+                post.CoAuthorAccountId is { } coAuthor ? personalByOwner.GetValueOrDefault(coAuthor) : null)),
         ];
     }
 
@@ -990,7 +1078,8 @@ public sealed class PostEndpoints : IApiEndpoints
         IReadOnlyDictionary<Guid, PostMentionView> mentions,
         PostCoverView? cover,
         IReadOnlyDictionary<Guid, EmbeddedPostView> embedded,
-        Uri? openGraphImage) => new(
+        Uri? openGraphImage,
+        BlogCard? coAuthor) => new(
         post.Id,
         post.BlogId,
         post.AuthorAccountId,
@@ -1034,7 +1123,9 @@ public sealed class PostEndpoints : IApiEndpoints
         HomePinned: post.HomePinnedAt is not null,
         ModerationWarning: post.ModerationWarning,
         OpenGraphImage: openGraphImage,
-        NoIndex: post.NoIndex);
+        NoIndex: post.NoIndex,
+        CoAuthorAccountId: post.CoAuthorAccountId,
+        CoAuthor: coAuthor is null ? null : FeedPostViews.View(coAuthor));
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

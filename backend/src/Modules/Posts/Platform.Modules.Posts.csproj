@@ -5,7 +5,8 @@
       post API. Its tables live in the schema `posts`; it knows the author only by the account_id (FR-ID-1), asks the
       Blogs module about a blog through Blogs.Contracts, checks the body through Editor.Contracts and asks the Comments
       module for the best comment of a feed card and the comment counts of hotness through Comments.Contracts (ADR-0062,
-      ADR-0086) and the Reactions module for the post ratings of hotness through Reactions.Contracts (ADR-0086).
+      ADR-0086) and the Reactions module for the post ratings of hotness through Reactions.Contracts (ADR-0086). Whether a person may be invited as a
+      co-author it asks the Preferences module (the black lists) through Preferences.Contracts (ADR-0232).
     -->
     <PropertyGroup>
         <RootNamespace>Platform.Modules.Posts</RootNamespace>
@@ -27,6 +28,7 @@
         <ProjectReference Include="../Moderation.Contracts/Platform.Modules.Moderation.Contracts.csproj" />
         <ProjectReference Include="../Polls.Contracts/Platform.Modules.Polls.Contracts.csproj" />
         <ProjectReference Include="../Posts.Contracts/Platform.Modules.Posts.Contracts.csproj" />
+        <ProjectReference Include="../Preferences.Contracts/Platform.Modules.Preferences.Contracts.csproj" />
         <ProjectReference Include="../Reactions.Contracts/Platform.Modules.Reactions.Contracts.csproj" />
         <ProjectReference Include="../Media.Contracts/Platform.Modules.Media.Contracts.csproj" />
     </ItemGroup>

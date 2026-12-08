@@ -61,7 +61,7 @@ public static class PostRules
         ArgumentNullException.ThrowIfNull(original);
         return original.IsDeleted || original.Status != PostStatus.Published || original.IsRepost
                 ? RepostRefusal.NotFound
-            : original.AuthorAccountId == accountId ? RepostRefusal.OwnPost
+            : original.AuthorAccountId == accountId || original.CoAuthorAccountId == accountId ? RepostRefusal.OwnPost
             : CleanRepostText(text)?.Length > RepostTextMaxLength ? RepostRefusal.TextTooLong
             : null;
     }
@@ -108,6 +108,17 @@ public static class PostRules
     {
         ArgumentNullException.ThrowIfNull(post);
         return !post.IsDeleted && post.IsUnpublished && post.AuthorAccountId != accountId;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="accountId"/> may edit the title and the text of <paramref name="post"/> (E07-13, ADR-0232):
+    /// its author always, its co-author while it is published — a post taken off is the author's draft again.
+    /// </summary>
+    public static bool MayEdit(Post post, Guid accountId)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+        return MayChange(post, accountId)
+            || (!post.IsDeleted && post.Status == PostStatus.Published && post.CoAuthorAccountId == accountId);
     }
 
     /// <summary>Whether <paramref name="accountId"/> may edit or delete <paramref name="post"/>: only its author.</summary>

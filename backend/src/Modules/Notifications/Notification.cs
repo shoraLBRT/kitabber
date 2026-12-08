@@ -91,6 +91,12 @@ public enum NotificationType
     /// <see cref="ModerationAppealUpheld"/> otherwise.
     /// </summary>
     ModerationAppealOverturned = 21,
+
+    /// <summary>
+    /// The author of a post invited the recipient to be its co-author (E07-13, ADR-0232), who accepts or declines on the
+    /// post's page.
+    /// </summary>
+    CoAuthorInvitation = 22,
 }
 
 /// <summary>

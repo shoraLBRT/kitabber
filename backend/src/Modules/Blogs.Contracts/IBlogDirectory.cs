@@ -120,6 +120,13 @@ public interface IBlogDirectory
         string query, Guid? before, int size, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The account of the person whose personal blog has <paramref name="nickname"/>, with or without <c>@</c> and in any
+    /// case (E07-13, ADR-0232); <c>null</c> when there is none, or the account is frozen or erased.
+    /// </summary>
+    Task<Guid?> FindPersonByNicknameAsync(string? nickname, CancellationToken cancellationToken) =>
+        Task.FromResult<Guid?>(null);
+
+    /// <summary>
     /// What guests do not see (E04-10, ADR-0128), from the shared cache: a cached feed page reads no database.
     /// </summary>
     Task<GuestPrivacy> GuestPrivacyAsync(CancellationToken cancellationToken);

@@ -114,6 +114,7 @@ public static class NotificationMailText
         NotificationType.SubscriptionPost => "опубликовал новый пост",
         NotificationType.TopicTransferOffer => "предлагает вам тему",
         NotificationType.PostMention => "упомянул вас в посте",
+        NotificationType.CoAuthorInvitation => "приглашает вас в соавторы поста",
         NotificationType.PostReply => "ответил постом на ваш пост",
         NotificationType.ModerationSanction => n.Sanction switch
         {

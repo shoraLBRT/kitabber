@@ -30,7 +30,7 @@ public sealed record NotificationActorView(
 /// </summary>
 /// <param name="Id">The newest notification of the row; the client marks the row read by it.</param>
 /// <param name="Type">
-/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c>, <c>post_mention</c>, <c>post_reply</c>, <c>moderation_sanction</c>, <c>moderation_sanction_lifted</c>, <c>account_restricted</c>, <c>account_restriction_lifted</c>, <c>moderation_content_rejected</c>, <c>moderation_appeal_upheld</c> or <c>moderation_appeal_overturned</c>; the set grows
+/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c>, <c>post_mention</c>, <c>post_reply</c>, <c>moderation_sanction</c>, <c>moderation_sanction_lifted</c>, <c>account_restricted</c>, <c>account_restriction_lifted</c>, <c>moderation_content_rejected</c>, <c>moderation_appeal_upheld</c>, <c>moderation_appeal_overturned</c> or <c>co_author_invitation</c>; the set grows
 /// with the events of the spec, so a client shows an unknown type as a plain row.
 /// </param>
 /// <param name="Actor">Who acted last.</param>
@@ -170,6 +170,7 @@ public sealed class NotificationEndpoints : IApiEndpoints
         NotificationType.ModerationContentRejected => "moderation_content_rejected",
         NotificationType.ModerationAppealUpheld => "moderation_appeal_upheld",
         NotificationType.ModerationAppealOverturned => "moderation_appeal_overturned",
+        NotificationType.CoAuthorInvitation => "co_author_invitation",
         _ => type.ToString().ToLowerInvariant(),
     };
 

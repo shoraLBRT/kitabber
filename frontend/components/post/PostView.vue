@@ -16,12 +16,15 @@
 // answers as an embedded post's card over its title; a published post lists its replies under the comments
 // (PostReplies), and «Ответить постом» of the menu and of that list opens the editor at /write?reply=<id>. What to read
 // next closes the page (PostRecommendations, E07-12, ADR-0211).
+// The co-author stands in the header after the author (E07-13, ADR-0232); the invited person answers above the post.
 // «Подписаться» in the header (E11-03a, ADR-0227) follows the post's topic, or its author's blog without one.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { postPreviewKey } from '../../utils/post-preview'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import SubscribeButton from '../blog/SubscribeButton.vue'
+import CoAuthorDialog from './CoAuthorDialog.vue'
+import CoAuthorInvitation from './CoAuthorInvitation.vue'
 import ModerationWarning from './ModerationWarning.vue'
 import PostActions from './PostActions.vue'
 import PostBlocks from './PostBlocks.vue'
@@ -36,6 +39,7 @@ import PostToc from './PostToc.vue'
 import PostVersions from './PostVersions.vue'
 import UiSheet from '../ui/UiSheet.vue'
 import { hasHistory } from '../../api/post-versions'
+import { personName } from '../../api/co-author'
 import { draftEditorPath } from '../../api/drafts'
 import { postEditorPath } from '../../api/post-edit'
 import {
@@ -100,7 +104,13 @@ const props = defineProps<{
 
 provide(postPreviewKey, Boolean(props.preview))
 
-const emit = defineEmits<{ retry: []; updated: [post: Post]; edit: [address: string] }>()
+const emit = defineEmits<{
+  retry: []
+  updated: [post: Post]
+  /** The co-author or the invitation changed (E07-13): the post as it now is. */
+  'co-author': [post: Post]
+  edit: [address: string]
+}>()
 
 // A fixed time zone keeps the server and the browser on the same text, so hydration does not differ.
 const dateFormat = new Intl.DateTimeFormat(locale, {
@@ -161,9 +171,28 @@ const takenOff = computed(() => (found.value ? isUnpublished(found.value.post) :
 const historyOpen = ref(false)
 const withHistory = computed(() => Boolean(found.value?.own && hasHistory(found.value.post)))
 // The author edits their post (E07-16, ADR-0157): a published one without autosave, a draft as a draft.
-const editable = computed(() => Boolean(found.value?.own && !repostOf.value))
+// The co-author edits it too while it is published (E07-13, ADR-0232).
+const editable = computed(() =>
+  Boolean((found.value?.own && !repostOf.value) || (found.value?.coAuthored && publishedId.value)),
+)
+// «Соавтор»: the author of a published post invites and removes (also ends it on a post taken off); the co-author leaves.
+const coAuthorOpen = ref(false)
+const withCoAuthor = computed(() => {
+  const post = found.value?.post
+  if (!post || post.repostOfPostId) return false
+  if (!found.value?.own) return Boolean(found.value?.coAuthored)
+  return Boolean(publishedId.value || post.coAuthorAccountId || post.coAuthorInvitation)
+})
+// The answered invitation goes from the page with its buttons: the focus moves to the post.
+const article = ref<HTMLElement | null>(null)
+async function onInvitationAnswered(post: Post) {
+  emit('co-author', post)
+  await nextTick()
+  article.value?.focus({ preventScroll: true })
+}
 function onMenuAction(action: string) {
   if (action === 'history') historyOpen.value = true
+  else if (action === 'co-author') coAuthorOpen.value = true
   else if (action === 'reply' && publishedId.value) emit('edit', replyEditorPath(publishedId.value))
   else if (action === 'edit' && found.value)
     emit(
@@ -287,7 +316,13 @@ async function goFromSheet(id: string) {
     <UiButton variant="secondary" @click="$emit('retry')">{{ t('common.retry') }}</UiButton>
   </section>
 
-  <article v-else-if="found" class="post" data-testid="post">
+  <article v-else-if="found" ref="article" class="post" tabindex="-1" data-testid="post">
+    <CoAuthorInvitation
+      v-if="found.post.coAuthorInvitation?.forReader && !preview"
+      :post="found.post"
+      :author="found.author ? blogTitle(found.author) : t('common.author')"
+      @changed="onInvitationAnswered"
+    />
     <!-- The moderation warning (E15-06, ADR-0198): a moderator's explanation above the post. -->
     <ModerationWarning v-if="found.post.moderationWarning" :text="found.post.moderationWarning" />
     <header class="post__header" data-testid="post-header">
@@ -306,6 +341,19 @@ async function goFromSheet(id: string) {
         />
         <span class="post__author-name">{{ blogTitle(found.author) }}</span>
       </NuxtLink>
+      <!-- The co-author once they accepted the invitation (E07-13, ADR-0232). -->
+      <span v-if="found.post.coAuthor" class="post__co-author">
+        <span class="post__muted">{{ t('coAuthor.and') }}</span>
+        <NuxtLink :to="subsitePath(found.post.coAuthor)" class="post__author" data-testid="post-co-author">
+          <UiAvatar
+            :name="personName(found.post.coAuthor)"
+            :sources="found.post.coAuthor.avatarSources"
+            size="md"
+            decorative
+          />
+          <span class="post__author-name">{{ personName(found.post.coAuthor) }}</span>
+        </NuxtLink>
+      </span>
       <p class="post__muted post__meta">
         <template v-if="inBlog">
           <NuxtLink :to="subsitePath(inBlog)" class="post__blog" data-testid="post-blog">{{
@@ -373,6 +421,7 @@ async function goFromSheet(id: string) {
         :unpublish="unpublishable ? unpublish : undefined"
         :history="withHistory"
         :edit="editable"
+        :co-author="withCoAuthor"
         :reply="Boolean(publishedId && !repostOf)"
         :topic-pin-state="topicPinState"
         :topic-pin="topicPin"
@@ -386,6 +435,13 @@ async function goFromSheet(id: string) {
         :post-id="found.post.id"
         :revision="found.post.revision"
         @restored="emit('updated', $event)"
+      />
+      <CoAuthorDialog
+        v-if="withCoAuthor && !preview"
+        v-model:open="coAuthorOpen"
+        :post="found.post"
+        :own="found.own"
+        @changed="emit('co-author', $event)"
       />
     </header>
     <!-- The first posts of a new account (E15-09, ADR-0188): the API marks it for its author alone. -->
@@ -449,7 +505,7 @@ async function goFromSheet(id: string) {
       :key="`reposts:${publishedId}`"
       class="post__reposts"
       :post-id="publishedId"
-      :can-repost="Boolean(signedIn) && !found.own"
+      :can-repost="Boolean(signedIn) && !found.own && !found.coAuthored"
     />
     <PostReplies
       v-if="publishedId && !repostOf && !preview"
@@ -518,6 +574,17 @@ async function goFromSheet(id: string) {
   color: var(--color-text);
   font-weight: var(--font-weight-medium);
   text-decoration: none;
+}
+
+.post__co-author {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.post:focus {
+  outline: none;
 }
 
 .post__author:hover .post__author-name {

@@ -128,6 +128,7 @@ describe('lookUpPost', () => {
       author: anna,
       path: `/u/anna/${id}-privet-mir`,
       own: false,
+      coAuthored: false,
     })
     expect(fetch.mock.calls[0]![0].url).toBe(`http://api.test/api/v1/posts/${id}`)
     // In a personal blog the blog is the author's: no third request.
@@ -428,7 +429,7 @@ describe('PostView', () => {
   // «Ответить постом» of a published post (E07-10, ADR-0163).
   it('puts the menu of the author or of a reader into the header', async () => {
     for (const [own, item] of [
-      [true, 'Редактировать Закрепить в блоге История версий Удалить'],
+      [true, 'Редактировать Закрепить в блоге История версий Соавтор Удалить'],
       [false, 'Ответить постом Скопировать ссылку'],
     ] as const) {
       const wrapper = mountView({
@@ -482,12 +483,12 @@ describe('PostView', () => {
     }
     const own = { status: 'found', blog: anna, author: anna, path: postPath(anna, post), own: true } as const
     expect(await menu({ ...own, post: { ...post, pinnedAt: '2026-11-21T10:00:00Z' } })).toBe(
-      'Редактировать Открепить История версий Удалить',
+      'Редактировать Открепить История версий Соавтор Удалить',
     )
     expect(await menu({ ...own, post: { ...post, status: 'draft' } })).toBe(
       'Редактировать История версий Удалить',
     )
-    expect(await menu({ ...own, post, blog: books })).toBe('Редактировать История версий Удалить')
+    expect(await menu({ ...own, post, blog: books })).toBe('Редактировать История версий Соавтор Удалить')
   })
 
   it('opens the author’s post in the editor: a published one to edit, a draft as a draft (E07-16)', async () => {
@@ -526,6 +527,36 @@ describe('PostView', () => {
     await wrapper.get('[role="toolbar"]').trigger('keydown', { key: 'ArrowRight' })
     expect(document.activeElement).toBe(comments)
     wrapper.unmount()
+  })
+
+  // E07-13, ADR-0232.
+  it('names the co-author in the header and shows the invitation to the invited person alone', () => {
+    const boris = { id: 'b2', type: 'personal', name: 'Борис', nickname: 'boris', avatarSources: [] }
+    const shown = (extra: Partial<Post>, own = false) =>
+      mountView({
+        status: 'found',
+        post: { ...post, ...extra },
+        blog: anna,
+        author: anna,
+        path: postPath(anna, post),
+        own,
+      })
+    const coAuthor = '[data-testid="post-co-author"]'
+    const invitation = '[data-testid="co-author-invitation"]'
+
+    const accepted = shown({ coAuthorAccountId: anna.id, coAuthor: boris })
+    expect(accepted.get(coAuthor).text()).toContain('Борис')
+    expect(accepted.get(coAuthor).attributes('href')).toBe('/u/boris')
+
+    const forReader = shown({ coAuthorInvitation: { forReader: true, person: boris } })
+    expect(forReader.get(invitation).text()).toContain('Анна приглашает вас')
+    expect(forReader.find(coAuthor).exists()).toBe(false)
+    expect(
+      shown({ coAuthorInvitation: { forReader: false, person: boris } }, true)
+        .find(invitation)
+        .exists(),
+    ).toBe(false)
+    expect(shown({}).find(invitation).exists()).toBe(false)
   })
 
   it('shows loading, not found and a failure with a retry', async () => {

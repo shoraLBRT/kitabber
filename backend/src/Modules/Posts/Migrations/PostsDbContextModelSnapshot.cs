@@ -278,6 +278,29 @@ namespace Platform.Modules.Posts.Migrations
                     b.ToTable("blog_ratings", "posts");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Posts.CoAuthorInvitation", b =>
+                {
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("InvitedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invited_at");
+
+                    b.HasKey("PostId")
+                        .HasName("pk_co_author_invitations");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_co_author_invitations_account_id");
+
+                    b.ToTable("co_author_invitations", "posts");
+                });
+
             modelBuilder.Entity("Platform.Modules.Posts.HotnessFormulaState", b =>
                 {
                     b.Property<int>("Id")
@@ -318,6 +341,10 @@ namespace Platform.Modules.Posts.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("body");
+
+                    b.Property<Guid?>("CoAuthorAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("co_author_account_id");
 
                     b.Property<string>("CommentPolicy")
                         .IsRequired()
@@ -491,6 +518,11 @@ namespace Platform.Modules.Posts.Migrations
                         .HasDatabaseName("ix_posts_repost_of_post_id_published_at")
                         .HasFilter("repost_of_post_id IS NOT NULL");
 
+                    b.HasIndex("CoAuthorAccountId", "PublishedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_posts_co_author_feed")
+                        .HasFilter("co_author_account_id IS NOT NULL");
+
                     b.HasIndex("Origin", "SourceChannel", "SourceMessage")
                         .IsUnique()
                         .HasDatabaseName("ux_posts_source")
@@ -555,6 +587,10 @@ namespace Platform.Modules.Posts.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("body");
+
+                    b.Property<Guid?>("CoAuthorAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("co_author_account_id");
 
                     b.Property<string>("CommentPolicy")
                         .IsRequired()

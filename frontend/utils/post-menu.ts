@@ -19,6 +19,7 @@ import {
   Reply,
   Trash2,
   Undo2,
+  Users,
 } from 'lucide-vue-next'
 import type { useToast } from '../composables/useToast'
 import type { MenuItem } from '../types/ui'
@@ -36,6 +37,7 @@ export type PostMenuAction =
   | 'edit'
   | 'reply'
   | 'history'
+  | 'co-author'
   | 'pin'
   | 'unpin'
   | 'topic-pin'
@@ -72,7 +74,8 @@ export interface PostMenuItem extends MenuItem {
  * repost); the author replies from the list of replies. A moderator or the owner of the post's topic (E11-09, ADR-0186)
  * pins it at the top of the topic or takes the pin off and removes it from the topic, whoever wrote it, when `topic`
  * says the reader runs the topic (the post published in it). «Отписаться от треда» or its way back (E12-08, ADR-0214) is for
- * any signed-in reader of a published post, the author too: `threadMuted` is `null` for the others.
+ * any signed-in reader of a published post, the author too: `threadMuted` is `null` for the others. «Соавтор» (E07-13,
+ * ADR-0232) is for the author and for the co-author, who is otherwise a reader that may edit.
  */
 export function postMenuItems(
   own: boolean,
@@ -86,7 +89,14 @@ export function postMenuItems(
   canReply = false,
   topic: PostPinState = null,
   threadMuted: boolean | null = null,
+  canCoAuthor = false,
 ): PostMenuItem[] {
+  const edit: PostMenuItem | false = canEdit && { id: 'edit', label: t('actions.edit'), icon: Pencil }
+  const coAuthor: PostMenuItem | false = canCoAuthor && {
+    id: 'co-author',
+    label: t('coAuthor.title'),
+    icon: Users,
+  }
   const thread: PostMenuItem | false =
     threadMuted !== null &&
     (threadMuted
@@ -99,16 +109,19 @@ export function postMenuItems(
   ]
   const items: (PostMenuItem | false)[] = own
     ? [
-        canEdit && { id: 'edit', label: t('actions.edit'), icon: Pencil },
+        edit,
         pin === 'unpinned' && { id: 'pin', label: t('post.pin'), icon: Pin },
         pin === 'pinned' && { id: 'unpin', label: t('post.unpin'), icon: PinOff },
         canViewHistory && { id: 'history', label: t('versions.open'), icon: History },
+        coAuthor,
         canUnpublish && { id: 'unpublish', label: t('post.unpublish'), icon: Undo2 },
         thread,
         ...moderation,
         { id: 'delete', label: t('actions.delete'), icon: Trash2, danger: true },
       ]
     : [
+        canCoAuthor && edit,
+        coAuthor,
         canReply && { id: 'reply', label: t('replies.write'), icon: Reply },
         features.postReport && { id: 'report', label: t('actions.report'), icon: Flag },
         canHide && { id: 'hide', label: t('actions.hide'), icon: EyeOff },

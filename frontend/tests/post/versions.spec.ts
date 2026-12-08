@@ -153,6 +153,20 @@ describe('PostVersions', () => {
     expect(api.get).toHaveBeenCalledWith(postId, 1)
   })
 
+  it('names the co-author whose edit made the version (E07-13)', async () => {
+    const boris = { id: 'b2', type: 'personal', name: 'Борис', nickname: 'boris', avatarSources: [] }
+    const items = [
+      { ...summary(3, 'edited', true), byCoAuthor: true, coAuthor: null },
+      { ...summary(2, 'edited'), byCoAuthor: true, coAuthor: boris },
+      { ...summary(1, 'published'), byCoAuthor: false, coAuthor: null },
+    ]
+    await mountVersions(fakeApi({ list: vi.fn(async () => ok({ items, cap: 50 })) }))
+    const lines = wrapper.findAll('[data-testid="post-version"]').map((line) => line.text())
+    expect(lines[0]).toContain('соавтор: Пользователь')
+    expect(lines[1]).toContain('соавтор: Борис')
+    expect(lines[2]).not.toContain('соавтор')
+  })
+
   it('brings an earlier version back after asking, and passes the post up', async () => {
     const api = fakeApi()
     await mountVersions(api)

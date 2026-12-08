@@ -71,12 +71,16 @@ public sealed class MyFeedEndpoints : IApiEndpoints
         var hiddenPosts = excluded.Posts.ToList();
         var hiddenBlogs = excluded.Blogs.ToList();
         var blocked = excluded.Authors.ToList();
+        var blockedCoAuthors = excluded.CoAuthors.ToList();
         var posts = db.Posts.AsNoTracking()
             .Where(p => p.Status == PostStatus.Published && p.PublishedAt != null)
-            .Where(p => blogIds.Contains(p.BlogId) || followed.Contains(p.AuthorAccountId))
+            .Where(p => blogIds.Contains(p.BlogId) || followed.Contains(p.AuthorAccountId)
+                // A post is in the blog of its co-author too (E07-13, ADR-0232).
+                || (p.CoAuthorAccountId != null && followed.Contains(p.CoAuthorAccountId.Value)))
             .Where(p => !hiddenPosts.Contains(p.Id)
                 && !hiddenBlogs.Contains(p.BlogId)
-                && !blocked.Contains(p.AuthorAccountId))
+                && !blocked.Contains(p.AuthorAccountId)
+                && (p.CoAuthorAccountId == null || !blockedCoAuthors.Contains(p.CoAuthorAccountId.Value)))
             .WithShownOriginals(db);
         if (await viewed.HidesAsync(reader, ct))
         {

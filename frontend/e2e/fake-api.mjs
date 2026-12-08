@@ -1087,6 +1087,7 @@ const notificationDefaults = {
   post_comments: { site: true, push: true, mail: false },
   post_replies: { site: true, push: true, mail: true },
   mentions: { site: true, push: true, mail: true },
+  co_authors: { site: true, push: true, mail: true },
   subscription_posts: { site: true, push: true, mail: false },
   reactions: { site: true, push: false, mail: false },
   reposts: { site: true, push: false, mail: false },
@@ -1095,7 +1096,7 @@ const notificationDefaults = {
   moderation: { site: true, push: true, mail: true },
   digest: { mail: false },
 }
-const requiredOnSite = ['topics', 'moderation']
+const requiredOnSite = ['co_authors', 'topics', 'moderation']
 const notificationChoices = new Map() // client address -> { 'event:channel': enabled }
 
 async function notificationSettingsRoute(request, response) {
@@ -1595,6 +1596,7 @@ function post(request, response, url) {
         underReview: own && ((hold?.posts ?? []).includes(found.id) || premoderated),
         premoderated: own && premoderated,
         moderationWarning: warningOf(request, found.id),
+        ...invitationView(request, found),
       })
     : send(response, 404, { status: 404, code: 'posts.post_not_found' })
 }
@@ -2747,7 +2749,9 @@ async function writePost(request, response, url) {
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
   const [, id, action] = url.pathname.match(/^\/api\/v1\/posts(?:\/([^/]+))?(?:\/(publish))?$/) ?? []
   const existing = id ? written.get(id) : undefined
-  if (id && (!existing || existing.authorAccountId !== account))
+  // The co-author edits the title and the text of the published post (E07-13, ADR-0232); the rest stays the author's.
+  const byCoAuthor = !action && existing?.status === 'published' && existing.coAuthorAccountId === account
+  if (id && (!existing || (existing.authorAccountId !== account && !byCoAuthor)))
     return send(response, 404, { status: 404, code: 'posts.post_not_found' })
 
   if (action === 'publish') {
@@ -2798,6 +2802,7 @@ async function writePost(request, response, url) {
     // An edit after the first publication marks the post «изменено» (E07-09, ADR-0156).
     editedAt: existing?.publishedAt ? now : (existing?.editedAt ?? null),
   }
+  if (byCoAuthor) for (const kept of ['blogId', 'cover', 'comments', 'noIndex']) fields[kept] = existing[kept]
   const saved = existing
     ? Object.assign(existing, fields, { revision: (existing.revision ?? 1) + 1 })
     : {
@@ -2822,7 +2827,7 @@ async function writePost(request, response, url) {
       }
   written.set(saved.id, saved)
   // A saved edit of the published post is a version; a draft's autosaves are not (ADR-0156).
-  if (existing?.status === 'published') recordVersion(saved, 'edited')
+  if (existing?.status === 'published') recordVersion(saved, 'edited', null, byCoAuthor)
   return send(response, existing ? 200 : 201, saved)
 }
 
@@ -2831,7 +2836,7 @@ async function writePost(request, response, url) {
 // back is a new version. The seeded posts have no history.
 const postVersions = new Map() // post id -> versions, oldest first
 
-function recordVersion(post, kind, restoredFrom = null) {
+function recordVersion(post, kind, restoredFrom = null, byCoAuthor = false) {
   const versions = postVersions.get(post.id) ?? []
   versions.push({
     number: (versions.at(-1)?.number ?? 0) + 1,
@@ -2841,6 +2846,8 @@ function recordVersion(post, kind, restoredFrom = null) {
     title: post.title,
     body: structuredClone(post.body),
     revision: post.revision ?? 1,
+    byCoAuthor,
+    coAuthor: byCoAuthor ? post.coAuthor : null,
   })
   postVersions.set(post.id, versions.slice(-50))
 }
@@ -2893,6 +2900,8 @@ async function versionsOf(request, response, url) {
           .split(/\s+/)
           .filter(Boolean).length,
         current: current(version),
+        byCoAuthor: version.byCoAuthor,
+        coAuthor: version.coAuthor,
       })),
       cap: 50,
     })
@@ -2927,6 +2936,65 @@ async function versionsOf(request, response, url) {
   })
   recordVersion(existing, 'restored', version.number)
   return send(response, 200, pinnedView(request, existing))
+}
+
+// The co-author (E07-13, ADR-0232): PUT and DELETE /api/v1/posts/{id}/co-author and POST …/accept of a written post. The
+// author invites by nickname; the invitation is shown to the two of them alone. A nickname nobody has is a field error,
+// `irina` cannot be invited, `outage` fails as an unavailable API would. Once accepted, the post is in both blogs' feeds
+// of the client that wrote it only, so parallel tests keep the seeded feeds.
+const coAuthorInvitations = new Map() // post id -> the invited blog
+
+function invitationView(request, post) {
+  const invited = coAuthorInvitations.get(post.id)
+  const reader = subject(request)
+  if (!invited || (reader !== post.authorAccountId && reader !== invited.owner)) return {}
+  return { coAuthorInvitation: { forReader: reader === invited.owner, person: feedBlog(invited) } }
+}
+
+const coAuthoredBy = (request) =>
+  [...written.values()].filter(
+    (post) => post.coAuthorAccountId && post.status === 'published' && post.client === clientOf(request),
+  )
+
+async function coAuthor(request, response, url) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const [, id] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\//) ?? []
+  const existing = written.get(id)
+  if (!existing) return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  const own = existing.authorAccountId === account
+  const invited = coAuthorInvitations.get(id)
+  const view = () => ({ ...pinnedView(request, existing), ...invitationView(request, existing) })
+  if (request.method === 'PUT') {
+    if (!own) return send(response, 403, { status: 403, code: 'posts.not_author' })
+    const { nickname } = JSON.parse((await readBody(request)) || '{}')
+    if (nickname === 'outage') return send(response, 500, { status: 500, code: 'internal' })
+    if (nickname === 'irina') return send(response, 403, { status: 403, code: 'posts.co_author_unavailable' })
+    const blog = blogs.find((item) => item.type === 'personal' && item.nickname === nickname)
+    if (!blog)
+      return send(response, 400, {
+        status: 400,
+        code: 'validation',
+        errors: { nickname: ['Человека с таким адресом нет.'] },
+      })
+    if (invited || existing.coAuthorAccountId)
+      return send(response, 409, { status: 409, code: 'posts.co_author_taken' })
+    coAuthorInvitations.set(id, blog)
+    return send(response, 200, view())
+  }
+  if (request.method === 'POST') {
+    if (invited?.owner !== account)
+      return send(response, 404, { status: 404, code: 'posts.co_author_invitation_not_found' })
+    coAuthorInvitations.delete(id)
+    Object.assign(existing, { coAuthorAccountId: account, coAuthor: feedBlog(invited) })
+    return send(response, 200, view())
+  }
+  const coAuthored = existing.coAuthorAccountId === account
+  if (!own && !coAuthored && invited?.owner !== account)
+    return send(response, 404, { status: 404, code: 'posts.co_author_invitation_not_found' })
+  coAuthorInvitations.delete(id)
+  if (own || coAuthored) Object.assign(existing, { coAuthorAccountId: null, coAuthor: null })
+  return send(response, 204)
 }
 
 // Deleting (E07-05): DELETE /api/v1/posts/{id} of a written post by its author; the post is then not found. A seeded
@@ -3112,8 +3180,10 @@ function blogFeed(request, response, url) {
     request,
     response,
     url,
-    (post) => post.blogId === blogId && post.id !== pinned?.id,
-    repostsBy(request),
+    (post) =>
+      (post.blogId === blogId || (blog.type === 'personal' && post.coAuthorAccountId === blog.owner)) &&
+      post.id !== pinned?.id,
+    [...repostsBy(request), ...coAuthoredBy(request)],
     pinned ? { ...feedItem({ ...pinned, pinnedAt: pin.at }), pinned: true } : null,
   )
 }
@@ -5329,6 +5399,8 @@ createServer(async (request, response) => {
     return send(response, 204)
   if (/^\/api\/v1\/posts\/[^/]+\/pin$/.test(url.pathname) && ['PUT', 'DELETE'].includes(request.method))
     return pinPost(request, response, url)
+  if (/^\/api\/v1\/posts\/[^/]+\/co-author(\/accept)?$/.test(url.pathname))
+    return coAuthor(request, response, url)
   if (/^\/api\/v1\/posts\/[^/]+\/unpublish$/.test(url.pathname) && request.method === 'POST')
     return unpublishPost(request, response, url)
   if (

@@ -34,6 +34,8 @@ public static class PostsModule
         builder.Services.AddScoped<IPostSearchSource, PostSearchSource>();
         builder.Services.AddApiEndpoints<PostEndpoints>();
         builder.Services.AddApiEndpoints<PostVersionEndpoints>();
+        builder.Services.AddRateLimitPolicy(CoAuthorEndpoints.Policy, CoAuthorEndpoints.PolicyDefaults);
+        builder.Services.AddApiEndpoints<CoAuthorEndpoints>();
         builder.Services.AddPlatformCache(builder.Configuration);
         builder.Services.AddScoped<FeedPageCache>();
         builder.Services.AddScoped<IFeedExclusionSource, GuestExclusions>();

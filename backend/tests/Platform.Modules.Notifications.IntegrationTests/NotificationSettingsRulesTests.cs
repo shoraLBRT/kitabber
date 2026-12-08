@@ -16,7 +16,7 @@ public sealed class NotificationSettingsRulesTests
         var rows = Enum.GetValues<NotificationType>().Select(NotificationSettingsRules.EventOf).Distinct().Order();
 
         // The digest is a row of its own without a notification (E12-07, ADR-0213).
-        Assert.Equal(NotificationSettingsRules.Events, rows.Append(NotificationEvent.Digest));
+        Assert.Equal(NotificationSettingsRules.Events.Order(), rows.Append(NotificationEvent.Digest).Order());
         Assert.All(NotificationSettingsRules.Events, row =>
             Assert.Equal(row, NotificationSettingsRules.ParseEvent(NotificationSettingsRules.NameOf(row))));
         Assert.All(Enum.GetValues<NotificationChannel>(), channel =>
@@ -34,6 +34,7 @@ public sealed class NotificationSettingsRulesTests
     [InlineData(NotificationEvent.Subscribers, false, false)]
     [InlineData(NotificationEvent.Topics, true, true)]
     [InlineData(NotificationEvent.Moderation, true, true)]
+    [InlineData(NotificationEvent.CoAuthors, true, true)]
     public void UntouchedAccountHasTheDefaults(NotificationEvent row, bool push, bool mail)
     {
         var untouched = new NotificationChoices([]);

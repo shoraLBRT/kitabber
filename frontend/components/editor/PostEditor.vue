@@ -649,7 +649,9 @@ defineExpose({ unsaved })
       <p class="post-editor__reply-label">{{ t('replies.editorTarget') }}</p>
       <EmbeddedPostCard v-if="replyTo.card !== undefined" :card="replyTo.card" />
     </div>
+    <!-- The co-author edits the title and the text; the settings stay the author's (E07-13, ADR-0232). -->
     <PostSettings
+      v-if="!edit?.coAuthored"
       v-model:cover="cover"
       v-model:comments="comments"
       v-model:no-index="noIndex"

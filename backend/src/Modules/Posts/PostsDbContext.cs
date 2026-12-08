@@ -38,6 +38,12 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
     /// </summary>
     public DbSet<PostVersion> PostVersions => Set<PostVersion>();
 
+    /// <summary>The invitations to be a co-author that wait for an answer (E07-13, ADR-0232): at most one per post.</summary>
+    public DbSet<CoAuthorInvitation> CoAuthorInvitations => Set<CoAuthorInvitation>();
+
+    /// <summary>The posts of a co-author in their blog, newest first (E07-13, ADR-0232).</summary>
+    public const string CoAuthorFeedIndex = "ix_posts_co_author_feed";
+
     /// <summary>One number per version of a post (E07-09, ADR-0156).</summary>
     public const string PostVersionIndex = "ux_post_versions_post_number";
 
@@ -103,6 +109,10 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             // The replies of a post (E07-10, ADR-0163), newest first.
             post.HasIndex(p => new { p.ReplyToPostId, p.PublishedAt }).HasFilter("reply_to_post_id IS NOT NULL");
             post.HasIndex(p => new { p.BlogId, p.PublishedAt });
+            post.HasIndex(p => new { p.CoAuthorAccountId, p.PublishedAt, p.Id })
+                .IsDescending(false, true, true)
+                .HasDatabaseName(CoAuthorFeedIndex)
+                .HasFilter("co_author_account_id IS NOT NULL");
             // The feed of a tag (E11-08, ADR-0120): which published posts carry it.
             post.HasIndex(p => p.Tags).HasMethod("gin").HasFilter("status = 'Published' AND deleted_at IS NULL");
             post.HasIndex(p => new { p.AuthorAccountId, p.CreatedAt });
@@ -124,6 +134,13 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             version.Property(v => v.Kind).HasConversion<string>().HasMaxLength(16);
             version.Property(v => v.CommentPolicy).HasConversion<string>().HasMaxLength(16);
             version.HasIndex(v => new { v.PostId, v.Number }).IsUnique().HasDatabaseName(PostVersionIndex);
+        });
+        modelBuilder.Entity<CoAuthorInvitation>(invitation =>
+        {
+            invitation.ToTable("co_author_invitations");
+            invitation.HasKey(i => i.PostId);
+            invitation.Property(i => i.PostId).ValueGeneratedNever();
+            invitation.HasIndex(i => i.AccountId);
         });
         modelBuilder.Entity<PostViewMark>(mark =>
         {

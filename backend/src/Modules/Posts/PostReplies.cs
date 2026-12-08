@@ -109,10 +109,12 @@ public sealed class PostReplyEndpoints : IApiEndpoints
 
         var excluded = await ReaderExclusions.ForAsync(user, exclusionSources, ct);
         var authors = excluded.Authors.ToList();
+        var coAuthors = excluded.CoAuthors.ToList();
         var hiddenBlogs = excluded.Blogs.ToList();
         var hiddenPosts = excluded.Posts.ToList();
         var replies = db.Posts.AsNoTracking()
             .Where(p => p.ReplyToPostId == id && p.Status == PostStatus.Published && p.PublishedAt != null)
+            .Where(p => p.CoAuthorAccountId == null || !coAuthors.Contains(p.CoAuthorAccountId.Value))
             .Where(p => !authors.Contains(p.AuthorAccountId) && !hiddenBlogs.Contains(p.BlogId) && !hiddenPosts.Contains(p.Id));
         var total = await replies.CountAsync(ct);
         if (page.After is { } after)

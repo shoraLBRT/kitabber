@@ -12,6 +12,7 @@
 // A post with its own cover (E05-24, ADR-0150) shows it under the title, cut to 1.91 : 1 and leading to the post; the
 // post's own pictures then wait for «Показать полностью».
 // After the date, the reading time «N мин» of a post that takes a minute or more (E07-15, ADR-0154).
+// After the author, the post's co-author once they accepted (E07-13, ADR-0232), leading to their blog.
 // «Подписаться» ends the line of the author (E11-03a, ADR-0227): to the post's topic, or to its author without one.
 import { computed, ref } from 'vue'
 import { Eye, Newspaper, Pin } from 'lucide-vue-next'
@@ -25,6 +26,7 @@ import ModerationWarning from '../post/ModerationWarning.vue'
 import PostBlocks from '../post/PostBlocks.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiImage from '../ui/UiImage.vue'
+import { personName } from '../../api/co-author'
 import { feedCardBlog, feedCommentPath, feedItemPath, feedPreview, type FeedPost } from '../../api/feeds'
 import { blogTitle } from '../../api/profiles'
 import { isRepost } from '../../api/reposts'
@@ -133,6 +135,15 @@ useCardImpression(card, () => shownPost.value.id)
             <UiAvatar :name="authorName" :sources="author.avatarSources" size="sm" decorative />
             <span class="feed-card__name">{{ authorName }}</span>
           </NuxtLink>
+          <template v-if="shownPost.coAuthor">
+            <span class="feed-card__muted">{{ t('coAuthor.and') }}</span>
+            <NuxtLink
+              :to="subsitePath(shownPost.coAuthor)"
+              class="feed-card__author"
+              data-testid="feed-card-co-author"
+              ><span class="feed-card__name">{{ personName(shownPost.coAuthor) }}</span></NuxtLink
+            >
+          </template>
           <template v-if="shownItem.topic">
             <span class="feed-card__muted" aria-hidden="true">·</span>
             <NuxtLink
