@@ -8,6 +8,7 @@ using Platform.Modules.Blogs.Topics;
 using Platform.Modules.Comments;
 using Platform.Modules.Identity.SignIn;
 using Platform.Modules.Media;
+using Platform.Modules.Messages;
 using Platform.Modules.Moderation;
 using Platform.Modules.Polls;
 using Platform.Modules.Posts;
@@ -26,7 +27,7 @@ public static class ApiSettings
     [
         .. ObservabilitySettings.All, .. CacheSettings.All, .. RateLimitingSettings.All, .. IdentitySettings.All,
         .. MessagingSettings.All, .. MediaSettings.All, .. CommentsSettings.All, .. PostsSettings.All, .. PollsSettings.All,
-        .. BlogsSettings.All, .. AntispamSettings.All, .. SearchModule.ApiSettings,
+        .. BlogsSettings.All, .. AntispamSettings.All, .. MessageAntispamSettings.All, .. SearchModule.ApiSettings,
         .. Platform.Modules.Reactions.KarmaSettings.All, .. Platform.Modules.Notifications.Push.WebPushSettings.All,
         .. Platform.Modules.Notifications.Mails.NotificationMailSettings.Api,
     ];

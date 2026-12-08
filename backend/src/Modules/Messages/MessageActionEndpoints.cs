@@ -65,6 +65,7 @@ public sealed class MessageActionEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         MessagesDbContext db,
         MessageGate gate,
+        MessageAntispam antispam,
         IPrivateImages pictures,
         TimeProvider time,
         IRealtimePublisher realtime,
@@ -107,6 +108,7 @@ public sealed class MessageActionEndpoints : IApiEndpoints
 
         var text = DialogEndpoints.Normalize(input.Text ?? string.Empty);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await MessageAntispam.LockAsync(db, me, ct);
         await LockAsync(db, id, ct);
         // Read again under the lock: the message may have been deleted or changed in another tab meanwhile.
         var message = await db.Messages.Include(m => m.Images)
@@ -119,8 +121,17 @@ public sealed class MessageActionEndpoints : IApiEndpoints
         var changed = message.Text != text;
         if (changed)
         {
-            message.Edit(text, time.GetUtcNow());
+            // A change is counted as a send (ADR-0218): otherwise a harmless message would be changed into the mailing.
+            var now = time.GetUtcNow();
+            if (await antispam.MailingAsync(me, dialog.PeerOf(me), text, now, ct) is { } mailing)
+            {
+                await transaction.RollbackAsync(ct);
+                return await antispam.RefuseAsync(mailing, ct);
+            }
+
+            message.Edit(text, now);
             await db.SaveChangesAsync(ct);
+            await antispam.RecordAsync(me, dialog.PeerOf(me), text, now, ct);
         }
 
         await transaction.CommitAsync(ct);

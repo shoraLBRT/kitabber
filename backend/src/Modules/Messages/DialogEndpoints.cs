@@ -320,6 +320,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         MessagesDbContext db,
         IAccountDirectory accounts,
         MessageGate gate,
+        MessageAntispam antispam,
         IPrivateImages pictures,
         TimeProvider time,
         IRealtimePublisher realtime,
@@ -353,9 +354,8 @@ public sealed class DialogEndpoints : IApiEndpoints
             return await RepeatedAsync(db, pictures, me, accountId, input, ct) ?? ImagesNotFound();
         }
 
-        var dialog = await db.Dialogs
-            .SingleOrDefaultAsync(d => d.FirstAccountId == first && d.SecondAccountId == second, ct);
-        if (dialog is null)
+        var limitNewDialogs = false;
+        if (!await db.Dialogs.AnyAsync(d => d.FirstAccountId == first && d.SecondAccountId == second, ct))
         {
             var found = await accounts.FindAsync([accountId], ct);
             if (!found.Any(a => a.Id == accountId && a.Status == AccountStatuses.Active))
@@ -363,33 +363,11 @@ public sealed class DialogEndpoints : IApiEndpoints
                 return ApiProblems.NotFound(RecipientNotFoundCode, "There is no such account to write to.");
             }
 
-            var now = time.GetUtcNow();
-            dialog = new Dialog
-            {
-                Id = Guid.CreateVersion7(now),
-                FirstAccountId = first,
-                SecondAccountId = second,
-                CreatedAt = now,
-                LastMessageAt = now,
-            };
-            db.Dialogs.Add(dialog);
-            try
-            {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException e) when (e.InnerException is PostgresException
-            {
-                SqlState: PostgresErrorCodes.UniqueViolation,
-            })
-            {
-                // Both wrote first at the same moment: the other message made the dialog; this one goes into it.
-                db.ChangeTracker.Clear();
-                dialog = await db.Dialogs
-                    .SingleAsync(d => d.FirstAccountId == first && d.SecondAccountId == second, ct);
-            }
+            limitNewDialogs = await antispam.LimitsNewDialogsAsync(me, ct);
         }
 
-        return await AppendAsync(db, dialog, me, input, pictures, time, realtime, logger, ct);
+        return await AppendAsync(
+            db, me, accountId, limitNewDialogs, input, antispam, pictures, time, realtime, logger, ct);
     }
 
     private static async Task<IResult> SendToDialogAsync(
@@ -398,6 +376,7 @@ public sealed class DialogEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         MessagesDbContext db,
         MessageGate gate,
+        MessageAntispam antispam,
         IPrivateImages pictures,
         TimeProvider time,
         IRealtimePublisher realtime,
@@ -409,8 +388,7 @@ public sealed class DialogEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var dialog = await db.Dialogs.SingleOrDefaultAsync(d => d.Id == id, ct);
-        if (dialog is null || !dialog.HasParticipant(me))
+        if (await FindOwnAsync(db, id, me, ct) is not { } dialog)
         {
             return NotFound();
         }
@@ -436,7 +414,8 @@ public sealed class DialogEndpoints : IApiEndpoints
             return await RepeatedAsync(db, pictures, me, dialog.PeerOf(me), input, ct) ?? ImagesNotFound();
         }
 
-        return await AppendAsync(db, dialog, me, input, pictures, time, realtime, logger, ct);
+        return await AppendAsync(
+            db, me, dialog.PeerOf(me), limitNewDialogs: false, input, antispam, pictures, time, realtime, logger, ct);
     }
 
     // The answer to a send repeated with a key the sender already used (the page sends again when the answer was lost):
@@ -462,25 +441,80 @@ public sealed class DialogEndpoints : IApiEndpoints
         return sameDialog ? TypedResults.Ok(await ViewAsync(pictures, message, ct)) : ClientIdReused();
     }
 
+    // The sends of one account go one after another, so together they do not pass the limits of the antispam (ADR-0218);
+    // the first message makes the dialog in the same transaction, and a refused one leaves nothing.
     private static async Task<IResult> AppendAsync(
         MessagesDbContext db,
-        Dialog dialog,
         Guid sender,
+        Guid recipient,
+        bool limitNewDialogs,
         MessageInput input,
+        MessageAntispam antispam,
         IPrivateImages pictures,
         TimeProvider time,
         IRealtimePublisher realtime,
         ILogger logger,
         CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await MessageAntispam.LockAsync(db, sender, ct);
+        // A retry that waited here for the first try is that message, not one more.
+        if (await RepeatedAsync(db, pictures, sender, recipient, input, ct) is { } repeated)
+        {
+            return repeated;
+        }
+
         var now = time.GetUtcNow();
+        var text = Normalize(input.Text ?? string.Empty);
+        if (await antispam.MailingAsync(sender, recipient, text, now, ct) is { } mailing)
+        {
+            await transaction.RollbackAsync(ct);
+            return await antispam.RefuseAsync(mailing, ct);
+        }
+
+        var (first, second) = Dialog.Pair(sender, recipient);
+        var dialog = await db.Dialogs
+            .SingleOrDefaultAsync(d => d.FirstAccountId == first && d.SecondAccountId == second, ct);
+        if (dialog is null)
+        {
+            if (limitNewDialogs && await antispam.NewDialogsSpentAsync(sender, now, ct))
+            {
+                return MessageAntispam.TooManyNewDialogs();
+            }
+
+            dialog = new Dialog
+            {
+                Id = Guid.CreateVersion7(now),
+                FirstAccountId = first,
+                SecondAccountId = second,
+                CreatedAt = now,
+                StartedByAccountId = sender,
+                LastMessageAt = now,
+            };
+            db.Dialogs.Add(dialog);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException e) when (e.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+            })
+            {
+                // Both wrote first at the same moment: the other message made the dialog; this one goes into it.
+                db.ChangeTracker.Clear();
+                dialog = await db.Dialogs
+                    .SingleAsync(d => d.FirstAccountId == first && d.SecondAccountId == second, ct);
+            }
+        }
+
         var id = Guid.CreateVersion7(now);
         var message = new DirectMessage
         {
             Id = id,
             DialogId = dialog.Id,
             SenderAccountId = sender,
-            Text = Normalize(input.Text ?? string.Empty),
+            Text = text,
             SentAt = now,
             ClientId = input.ClientId,
             Images = [.. (input.Images ?? []).Select((image, i) => new MessageImage { MediaId = image, MessageId = id, Position = i })],
@@ -494,7 +528,6 @@ public sealed class DialogEndpoints : IApiEndpoints
         // Who writes has seen the dialog: nothing before their own message stays unread for them.
         dialog.MarkRead(sender, now);
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -505,6 +538,7 @@ public sealed class DialogEndpoints : IApiEndpoints
                 return Deleted();
             }
 
+            await antispam.RecordAsync(sender, recipient, text, now, ct);
             await transaction.CommitAsync(ct);
         }
         catch (DbUpdateException e) when (e.InnerException is PostgresException

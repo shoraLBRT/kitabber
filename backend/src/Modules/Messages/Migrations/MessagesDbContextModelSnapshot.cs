@@ -70,6 +70,10 @@ namespace Platform.Modules.Messages.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("second_read_up_to");
 
+                    b.Property<Guid?>("StartedByAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("started_by_account_id");
+
                     b.HasKey("Id")
                         .HasName("pk_dialogs");
 
@@ -79,6 +83,9 @@ namespace Platform.Modules.Messages.Migrations
                     b.HasIndex("FirstAccountId", "SecondAccountId")
                         .IsUnique()
                         .HasDatabaseName("ix_dialogs_first_account_id_second_account_id");
+
+                    b.HasIndex("StartedByAccountId", "CreatedAt")
+                        .HasDatabaseName("ix_dialogs_started_by_account_id_created_at");
 
                     b.ToTable("dialogs", "messages");
                 });
@@ -151,6 +158,34 @@ namespace Platform.Modules.Messages.Migrations
                         .HasDatabaseName("ix_message_images_message_id");
 
                     b.ToTable("message_images", "messages");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Messages.SentText", b =>
+                {
+                    b.Property<Guid>("SenderAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sender_account_id");
+
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<Guid>("RecipientAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient_account_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.HasKey("SenderAccountId", "Fingerprint", "RecipientAccountId")
+                        .HasName("pk_sent_texts");
+
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_sent_texts_at");
+
+                    b.ToTable("sent_texts", "messages");
                 });
 
             modelBuilder.Entity("Platform.Modules.Messages.DirectMessage", b =>

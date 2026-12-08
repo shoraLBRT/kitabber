@@ -22,6 +22,9 @@ public static class MessagesModule
         builder.Services.AddApiEndpoints<MessageActionEndpoints>();
         // Who may write to whom: the black list and «Кто может писать мне» (E13-08, ADR-0204).
         builder.Services.AddScoped<MessageGate>();
+        // How many new dialogs and how many people with the same text (E13-09, ADR-0218).
+        builder.Services.AddSingleton(MessageAntispamSettings.ReadLimits(builder.Configuration));
+        builder.Services.AddScoped<MessageAntispam>();
         return builder;
     }
 

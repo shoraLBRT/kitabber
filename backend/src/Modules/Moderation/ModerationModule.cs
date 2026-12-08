@@ -39,6 +39,7 @@ public static class ModerationModule
         builder.Services.AddSingleton(AntispamSettings.ReadLimits(builder.Configuration));
         builder.Services.AddScoped<AntispamLists>();
         builder.Services.AddScoped<ISpamCheck, SpamCheck>();
+        builder.Services.AddScoped<IMessageSpam, MessageSpam>();
         builder.Services.AddScoped<AntispamReview>();
         builder.Services.AddApiEndpoints<ModerationEndpoints>();
         builder.Services.AddApiEndpoints<AdminAccountEndpoints>();

@@ -504,9 +504,17 @@ namespace Platform.Modules.Moderation.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("excerpt");
 
+                    b.Property<DateTimeOffset?>("FirstSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_sent_at");
+
                     b.Property<bool>("Held")
                         .HasColumnType("boolean")
                         .HasColumnName("held");
+
+                    b.Property<DateTimeOffset?>("LastSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sent_at");
 
                     b.Property<Guid>("PostId")
                         .HasColumnType("uuid")
@@ -516,6 +524,10 @@ namespace Platform.Modules.Moderation.Migrations
                         .IsRequired()
                         .HasColumnType("text[]")
                         .HasColumnName("reasons");
+
+                    b.Property<int?>("Recipients")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipients");
 
                     b.Property<string>("Status")
                         .IsRequired()
