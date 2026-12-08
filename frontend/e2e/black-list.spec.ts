@@ -132,6 +132,17 @@ test.describe('кнопки «Заблокировать»', () => {
       'Комментарий скрыт: вы заблокировали автора.',
     )
     await expectNoHorizontalScroll(page)
+
+    // Read again, the tree and the branch's own screen come with the author folded (ADR-0223).
+    const id = await foreign.getAttribute('data-comment-id')
+    for (const path of [annasPost, `${annasPost}/comments/${id}`]) {
+      await page.goto(path)
+      await expect(foreign.locator(':scope > [data-testid="comment-folded"]')).toContainText(
+        'Комментарий скрыт: вы заблокировали автора.',
+      )
+      await expect(comments).not.toContainText('Вторая ветка')
+      await expect(comments).toContainText('Ответ во второй ветке')
+    }
   })
 
   test('форма комментария под постом того, кто заблокировал, говорит об этом', async ({ page }) => {

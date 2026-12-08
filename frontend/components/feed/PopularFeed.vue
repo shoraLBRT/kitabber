@@ -2,8 +2,8 @@
 // The feed «Популярное» (E08-05a, FR-FEED, docs/ui/feed.md, ADR-0222): the published posts by hotness, in the order of
 // the API (ADR-0086). Two addresses show it: `/popular` always, and `/` unless the person chose another home feed
 // (ADR-0110). The first page is rendered on the server, later ones load as the reader scrolls, «назад» from a post comes
-// back to the same place (useFeed, ADR-0051); a post whose score moved it onto the next page is not shown twice. The feed
-// is public, so the browser asks the API directly. «Показать новые» belongs to «Свежее», where the order is by time
+// back to the same place (useFeed, ADR-0051); a post whose score moved it onto the next page is not shown twice. Every
+// read is made as the reader (useReaderApi, ADR-0223). «Показать новые» belongs to «Свежее», where the order is by time
 // (ADR-0108); here a pull on a phone reads the feed again (ADR-0111).
 import EditorialWidget from './EditorialWidget.vue'
 import FeedView from './FeedView.vue'
@@ -16,12 +16,12 @@ import { t } from '../../i18n'
 /** The address the feed is shown at: each keeps its own data, so going from one to the other is a new visit. */
 const props = defineProps<{ name: 'home' | 'popular' }>()
 
-const { $api } = useNuxtApp()
+const api = useReaderApi()
 // Above the feed, the widget «Материалы редакции» when there are materials (E08-11, ADR-0196).
 const editorial = useEditorialFeed()
 
 const { state, loadingMore, moreFailed, loadMore, retry } = await useFeed(props.name, (cursor) =>
-  loadPopularFeed($api, cursor),
+  loadPopularFeed(api(), cursor),
 )
 </script>
 

@@ -131,6 +131,15 @@ describe('FeedView', () => {
     expect(observer.observed).toEqual([wrapper.get('[data-testid="feed-sentinel"]').element])
   })
 
+  it('reads on when the exclusions of the reader left the page empty, and is empty only at the end', async () => {
+    const wrapper = mountView({ status: 'found', posts: [], hasMore: true })
+    expect(wrapper.find('[data-testid="feed-empty"]').exists()).toBe(false)
+    observers.at(-1)!.fire(true)
+    expect(wrapper.emitted('more')).toHaveLength(1)
+    await wrapper.setProps({ state: { status: 'found', posts: [], hasMore: false } })
+    expect(wrapper.find('[data-testid="feed-empty"]').exists()).toBe(true)
+  })
+
   it('stops watching at the end of the feed and when it leaves the page', async () => {
     const wrapper = mountView({ status: 'found', posts: [titled], hasMore: true })
     const observer = observers.at(-1)!

@@ -366,14 +366,13 @@ function sessionsOf(request) {
 
 // The black list (E11-06, ADR-0091): GET /api/v1/preferences/me/blocks, PUT and DELETE /{accountId}, idempotent.
 // Kept per client address; the fake provider's account starts with Борис (whose blog is in `blogs`) blocked.
+const seededBlock = '2026-11-25T10:00:00Z'
 const blackLists = new Map() // client address -> [{ accountId, blockedAt }], the latest first
 
 function blackListOf(request) {
   const client = clientOf(request)
   if (!blackLists.has(client))
-    blackLists.set(client, [
-      { accountId: '0195f3a0-0000-7000-8000-000000000002', blockedAt: '2026-11-25T10:00:00Z' },
-    ])
+    blackLists.set(client, [{ accountId: '0195f3a0-0000-7000-8000-000000000002', blockedAt: seededBlock }])
   return blackLists.get(client)
 }
 
@@ -389,6 +388,14 @@ function blocksRoute(request, response, url) {
     request.method === 'PUT' ? [{ accountId, blockedAt: new Date().toISOString() }, ...rest] : rest,
   )
   return send(response, 204)
+}
+
+// The authors the feeds and the comments leave out or mark for this reader (ADR-0223): those a test blocked itself. Борис,
+// blocked at first for the settings, is not among them, or every signed-in test would lose his posts and comments.
+// Without a token the reader is a guest, as for the API.
+function blockedAuthors(request) {
+  const list = subject(request) ? (blackLists.get(clientOf(request)) ?? []) : []
+  return new Set(list.filter((entry) => entry.blockedAt !== seededBlock).map((entry) => entry.accountId))
 }
 
 // Hidden from the feeds (E11-07, ADR-0119): GET /api/v1/preferences/me/hidden, GET …/topics/{id}, PUT and DELETE
@@ -1879,6 +1886,15 @@ function commentPlace(comment) {
   return { id: comment.id, postId: comment.postId, depth: comment.depth, ancestors }
 }
 
+// The comments of the authors the reader blocked come marked (E11-06, ADR-0091); a guest's read marks none.
+function withBlocked(request, shown) {
+  const blocked = blockedAuthors(request)
+  if (blocked.size === 0) return shown
+  return shown.map((comment) =>
+    blocked.has(comment.authorAccountId) ? { ...comment, authorBlocked: true } : comment,
+  )
+}
+
 function commentTree(request, response, url) {
   const levels = Number(url.searchParams.get('levels')) || null
   const sort = url.searchParams.get('sort') ?? 'popular'
@@ -1894,7 +1910,7 @@ function commentTree(request, response, url) {
     const ordered = comments.filter((comment) => comment.postId === postId)
     const shown = withCommentPin(request, sortedThreads(shownComments(ordered, 0, levels), sort), postId)
     const closed = commentsClosed(written.get(postId), subject(request))
-    return send(response, 200, { postId, maxDepth: 8, comments: shown, closed })
+    return send(response, 200, { postId, maxDepth: 8, comments: withBlocked(request, shown), closed })
   }
   const [, id, read] = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)\/(branch|place)$/) ?? []
   const arrival = arrivedComments.get(id)
@@ -1916,7 +1932,7 @@ function commentTree(request, response, url) {
   let end = at + 1
   while (comments[end]?.depth > root.depth) end++
   const branch = shownComments(comments.slice(at, end), root.depth, levels)
-  return send(response, 200, { postId: root.postId, maxDepth: 8, comments: branch })
+  return send(response, 200, { postId: root.postId, maxDepth: 8, comments: withBlocked(request, branch) })
 }
 
 // Writing a comment (E09-03): POST /api/v1/posts/{postId}/comments with the checks of the server (a signed-in account,
@@ -3010,6 +3026,7 @@ function blogFeed(request, response, url) {
   const pin = pinOf(request, blogId)
   const pinned = pin ? posts.find((item) => item.id === pin.postId) : null
   return freshFeed(
+    request,
     response,
     url,
     (post) => post.blogId === blogId && post.id !== pinned?.id,
@@ -3073,7 +3090,7 @@ function tagFeed(request, response, url) {
   if (tag === 'видео') return send(response, 200, { items: videoPosts.map(feedItem), nextCursor: null })
   const word = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_&#])#${tag}(?![\\p{L}\\p{M}\\p{N}_])`, 'iu')
   const carries = (post) => post.body.blocks.some((block) => word.test(String(block.data?.text ?? '')))
-  return freshFeed(response, url, carries, repostsBy(request))
+  return freshFeed(request, response, url, carries, repostsBy(request))
 }
 
 // «Моя лента» (E08-04, ADR-0089): GET /api/v1/feeds/my, the same pages for the posts of the blogs and topics the client
@@ -3085,6 +3102,7 @@ function myFeed(request, response, url) {
     blogs.filter((blog) => blog.type === 'personal' && own.has(blog.id)).map((blog) => blog.owner),
   )
   return freshFeed(
+    request,
     response,
     url,
     (post) => own.has(post.blogId) || followed.has(post.authorAccountId),
@@ -3105,26 +3123,24 @@ function mainFeed(request) {
   const leading = pinned
     ? { ...feedItem({ ...pinned, editorial: true, homePinned: true }), pinned: true }
     : null
-  // «Скрывать просмотренные» (E08-10, ADR-0195): the client's opened posts, the pinned one included, leave the feed.
-  const hidden = hiddenViewed(request)
-  const shown = leading && hidden.has(pinned.id) ? null : leading
-  const kept = (post) => post.id !== pinned?.id && !hidden.has(post.id)
+  const kept = (post) => post.id !== pinned?.id
   const warned = (post) => {
     const moderationWarning = warningOf(request, post.id)
     return moderationWarning ? { ...post, moderationWarning } : post
   }
-  return { leading: shown, kept, shownAs: warned }
+  return { leading, kept, shownAs: warned }
 }
 
 function filteredFreshFeed(request, response, url) {
   const threshold = url.searchParams.get('minRating')
   const arrived = arrivals.get(clientOf(request)) ?? []
   const { leading, kept, shownAs } = mainFeed(request)
-  if (threshold === null) return freshFeed(response, url, kept, arrived, leading, shownAs)
+  if (threshold === null) return freshFeed(request, response, url, kept, arrived, leading, shownAs)
   if (!freshThresholds.includes(threshold))
     return send(response, 400, { status: 400, code: 'validation_failed', errors: { minRating: ['invalid'] } })
   const rating = (post) => othersLikes.get(`post:${post.id}`) ?? 0
   return freshFeed(
+    request,
     response,
     url,
     (post) => kept(post) && rating(post) >= Number(threshold),
@@ -3207,7 +3223,8 @@ function warningOf(request, postId) {
 }
 
 // «Показать новые» (E08-08, ADR-0108): POST /__fresh-arrival?client=<address> with `{ title }` publishes a post, rated 0,
-// that only the fresh feed of that client address shows, so a test sees a new post and the other tests do not.
+// that only the fresh feed of that client address shows, so a test sees a new post and the other tests do not. It is by
+// Анна, with `author: 'boris'` by Борис.
 const arrivals = new Map() // client address -> posts
 
 function freshArrival(client, input) {
@@ -3215,6 +3232,7 @@ function freshArrival(client, input) {
   const arrived = {
     ...posts[0],
     id: randomUUID(),
+    ...(input.author === 'boris' ? { blogId: blogs[1].id, authorAccountId: blogs[1].owner } : {}),
     title: input.title ?? 'Новый пост',
     slug: null,
     body: {
@@ -3230,15 +3248,40 @@ function freshArrival(client, input) {
   return arrived
 }
 
-function freshFeed(response, url, only = () => true, arrived = [], leading = null, shownAs = (post) => post) {
+function freshFeed(
+  request,
+  response,
+  url,
+  only = () => true,
+  arrived = [],
+  leading = null,
+  shownAs = (post) => post,
+) {
   const sorted = [...posts, ...arrived]
     .filter(only)
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id))
-  return orderedFeed(response, url, sorted, leading, shownAs)
+  return orderedFeed(request, response, url, sorted, leading, shownAs)
 }
 
-// One page of the posts already in the feed's order, with the pinned post before those of the first page.
-function orderedFeed(response, url, sorted, leading = null, shownAs = (post) => post) {
+// Whether this reader gets the post (ADR-0091, ADR-0119, ADR-0195): the authors they blocked, the posts and topics they
+// hid and, with «Скрывать просмотренные», the posts they opened are left out; a guest gets every post. A blog's or a
+// topic's own page keeps the hidden topic and the opened posts.
+function shownTo(request, url) {
+  const reader = subject(request)
+  const ownPage = url.pathname.startsWith('/api/v1/feeds/blogs/')
+  const blocked = blockedAuthors(request)
+  const hidden = (reader && hiddenLists.get(clientOf(request))) || { posts: [], topics: [] }
+  const viewed = ownPage ? new Set() : hiddenViewed(request)
+  return ({ post }) =>
+    !blocked.has(post.authorAccountId) &&
+    !viewed.has(post.id) &&
+    !hidden.posts.some((entry) => entry.postId === post.id) &&
+    (ownPage || !hidden.topics.some((entry) => entry.blogId === post.blogId))
+}
+
+// One page of the posts already in the feed's order, with the pinned post before those of the first page. The reader's
+// exclusions apply to the page after it is cut, as in the API: it may come short, even empty, with a cursor.
+function orderedFeed(request, response, url, sorted, leading = null, shownAs = (post) => post) {
   const cursor = url.searchParams.get('cursor')
   const start = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : 0
   if (!Number.isInteger(start) || start < 0)
@@ -3246,7 +3289,8 @@ function orderedFeed(response, url, sorted, leading = null, shownAs = (post) => 
   const end = start + feedPageSize
   const nextCursor = end < sorted.length ? Buffer.from(String(end)).toString('base64url') : null
   const items = sorted.slice(start, end).map((post) => feedItem(shownAs(post)))
-  return send(response, 200, { items: leading && start === 0 ? [leading, ...items] : items, nextCursor })
+  const page = leading && start === 0 ? [leading, ...items] : items
+  return send(response, 200, { items: page.filter(shownTo(request, url)), nextCursor })
 }
 
 // The tops (E08-06, ADR-0104): GET /api/v1/feeds/top/{period}, the posts published within the period by the others'
@@ -3256,7 +3300,7 @@ function orderedFeed(response, url, sorted, leading = null, shownAs = (post) => 
 const topNow = Date.parse('2026-11-23T00:00:00Z')
 const topDays = { day: 1, week: 7, month: 30, year: 365, all: null }
 
-function topFeed(response, url) {
+function topFeed(request, response, url) {
   const [, period] = url.pathname.match(/^\/api\/v1\/feeds\/top\/([^/]+)$/) ?? []
   if (!Object.hasOwn(topDays, period ?? ''))
     return send(response, 400, { status: 400, code: 'validation_failed', errors: { period: ['invalid'] } })
@@ -3272,7 +3316,7 @@ function topFeed(response, url) {
     .sort(
       (a, b) => likes(b) - likes(a) || b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id),
     )
-  return orderedFeed(response, url, sorted)
+  return orderedFeed(request, response, url, sorted)
 }
 
 // «Популярное» (E08-05a, ADR-0086): GET /api/v1/feeds/popular, the posts above in a fixed order of hotness that is not the
@@ -3280,7 +3324,7 @@ function topFeed(response, url) {
 // «Скрывать просмотренные» are those of the fresh feed.
 function popularFeed(request, response, url) {
   const { leading, kept, shownAs } = mainFeed(request)
-  return orderedFeed(response, url, [posts[2], posts[0], posts[1]].filter(kept), leading, shownAs)
+  return orderedFeed(request, response, url, [posts[2], posts[0], posts[1]].filter(kept), leading, shownAs)
 }
 
 // A feed item carries the author's personal blog and the post's topic (E08-02, ADR-0052).
@@ -5163,7 +5207,8 @@ createServer(async (request, response) => {
     return bookmarkSection(request, response, url, 'post')
   if (url.pathname === '/api/v1/comments/bookmarks' && request.method === 'GET')
     return bookmarkSection(request, response, url, 'comment')
-  if (url.pathname.startsWith('/api/v1/feeds/top/') && request.method === 'GET') return topFeed(response, url)
+  if (url.pathname.startsWith('/api/v1/feeds/top/') && request.method === 'GET')
+    return topFeed(request, response, url)
   if (url.pathname.startsWith('/api/v1/sitemap/') && request.method === 'GET') return sitemap(response, url)
   if (url.pathname.startsWith('/api/v1/feeds/blogs/') && request.method === 'GET')
     return blogFeed(request, response, url)
