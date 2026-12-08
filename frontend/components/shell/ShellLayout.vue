@@ -15,7 +15,10 @@
 // header, so it sticks, hides and comes back with it, and `--shell-header-offset` counts it.
 // `fullscreen` (E13-10, ADR-0205) gives a page the whole screen of a phone: below 925 px the header, the bottom bar and
 // the floating «Написать» leave, and the page brings its own «назад». From 925 px the shell does not change.
+// While the comment form is pinned to the bottom of a phone (E09-16, useBottomForm, ADR-0226), the bottom bar and the
+// floating «Написать» leave, and room as tall as the form follows the page: its end can be scrolled out from under it.
 import { computed, nextTick, ref } from 'vue'
+import { useBottomFormState } from '../../composables/useBottomForm'
 import { headerRevealTop, headerRevealTopWithTabs, useHideOnScroll } from '../../composables/useHideOnScroll'
 import { currentFeed, type NavItem } from '../../utils/navigation'
 import ShellAside from './ShellAside.vue'
@@ -65,6 +68,7 @@ const writeLocked = computed(() =>
 )
 
 const searchOpen = ref(false)
+const bottomForm = useBottomFormState()
 const feedTabs = computed(() => currentFeed(props.currentPath) !== undefined)
 const header = useHideOnScroll(() => (feedTabs.value ? headerRevealTopWithTabs : headerRevealTop))
 const root = ref<HTMLElement | null>(null)
@@ -119,7 +123,13 @@ function closeSearch() {
       </div>
     </div>
     <slot v-if="searchOpen" name="search" :close="closeSearch" />
-    <slot v-if="!fullscreen" name="mobile">
+    <div
+      v-if="bottomForm.pinned.value !== null"
+      :style="{ height: `${bottomForm.room.value}px` }"
+      aria-hidden="true"
+      data-testid="bottom-form-room"
+    />
+    <slot v-else-if="!fullscreen" name="mobile">
       <ShellWriteButton v-if="writeButton" :quick="quickPost" :locked="writeLocked" @write="emit('write')" />
       <ShellTabBar :current-path="currentPath" :counts="counts" />
     </slot>

@@ -10,7 +10,11 @@
 // into the storage as the person's picture and attached like an uploaded one.
 // `@` and the start of a name open the suggestion of mentions under the field (E09-11, ADR-0165): the people of this
 // discussion first, then blogs found. A picked name stands for its blog's id; the draft and the send hold the mention.
+// On a phone (E09-16, useBottomForm, ADR-0226) the form opened by the person is pinned to the bottom of the screen above
+// the keyboard, with a line saying whom it answers and a button that closes it; «Комментарий…» and «Ответить» keep their
+// place in the page meanwhile, so nothing moves. A form the page opened by itself is pinned once its field is pressed.
 import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
+import { X } from 'lucide-vue-next'
 import UiButton from '../ui/UiButton.vue'
 import { commentTreeKey, formTarget } from './context'
 import { commentDraftKey, draftStorage, readCommentDraft, saveCommentDraft } from '../../utils/comment-draft'
@@ -28,14 +32,20 @@ import CommentMentionSuggest from './CommentMentionSuggest.vue'
 import { composeMentions, splitMentions } from '../../utils/comment-mentions'
 import type { MentionSuggestion } from '../../api/comment-mentions'
 import { gifPreviewPath, type GifView } from '../../api/gifs'
+import { useBottomForm } from '../../composables/useBottomForm'
 import { keepFocus } from '../../utils/focus'
 import { apiBaseKey } from '../../utils/post-blocks'
 import { t } from '../../i18n'
 
-const props = withDefaults(defineProps<{ parentId?: string | null; inviting?: boolean }>(), {
-  parentId: null,
-  inviting: false,
-})
+const props = withDefaults(
+  defineProps<{
+    parentId?: string | null
+    /** Whom the reply answers: said over the field where the form stands apart from the comment. */
+    to?: string
+    inviting?: boolean
+  }>(),
+  { parentId: null, to: '', inviting: false },
+)
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -61,6 +71,7 @@ const open = ref(
 )
 const root = ref<HTMLElement>()
 const field = ref<HTMLTextAreaElement>()
+const panel = ref<HTMLElement>()
 const attachments = ref<CommentAttachmentDraft[]>(failure.value?.attachments ?? [])
 const uploading = computed(() => attachments.value.some((draft) => draft.status === 'uploading'))
 const ready = computed(() => attachments.value.filter((draft) => draft.status === 'ready'))
@@ -95,6 +106,49 @@ async function attachGif(gif: GifView) {
   if (failure.value && !blocked.value) tree.dismiss(target.value)
 }
 
+const { isPhone, pinned, keyboard, style, claim, taken } = useBottomForm({
+  id: target,
+  open,
+  panel,
+  // The comment answered, without its replies: from its head to the line of actions over the form.
+  subject: () => {
+    const last = root.value?.previousElementSibling
+    if (!reply.value || !last) return null
+    return {
+      top: last.parentElement!.getBoundingClientRect().top,
+      bottom: last.getBoundingClientRect().bottom,
+    }
+  },
+  // What the draft holds closes; attachments, or a text no storage keeps, wait in the page where the form stands.
+  leave: () => {
+    const kept = text.value.trim() === '' || readCommentDraft(draftStorage(), draftKey.value) === stored()
+    if (kept && attachments.value.length === 0) close()
+  },
+})
+const titleId = computed(() => `${fieldId.value}-title`)
+const describedBy = computed(
+  () =>
+    [pinned.value && reply.value && titleId.value, failure.value && `${fieldId.value}-error`]
+      .filter(Boolean)
+      .join(' ') || undefined,
+)
+
+/** Pins the form on a phone and goes to its field, the page staying where it is. */
+function focus() {
+  claim()
+  field.value?.focus({ preventScroll: isPhone.value })
+}
+defineExpose({ focus })
+
+/** Closes the form, its text left in the draft. */
+function close() {
+  if (reply.value) emit('close')
+  else {
+    open.value = false
+    void keepFocus(root.value, '.comment-form__folded')
+  }
+}
+
 // A send that failed after the form emptied: its text and attachments come back unless a new one is being written.
 watch(failure, (next) => {
   if (!next) return
@@ -106,6 +160,7 @@ watch(failure, (next) => {
     saveCommentDraft(draftStorage(), draftKey.value, next.text)
   }
   open.value = true
+  if (!taken()) claim()
 })
 
 function pick(kind: AttachmentKind) {
@@ -157,8 +212,9 @@ async function unfold() {
     return
   }
   open.value = true
+  claim()
   await nextTick()
-  field.value?.focus()
+  focus()
 }
 
 // The author blocked the person (E11-06, ADR-0091): the form says so and does not send again, but keeps the text.
@@ -185,11 +241,7 @@ function submit() {
   text.value = ''
   mentioned = new Map()
   attachments.value = []
-  if (reply.value) emit('close')
-  else {
-    open.value = false
-    void keepFocus(root.value, '.comment-form__folded')
-  }
+  close()
 }
 
 async function insertMention(item: MentionSuggestion, start: number, end: number) {
@@ -208,20 +260,32 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault()
     submit()
-  } else if (event.key === 'Escape' && reply.value) {
+  } else if (event.key === 'Escape' && reply.value && !pinned.value) {
     emit('close')
   }
 }
 
 onMounted(() => {
-  if (reply.value || tree.resume.value === target.value) field.value?.focus()
+  // A reply that failed does not take the keyboard from another form being written in on a phone.
+  if (failure.value && taken()) return
+  if (reply.value || tree.resume.value === target.value) focus()
 })
 </script>
 
 <template>
-  <div ref="root" class="comment-form" :class="{ 'comment-form--reply': reply }" data-testid="comment-form">
+  <div
+    ref="root"
+    class="comment-form"
+    :class="{
+      'comment-form--reply': reply,
+      'comment-form--pinned': pinned,
+      'comment-form--keyboard': keyboard,
+    }"
+    :data-pinned="pinned ? 'true' : undefined"
+    data-testid="comment-form"
+  >
     <button
-      v-if="!open"
+      v-if="!open || (pinned && !reply)"
       type="button"
       class="comment-form__folded"
       data-testid="comment-form-open"
@@ -229,163 +293,191 @@ onMounted(() => {
     >
       {{ t('comments.placeholder') }}
     </button>
-    <form v-else class="comment-form__open" @submit.prevent="submit">
-      <label :for="fieldId" class="visually-hidden">{{
-        reply ? t('comments.replyText') : t('comments.text')
-      }}</label>
-      <div class="comment-form__field-wrap">
-        <textarea
-          :id="fieldId"
-          ref="field"
-          v-model="text"
-          dir="auto"
-          class="comment-form__field"
-          :placeholder="reply ? t('comments.replyPlaceholder') : t('comments.placeholder')"
-          :maxlength="maxLength"
-          rows="3"
-          :aria-invalid="failure ? 'true' : undefined"
-          :aria-describedby="failure ? `${fieldId}-error` : undefined"
-          data-testid="comment-form-text"
-          @input="onInput"
-          @keydown="onKeydown"
-        />
-        <CommentMentionSuggest
-          v-if="tree.mentions"
-          :field="field"
-          :post-id="tree.postId.value"
-          :source="tree.mentions"
-          @pick="insertMention"
-        />
-      </div>
-      <p
-        v-if="failure"
-        :id="`${fieldId}-error`"
-        class="comment-form__error"
-        role="alert"
-        :data-testid="blocked ? 'comment-form-blocked' : 'comment-form-error'"
+    <div v-if="open" class="comment-form__box" :style="style">
+      <form
+        ref="panel"
+        class="comment-form__open"
+        :aria-labelledby="pinned ? titleId : undefined"
+        data-testid="comment-form-panel"
+        @submit.prevent="submit"
+        @keydown.esc="pinned && close()"
       >
-        {{ failure.message }}
-      </p>
-      <ul
-        v-if="attachments.length > 0"
-        class="comment-form__attachments"
-        :aria-label="t('comments.attachments')"
-        data-testid="comment-form-attachments"
-      >
-        <li
-          v-for="(draft, index) in attachments"
-          :key="draft.key"
-          class="comment-form__attachment"
-          :data-state="draft.status"
-          data-testid="comment-form-attachment"
-        >
-          <img
-            v-if="draft.kind === 'image' && draft.preview"
-            :src="draft.preview"
-            alt=""
-            class="comment-form__thumb"
-          />
-          <span class="comment-form__attachment-name">{{
-            draft.kind === 'image'
-              ? t('comments.attachmentImage', { number: index + 1 })
-              : t('comments.attachmentVideo')
-          }}</span>
-          <span v-if="draft.status === 'uploading'" class="comment-form__attachment-note" role="status">{{
-            t('comments.attachmentUploading')
-          }}</span>
-          <span
-            v-else-if="draft.status === 'error'"
-            class="comment-form__attachment-error"
-            role="alert"
-            data-testid="comment-form-attachment-error"
-            >{{ draft.message }}</span
-          >
+        <div v-if="pinned" class="comment-form__head">
+          <p :id="titleId" class="comment-form__title" data-testid="comment-form-title">
+            <template v-if="reply"
+              >{{ t('comments.replyTo') }} <bdi>{{ to }}</bdi></template
+            >
+            <template v-else>{{ t('comments.newComment') }}</template>
+          </p>
           <button
             type="button"
-            class="comment-form__remove"
-            :aria-label="t('comments.attachmentRemove')"
-            data-testid="comment-form-attachment-remove"
-            @click="detach(draft)"
+            class="comment-form__close"
+            :aria-label="t('comments.closeForm')"
+            data-testid="comment-form-cancel"
+            @click="close"
           >
-            ×
+            <X class="comment-form__close-icon" aria-hidden="true" />
           </button>
-        </li>
-      </ul>
-      <div class="comment-form__actions">
-        <div class="comment-form__attach">
-          <input
-            ref="imageInput"
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            data-testid="comment-form-photo-input"
-            @change="onPicked('image', $event)"
+        </div>
+        <label :for="fieldId" class="visually-hidden">{{
+          reply ? t('comments.replyText') : t('comments.text')
+        }}</label>
+        <div class="comment-form__field-wrap">
+          <textarea
+            :id="fieldId"
+            ref="field"
+            v-model="text"
+            dir="auto"
+            class="comment-form__field"
+            :placeholder="reply ? t('comments.replyPlaceholder') : t('comments.placeholder')"
+            :maxlength="maxLength"
+            rows="3"
+            :aria-invalid="failure ? 'true' : undefined"
+            :aria-describedby="describedBy"
+            data-testid="comment-form-text"
+            @focus="claim"
+            @input="onInput"
+            @keydown="onKeydown"
           />
-          <input
-            ref="videoInput"
-            type="file"
-            :accept="videoAccept"
-            hidden
-            data-testid="comment-form-video-input"
-            @change="onPicked('video', $event)"
-          />
-          <UiButton
-            variant="ghost"
-            size="sm"
-            :disabled="!allowed.image || blocked"
-            :title="allowed.image ? undefined : t('comments.attachmentLimit', { max: maxCommentImages })"
-            data-testid="comment-form-photo"
-            @click="pick('image')"
-          >
-            {{ t('comments.attachPhoto') }}
-          </UiButton>
-          <UiButton
-            variant="ghost"
-            size="sm"
-            :disabled="!allowed.video || blocked"
-            :title="allowed.video ? undefined : t('comments.attachmentLimit', { max: maxCommentImages })"
-            data-testid="comment-form-video"
-            @click="pick('video')"
-          >
-            {{ t('comments.attachVideo') }}
-          </UiButton>
-          <UiButton
-            v-if="gifsOn"
-            variant="ghost"
-            size="sm"
-            :disabled="!allowed.image || blocked"
-            :title="allowed.image ? undefined : t('comments.attachmentLimit', { max: maxCommentImages })"
-            data-testid="comment-form-gif"
-            @click="gifPicker = true"
-          >
-            {{ t('comments.attachGif') }}
-          </UiButton>
-          <GifPicker
-            v-if="gifsOn && tree.gifs"
-            v-model:open="gifPicker"
-            :gifs="tree.gifs"
-            @pick="attachGif"
+          <CommentMentionSuggest
+            v-if="tree.mentions"
+            :field="field"
+            :post-id="tree.postId.value"
+            :source="tree.mentions"
+            :above="pinned"
+            @pick="insertMention"
           />
         </div>
-        <UiButton
-          v-if="reply"
-          variant="ghost"
-          size="sm"
-          data-testid="comment-form-cancel"
-          @click="emit('close')"
+        <p
+          v-if="failure"
+          :id="`${fieldId}-error`"
+          class="comment-form__error"
+          role="alert"
+          :data-testid="blocked ? 'comment-form-blocked' : 'comment-form-error'"
         >
-          {{ t('actions.cancel') }}
-        </UiButton>
-        <UiButton
-          type="submit"
-          size="sm"
-          :disabled="blank || blocked || uploading"
-          data-testid="comment-form-send"
-          >{{ t('actions.send') }}</UiButton
+          {{ failure.message }}
+        </p>
+        <ul
+          v-if="attachments.length > 0"
+          class="comment-form__attachments"
+          :aria-label="t('comments.attachments')"
+          data-testid="comment-form-attachments"
         >
-      </div>
-    </form>
+          <li
+            v-for="(draft, index) in attachments"
+            :key="draft.key"
+            class="comment-form__attachment"
+            :data-state="draft.status"
+            data-testid="comment-form-attachment"
+          >
+            <img
+              v-if="draft.kind === 'image' && draft.preview"
+              :src="draft.preview"
+              alt=""
+              class="comment-form__thumb"
+            />
+            <span class="comment-form__attachment-name">{{
+              draft.kind === 'image'
+                ? t('comments.attachmentImage', { number: index + 1 })
+                : t('comments.attachmentVideo')
+            }}</span>
+            <span v-if="draft.status === 'uploading'" class="comment-form__attachment-note" role="status">{{
+              t('comments.attachmentUploading')
+            }}</span>
+            <span
+              v-else-if="draft.status === 'error'"
+              class="comment-form__attachment-error"
+              role="alert"
+              data-testid="comment-form-attachment-error"
+              >{{ draft.message }}</span
+            >
+            <button
+              type="button"
+              class="comment-form__remove"
+              :aria-label="t('comments.attachmentRemove')"
+              data-testid="comment-form-attachment-remove"
+              @click="detach(draft)"
+            >
+              ×
+            </button>
+          </li>
+        </ul>
+        <div class="comment-form__actions">
+          <div class="comment-form__attach">
+            <input
+              ref="imageInput"
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              data-testid="comment-form-photo-input"
+              @change="onPicked('image', $event)"
+            />
+            <input
+              ref="videoInput"
+              type="file"
+              :accept="videoAccept"
+              hidden
+              data-testid="comment-form-video-input"
+              @change="onPicked('video', $event)"
+            />
+            <UiButton
+              variant="ghost"
+              size="sm"
+              :disabled="!allowed.image || blocked"
+              :title="allowed.image ? undefined : t('comments.attachmentLimit', { max: maxCommentImages })"
+              data-testid="comment-form-photo"
+              @click="pick('image')"
+            >
+              {{ t('comments.attachPhoto') }}
+            </UiButton>
+            <UiButton
+              variant="ghost"
+              size="sm"
+              :disabled="!allowed.video || blocked"
+              :title="allowed.video ? undefined : t('comments.attachmentLimit', { max: maxCommentImages })"
+              data-testid="comment-form-video"
+              @click="pick('video')"
+            >
+              {{ t('comments.attachVideo') }}
+            </UiButton>
+            <UiButton
+              v-if="gifsOn"
+              variant="ghost"
+              size="sm"
+              :disabled="!allowed.image || blocked"
+              :title="allowed.image ? undefined : t('comments.attachmentLimit', { max: maxCommentImages })"
+              data-testid="comment-form-gif"
+              @click="gifPicker = true"
+            >
+              {{ t('comments.attachGif') }}
+            </UiButton>
+            <GifPicker
+              v-if="gifsOn && tree.gifs"
+              v-model:open="gifPicker"
+              :gifs="tree.gifs"
+              @pick="attachGif"
+            />
+          </div>
+          <UiButton
+            v-if="reply && !pinned"
+            variant="ghost"
+            size="sm"
+            data-testid="comment-form-cancel"
+            @click="emit('close')"
+          >
+            {{ t('actions.cancel') }}
+          </UiButton>
+          <UiButton
+            type="submit"
+            size="sm"
+            :disabled="blank || blocked || uploading"
+            data-testid="comment-form-send"
+            >{{ t('actions.send') }}</UiButton
+          >
+        </div>
+      </form>
+    </div>
   </div>
 </template>
 
@@ -521,5 +613,108 @@ onMounted(() => {
 
 .comment-form__remove:focus-visible {
   outline: var(--size-focus-ring) solid var(--color-focus);
+}
+
+/*
+ * Pinned to the bottom of a phone (E09-16, ADR-0226): the box is the visible part of the window, the form stands at its
+ * end. Over the bottom bar and the header, under the menus, sheets and windows.
+ */
+.comment-form--pinned.comment-form--reply {
+  display: contents;
+}
+
+.comment-form--pinned .comment-form__box {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.comment-form--pinned .comment-form__open {
+  box-sizing: border-box;
+  max-height: 100%;
+  padding: var(--space-1) calc(var(--space-4) + env(safe-area-inset-right))
+    calc(var(--space-2) + env(safe-area-inset-bottom)) calc(var(--space-4) + env(safe-area-inset-left));
+  border-top: var(--size-border) solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: 0 calc(-1 * var(--space-1)) var(--space-3) var(--color-shadow);
+  pointer-events: auto;
+}
+
+/* The keyboard covers the home indicator. */
+.comment-form--keyboard .comment-form__open {
+  padding-bottom: var(--space-2);
+}
+
+.comment-form__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: calc(-1 * var(--space-1));
+}
+
+.comment-form__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comment-form__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-touch);
+  height: var(--size-touch);
+  margin-right: calc(-1 * var(--space-3));
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.comment-form__close:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+}
+
+.comment-form__close-icon {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
+/* A long text scrolls inside the field; it starts as one line where the browser can grow a field with its text. */
+.comment-form--pinned .comment-form__field-wrap {
+  display: flex;
+  flex: 0 1 auto;
+  min-height: var(--size-touch);
+}
+
+.comment-form--pinned .comment-form__field {
+  min-height: var(--size-touch);
+  max-height: calc(3 * var(--size-touch));
+  resize: none;
+  field-sizing: content;
+}
+
+.comment-form--pinned .comment-form__attachments {
+  flex: 0 1 auto;
+  min-height: var(--size-touch);
+  max-height: calc(2.5 * var(--size-touch));
+  overflow-y: auto;
+}
+
+.comment-form--pinned .comment-form__actions,
+.comment-form--pinned .comment-form__error {
+  flex: none;
 }
 </style>

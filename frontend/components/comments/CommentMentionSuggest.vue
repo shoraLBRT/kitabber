@@ -21,8 +21,10 @@ const props = withDefaults(
     source: CommentMentionSource
     /** Milliseconds of quiet typing before the suggestion asks. */
     delay?: number
+    /** The form is pinned to the bottom of a phone (E09-16): the list opens over the field, not under it. */
+    above?: boolean
   }>(),
-  { field: undefined, delay: 250 },
+  { field: undefined, delay: 250, above: false },
 )
 
 const emit = defineEmits<{ pick: [item: MentionSuggestion, start: number, end: number] }>()
@@ -154,6 +156,7 @@ onBeforeUnmount(() => {
   <div
     v-if="place"
     class="comment-mentions"
+    :class="{ 'comment-mentions--above': above }"
     data-testid="comment-mentions"
     :data-state="status"
     @mousedown.prevent
@@ -203,6 +206,14 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: 0 var(--space-2) var(--space-6) var(--color-shadow);
+}
+
+/* No taller than what the pinned form leaves of the visible part of the window (useBottomForm). */
+.comment-mentions--above {
+  top: auto;
+  bottom: 100%;
+  width: 100%;
+  max-height: min(calc(6 * var(--size-touch)), var(--bottom-form-free, 100vh));
 }
 
 .comment-mentions__status {

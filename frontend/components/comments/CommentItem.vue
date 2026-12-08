@@ -27,6 +27,7 @@ import { bookmarksKey } from '../../composables/useBookmarks'
 import { noBookmark } from '../../api/bookmarks'
 import { locale, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
+import { useBottomFormState } from '../../composables/useBottomForm'
 import { keepFocus } from '../../utils/focus'
 import { commentTextParts } from '../../utils/comment-mentions'
 import { useToast } from '../../composables/useToast'
@@ -120,8 +121,16 @@ const likeBusy = computed(() => tree.likes.value?.isBusy('comment', comment.valu
 // What a press takes away with its own button gives the focus to what comes in its place (E02-11, keepFocus).
 const item = ref<HTMLElement>()
 
+// Pinned to the bottom of a phone (E09-16, ADR-0226), the form leaves «Ответить» where it was: a press goes to the field.
+const form = ref<InstanceType<typeof CommentForm>>()
+const { pinned: pinnedForm } = useBottomFormState()
+const replyButton = computed(
+  () => replyable.value && (!replying.value || pinnedForm.value === comment.value.id),
+)
+
 function startReply() {
-  if (tree.signedIn.value) replying.value = true
+  if (replying.value) form.value?.focus()
+  else if (tree.signedIn.value) replying.value = true
   else tree.signIn(comment.value.id)
 }
 
@@ -310,7 +319,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
       v-if="!comment.deleted && !folded && (comment.attachments?.length ?? 0) > 0"
       :attachments="comment.attachments"
     />
-    <div v-if="(likeShown || (replyable && !replying)) && !editing && !folded" class="comment__actions">
+    <div v-if="(likeShown || replyButton) && !editing && !folded" class="comment__actions">
       <ReactionRow
         v-if="likeShown"
         :reactions="reactions"
@@ -325,7 +334,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         @open="tree.likes.value?.loadSet()"
       />
       <button
-        v-if="replyable && !replying"
+        v-if="replyButton"
         type="button"
         class="comment__link"
         data-testid="comment-reply"
@@ -334,7 +343,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         {{ t('comments.reply') }}
       </button>
     </div>
-    <CommentForm v-if="replying" :parent-id="comment.id" @close="closeReply" />
+    <CommentForm v-if="replying" ref="form" :parent-id="comment.id" :to="name" @close="closeReply" />
 
     <div v-if="node.replies.length > 0 && expanded" class="comment__branch">
       <button
