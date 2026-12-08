@@ -17,6 +17,7 @@
         <ProjectReference Include="../../Http/Platform.Http.csproj" />
         <ProjectReference Include="../../Messaging/Platform.Messaging.csproj" />
         <ProjectReference Include="../../Persistence/Platform.Persistence.csproj" />
+        <ProjectReference Include="../../Realtime/Platform.Realtime.csproj" />
         <ProjectReference Include="../../Seeding/Platform.Seeding.csproj" />
         <ProjectReference Include="../../Configuration/Platform.Configuration.csproj" />
         <ProjectReference Include="../Blogs.Contracts/Platform.Modules.Blogs.Contracts.csproj" />

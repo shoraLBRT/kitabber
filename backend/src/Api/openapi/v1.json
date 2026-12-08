@@ -3196,6 +3196,76 @@
         }
       }
     },
+    "/api/v1/profiles/me/presence": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Whether the signed-in account shows others when it is online",
+        "operationId": "GetOwnPresenceSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPresenceSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Shows or hides the signed-in account's online status; hiding it hides the others' too (ADR-0231)",
+        "operationId": "UpdateOwnPresenceSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogPresenceSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogPresenceSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{id}": {
       "get": {
         "tags": [
@@ -16677,6 +16747,17 @@
         "type": "object",
         "properties": {
           "noIndex": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BlogPresenceSettings": {
+        "required": [
+          "showOnline"
+        ],
+        "type": "object",
+        "properties": {
+          "showOnline": {
             "type": "boolean"
           }
         }

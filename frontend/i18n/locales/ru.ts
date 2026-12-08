@@ -1016,6 +1016,7 @@ export default {
   },
   blog: {
     blog: 'Блог',
+    online: 'онлайн',
     untitled: 'Блог без названия',
     nameTooLong: 'Название — не длиннее {max} символов.',
     descriptionTooLong: 'Описание — не длиннее {max} символов.',
@@ -1696,6 +1697,10 @@ export default {
     loadFailedText: 'Проверьте соединение и попробуйте ещё раз.',
     blogSection: 'Блог',
     nicknameSection: 'Никнейм',
+    blogPresence: 'Статус «онлайн»',
+    blogShowOnline: 'Показывать, когда я онлайн',
+    blogShowOnlineHint:
+      'Статус видят на странице блога только вошедшие. Если его скрыть, вы тоже не увидите, кто сейчас онлайн.',
     blogIndexing: 'Поисковики',
     blogNoIndex: 'Скрыть блог от поисковиков',
     blogNoIndexHint:

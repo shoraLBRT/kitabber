@@ -7,6 +7,7 @@
 // (E11-03); the page passes their state. A signed-in visitor of someone else's personal blog blocks its owner with
 // «Заблокировать» (E11-06, BlogBlock.vue); everyone but the owner of a
 // personal blog has «Написать сообщение» (#610, ADR-0219), a guest through signing in; the report comes with FR-MOD.
+// «онлайн» beside the name (E04-09, ADR-0231) is a word with a dot, never the colour alone; the page passes it.
 // The cover (E04-04, BlogCover.vue) is shown to everyone; the owner's page passes coverActions to change it.
 // A hidden profile (E04-10, ADR-0128) shows a guest only its avatar, name and nickname with «Войти, чтобы посмотреть»:
 // no cover, description, numbers or tabs.
@@ -33,6 +34,8 @@ const props = defineProps<{
   subscription?: { state: SubscriptionView; busy: boolean }
   /** The reader is signed in: someone else's personal blog then offers «Заблокировать» (E11-06). */
   signedIn?: boolean
+  /** The owner is online and the reader may know it (usePresence). */
+  online?: boolean
 }>()
 
 defineEmits<{
@@ -154,7 +157,10 @@ const registered = computed(() => {
           size="lg"
           decorative
         />
-        <h1 class="blog__title">{{ title }}</h1>
+        <div class="blog__name">
+          <h1 class="blog__title">{{ title }}</h1>
+          <p v-if="online" class="blog__online" data-testid="blog-online">{{ t('blog.online') }}</p>
+        </div>
         <p v-if="found.profile.nickname" class="blog__muted" data-testid="blog-nickname">
           @{{ found.profile.nickname }}
         </p>
@@ -284,6 +290,31 @@ const registered = computed(() => {
   font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
   overflow-wrap: anywhere;
+}
+
+.blog__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  max-width: 100%;
+}
+
+.blog__online {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.blog__online::before {
+  content: '';
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-success);
 }
 
 .blog__muted {

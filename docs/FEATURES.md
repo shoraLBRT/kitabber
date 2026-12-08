@@ -1653,6 +1653,12 @@
   (`server/utils/account-appearance.ts`, API — только когда записи нет); выбор гостя из `localStorage` применяет скрипт в `<head>`
   (`utils/theme-script.ts`, он же на странице «Нет подключения»). Открытые вкладки перенимают выбор друг у друга
   (`plugins/theme.client.ts`). Не сделано: перенос выбора гостя в новый аккаунт (вопрос ADR-0210).
+- Статус «онлайн» (E04-09, #213, [ADR-0231](adr/0231-online-status.md), предложено, FR-PROFILE): «● онлайн» рядом с именем в
+  шапке личного блога, только вошедшим и только по каналу реального времени (тема `presence:<аккаунт>`, событие
+  `presence.changed`; `composables/usePresence.ts`). Отметки в Redis и рассылка — `PresenceMonitor` (`Platform.Realtime`), кто
+  кого видит — `PresenceRules` (Blogs): скрывший свой статус не видит чужих, чёрный список действует в обе стороны. Настройка —
+  «Показывать, когда я онлайн» в `/settings/blog` (`GET`/`PUT /api/v1/profiles/me/presence`). Не сделано: статус в
+  сообщениях и списках.
 - Шрифт чтения и размер текста (E02-09, #212, [ADR-0230](adr/0230-reading-font-and-size.md), предложено, FR-UI): в «Основных» —
   «Без засечек» или «С засечками», четыре размера и образец текста. Хранятся в `account_preferences` (`readingFont`,
   `readingSize` раздела `general`; пропущенное поле сохраняет значение). `data-reading-font` и `data-reading-size` на `<html>`

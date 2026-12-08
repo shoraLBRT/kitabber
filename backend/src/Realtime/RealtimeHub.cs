@@ -17,7 +17,7 @@ public interface IRealtimeClient
 /// which the topic kind's <see cref="IRealtimeTopicPolicy"/> allows or refuses. Clients only listen: everything
 /// they do goes through the REST API.
 /// </summary>
-public sealed class RealtimeHub(IEnumerable<IRealtimeTopicPolicy> policies) : Hub<IRealtimeClient>
+public sealed class RealtimeHub(IEnumerable<IRealtimeTopicPolicy> policies, PresenceMonitor presence) : Hub<IRealtimeClient>
 {
     /// <summary>The error a refused or unknown topic gives, as the <see cref="HubException"/> message.</summary>
     public const string TopicRefused = "topic_refused";
@@ -27,13 +27,30 @@ public sealed class RealtimeHub(IEnumerable<IRealtimeTopicPolicy> policies) : Hu
         // The hub requires an authenticated account (RealtimeServiceCollectionExtensions.MapRealtime).
         var account = RealtimeAccounts.Of(Context.User) ?? throw new HubException(TopicRefused);
         await Groups.AddToGroupAsync(Context.ConnectionId, RealtimeTopic.Account(account).Name);
+        await presence.ConnectedAsync(Context.ConnectionId, account, Context.ConnectionAborted);
         await base.OnConnectedAsync();
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        presence.Disconnected(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
     }
 
     /// <summary>Starts receiving the events of <paramref name="topic"/> (<c>kind:uuid</c>).</summary>
     public async Task Subscribe(string topic)
     {
         var parsed = await AllowedAsync(topic);
+        if (parsed.Kind == RealtimeTopic.PresenceKind)
+        {
+            if (!await presence.WatchAsync(Context.ConnectionId, parsed.Id, Context.ConnectionAborted))
+            {
+                throw new HubException(TopicRefused);
+            }
+
+            return;
+        }
+
         await Groups.AddToGroupAsync(Context.ConnectionId, parsed.Name, Context.ConnectionAborted);
     }
 
@@ -43,6 +60,12 @@ public sealed class RealtimeHub(IEnumerable<IRealtimeTopicPolicy> policies) : Hu
         if (!RealtimeTopic.TryParse(topic, out var parsed))
         {
             throw new HubException(TopicRefused);
+        }
+
+        if (parsed.Kind == RealtimeTopic.PresenceKind)
+        {
+            presence.Unwatch(Context.ConnectionId, parsed.Id);
+            return;
         }
 
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, parsed.Name, Context.ConnectionAborted);

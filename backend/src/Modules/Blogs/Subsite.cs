@@ -390,6 +390,23 @@ public sealed class Subsite
     }
 
     /// <summary>
+    /// «Показывать, когда я онлайн» (E04-09, FR-PROFILE, ADR-0231): signed-in readers see on the blog's page that the owner
+    /// is online. Off, nobody does, and the owner sees nobody's status either.
+    /// </summary>
+    public bool ShowOnline { get; private set; } = true;
+
+    /// <summary>Sets <see cref="ShowOnline"/>. Throws for a topic: only a person is online.</summary>
+    public void SetShowOnline(bool showOnline)
+    {
+        if (Type != SubsiteType.Personal)
+        {
+            throw new InvalidOperationException("Only a personal blog shows its owner online.");
+        }
+
+        ShowOnline = showOnline;
+    }
+
+    /// <summary>
     /// «Кто может комментировать по умолчанию» (E09-14, FR-PROFILE, ADR-0166): what a new post of the owner starts with.
     /// The posts already written keep their own choice (ADR-0150).
     /// </summary>
@@ -494,6 +511,7 @@ public sealed class Subsite
         CoverPosition = SubsiteRules.CoverPositionDefault;
         HiddenProfile = false;
         ShowPostsToEveryone = true;
+        ShowOnline = true;
     }
 
     /// <summary>Whether others may not see the profile: the owner's account is frozen or erased.</summary>

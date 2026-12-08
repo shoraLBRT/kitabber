@@ -67,6 +67,30 @@ describe('«Написать сообщение» (#610)', () => {
   })
 })
 
+describe('«онлайн» (E04-09)', () => {
+  const view = (online?: boolean) =>
+    mount(BlogView, {
+      props: {
+        state: { status: 'found', profile: anna, owner: false },
+        base: '/u/anna',
+        tab: 'posts',
+        online,
+      },
+      global: { stubs },
+    })
+
+  it('is a word beside the name, not a colour alone, and leaves the heading as it is', () => {
+    const shown = view(true)
+    expect(shown.get('[data-testid="blog-online"]').text()).toBe('онлайн')
+    expect(shown.get('h1').text()).toBe('Анна')
+  })
+
+  it('is not there while the owner is away or hides it', () => {
+    expect(view(false).find('[data-testid="blog-online"]').exists()).toBe(false)
+    expect(view().find('[data-testid="blog-online"]').exists()).toBe(false)
+  })
+})
+
 describe('BlogView', () => {
   it('shows a guest only the avatar, name and nickname of a hidden profile, with «Войти» (E04-10)', () => {
     const profile = { ...anna, hidden: true, description: null }

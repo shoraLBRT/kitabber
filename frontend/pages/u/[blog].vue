@@ -75,6 +75,10 @@ function onSaved(profile: Profile) {
 // «Заблокировать» / «Разблокировать» of the header (E11-06): the profile keeps what the black list holds now. The blog's
 // posts leave the reader's view on the next read of the list, as in every feed (ADR-0091).
 const account = useAccount()
+// «онлайн» beside the name (E04-09, ADR-0231), over the realtime channel of a signed-in reader.
+const online = usePresence(() =>
+  account.value.signedIn && state.value.status === 'found' ? state.value.profile.accountId : null,
+)
 function onBlocked(blocked: boolean) {
   if (data.value?.status === 'found')
     data.value = { ...data.value, profile: { ...data.value.profile, blocked } }
@@ -108,6 +112,7 @@ useBlogSeo(() => (state.value.status === 'found' ? state.value.profile : null))
     :cover-actions="coverActions"
     :subscription="{ state: subscription.state.value, busy: subscription.busy.value }"
     :signed-in="account.signedIn"
+    :online="online"
     @retry="refresh()"
     @blocked="onBlocked"
     @saved="onSaved"

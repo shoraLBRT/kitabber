@@ -241,7 +241,9 @@ posts.MapPost("/", Create).WithRateLimit("posts.create");
 `Cache:Provider=Redis`). Браузер открывает хаб по билету: страница просит его у своего сервера
 (`POST /auth/realtime-ticket`), сервер Nuxt — у API (`POST /api/v1/realtime/tickets`) с токеном человека; билет живёт
 60 секунд и открывает только хаб. Клиент сайта — `frontend/realtime/channel.ts` и `plugins/realtime.client.ts`,
-компонентам — `useRealtimeTopic(тема, обработчик)`.
+компонентам — `useRealtimeTopic(тема, обработчик)`. Тема `presence:<аккаунт>` — статус «онлайн»
+([ADR-0231](adr/0231-online-status.md)): у неё нет группы, `PresenceMonitor` отвечает каждому подписчику отдельно по
+правилам `IPresenceRules` (модуль Blogs), компонентам — `usePresence(аккаунт)`.
 
 Content-Security-Policy ([ADR-0141](adr/0141-content-security-policy.md)): страницы сайта — плагин Nitro
 `frontend/server/plugins/csp.ts` (nonce на страницу, источники из runtime config: `public.apiBase`, `oidc.issuer`,

@@ -11,6 +11,7 @@ using Platform.Modules.Blogs.Profiles;
 using Platform.Modules.Blogs.Subscriptions;
 using Platform.Modules.Blogs.Topics;
 using Platform.Persistence;
+using Platform.Realtime;
 
 namespace Platform.Modules.Blogs;
 
@@ -43,6 +44,8 @@ public static class BlogsModule
 
         // The directory shows blogs with their avatars from the Media library, which only the API host has (#581).
         builder.Services.AddScoped<IBlogDirectory, BlogDirectory>();
+        // The realtime channel asks them in the API host alone, where the hub is (ADR-0231).
+        builder.Services.AddScoped<IPresenceRules, PresenceRules>();
         builder.Services.AddApiEndpoints<ProfileEndpoints>();
         builder.Services.AddApiEndpoints<OnboardingEndpoints>();
         builder.Services.TryAddSingleton(BlogsSettings.ReadLimits(builder.Configuration));
