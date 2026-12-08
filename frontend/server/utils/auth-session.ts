@@ -22,7 +22,7 @@ type SessionConfig = Parameters<typeof useSession>[1]
 export const sessionStorageMount = 'auth-sessions'
 
 const store = new SessionStore(
-  () => useStorage<StoredSession>(sessionStorageMount),
+  () => useStorage(sessionStorageMount),
   async (stored) => refreshSession(await providerConfiguration(oidcSettings()), stored, Date.now()),
 )
 
@@ -113,8 +113,7 @@ export async function renewSession(event: H3Event): Promise<StoredSession | null
 /** Ends the request's session on the site: removes it from storage and the cookie. Its tokens, for the provider. */
 export async function endSession(event: H3Event): Promise<StoredSession | null> {
   const id = await sessionId(event)
-  const stored = id ? await useStorage<StoredSession>(sessionStorageMount).getItem(id) : null
-  if (id) await store.remove(id)
+  const stored = id ? await store.end(id) : null
   deleteCookie(event, sessionCookie, { path: '/' })
   event.context.auth = null
   return stored

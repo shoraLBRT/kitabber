@@ -191,7 +191,7 @@ describe('the tokens of a session', () => {
 
 describe('the session store', () => {
   function store(refresh: (stored: StoredSession) => Promise<StoredSession | null>, clock = { now }) {
-    const storage = createStorage<StoredSession>()
+    const storage = createStorage()
     const calls: StoredSession[] = []
     const sessions = new SessionStore(
       () => storage,
@@ -227,7 +227,7 @@ describe('the session store', () => {
 
     expect(calls).toHaveLength(1)
     expect(results.every((r) => r?.session.accessToken === 'access-2' && r.renewed)).toBe(true)
-    expect((await storage.getItem('sid'))?.refreshToken).toBe('refresh-2')
+    expect((await storage.getItem<StoredSession>('sid'))?.refreshToken).toBe('refresh-2')
   })
 
   it('renews at once when the API refused an access token that looks valid', async () => {
@@ -243,7 +243,7 @@ describe('the session store', () => {
   it('takes the tokens another instance has just renewed instead of renewing again', async () => {
     const { sessions, storage, calls } = store(renewed)
     await sessions.save('sid', session())
-    const stale = (await storage.getItem('sid'))!
+    const stale = (await storage.getItem<StoredSession>('sid'))!
     await storage.setItem('sid', { ...stale, accessToken: 'access-other', accessExpiresAt: now + 900_000 })
 
     const result = await sessions.renewNow('sid', 'access-1')
@@ -279,9 +279,38 @@ describe('the session store', () => {
     expect(await storage.hasItem('sid')).toBe(false)
   })
 
-  it('does not bring back a session signed out while it was being renewed', async () => {
-    const { sessions } = store(renewed)
+  it('renews nothing without a session', async () => {
+    const { sessions, calls } = store(renewed)
 
     expect(await sessions.renewNow('gone', 'access-1')).toBeNull()
+    expect(calls).toHaveLength(0)
   })
+
+  // The sign-out request may reach another instance of the site than the request that renews (ADR-0024).
+  it.each(['the same instance', 'another instance'])(
+    'does not bring back a session signed out on %s while it was being renewed',
+    async (where) => {
+      let answer!: () => void
+      const { sessions, storage, calls } = store(async () => {
+        await new Promise<void>((resolve) => (answer = resolve))
+        return renewed()
+      })
+      const other = new SessionStore(
+        () => storage,
+        renewed,
+        () => now,
+      )
+      await sessions.save('sid', session())
+
+      const reading = sessions.read('sid')
+      await vi.waitFor(() => expect(calls).toHaveLength(1))
+      const ended = await (where === 'another instance' ? other : sessions).end('sid')
+      answer()
+
+      expect(ended?.refreshToken).toBe('refresh-1')
+      expect(await reading).toBeNull()
+      expect(await storage.hasItem('sid')).toBe(false)
+      expect(await sessions.read('sid')).toBeNull()
+    },
+  )
 })

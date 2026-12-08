@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test } from './fixtures'
+import { expect, isTouch, press, signOut, test } from './fixtures'
 
 // The site's session (E03-03, ADR-0024) in both profiles, against the fake provider (e2e/fake-oidc-provider.mjs),
 // whose access tokens live 3 seconds, and the fake API, which refuses an expired one: the session outlives its first
@@ -59,14 +59,7 @@ test.describe('сессия', () => {
     await signIn(page)
     const before = await providerLog(page)
 
-    if (isTouch()) {
-      await page.goto('/menu')
-      await press(page.getByTestId('menu-screen').getByRole('button', { name: 'Выйти' }))
-    } else {
-      await press(page.getByRole('button', { name: 'Меню профиля: Аккаунт' }))
-      await press(page.getByRole('menuitem', { name: 'Выйти' }))
-    }
-    await page.waitForURL((url) => url.pathname === '/')
+    await signOut(page)
 
     await expectSignedIn(page, false)
     expect((await page.context().cookies()).some((cookie) => cookie.name === 'auth.session')).toBe(false)

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { axeProblems, tabTo } from './accessibility'
-import { expect, expectNoHorizontalScroll, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signOut, test, waitForHydration } from './fixtures'
 
 // Pictures in private messages (E13-04, FR-MSG, ADR-0215) in both profiles against the fake API (e2e/fake-api.mjs), which
 // keeps the dialogs and their pictures per client address: a picture is sent and opens in the viewer; its address gives
@@ -120,14 +120,22 @@ test('по ссылке на вложение посторонний ничег�
   expect(stranger.headers()['content-type']).not.toContain('image')
   await context.close()
 
-  // The owner's browser that kept the picture and signed out: the kept copy is asked about, not shown.
+  // The owner's browser that kept the picture and signed out: the kept copy is asked about, not shown. A real sign-out,
+  // not cleared cookies: an answer to a background request of the page may set the session cookie again (#606). Only
+  // the sign-out ends the session on the server, so the old cookie put back opens nothing either.
   const kept = await browser.newContext({ baseURL })
+  await kept.addCookies([{ name: 'cookie_consent', value: 'v1.analytics-0', url: baseURL! }])
   const tab = await kept.newPage()
   await signIn(tab, headers['x-forwarded-for'])
   const read = () => tab.evaluate(async (url) => (await fetch(url)).status, link)
+  const sessionCookie = async () => (await kept.cookies()).find((cookie) => cookie.name === 'auth.session')
   expect(await read()).toBe(200)
-  await kept.clearCookies()
+  const old = (await sessionCookie())!
+  await signOut(tab)
   expect(await read()).toBe(401)
+  await kept.addCookies([old])
+  expect(await read()).toBe(401)
+  expect((await sessionCookie())?.value).toBe(old.value)
   await kept.close()
 })
 
