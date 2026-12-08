@@ -109,7 +109,7 @@ for (const { place, path } of [
     })
   })
 
-test('«Популярное» в меню и «Горячее» в переключателе ведут в ленту', async ({ page }) => {
+test('«Горячее» в переключателе и меню сайта ведут в ленту', async ({ page }) => {
   await page.goto('/top/week')
   await waitForHydration(page)
   const periods = page.getByRole('navigation', { name: 'Период' })
@@ -122,11 +122,12 @@ test('«Популярное» в меню и «Горячее» в перекл
 
   await page.goto(isTouch() ? '/menu' : '/new')
   await waitForHydration(page)
-  const menu = isTouch()
-    ? page.getByTestId('menu-screen')
-    : page.getByRole('navigation', { name: 'Основное меню' })
-  await press(menu.getByRole('link', { name: 'Популярное', exact: true }))
-  await page.waitForURL((url) => url.pathname === '/popular')
+  // The phone has no «Популярное» of its own until the tabs of the feeds (#413): «Лента» opens it on the home page.
+  const link = isTouch()
+    ? page.getByTestId('tab-bar').getByRole('link', { name: 'Лента' })
+    : page.getByRole('navigation', { name: 'Основное меню' }).getByRole('link', { name: 'Популярное' })
+  await press(link)
+  await page.waitForURL((url) => url.pathname === (isTouch() ? '/' : '/popular'))
   await expect(page.getByTestId('feed-item').nth(1)).toContainText('Привет, мир')
 })
 
