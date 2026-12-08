@@ -2,6 +2,7 @@
 // session and a restart signs nobody out; memory in development and the e2e run. The store renews the access token
 // when it is about to expire — once per session at a time in this process; another instance that renewed it first is
 // noticed by reading the session again — and forgets a session the provider no longer accepts.
+// A session signed out while it is being renewed stays signed out (#606).
 // It knows no request, so the unit tests reach it; server/utils/auth-session.ts binds it to the cookie.
 import type { Storage } from 'unstorage'
 import { needsRefresh, type StoredSession } from './oidc'
@@ -14,11 +15,15 @@ export interface ReadResult {
   renewed: boolean
 }
 
+/** A mark that a session was signed out; it only has to outlive a renewal that was under way at that moment. */
+const endedKey = (id: string) => `ended:${id}`
+const endedMarkSeconds = 10 * 60
+
 export class SessionStore {
   private readonly renewing = new Map<string, Promise<StoredSession | null>>()
 
   constructor(
-    private readonly storage: () => Storage<StoredSession>,
+    private readonly storage: () => Storage,
     private readonly refresh: Refresh,
     private readonly now: () => number = Date.now,
   ) {}
@@ -28,8 +33,15 @@ export class SessionStore {
     await this.storage().setItem(id, stored, { ttl })
   }
 
-  async remove(id: string): Promise<void> {
-    await this.storage().removeItem(id)
+  /**
+   * Signs the session out; its last tokens, for the provider. The mark goes first: a renewal under way here or in
+   * another instance either saves before the removal below or finds the mark after its save (renewOnce).
+   */
+  async end(id: string): Promise<StoredSession | null> {
+    await this.storage().setItem(endedKey(id), { endedAt: this.now() }, { ttl: endedMarkSeconds })
+    const stored = await this.storage().getItem<StoredSession>(id)
+    await this.forget(id)
+    return stored
   }
 
   /** The session, renewed if its access token is about to expire; null when there is none or it has ended. */
@@ -49,10 +61,14 @@ export class SessionStore {
     return stored ? this.renew(id, { ...stored, accessToken: refused }, true) : null
   }
 
+  private async forget(id: string): Promise<void> {
+    await this.storage().removeItem(id)
+  }
+
   private async live(id: string): Promise<StoredSession | null> {
-    const stored = await this.storage().getItem(id)
+    const stored = await this.storage().getItem<StoredSession>(id)
     if (stored && stored.expiresAt > this.now()) return stored
-    if (stored) await this.remove(id)
+    if (stored) await this.forget(id)
     return null
   }
 
@@ -80,10 +96,15 @@ export class SessionStore {
     if (force && current.accessToken !== stored.accessToken) return current
     const renewed = await this.refresh(current)
     if (!renewed) {
-      await this.remove(id)
+      await this.forget(id)
       return null
     }
     await this.save(id, renewed)
+    // Signed out while the provider was answering: the save above has brought the session back.
+    if (await this.storage().hasItem(endedKey(id))) {
+      await this.forget(id)
+      return null
+    }
     return renewed
   }
 }

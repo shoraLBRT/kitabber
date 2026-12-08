@@ -92,3 +92,18 @@ export async function makeScrollable(page: Page): Promise<void> {
     document.querySelector('main')!.append(spacer)
   })
 }
+
+/** "Выйти" as the person presses it; done when the guest's page is open. */
+export async function signOut(page: Page): Promise<void> {
+  await page.goto(isTouch() ? '/menu' : '/')
+  await waitForHydration(page)
+  if (isTouch()) {
+    await press(page.getByTestId('menu-screen').getByRole('button', { name: 'Выйти' }))
+    await page.waitForURL((url) => url.pathname === '/')
+  } else {
+    await press(page.getByRole('button', { name: 'Меню профиля: Аккаунт' }))
+    await press(page.getByRole('menuitem', { name: 'Выйти' }))
+    // The address is the same before and after: the guest's header tells the new page.
+    await expect(page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })).toBeVisible()
+  }
+}

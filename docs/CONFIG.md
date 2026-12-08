@@ -485,6 +485,7 @@ oles (роли платформы, [ADR-0168](adr/0168-roles-and-permissions.md)
   Токены хранит только сервер Nuxt — в Redis под ключами `site:auth-sessions:*` со сроком жизни сессии (ADR-0024);
   браузер получает cookie `auth.session` (HttpOnly, SameSite=Lax, Secure на HTTPS) с одним случайным идентификатором
   сессии. Рядом, под `site:auth-sessions:theme:*`, — темы аккаунтов на 7 дней (ADR-0210); их можно удалять.
+  Под `site:auth-sessions:ended:*` — отметки о выходе на 10 минут (ADR-0024).
 - `admin/` настроек не читает: API, discovery и токены провайдера она зовёт на своём адресе — на стенде их
   передаёт Caddy, локально прокси Vite на `http://localhost:5103` (`ADMIN_API_PROXY` меняет адрес; так сквозные тесты
   подменяют его фейком), а адреса входа и выхода берёт из discovery (ADR-0170). Клиент `admin` регистрирует
