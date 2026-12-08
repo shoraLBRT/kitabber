@@ -7061,6 +7061,47 @@
         }
       }
     },
+    "/api/v1/rating/blogs/interesting": {
+      "get": {
+        "tags": [
+          "Rating"
+        ],
+        "summary": "The highest rated blogs of the month the reader is not subscribed to, for the right column",
+        "operationId": "GetInterestingBlogs",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterestingBlogsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/feeds/my": {
       "get": {
         "tags": [
@@ -19204,6 +19245,62 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "InterestingBlogsView": {
+        "required": [
+          "blogs"
+        ],
+        "type": "object",
+        "properties": {
+          "blogs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterestingBlogView"
+            }
+          }
+        }
+      },
+      "InterestingBlogView": {
+        "required": [
+          "id",
+          "type",
+          "name",
+          "nickname",
+          "avatarSources",
+          "rating"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nickname": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "avatarSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSource"
+            }
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

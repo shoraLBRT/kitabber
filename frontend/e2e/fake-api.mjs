@@ -1233,6 +1233,26 @@ function blogRating(request, response, url) {
   return sendListPage(response, url, [row(1, 3, 1250, boris), row(2, 1, 340, anna), ...readers])
 }
 
+// The widget «Интересные блоги» (E14-07, ADR-0233): GET /api/v1/rating/blogs/interesting gives `offeredBlogs` without the
+// client's subscriptions. The rating, the black lists and the cache are the backend's (InterestingBlogsApiTests).
+function interestingBlogs(request, response, url) {
+  const limit = Number(url.searchParams.get('limit') ?? 5)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10) return searchProblem(response, 'limit')
+  return send(response, 200, {
+    blogs: offeredBlogs
+      .filter((blog) => !subscriptionFields(blog, request).subscribed)
+      .slice(0, limit)
+      .map(({ id, type, name, nickname }, n) => ({
+        id,
+        type,
+        name,
+        nickname,
+        avatarSources: [],
+        rating: 1200 - n * 300,
+      })),
+  })
+}
+
 function searchResultBlogs(request, response, url) {
   const query = searchQueryOf(url)
   const kind = url.searchParams.get('kind')
@@ -1423,6 +1443,27 @@ function handleMessages(connection, body) {
 // of the fake provider (FAKE_ACCOUNT there), so a signed-in test is her owner and sees `registeredAt`; `boris` is
 // someone else's; one blog has no nickname yet; the nickname `broken` fails as an unavailable API would.
 const owner = '0195f3a0-0000-7000-8000-000000000001'
+// The blogs of the widget «Интересные блоги» (interestingBlogs below); they have no posts and are nowhere else.
+const offeredBlogs = [
+  {
+    id: '0195f3a0-0000-7000-8000-00000000e001',
+    owner: '0195f3a0-0000-7000-8000-00000000e101',
+    type: 'personal',
+    name: 'Дарья',
+    nickname: 'darya',
+    description: null,
+    registeredAt: '2026-05-02T08:30:00Z',
+  },
+  {
+    id: '0195f3a0-0000-7000-8000-00000000e002',
+    owner: '0195f3a0-0000-7000-8000-00000000e102',
+    type: 'personal',
+    name: 'Егор',
+    nickname: 'egor',
+    description: null,
+    registeredAt: '2026-05-03T08:30:00Z',
+  },
+]
 const blogs = [
   {
     id: '0195f3a0-0000-7000-8000-0000000000b1',
@@ -1481,6 +1522,7 @@ const blogs = [
     description: null,
     registeredAt: null,
   },
+  ...offeredBlogs,
 ]
 
 // The first post carries every block type of schema version 1 and a block of an unknown type (E07-03, ADR-0045).
@@ -5208,6 +5250,8 @@ createServer(async (request, response) => {
     return recommendedPostsRoute(request, response)
   if (url.pathname === '/api/v1/rating/blogs' && request.method === 'GET')
     return blogRating(request, response, url)
+  if (url.pathname === '/api/v1/rating/blogs/interesting' && request.method === 'GET')
+    return interestingBlogs(request, response, url)
   if (url.pathname === '/api/v1/search/blogs' && request.method === 'GET')
     return searchResultBlogs(request, response, url)
   if (url.pathname === '/api/v1/tags/suggestions' && request.method === 'GET')

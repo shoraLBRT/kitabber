@@ -8,6 +8,7 @@ import ShellSearch from '~/components/shell/ShellSearch.vue'
 import { searchApi, searchResultsPath } from '~/api/search'
 import ShellAside from '~/components/shell/ShellAside.vue'
 import PopularCommentList from '~/components/comments/PopularCommentList.vue'
+import InterestingBlogList from '~/components/blog/InterestingBlogList.vue'
 import { asideQuery } from '~/composables/useMediaQuery'
 import { useNotificationChanges } from '~/composables/useUnreadNotifications'
 import { useMessageChanges } from '~/composables/useUnreadMessages'
@@ -53,6 +54,8 @@ async function openResults(query: string, close: () => void) {
 // The right column's «Популярные комментарии» (E08-12, ADR-0105): read only while the column is on the screen.
 const asideShown = useMediaQuery(asideQuery)
 const popular = usePopularComments(asideShown)
+// Its «Интересные блоги» (E14-07, ADR-0233), the same way.
+const interesting = useInterestingBlogs(asideShown)
 // The post page puts its table of contents (E07-15, ADR-0154) at the top of the right column while it is shown.
 const postToc = shallowRef<PostTocSlot | null>(null)
 provide(postTocKey, postToc)
@@ -99,10 +102,14 @@ function onAccount(id: string) {
       </div>
       <ShellAside
         :comments-state="popular.state.value"
-        @retry="(widget) => widget === 'comments' && popular.refresh()"
+        :blogs-state="interesting.state.value"
+        @retry="(widget) => (widget === 'comments' ? popular : interesting).refresh()"
       >
         <template #comments>
           <PopularCommentList :comments="popular.comments.value" :authors="popular.authors.value" />
+        </template>
+        <template #blogs>
+          <InterestingBlogList :blogs="interesting.blogs.value" :subscriptions="interesting.subscriptions" />
         </template>
       </ShellAside>
     </template>

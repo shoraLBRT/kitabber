@@ -22,6 +22,14 @@ public sealed class BlockList(PreferencesDbContext db) : IBlockList, IFeedExclus
         db.BlockedAccounts.AsNoTracking()
             .AnyAsync(b => b.OwnerAccountId == ownerAccountId && b.AccountId == accountId, cancellationToken);
 
+    public async Task<IReadOnlySet<Guid>> BlockersAmongAsync(
+        Guid accountId, IReadOnlyCollection<Guid> ownerAccountIds, CancellationToken cancellationToken) =>
+        (await db.BlockedAccounts.AsNoTracking()
+            .Where(b => b.AccountId == accountId && ownerAccountIds.Contains(b.OwnerAccountId))
+            .Select(b => b.OwnerAccountId)
+            .ToListAsync(cancellationToken))
+        .ToHashSet();
+
     public async Task<FeedExclusions> ForReaderAsync(Guid accountId, CancellationToken cancellationToken)
     {
         var blocked = await BlockedByAsync(accountId, cancellationToken);

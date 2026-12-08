@@ -106,6 +106,9 @@ public sealed class BlockApiTests(PreferencesApi api) : IClassFixture<Preference
         Assert.False(await list.IsBlockedAsync(_boris, _anna, Ct));
         Assert.Equal([_boris], await list.BlockedByAsync(_anna, Ct));
         Assert.Empty(await list.BlockedByAsync(_boris, Ct));
+        Assert.Equal([_anna], await list.BlockersAmongAsync(_boris, [_anna, _vera], Ct));
+        Assert.Empty(await list.BlockersAmongAsync(_boris, [_vera], Ct));
+        Assert.Empty(await list.BlockersAmongAsync(_anna, [_boris, _vera], Ct));
         Assert.Equal([_boris], (await feeds.ForReaderAsync(_anna, Ct)).Authors);
         Assert.Same(FeedExclusions.None, await feeds.ForReaderAsync(_vera, Ct));
     }

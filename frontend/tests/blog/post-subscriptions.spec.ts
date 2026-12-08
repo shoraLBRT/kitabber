@@ -188,6 +188,31 @@ describe('the shared subscriptions', () => {
     expect(toasts).toEqual([])
   })
 
+  it('takes the blogs the server offers without reading them, and keeps a press made meanwhile', async () => {
+    const subscriptions = store()
+    subscriptions.set('boris', true)
+    await subscriptions.offer(['boris', 'books'])
+    expect(subscriptions.of('boris')?.subscribed).toBe(true)
+    expect(subscriptions.of('books')).toEqual({ subscribed: false, canSubscribe: true })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('finishes a guest’s press on a blog no longer offered: reads its mark, and leaves one’s own alone', async () => {
+    fetchMock.mockImplementation(async (url: string, options: { query?: { ids: string[] } }) =>
+      url === '/bff/subscription'
+        ? done(true)
+        : marksOf([options.query!.ids[0]!, false, options.query!.ids[0] !== 'anna']),
+    )
+    const subscriptions = store()
+    rememberPendingAction(sessionStorage, subscribeFromPostAction('anna'), '/new')
+    await subscriptions.offer(['books'])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/bff/subscription-marks'])
+    rememberPendingAction(sessionStorage, subscribeFromPostAction('boris'), '/new')
+    await subscriptions.offer([])
+    expect(subscriptions.of('boris')?.subscribed).toBe(true)
+    expect(toasts).toEqual([])
+  })
+
   it('has no button on one’s own blog and keeps an unread one unseen', async () => {
     fetchMock.mockResolvedValue(marksOf(['anna', false, false]))
     const subscriptions = store()
