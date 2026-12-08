@@ -115,27 +115,49 @@ test.describe('дерево комментариев', () => {
   })
 
   test('пост с 1000 комментариев открывается без зависаний', async ({ page }) => {
-    await page.goto(big)
+    // The number is in the annotations of every run and in the message of a failure: the reserve is seen, not guessed.
+    const measured = (what: string, ms: number, limit: number) => {
+      // The browser reports no task shorter than 50 ms: none at all is 0.
+      const text = `${what}: ${Math.round(ms)} ms of ${limit} ms`
+      test.info().annotations.push({ type: 'measured', description: text })
+      expect(ms, text).toBeLessThan(limit)
+    }
+
+    // The opening is watched inside the page, until the whole tree is drawn and half a second has passed without a long
+    // task (#449). Playwright keeps its hands off meanwhile: its trace copies all ~30 000 nodes before every step, a task
+    // of 600–850 ms that is the test's and not the page's. So no step runs between the start of the opening and its end.
+    await page.addInitScript(() => {
+      const opening = new Promise<number>((resolve) => {
+        let longest = 0
+        let quietFrom = performance.now()
+        const note = (entries: PerformanceEntryList) => {
+          for (const entry of entries) {
+            longest = Math.max(longest, entry.duration)
+            quietFrom = Math.max(quietFrom, entry.startTime + entry.duration)
+          }
+        }
+        const observer = new PerformanceObserver((list) => note(list.getEntries()))
+        observer.observe({ type: 'longtask', buffered: true })
+        const timer = setInterval(() => {
+          const tree = document.querySelector('[data-testid="comment-tree"]')
+          if (!tree || tree.hasAttribute('aria-busy')) quietFrom = performance.now()
+          note(observer.takeRecords())
+          if (performance.now() - quietFrom < 500) return
+          clearInterval(timer)
+          observer.disconnect()
+          resolve(longest)
+        }, 50)
+      })
+      ;(window as unknown as { __opening: Promise<number> }).__opening = opening
+    })
+    await page.goto(big, { waitUntil: 'commit' })
+    const longest = await page.evaluate(() => (window as unknown as { __opening: Promise<number> }).__opening)
     await waitForHydration(page)
     const comments = page.getByTestId('comments')
-    await expect(comments.getByRole('heading', { level: 2 })).toHaveText('Комментарии 1 000', {
-      timeout: 10_000,
-    })
-
-    // The tree is drawn and the page answers at once: the longest task of the main thread stays short, a fold is quick.
-    const shown = await comments.getByTestId('comment').count()
-    expect(shown).toBeGreaterThanOrEqual(750)
-    const longest = await page.evaluate(
-      () =>
-        new Promise<number>((resolve) => {
-          let most = 0
-          new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) most = Math.max(most, entry.duration)
-          }).observe({ type: 'longtask', buffered: true })
-          setTimeout(() => resolve(most), 200)
-        }),
-    )
-    expect(longest).toBeLessThan(2000)
+    await expect(comments.getByRole('heading', { level: 2 })).toHaveText('Комментарии 1 000')
+    expect(await comments.getByTestId('comment').count()).toBeGreaterThanOrEqual(750)
+    // The tree comes in parts (ADR-0235), so the page answers all along; drawn at once it took about 2000 ms in CI.
+    measured('the longest task while the page opens', longest, 1000)
 
     // The fold is timed inside the page, from the first touch or press of the button to the frame after the tree
     // changed (#449): the time of the Playwright step mostly measured Playwright itself walking ~23 000 nodes.
@@ -161,7 +183,7 @@ test.describe('дерево комментариев', () => {
     await press(comments.getByTestId('comment-collapse').first())
     await expect(comments.getByTestId('comment-expand')).toHaveCount(1)
     const fold = await page.evaluate(() => (window as unknown as { __fold: Promise<number> }).__fold)
-    expect(fold).toBeLessThan(1000)
+    measured('the fold of a branch', fold, 1000)
     await expectNoHorizontalScroll(page)
   })
 })

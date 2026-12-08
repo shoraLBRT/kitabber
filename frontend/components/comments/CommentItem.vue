@@ -67,13 +67,15 @@ const link = computed(() => (sending.value ? null : (tree.commentLink.value?.(co
 const highlighted = computed(() => tree.highlighted.value === comment.value.id)
 // New since the previous opening (E09-08, ADR-0109): an accent edge with no ground and «новый» after the time.
 const fresh = computed(() => tree.fresh.value[comment.value.id] === true && !comment.value.deleted)
+const ownComment = computed(() => tree.own.value[comment.value.id] === true)
 const menuItems = computed(() =>
   sending.value || underReview.value
     ? []
     : commentMenuItems(
         comment.value,
-        tree.own.value[comment.value.id] === true,
-        tree.now.value,
+        ownComment.value,
+        // Only one's own has a time to change it: the others are not drawn again every half minute.
+        ownComment.value ? tree.now.value : 0,
         tree.canBlock.value,
         link.value !== null,
         // A placeholder: the comment's own state is read by its menu only once it opens, so a tree of 1000 comments
@@ -104,7 +106,6 @@ const blockable = computed(() =>
 
 // «Нравится» (E10-01, ADR-0061): on a native comment that is kept and not deleted; a guest comment takes no likes, and
 // the person's own comment only shows its count.
-const ownComment = computed(() => tree.own.value[comment.value.id] === true)
 const likeShown = computed(
   () =>
     tree.likes.value !== null &&
@@ -183,6 +184,11 @@ async function pin(pinned: boolean) {
   else toast.show(t(pinned ? 'comments.pinFailed' : 'comments.unpinFailed'), { tone: 'error' })
 }
 
+const time = computed(() => timeFormat.format(new Date(comment.value.createdAt)))
+</script>
+
+<script lang="ts">
+// One for every comment: making it costs more than the rest of the setup (#449).
 const timeFormat = new Intl.DateTimeFormat(locale, {
   day: 'numeric',
   month: 'short',
@@ -241,15 +247,11 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         v-else-if="link"
         :to="link"
         class="comment__time comment__permalink"
-        :aria-label="t('comments.permalink', { time: timeFormat.format(new Date(comment.createdAt)) })"
+        :aria-label="t('comments.permalink', { time })"
         data-testid="comment-permalink"
-        ><time :datetime="comment.createdAt">{{
-          timeFormat.format(new Date(comment.createdAt))
-        }}</time></NuxtLink
+        ><time :datetime="comment.createdAt">{{ time }}</time></NuxtLink
       >
-      <time v-else class="comment__time" :datetime="comment.createdAt">{{
-        timeFormat.format(new Date(comment.createdAt))
-      }}</time>
+      <time v-else class="comment__time" :datetime="comment.createdAt">{{ time }}</time>
       <span
         v-if="comment.editedAt && !sending"
         class="comment__time"
@@ -276,6 +278,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         :author="blockable"
         :link="link"
         :bookmark="bookmarkOf"
+        :phone="tree.phone.value"
         @edit="editing = true"
         @blocked="blockable && tree.blocked(blockable.accountId)"
         @bookmark="bookmarks?.toggle('comment', comment.id)"

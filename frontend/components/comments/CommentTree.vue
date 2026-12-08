@@ -12,22 +12,19 @@
 // ADR-0109), and «К следующему новому · N» stays under the site's header while the comments are on screen. Those others
 // write meanwhile wait behind «N новых» (E09-09, ADR-0112), which floats there too and takes no room: the tree does
 // not move when it comes. Who moderates the comments (`moderator`, E15-04b, ADR-0225) has the moderator's items in the
-// menus, and the slot `moderation` above the tree holds what was hidden.
+// menus, and the slot `moderation` above the tree holds what was hidden. A long tree is drawn in parts, `aria-busy` until
+// it is whole (#449, ADR-0235, useGradualTree); `whenDrawn` waits for one comment of it.
 import { computed, onBeforeUnmount, onMounted, provide, ref, toRef } from 'vue'
 import { ArrowDown, ArrowUp } from 'lucide-vue-next'
 import UiButton from '../ui/UiButton.vue'
 import CommentForm from './CommentForm.vue'
 import CommentItem from './CommentItem.vue'
-import {
-  commentCount,
-  commentSorts,
-  nestComments,
-  type CommentSort,
-  type CommentsState,
-} from '../../api/comments'
+import { commentCount, commentSorts, type CommentSort, type CommentsState } from '../../api/comments'
 import type { CommentSanctionKind } from '../../api/comment-moderation'
 import type { Profile } from '../../api/profiles'
 import type { Likes } from '../../composables/useLikes'
+import { useGradualTree } from '../../composables/useGradualTree'
+import { phoneQuery, useMediaQuery } from '../../composables/useMediaQuery'
 import { commentTreeKey, type BranchStatus, type CommentFailure, type FormTarget } from './context'
 import { formatNumber, t } from '../../i18n'
 import {
@@ -136,6 +133,7 @@ onBeforeUnmount(() => clearInterval(clock))
 
 provide(commentTreeKey, {
   postId: toRef(props, 'postId'),
+  phone: useMediaQuery(phoneQuery),
   signedIn: toRef(props, 'signedIn'),
   maxDepth: computed(() => (props.state.status === 'found' ? props.state.maxDepth : 0)),
   closed: computed(() => closed.value !== null),
@@ -178,7 +176,8 @@ const closedText = {
   subscribers: t('comments.closedSubscribers'),
   blocked: t('comments.closedBlocked'),
 } as const
-const roots = computed(() => nestComments(comments.value))
+const { roots, shown, whole, whenDrawn } = useGradualTree(comments)
+defineExpose({ whenDrawn })
 // The heading counts the comments that came meanwhile too, before they are shown (E09-09).
 const count = computed(() => commentCount(comments.value) + props.arrived)
 const sortable = computed(() => props.state.status !== 'found' || roots.value.length > 0)
@@ -291,8 +290,8 @@ const sortable = computed(() => props.state.status !== 'found' || roots.value.le
       <p v-if="roots.length === 0" class="comments__muted" data-testid="comments-empty">
         {{ t('comments.empty') }}
       </p>
-      <ul v-else class="comments__tree" data-testid="comment-tree">
-        <CommentItem v-for="root in roots" :key="root.comment.id" :node="root" />
+      <ul v-else class="comments__tree" :aria-busy="whole ? undefined : 'true'" data-testid="comment-tree">
+        <CommentItem v-for="root in shown" :key="root.comment.id" :node="root" />
       </ul>
     </template>
   </section>

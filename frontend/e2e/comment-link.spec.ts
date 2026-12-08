@@ -6,6 +6,7 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 // view and highlights it — in place on a wide screen, on the branch's own screen on a phone (ADR-0060); the time of a
 // comment leads there and «Скопировать ссылку» in its menu copies the link.
 
+const big = '/books/0195f3a0-0000-7000-8000-0000000000c3-knigi-oseni'
 const titled = '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-privet-mir'
 // The seven levels of the titled post's first thread, in the order of the fake: «Первый уровень» is 0xd00000.
 const level = (n: number) => `0195f3a0-0000-7000-8000-${(0xd00000 + n).toString(16).padStart(12, '0')}`
@@ -35,6 +36,22 @@ test.describe('ссылка на комментарий', () => {
     await expectHighlighted(page, commentOf(page, deepest))
     await expect(commentOf(page, deepest).getByTestId('comment-text').first()).toHaveText('Седьмой уровень')
     await expectNoHorizontalScroll(page)
+  })
+
+  // A long tree is drawn in parts (#449, ADR-0235): the link waits for its comment, and the parts after it do not move it.
+  test('ссылка ведёт на комментарий в середине длинного дерева', async ({ page }) => {
+    await page.goto(big)
+    const tree = page.getByTestId('comment-tree')
+    const threads = tree.locator(':scope > li')
+    await expect(threads).toHaveCount(250, { timeout: 20_000 })
+    const id = (await threads.nth(125).getAttribute('data-comment-id'))!
+
+    await page.goto('about:blank')
+    await page.goto(`${big}#comment-${id}`)
+    await expectHighlighted(page, commentOf(page, id))
+    await expect(tree).not.toHaveAttribute('aria-busy', { timeout: 20_000 })
+    await expect(threads).toHaveCount(250)
+    await expect(commentOf(page, id)).toBeInViewport()
   })
 
   test('время комментария ведёт на его ссылку', async ({ page }) => {

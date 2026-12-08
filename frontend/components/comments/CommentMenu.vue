@@ -8,15 +8,16 @@
 // (`bookmark`), and so are the post author's «Закрепить» / «Открепить» (`pin`, E09-12, ADR-0167). The post author's
 // «Удалить ветку» (E09-13, ADR-0184) asks first in its own dialog; `removeThread` deletes the comment with its replies. A moderator's
 // «Удалить как модератор» and «Скрыть ветку» (E15-04b, ADR-0225) are passed on (`moderate`): the page asks for a reason.
+// A long tree draws hundreds of these at once (#449), so a closed menu is only its button: the sheet and each dialog are
+// made the first time they open and stay from then on, and the tree tells whether the screen is a phone's (`phone`).
 import { Ellipsis } from 'lucide-vue-next'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, reactive, ref, watchSyncEffect } from 'vue'
 import type { BookmarkState } from '../../api/bookmarks'
 import BlockDialog from '../blocks/BlockDialog.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiMenu from '../ui/UiMenu.vue'
 import UiModal from '../ui/UiModal.vue'
 import UiSheet from '../ui/UiSheet.vue'
-import { phoneQuery, useMediaQuery } from '../../composables/useMediaQuery'
 import { useToast } from '../../composables/useToast'
 import type { CommentSanctionKind } from '../../api/comment-moderation'
 import {
@@ -42,6 +43,8 @@ const props = defineProps<{
    * of `items` is a placeholder, so a closed menu does no bookmark work.
    */
   bookmark?: (() => BookmarkState) | null
+  /** The screen is a phone's: the items open in a bottom sheet. */
+  phone?: boolean
 }>()
 
 // Opened once: from then on the item follows the comment's state.
@@ -62,12 +65,19 @@ const emit = defineEmits<{
 
 const label = t('comments.menu')
 const toast = useToast()
-const isPhone = useMediaQuery(phoneQuery)
 const sheetOpen = ref(false)
 const confirmOpen = ref(false)
 const blockOpen = ref(false)
 const deleting = ref(false)
 const threadOpen = ref(false)
+// Opened once: the dialog stays made after it closes, as it gives the focus back.
+const made = reactive({ sheet: false, confirm: false, block: false, thread: false })
+watchSyncEffect(() => {
+  if (sheetOpen.value) made.sheet = true
+  if (confirmOpen.value) made.confirm = true
+  if (blockOpen.value) made.block = true
+  if (threadOpen.value) made.thread = true
+})
 
 function openSheet() {
   opened.value = true
@@ -120,7 +130,7 @@ async function confirmThread() {
 
 <template>
   <div class="comment-menu" data-testid="comment-menu">
-    <template v-if="isPhone">
+    <template v-if="phone">
       <button
         type="button"
         class="comment-menu__trigger"
@@ -130,7 +140,7 @@ async function confirmThread() {
       >
         <Ellipsis class="comment-menu__icon" aria-hidden="true" />
       </button>
-      <UiSheet v-model:open="sheetOpen" :title="label">
+      <UiSheet v-if="made.sheet" v-model:open="sheetOpen" :title="label">
         <ul class="comment-menu__sheet" data-testid="comment-menu-sheet">
           <li v-for="item in shown" :key="item.id">
             <button
@@ -153,7 +163,7 @@ async function confirmThread() {
       </template>
     </UiMenu>
 
-    <UiModal v-model:open="confirmOpen" :title="t('comments.deleteConfirm')">
+    <UiModal v-if="made.confirm" v-model:open="confirmOpen" :title="t('comments.deleteConfirm')">
       <p class="comment-menu__text">
         {{ t('comments.deleteConfirmText') }}
       </p>
@@ -171,7 +181,7 @@ async function confirmThread() {
         </UiButton>
       </template>
     </UiModal>
-    <UiModal v-if="removeThread" v-model:open="threadOpen" :title="t('comments.deleteThreadConfirm')">
+    <UiModal v-if="made.thread" v-model:open="threadOpen" :title="t('comments.deleteThreadConfirm')">
       <p class="comment-menu__text">
         {{ t('comments.deleteThreadConfirmText') }}
       </p>
@@ -190,7 +200,7 @@ async function confirmThread() {
       </template>
     </UiModal>
     <BlockDialog
-      v-if="author"
+      v-if="author && made.block"
       v-model:open="blockOpen"
       :account-id="author.accountId"
       :name="author.name"

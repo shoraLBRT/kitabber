@@ -1142,6 +1142,9 @@
   /api/v1/posts/{postId}/comments` (`confirmed-email`). Посты — через новый контракт `Platform.Modules.Posts.Contracts`
   (`IPostDirectory`). Демо-данные: по 6 комментариев под первыми 10 демо-постами. Не сделано здесь: форма (E09-03),
   форматирование текста; сортировка — E09-04, правка и удаление — E09-05, ниже.
+- Длинное дерево комментариев частями (#449, [ADR-0235](adr/0235-long-comment-tree-in-parts.md)):
+  `composables/useGradualTree.ts` рисует по 25 комментариев за задачу, `CommentTree.whenDrawn(id)` ждёт нужный;
+  шторка и диалоги меню комментария создаются при первом открытии.
 - Дерево комментариев (E09-02, #58, [ADR-0054](adr/0054-comment-tree-levels.md), FR-COMMENT,
   [docs/ui/comments.md](ui/comments.md)): чтение дерева и ветки принимает `?levels=` (1…32, без него — всё), у каждого
   комментария `replies` — все ответы под ним, и скрытые (`CommentTree.Shown`). Клиент: `api/comments.ts`

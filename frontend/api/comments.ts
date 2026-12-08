@@ -196,6 +196,24 @@ export function nestComments(comments: readonly Comment[]): CommentNode[] {
   return roots
 }
 
+const sizeOf = (node: CommentNode): number => node.replies.reduce((sum, reply) => sum + sizeOf(reply), 1)
+
+/**
+ * The first `count` comments of the tree in document order (#449). A branch that fits is the same object, so it is not
+ * drawn again as the count grows; one that is cut offers no «Показать ещё» until the rest of it is there.
+ */
+export function firstComments(nodes: readonly CommentNode[], count: number): CommentNode[] {
+  const first: CommentNode[] = []
+  let left = count
+  for (const node of nodes) {
+    if (left <= 0) break
+    const size = sizeOf(node)
+    first.push(size <= left ? node : { ...node, replies: firstComments(node.replies, left - 1), hidden: 0 })
+    left -= size
+  }
+  return first
+}
+
 /**
  * The comments with a loaded branch in place of its comment's part: the comment and everything under it give way to the
  * branch, which begins with that comment. A branch of a comment that is not shown changes nothing.

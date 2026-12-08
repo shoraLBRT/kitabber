@@ -133,8 +133,12 @@ async function bring(id: string): Promise<boolean> {
   return shown(id)
 }
 
+// A long tree is drawn in parts (#449, ADR-0235): the comment may not be in the page yet.
+const tree = ref<InstanceType<typeof CommentTree>>()
+
 async function scrollTo(id: string) {
   await nextTick()
+  await tree.value?.whenDrawn(id)
   document.getElementById(`comment-${id}`)?.closest('li')?.scrollIntoView({ block: 'start' })
 }
 
@@ -263,6 +267,7 @@ onMounted(() => {
 
 <template>
   <CommentTree
+    ref="tree"
     :post-id="postId"
     :signed-in="account.signedIn"
     :state="state"

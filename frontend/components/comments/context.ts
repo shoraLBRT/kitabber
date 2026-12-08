@@ -42,6 +42,8 @@ export type CommentFailure = {
 
 export type CommentTreeContext = {
   postId: Readonly<Ref<string>>
+  /** The screen is a phone's, asked once for the whole tree: the menus open as bottom sheets. */
+  phone: Readonly<Ref<boolean>>
   signedIn: Readonly<Ref<boolean>>
   /** The deepest level a reply may take; no «Ответить» below it. */
   maxDepth: Readonly<Ref<number>>
