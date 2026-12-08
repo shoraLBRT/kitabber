@@ -2,7 +2,8 @@
 // The settings of publishing in the editor (E05-24, FR-EDITOR, docs/ui/editor.md, ADR-0150): the post's own cover and
 // who may comment. The cover is one picture the author uploads like the «Фото» block; it shows on the post's card in a
 // feed and in the preview of a link to it. «Комментарии» are everyone's, the subscribers' only, or no one's; the author
-// always comments, and the server checks it on every comment. Both go to the draft with the text (autosave).
+// always comments, and the server checks it on every comment. «Скрыть от поисковиков» (ADR-0228) asks search engines not
+// to index the post; readers see it as before. All of them go to the draft with the text (autosave).
 import { ChevronDown, ImagePlus, X } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import UiImage from '../ui/UiImage.vue'
@@ -24,6 +25,7 @@ const props = withDefaults(
 
 const cover = defineModel<string | null>('cover', { required: true })
 const comments = defineModel<CommentPolicy>('comments', { required: true })
+const noIndex = defineModel<boolean>('noIndex', { default: false })
 
 const input = ref<HTMLInputElement>()
 const uploading = ref(false)
@@ -139,6 +141,10 @@ onBeforeUnmount(forgetLocal)
         <ChevronDown class="post-settings__icon" aria-hidden="true" />
       </template>
     </UiMenu>
+    <label class="post-settings__option" :title="t('editor.noIndexHint')">
+      <input v-model="noIndex" type="checkbox" class="post-settings__check" data-testid="editor-no-index" />
+      {{ t('editor.noIndex') }}
+    </label>
     <p v-if="failed" class="post-settings__error" role="alert" data-testid="editor-cover-error">
       {{ t('editor.coverFailed') }}
     </p>
@@ -220,6 +226,27 @@ onBeforeUnmount(forgetLocal)
 
 .post-settings__button:hover {
   color: var(--color-text);
+}
+
+.post-settings__option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-touch);
+  padding: 0 var(--space-2);
+  cursor: pointer;
+}
+
+.post-settings__option:hover {
+  color: var(--color-text);
+}
+
+.post-settings__check {
+  flex: none;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 
 .post-settings__input {

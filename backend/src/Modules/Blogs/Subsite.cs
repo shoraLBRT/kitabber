@@ -372,6 +372,24 @@ public sealed class Subsite
     }
 
     /// <summary>
+    /// The owner asks search engines not to index the blog (spec.md §6, ADR-0228): its page and the posts in it are marked
+    /// <c>noindex</c> and left out of the sitemap. Readers, the feeds and RSS are not affected. It survives
+    /// <see cref="Erase"/>: the posts that stay keep it.
+    /// </summary>
+    public bool NoIndex { get; private set; }
+
+    /// <summary>Sets <see cref="NoIndex"/>. Throws for a topic: in a topic every author chooses for their post.</summary>
+    public void SetNoIndex(bool noIndex)
+    {
+        if (Type != SubsiteType.Personal)
+        {
+            throw new InvalidOperationException("Only a personal blog is closed to search engines.");
+        }
+
+        NoIndex = noIndex;
+    }
+
+    /// <summary>
     /// «Кто может комментировать по умолчанию» (E09-14, FR-PROFILE, ADR-0166): what a new post of the owner starts with.
     /// The posts already written keep their own choice (ADR-0150).
     /// </summary>

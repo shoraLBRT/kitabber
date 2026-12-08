@@ -41,6 +41,7 @@ function postView(id: string, title: string | null, text: string): Post {
     premoderated: false,
     editorial: false,
     homePinned: false,
+    noIndex: false,
   }
 }
 

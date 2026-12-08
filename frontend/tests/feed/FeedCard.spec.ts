@@ -60,6 +60,7 @@ function item(
     premoderated: false,
     editorial: false,
     homePinned: false,
+    noIndex: false,
   }
   return { post, author: anna, topic: null, bestComment: null, pinned: false, ...extra }
 }

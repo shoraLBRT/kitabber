@@ -103,9 +103,9 @@ public interface IBlogDirectory
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// The addresses of those of <paramref name="blogIds"/> under which a guest finds posts (E17-02, ADR-0208), by id, read
-    /// at once for a part of the sitemap: without the blogs of frozen and erased accounts (ADR-0180) and the topics the
-    /// administration hid (ADR-0176). A hidden profile is among them: its posts may be shown to everyone (ADR-0128).
+    /// The addresses of those of <paramref name="blogIds"/> whose posts search engines may index (E17-02, ADR-0208), by id,
+    /// read at once for a part of the sitemap: without the blogs of frozen and erased accounts (ADR-0180), the topics the
+    /// administration hid (ADR-0176) and the blogs their owners closed to search engines (ADR-0228). A hidden profile is among them: its posts may be shown to everyone (ADR-0128).
     /// </summary>
     Task<IReadOnlyDictionary<Guid, BlogAddress>> OpenAddressesAsync(
         IReadOnlyCollection<Guid> blogIds, CancellationToken cancellationToken) =>

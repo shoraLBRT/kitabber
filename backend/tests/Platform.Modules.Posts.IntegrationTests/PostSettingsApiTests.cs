@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Modules.Identity;
 using Platform.Modules.Posts.Contracts;
 using Platform.Testing.Api;
 
@@ -155,6 +156,35 @@ public sealed class PostSettingsApiTests(PostsApi api) : IClassFixture<PostsApi>
         Assert.Equal("everyone", (await stranger.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("comments").GetString());
     }
 
+    // #586 (ADR-0228): the choice goes from the draft to the published post and stays through the edits that do not name it.
+    [Fact]
+    public async Task TheAuthorClosesAPostToSearchEnginesAndOpensItAgain()
+    {
+        var account = new Account { Id = _author, CreatedAt = api.Time.GetUtcNow() };
+        account.ConfirmEmail("author@example.com", "author@example.com", api.Time.GetUtcNow());
+        await api.SaveAsync<IdentityDbContext>(account);
+
+        using var plain = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(), _author);
+        using var created = await SendAsync(HttpMethod.Post, "/api/v1/posts", Input(noIndex: true), _author);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        using var published = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/publish", null, _author);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        using var guest = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{id}", null, null);
+        using var edited = await SendAsync(HttpMethod.Put, $"/api/v1/posts/{id}", Input(), _author);
+        using var opened = await SendAsync(HttpMethod.Put, $"/api/v1/posts/{id}", Input(noIndex: false), _author);
+        // Version 1 is the text as published, when the post was closed: an old text does not change the choice.
+        using var restored = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{id}/versions/1/restore", "{}", _author);
+
+        Assert.False(await NoIndexOf(plain));
+        Assert.True(await NoIndexOf(guest));
+        Assert.True(await NoIndexOf(edited));
+        Assert.False(await NoIndexOf(opened));
+        Assert.False(await NoIndexOf(restored));
+    }
+
+    private static async Task<bool> NoIndexOf(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("noIndex").GetBoolean();
+
     // The link the API gives for a new post with the pictures in its text.
     private async Task<string?> OpenGraphImageAsync(Guid? cover, params Guid[] pictures)
     {
@@ -172,8 +202,9 @@ public sealed class PostSettingsApiTests(PostsApi api) : IClassFixture<PostsApi>
         return (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("openGraphImage").GetString();
     }
 
-    private static string Input(Guid? cover = null, string? comments = null) =>
-        JsonSerializer.Serialize(new { title = "Заголовок", body = JsonDocument.Parse(_body).RootElement, cover, comments });
+    private static string Input(Guid? cover = null, string? comments = null, bool? noIndex = null) =>
+        JsonSerializer.Serialize(
+            new { title = "Заголовок", body = JsonDocument.Parse(_body).RootElement, cover, comments, noIndex });
 
     private async Task<Guid> UploadAsync(Guid account, string fileName)
     {

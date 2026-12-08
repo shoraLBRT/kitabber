@@ -25,6 +25,7 @@ const anna: Profile = {
   onboardingPending: false,
   notifyNewPosts: false,
   hidden: false,
+  noIndex: false,
   cover: null,
 }
 

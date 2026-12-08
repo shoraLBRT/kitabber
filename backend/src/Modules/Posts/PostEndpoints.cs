@@ -41,6 +41,10 @@ namespace Platform.Modules.Posts;
 /// On creation only, the published post the new one replies to (E07-10, ADR-0163); a repost names its original. It is
 /// set once: editing ignores it and keeps the target.
 /// </param>
+/// <param name="NoIndex">
+/// Whether search engines are asked not to index the post (ADR-0228). Like <paramref name="Comments"/>, missing means
+/// <c>false</c> on creation and keeps the choice on editing.
+/// </param>
 public sealed record PostInput(
     JsonElement Body,
     Guid? BlogId = null,
@@ -48,7 +52,8 @@ public sealed record PostInput(
     int? ExpectedRevision = null,
     Guid? Cover = null,
     string? Comments = null,
-    Guid? ReplyToPostId = null);
+    Guid? ReplyToPostId = null,
+    bool? NoIndex = null);
 
 /// <summary>The cover of a post (E05-24, ADR-0150), cut to the proportions of a link preview.</summary>
 /// <param name="Media">The uploaded image it is.</param>
@@ -165,6 +170,10 @@ public sealed record PostMentionView(Guid Id, string? Name, string? Nickname);
 /// The picture of a link to the post (E17-01, ADR-0207), what <c>og:image</c> names: the absolute link of a 1200 by 630
 /// JPEG of the cover, or else of the first picture of the body; <c>null</c> for a post without pictures.
 /// </param>
+/// <param name="NoIndex">
+/// The author asks search engines not to index the post (ADR-0228). This is the post's own choice: the page is closed
+/// also when its blog is.
+/// </param>
 public sealed record PostView(
     Guid Id,
     Guid BlogId,
@@ -198,7 +207,8 @@ public sealed record PostView(
     bool Editorial = false,
     bool HomePinned = false,
     string? ModerationWarning = null,
-    Uri? OpenGraphImage = null);
+    Uri? OpenGraphImage = null,
+    bool NoIndex = false);
 
 /// <summary>
 /// <c>/api/v1/posts</c> (FR-POST, ADR-0029): create a draft, read, edit and softly delete a post. A draft is seen only
@@ -361,7 +371,7 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         var post = Post.CreateDraft(postId, account, blog!.Id, input.Title, body, now);
-        post.Configure(input.Cover, commentPolicy);
+        post.Configure(input.Cover, commentPolicy, input.NoIndex ?? false);
         if (original is not null)
         {
             post.ReplyTo(original.Id);
@@ -536,7 +546,7 @@ public sealed class PostEndpoints : IApiEndpoints
         var mentionedBefore = post.Status == PostStatus.Published ? PostMentions.Notified(post.Body) : [];
         // A post published before versions were kept gets its first version, as it was published, before the edit.
         var baseline = await PostVersions.BaselineAsync(db, post, ct);
-        post.Configure(input.Cover, commentPolicy);
+        post.Configure(input.Cover, commentPolicy, input.NoIndex ?? post.NoIndex);
         post.Edit(input.BlogId ?? post.BlogId, input.Title, body, time.GetUtcNow());
         // An edit of a published post (a rollback too) passes the antispam (ADR-0172); a draft does when published.
         var verdict = post.Status == PostStatus.Published
@@ -1023,7 +1033,8 @@ public sealed class PostEndpoints : IApiEndpoints
         Editorial: post.EditorialAt is not null,
         HomePinned: post.HomePinnedAt is not null,
         ModerationWarning: post.ModerationWarning,
-        OpenGraphImage: openGraphImage);
+        OpenGraphImage: openGraphImage,
+        NoIndex: post.NoIndex);
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).
     internal static Guid? AccountOf(ClaimsPrincipal user) =>

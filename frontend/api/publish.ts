@@ -21,6 +21,8 @@ export interface PublishInput {
   cover?: string | null
   /** Who may comment (E05-24, ADR-0150); missing keeps the draft's choice. */
   comments?: CommentPolicy
+  /** Whether search engines are asked not to index it (ADR-0228); missing keeps the choice. */
+  noIndex?: boolean
   /** The post a new draft replies to (E07-10, ADR-0163); the server sets it once, when the draft is created. */
   replyToPostId?: string | null
 }
@@ -57,6 +59,7 @@ export async function publishPost(client: ApiClient, input: PublishInput): Promi
       body: input.body,
       cover: input.cover ?? null,
       comments: input.comments,
+      noIndex: input.noIndex,
       ...(input.replyToPostId ? { replyToPostId: input.replyToPostId } : {}),
     }
     const saved = draftId

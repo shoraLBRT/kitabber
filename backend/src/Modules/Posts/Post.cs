@@ -162,6 +162,12 @@ public sealed class Post
     public PostCommentPolicy CommentPolicy { get; private set; } = PostCommentPolicy.Everyone;
 
     /// <summary>
+    /// The author asks search engines not to index the post (spec.md §6, ADR-0228): its page is marked <c>noindex</c> and it
+    /// is not in the sitemap. Readers, the feeds and RSS are not affected. The blog of the post may close it too.
+    /// </summary>
+    public bool NoIndex { get; private set; }
+
+    /// <summary>
     /// When a moderator took the post off (E15-04, ADR-0169); <c>null</c> otherwise. While it is set, the author cannot
     /// publish the draft: only lifting the sanction does.
     /// </summary>
@@ -274,10 +280,11 @@ public sealed class Post
     }
 
     /// <summary>
-    /// Sets the settings of publishing (E05-24, ADR-0150): the cover, <c>null</c> for none, and who may comment. The
-    /// endpoint checks first that the cover is an image of the author's; a repost has neither.
+    /// Sets the settings of publishing (E05-24, ADR-0150): the cover, <c>null</c> for none, who may comment, and
+    /// whether search engines are asked not to index the post (ADR-0228). The endpoint checks first that the cover is an
+    /// image of the author's; a repost has none of them.
     /// </summary>
-    public void Configure(Guid? coverMediaId, PostCommentPolicy commentPolicy)
+    public void Configure(Guid? coverMediaId, PostCommentPolicy commentPolicy, bool noIndex = false)
     {
         EnsureNotDeleted();
         if (IsRepost)
@@ -292,6 +299,7 @@ public sealed class Post
 
         CoverMediaId = coverMediaId == Guid.Empty ? null : coverMediaId;
         CommentPolicy = commentPolicy;
+        NoIndex = noIndex;
     }
 
     /// <summary>

@@ -31,6 +31,7 @@ const anna: Profile = {
   onboardingPending: false,
   notifyNewPosts: false,
   hidden: false,
+  noIndex: false,
 }
 
 function comment(extra: Partial<BlogComment> = {}): BlogComment {

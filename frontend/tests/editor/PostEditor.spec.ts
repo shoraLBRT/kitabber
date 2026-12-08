@@ -164,6 +164,7 @@ describe('PostEditor', () => {
       body: { version: 1, blocks: [{ id: 'b0', type: 'paragraph', data: { text: 'Короткий пост' } }] },
       cover: null,
       comments: 'everyone',
+      noIndex: false,
     })
     expect(wrapper.emitted('published')).toEqual([['/u/anna/0195f3a0-0000-7000-8000-0000000000c9']])
   })
@@ -349,11 +350,13 @@ describe('PostEditor with autosave', () => {
 
   async function mountWithDrafts(
     saveDraft: (input: DraftSaveInput) => Promise<DraftSaveOutcome>,
-    opened: (Omit<Draft, 'cover' | 'comments'> & Partial<Draft>) | null = null,
+    opened: (Omit<Draft, 'cover' | 'comments' | 'noIndex'> & Partial<Draft>) | null = null,
     publish = vi.fn(async (_: PublishInput) => published()),
   ) {
     document.body.innerHTML = '<div id="teleports"></div><div id="app"></div>'
-    const draft: Draft | null = opened ? { cover: null, comments: 'everyone', ...opened } : null
+    const draft: Draft | null = opened
+      ? { cover: null, comments: 'everyone', noIndex: false, ...opened }
+      : null
     wrapper = mount(PostEditor, {
       props: { topics, publish, createEngine, saveDraft, draft, draftKey: draft?.id ?? null },
       attachTo: '#app',
@@ -590,6 +593,7 @@ describe('PostEditor editing a published post', () => {
     body: { version: 1, blocks: [{ id: 'b0', type: 'paragraph', data: { text: 'Коты спят.' } }] },
     cover: null,
     comments: 'everyone',
+    noIndex: true,
     path,
   }
 
@@ -659,6 +663,8 @@ describe('PostEditor editing a published post', () => {
       title: 'Коты',
       comments: 'everyone',
       cover: null,
+      // The edit carries the post's choice for search engines (ADR-0228).
+      noIndex: true,
     })
     expect(saveEdit.mock.calls[0]![0].body.blocks[0]?.data).toEqual({ text: 'Коты спят весь день.' })
     expect(wrapper.emitted('saved')).toEqual([[path]])
@@ -698,6 +704,7 @@ describe('PostEditor editing a published post', () => {
         body: { version: 1, blocks: [{ id: 'b0', type: 'paragraph', data: { text: 'Из браузера' } }] },
         cover: null,
         comments: 'nobody',
+        noIndex: false,
         savedAt: 1,
       }),
     )
@@ -714,7 +721,7 @@ describe('PostEditor editing a published post', () => {
     expect(editKeys()[0]).not.toBe(`posts.edit.${postId}:other-tab`)
     await clickPublish()
     // Written from revision 2, the edit meets the server's conflict instead of overwriting revision 3.
-    expect(saveEdit.mock.calls[0]![0]).toMatchObject({ revision: 2, comments: 'nobody' })
+    expect(saveEdit.mock.calls[0]![0]).toMatchObject({ revision: 2, comments: 'nobody', noIndex: false })
   })
 
   it('shows the field errors of the checks of publishing and keeps the window open', async () => {

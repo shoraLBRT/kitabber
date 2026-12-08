@@ -32,6 +32,7 @@ const input: PostEditInput = {
   body,
   cover: null,
   comments: 'everyone',
+  noIndex: true,
 }
 
 type Answer = [status: number, body: unknown]
@@ -87,7 +88,12 @@ describe('savePostEdit', () => {
     expect(await savePostEdit(client, input)).toEqual({ status: 'saved', path: `/u/anna/${postId}-koty` })
     const request = fetch.mock.calls[0]![0] as Request
     expect(`${request.method} ${new URL(request.url).pathname}`).toBe(`PUT /api/v1/posts/${postId}`)
-    expect(await request.clone().json()).toMatchObject({ expectedRevision: 4, blogId, title: 'Коты' })
+    expect(await request.clone().json()).toMatchObject({
+      expectedRevision: 4,
+      blogId,
+      title: 'Коты',
+      noIndex: true,
+    })
   })
 
   it('is a conflict when the post moved on, a field error when the checks refuse it', async () => {

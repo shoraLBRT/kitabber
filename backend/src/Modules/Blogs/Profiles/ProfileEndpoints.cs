@@ -74,6 +74,10 @@ namespace Platform.Modules.Blogs.Profiles;
 /// The picture of a link to the blog (E17-01, ADR-0207), what <c>og:image</c> names: the absolute link of the avatar as a
 /// JPEG square of <see cref="ProfileEndpoints.OpenGraphSide"/> pixels; <c>null</c> when there is no avatar.
 /// </param>
+/// <param name="NoIndex">
+/// The owner asks search engines not to index the blog and the posts in it (ADR-0228), so their pages are marked
+/// <c>noindex</c>. Nothing is kept from readers. Always <c>false</c> for a topic.
+/// </param>
 public sealed record Profile(
     Guid Id,
     string Type,
@@ -96,7 +100,8 @@ public sealed record Profile(
     bool NotifyNewPosts = false,
     bool Hidden = false,
     string? Rules = null,
-    Uri? OpenGraphImage = null);
+    Uri? OpenGraphImage = null,
+    bool NoIndex = false);
 
 /// <summary>The privacy of the own personal blog (E04-10, FR-PROFILE, ADR-0128).</summary>
 /// <param name="HiddenProfile">
@@ -113,6 +118,13 @@ public sealed record ProfilePrivacy(bool HiddenProfile, bool ShowPostsToEveryone
 /// <c>everyone</c>, <c>subscribers</c> or <c>nobody</c>: what a new post starts with; each post may still choose its own.
 /// </param>
 public sealed record BlogCommentSettings(string Comments);
+
+/// <summary>Whether search engines may index the own personal blog (spec.md §6, ADR-0228).</summary>
+/// <param name="NoIndex">
+/// The blog's page and the posts in it ask search engines not to index them and are not in the sitemap. Readers, the
+/// feeds and RSS are not affected; the owner's posts in topics follow their own choice.
+/// </param>
+public sealed record BlogIndexingSettings(bool NoIndex);
 
 /// <summary>A new nickname of the own personal blog (E04-05, ADR-0090).</summary>
 /// <param name="Nickname">
@@ -268,6 +280,19 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("UpdateOwnBlogCommentSettings")
             .WithSummary("Sets who may comment on the new posts of the signed-in account's personal blog (ADR-0166)");
+        profiles.MapGet("/me/indexing", GetOwnIndexingAsync)
+            .RequireAuthorization()
+            .Produces<BlogIndexingSettings>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("GetOwnBlogIndexing")
+            .WithSummary("Whether the signed-in account's personal blog asks search engines not to index it");
+        profiles.MapPut("/me/indexing", UpdateOwnIndexingAsync)
+            .AllowedWhileRestricted("Whether search engines index one's blog is the account's own setting.")
+            .RequireAuthorization()
+            .Produces<BlogIndexingSettings>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("UpdateOwnBlogIndexing")
+            .WithSummary("Closes the signed-in account's personal blog and its posts to search engines or opens them (ADR-0228)");
         profiles.MapGet("/{id:guid}", GetByIdAsync)
             .Produces<Profile>()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -330,6 +355,29 @@ public sealed class ProfileEndpoints : IApiEndpoints
         await db.SaveChangesAsync(ct);
         await guestPrivacy.DropAsync(ct);
         return TypedResults.Ok(new ProfilePrivacy(blog.HiddenProfile, blog.ShowPostsToEveryone));
+    }
+
+    private static async Task<IResult> GetOwnIndexingAsync(ClaimsPrincipal user, PersonalBlogs blogs, CancellationToken ct) =>
+        AccountOf(user) is { } accountId
+            ? TypedResults.Ok(new BlogIndexingSettings((await blogs.EnsureAsync(accountId, ct)).NoIndex))
+            : TypedResults.Unauthorized();
+
+    private static async Task<IResult> UpdateOwnIndexingAsync(
+        BlogIndexingSettings input,
+        ClaimsPrincipal user,
+        PersonalBlogs blogs,
+        BlogsDbContext db,
+        CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } accountId)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var blog = await blogs.EnsureAsync(accountId, ct);
+        blog.SetNoIndex(input.NoIndex);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(new BlogIndexingSettings(blog.NoIndex));
     }
 
     /// <summary>The names of <see cref="BlogCommentPolicy"/> in the API, as a post names its own (ADR-0150, ADR-0166).</summary>
@@ -695,7 +743,8 @@ public sealed class ProfileEndpoints : IApiEndpoints
             OnboardingPending: own && blog.OnboardingPending,
             Hidden: blog.HiddenProfile,
             Rules: blog.Type == SubsiteType.Topic ? blog.Rules : null,
-            OpenGraphImage: await AvatarUrlAsync(blog.AvatarMediaId, _openGraph, media, ct));
+            OpenGraphImage: await AvatarUrlAsync(blog.AvatarMediaId, _openGraph, media, ct),
+            NoIndex: blog.NoIndex);
     }
 
     // A file that is no longer an image of the media library shows no cover rather than a broken picture.

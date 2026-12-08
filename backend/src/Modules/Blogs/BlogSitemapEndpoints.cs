@@ -16,7 +16,7 @@ public sealed record BlogSitemapView(int Parts);
 /// <c>/api/v1/sitemap/blogs</c> (spec.md §6, E17-02, ADR-0208): the blogs and topics search engines may index, in parts of
 /// <see cref="PartSize"/>, for the sitemap the site writes. A part is a run of the rows by id, the open and the closed
 /// ones together, so a blog keeps its part when another is hidden; the closed ones are then left out: hidden profiles,
-/// frozen and erased accounts, topics the administration hid and blogs with neither a name nor a nickname.
+/// blogs their owners closed to search engines (ADR-0228), frozen and erased accounts, topics the administration hid and blogs with neither a name nor a nickname.
 /// </summary>
 public sealed class BlogSitemapEndpoints : IApiEndpoints
 {
@@ -54,7 +54,7 @@ public sealed class BlogSitemapEndpoints : IApiEndpoints
             .Skip((number - 1) * PartSize)
             .Take(PartSize)
             .Where(s => (s.Name != null || s.Nickname != null)
-                && !s.HiddenProfile && !s.HiddenByAdmin && s.FrozenAt == null && s.ErasedAt == null)
+                && !s.HiddenProfile && !s.NoIndex && !s.HiddenByAdmin && s.FrozenAt == null && s.ErasedAt == null)
             .OrderBy(s => s.Id)
             .Select(s => new BlogAddress(s.Id, s.Type == SubsiteType.Personal ? "personal" : "topic", s.Nickname))
             .ToListAsync(ct));

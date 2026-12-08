@@ -81,6 +81,18 @@ describe('PostSettings', () => {
     expect(menu().attributes('aria-label')).toBe('Комментарии: никто. Кто может комментировать')
   })
 
+  it('closes the post to search engines and opens it again', async () => {
+    wrapper = mountSettings()
+    const box = wrapper.get<HTMLInputElement>('[data-testid="editor-no-index"]')
+    expect(box.element.checked).toBe(false)
+    expect(box.element.labels?.[0]?.textContent?.trim()).toBe('Скрыть от поисковиков')
+
+    await box.setValue(true)
+    await box.setValue(false)
+
+    expect(wrapper.emitted('update:noIndex')).toEqual([[true], [false]])
+  })
+
   it('shows a cover kept on the server from its sources, and no button without an upload', () => {
     wrapper = mount(PostSettings, {
       props: {

@@ -84,11 +84,12 @@ function onUnauthorized() {
   window.location.assign(`/auth/sign-in?returnTo=${encodeURIComponent(route.fullPath)}`)
 }
 
-// A hidden profile asks search engines not to index it (E04-10, ADR-0128), whoever reads it.
-const hidden = computed(() => state.value.status === 'found' && state.value.profile.hidden)
+// A hidden profile (E04-10, ADR-0128) and a blog its owner closed to search engines (ADR-0228) ask them not to index
+// it, whoever reads it.
+const closed = computed(() => state.value.status === 'found' && isBlogClosed(state.value.profile))
 
 useHead(() => ({
-  meta: hidden.value ? [{ name: 'robots', content: 'noindex' }] : [],
+  meta: closed.value ? [{ name: 'robots', content: 'noindex' }] : [],
   title:
     state.value.status === 'found'
       ? blogTitle(state.value.profile)

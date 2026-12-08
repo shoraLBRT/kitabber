@@ -36,6 +36,7 @@ const anna: Profile = {
   onboardingPending: false,
   notifyNewPosts: false,
   hidden: false,
+  noIndex: false,
   cover: null,
 }
 const books: Profile = {
@@ -77,6 +78,7 @@ const post: Post = {
   premoderated: false,
   editorial: false,
   homePinned: false,
+  noIndex: false,
 }
 
 describe('post address', () => {

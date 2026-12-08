@@ -171,6 +171,34 @@ public sealed class PostSitemapApiTests(SitemapApi api) : IClassFixture<SitemapA
         Assert.Equal(2, (await response.Content.ReadFromJsonAsync<List<SitemapPostView>>(Ct))!.Count);
     }
 
+    // #586 (ADR-0228): a closed post, and every post of a closed blog, whoever wrote the others.
+    [Fact]
+    public async Task WhatItsAuthorClosedToSearchEnginesIsLeftOutAndComesBackWhenOpened()
+    {
+        var now = api.Time.GetUtcNow();
+        var open = Subsite.CreatePersonal(Guid.CreateVersion7(), now);
+        var closed = Subsite.CreatePersonal(Guid.CreateVersion7(), now);
+        var topic = Subsite.CreateTopic("Книги", "books", Guid.CreateVersion7(), now);
+        await api.SaveAsync<BlogsDbContext>(open, closed, topic);
+        var listed = Published(open, now, "Открытый");
+        var closedPost = Published(open, now, "Закрытый");
+        closedPost.Configure(null, PostCommentPolicy.Everyone, noIndex: true);
+        var inClosedBlog = Published(closed, now, "В закрытом блоге");
+        var inTopic = Published(topic, now, "В теме", closed.OwnerAccountId);
+        await api.SaveAsync<PostsDbContext>(listed, closedPost, inClosedBlog, inTopic);
+
+        await CloseBlogAsync(closed, true);
+        var part = await PartAsync(Month(now), 1);
+        var feed = await _client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/v1/feeds/fresh", Ct);
+        await CloseBlogAsync(closed, false);
+        var opened = await PartAsync(Month(now), 1);
+
+        Assert.Equal(new[] { listed.Id, inTopic.Id }.Order(), part.Select(p => p.Id).Order());
+        Assert.Equal(new[] { listed.Id, inClosedBlog.Id, inTopic.Id }.Order(), opened.Select(p => p.Id).Order());
+        // The choice is for search engines only: a guest finds all four in the feed.
+        Assert.Equal(4, feed.GetProperty("items").GetArrayLength());
+    }
+
     [Theory]
     [InlineData("2026-11/1")]
     [InlineData("2026-11/0")]
@@ -182,6 +210,17 @@ public sealed class PostSitemapApiTests(SitemapApi api) : IClassFixture<SitemapA
     {
         using var response = await _client.GetAsync($"{_index}/{part}", Ct);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private async Task CloseBlogAsync(Subsite blog, bool noIndex)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, "/api/v1/profiles/me/indexing")
+        {
+            Content = JsonContent.Create(new { noIndex }),
+        };
+        request.As(blog.OwnerAccountId!.Value.ToString("D"));
+        using var response = await _client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     private static string Month(DateTimeOffset at) =>

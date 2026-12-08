@@ -31,7 +31,7 @@ public sealed record SitemapPostView(Guid Id, string? Slug, BlogAddress Blog, Da
 /// site writes. The posts of a month are cut into parts of <see cref="PartSize"/> in the order of publication, so a new
 /// post changes only the last part. A part is read by the index of the fresh feed and holds what a guest finds in the
 /// feeds: no drafts, deleted, held or blocked posts, nothing of the authors and topics hidden from guests, and no posts of
-/// the blogs whose page is closed. Reposts are left out: they have no text of their own to index. The list of parts counts
+/// the blogs whose page is closed; nor the posts closed to search engines by their author or their blog (ADR-0228). Reposts are left out: they have no text of their own to index. The list of parts counts
 /// every post, so it is cached for <see cref="Lifetime"/>; a part is not cached, and what was hidden leaves it at once.
 /// </summary>
 public sealed partial class PostSitemapEndpoints : IApiEndpoints
@@ -146,20 +146,29 @@ public sealed partial class PostSitemapEndpoints : IApiEndpoints
             .OrderBy(p => p.PublishedAt).ThenBy(p => p.Id)
             .Skip((number - 1) * PartSize)
             .Take(PartSize)
-            .Select(p => new { p.Id, p.Title, p.BlogId, p.AuthorAccountId, ModifiedAt = p.EditedAt ?? p.PublishedAt!.Value })
+            .Select(p => new
+            {
+                p.Id,
+                p.Title,
+                p.BlogId,
+                p.AuthorAccountId,
+                p.NoIndex,
+                ModifiedAt = p.EditedAt ?? p.PublishedAt!.Value,
+            })
             .ToListAsync(ct);
         if (rows.Count == 0)
         {
             return ApiProblems.NotFound(PartNotFoundCode);
         }
 
-        // What no guest sees is left out whoever asks: the answer is for search engines.
+        // What no guest sees is left out whoever asks: the answer is for search engines. So is what its author closed to
+        // them (ADR-0228); it is cut after the page, so the other posts keep their part.
         var excluded = await ReaderExclusions.ForGuestAsync(exclusionSources, ct);
         var hiddenPosts = excluded.Posts.ToHashSet();
         var hiddenBlogs = excluded.Blogs.ToHashSet();
         var hiddenAuthors = excluded.Authors.ToHashSet();
         var shown = rows
-            .Where(p => !hiddenPosts.Contains(p.Id) && !hiddenBlogs.Contains(p.BlogId)
+            .Where(p => !p.NoIndex && !hiddenPosts.Contains(p.Id) && !hiddenBlogs.Contains(p.BlogId)
                 && !hiddenAuthors.Contains(p.AuthorAccountId))
             .ToList();
         var addresses = await blogs.OpenAddressesAsync([.. shown.Select(p => p.BlogId).Distinct()], ct);

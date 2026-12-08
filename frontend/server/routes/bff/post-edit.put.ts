@@ -25,5 +25,6 @@ export default defineEventHandler(async (event) => {
     body: body.body as PostDocument,
     cover: text(body.cover),
     comments: commentPolicies.find((policy) => policy === body.comments),
+    noIndex: typeof body.noIndex === 'boolean' ? body.noIndex : undefined,
   })
 })

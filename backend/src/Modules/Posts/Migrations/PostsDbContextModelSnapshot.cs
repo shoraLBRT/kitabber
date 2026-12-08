@@ -368,6 +368,10 @@ namespace Platform.Modules.Posts.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("moderation_warning");
 
+                    b.Property<bool>("NoIndex")
+                        .HasColumnType("boolean")
+                        .HasColumnName("no_index");
+
                     b.Property<string>("Origin")
                         .IsRequired()
                         .HasMaxLength(16)

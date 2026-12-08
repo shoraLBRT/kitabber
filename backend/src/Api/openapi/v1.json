@@ -3126,6 +3126,76 @@
         }
       }
     },
+    "/api/v1/profiles/me/indexing": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Whether the signed-in account's personal blog asks search engines not to index it",
+        "operationId": "GetOwnBlogIndexing",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogIndexingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Closes the signed-in account's personal blog and its posts to search engines or opens them (ADR-0228)",
+        "operationId": "UpdateOwnBlogIndexing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogIndexingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogIndexingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{id}": {
       "get": {
         "tags": [
@@ -16600,6 +16670,17 @@
           }
         }
       },
+      "BlogIndexingSettings": {
+        "required": [
+          "noIndex"
+        ],
+        "type": "object",
+        "properties": {
+          "noIndex": {
+            "type": "boolean"
+          }
+        }
+      },
       "BlogSitemapView": {
         "required": [
           "parts"
@@ -20169,6 +20250,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "noIndex": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -20643,6 +20730,10 @@
               "string"
             ],
             "format": "uri"
+          },
+          "noIndex": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -20846,6 +20937,10 @@
               "string"
             ],
             "format": "uri"
+          },
+          "noIndex": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

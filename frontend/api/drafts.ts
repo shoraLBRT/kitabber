@@ -24,6 +24,8 @@ export interface DraftSaveInput {
   cover?: string | null
   /** Who may comment (E05-24, ADR-0150); missing keeps the draft's choice. */
   comments?: CommentPolicy
+  /** Whether search engines are asked not to index it (ADR-0228); missing keeps the choice. */
+  noIndex?: boolean
   /** The post a new draft replies to (E07-10, ADR-0163); the server sets it once, when the draft is created. */
   replyToPostId?: string | null
 }
@@ -46,6 +48,8 @@ export interface Draft {
   /** The cover with its sources; `null` without one (E05-24, ADR-0150). */
   cover: PostCover | null
   comments: CommentPolicy
+  /** The author asks search engines not to index the post (ADR-0228). */
+  noIndex: boolean
   /** The post it replies to with its card as the author may see it now (E07-10, ADR-0163); `null` for none. */
   replyTo?: ReplyTarget | null
 }
@@ -66,6 +70,7 @@ export async function saveDraft(client: ApiClient, input: DraftSaveInput): Promi
       body: input.body,
       cover: input.cover ?? null,
       comments: input.comments,
+      noIndex: input.noIndex,
       ...(input.replyToPostId ? { replyToPostId: input.replyToPostId } : {}),
     }
     const saved = input.draftId
@@ -103,6 +108,7 @@ export function editableOf(data: Post): Draft {
     body: withMentionLabels(data.body as unknown as PostDocument, data.mentions),
     cover: data.cover ?? null,
     comments: commentPolicyOf(data.comments),
+    noIndex: data.noIndex ?? false,
     ...(data.replyToPostId
       ? { replyTo: { id: data.replyToPostId, card: data.embeddedPosts?.[data.replyToPostId] ?? null } }
       : {}),
