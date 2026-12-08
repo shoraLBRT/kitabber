@@ -29,8 +29,8 @@ API ленты «Популярное» готов, а сайт показыва
 
 ## Последствия
 
-- Страницы после первой браузер читает у API напрямую, как у других публичных лент, поэтому исключения читателя на них пока не
-  действуют (#568).
+- Страницы после первой гость читает у API напрямую, вошедший — через сервер сайта с его исключениями (#568,
+  [ADR-0223](0223-reader-reads-through-site.md)).
 - Проверяется автотестами `tests/feed/feeds.spec.ts`, `tests/feed/TopPeriodSwitch.spec.ts`, `tests/seo/indexing.spec.ts` и
   Playwright `e2e/popular.spec.ts`, `home-pin`, `editorial-widget`, `feed-gestures`, `feed-settings`, `sitemap` в профилях
   desktop и mobile.

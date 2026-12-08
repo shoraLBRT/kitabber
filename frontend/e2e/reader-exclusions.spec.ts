@@ -72,7 +72,6 @@ test.describe('исключения читателя в общих лентах'
     request,
   }) => {
     const client = await signIn(page)
-    await put(page, `/bff/blocks/${boris}`)
     await put(page, `/bff/hidden/posts/${shortPost}`)
     await page.goto('/settings/feeds')
     await waitForHydration(page)
@@ -83,17 +82,25 @@ test.describe('исключения читателя в общих лентах'
     await page.getByRole('checkbox', { name: 'Скрывать просмотренные посты в лентах' }).check()
     expect((await saved).status()).toBe(204)
     const viewed = page.waitForResponse((response) => response.url().endsWith('/bff/views'))
-    await page.goto(`/u/anna/${hello}-privet-mir`)
+    await page.goto(`/books/${autumnBooks}-knigi-oseni`)
     await viewed
-    // Two new posts fill the first page, so all three excluded ones are on the later pages.
+    // Two new posts fill the first page, so all three excluded ones are on the later pages: the blocked author's and the
+    // opened one on the second, left empty, the hidden one on the third.
+    await publish(request, client, { title: 'Пост Бориса', author: 'boris' })
     await publish(request, client, { title: 'Новый первый' })
     await publish(request, client, { title: 'Новый второй' })
+
+    await put(page, `/bff/blocks/${boris}`)
 
     const reads = feedReads(page)
     await page.goto('/new')
     await expect.poll(() => reads.length).toBe(2)
     await expectEnd(page)
-    await expect(page.getByTestId('feed-card-title')).toHaveText(['Новый второй', 'Новый первый'])
+    await expect(page.getByTestId('feed-card-title')).toHaveText([
+      'Новый второй',
+      'Новый первый',
+      'Привет, мир',
+    ])
     expect(reads.every((url) => url.includes(throughSite))).toBe(true)
   })
 
@@ -149,35 +156,42 @@ test.describe('исключения читателя в общих лентах'
 
     await publish(request, client, { title: 'Новое от Бориса', author: 'boris' })
     await check()
+    await expect(banner).toHaveCount(0)
     await publish(request, client, { title: 'Новое от Анны' })
     await check()
-    await expect(banner).toContainText('1 новый пост')
+    // The fake's first page is two posts, both new, one left out: at least one is new, and the feed starts again from it.
+    await expect(banner).toContainText('1 и больше')
     await press(banner)
     await expect(page.getByTestId('feed-card-title').first()).toHaveText('Новое от Анны')
     await expect(page.getByTestId('feed-list')).not.toContainText('Новое от Бориса')
   })
 
-  test('сессия кончилась при открытой странице: лента идёт дальше как у гостя', async ({ page }) => {
-    await signIn(page)
-    await put(page, `/bff/hidden/posts/${hello}`)
-    // The end of the first page is further below the screen than the feed reads ahead.
-    await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 })
-    await page.addInitScript(() => {
-      const sheet = new CSSStyleSheet()
-      sheet.replaceSync('[data-testid="feed-item"] { min-height: 700px }')
-      document.adoptedStyleSheets = [sheet]
+  test.describe('конец сессии', () => {
+    // The bookmarks of the new page are the person's own: their read is refused once the session is over.
+    test.use({ missingResources: [`/bff/bookmarks?ids=${hello}`] })
+
+    test('сессия кончилась при открытой странице: лента идёт дальше как у гостя', async ({ page }) => {
+      await signIn(page)
+      await put(page, `/bff/hidden/posts/${hello}`)
+      // The end of the first page is further below the screen than the feed reads ahead.
+      await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 })
+      await page.addInitScript(() => {
+        const sheet = new CSSStyleSheet()
+        sheet.replaceSync('[data-testid="feed-item"] { min-height: 700px }')
+        document.adoptedStyleSheets = [sheet]
+      })
+      const reads = feedReads(page)
+      await page.goto('/new')
+      await waitForHydration(page)
+      await expect(page.getByTestId('feed-item')).toHaveCount(2)
+      expect(reads).toEqual([])
+      await page.context().clearCookies()
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      await expect(page.getByTestId('feed-item')).toHaveCount(3)
+      await expect(page.getByTestId('feed-item').last()).toContainText('Привет, мир')
+      expect(reads).toHaveLength(1)
+      expect(reads[0]).toContain(throughSite)
     })
-    const reads = feedReads(page)
-    await page.goto('/new')
-    await waitForHydration(page)
-    await expect(page.getByTestId('feed-item')).toHaveCount(2)
-    expect(reads).toEqual([])
-    await page.context().clearCookies()
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-    await expect(page.getByTestId('feed-item')).toHaveCount(3)
-    await expect(page.getByTestId('feed-item').last()).toContainText('Привет, мир')
-    expect(reads).toHaveLength(1)
-    expect(reads[0]).toContain(throughSite)
   })
 
   test('гость читает API напрямую', async ({ page }) => {
@@ -191,7 +205,7 @@ test.describe('исключения читателя в общих лентах'
     const status = async (path: string) => (await request.get(`/bff/reader/api/v1/${path}`)).status()
     expect(await status('feeds/fresh?minRating=-10')).toBe(200)
     expect(await status('feeds/fresh?minRating=7')).toBe(400)
-    expect(await status('feeds/fresh?cursor=@@')).toBe(400)
+    expect(await status('feeds/fresh?cursor=eA')).toBe(400)
     expect(await status('feeds/top/century')).toBe(404)
     expect(await status('feeds/tags/2026')).toBe(404)
     expect(await status('feeds/blogs/..%2Fmy')).toBe(404)
