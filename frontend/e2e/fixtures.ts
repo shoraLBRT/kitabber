@@ -107,3 +107,13 @@ export async function signOut(page: Page): Promise<void> {
     await expect(page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })).toBeVisible()
   }
 }
+
+/** Opens (height) or closes (null) the fake keyboard: the visual viewport is that tall, the window is not. */
+export async function keyboard(page: Page, height: number | null) {
+  await page.evaluate((visible) => {
+    const viewport = window.visualViewport!
+    if (visible === null) delete (viewport as unknown as Record<string, unknown>).height
+    else Object.defineProperty(viewport, 'height', { configurable: true, get: () => visible })
+    viewport.dispatchEvent(new Event('resize'))
+  }, height)
+}

@@ -1,19 +1,25 @@
 <script setup lang="ts">
 // Toast area (FR-UI, E02-04, ADR-0013), mounted once in app.vue. Two live regions exist from the start so screen
 // readers announce new toasts: errors in an assertive one (role="alert"), the rest in a polite one (role="status").
-// Bottom-right on the desktop, across the bottom on a phone.
+// Bottom-right on the desktop, across the bottom on a phone, over a form pinned there (E09-16, useBottomForm).
 import { computed } from 'vue'
+import { useBottomFormState } from '../../composables/useBottomForm'
 import { useToast } from '../../composables/useToast'
 import UiToast from './UiToast.vue'
 import { t } from '../../i18n'
 
 const { toasts, dismiss } = useToast()
+const { cover } = useBottomFormState()
 const errors = computed(() => toasts.filter((toast) => toast.tone === 'error'))
 const others = computed(() => toasts.filter((toast) => toast.tone !== 'error'))
 </script>
 
 <template>
-  <section class="ui-toaster" :aria-label="t('common.notifications')">
+  <section
+    class="ui-toaster"
+    :style="cover > 0 ? { bottom: `calc(${cover}px + var(--space-2))` } : undefined"
+    :aria-label="t('common.notifications')"
+  >
     <ol role="status" aria-live="polite" class="ui-toaster__list" data-testid="toasts-polite">
       <UiToast v-for="toast in others" :key="toast.id" :toast="toast" @dismiss="dismiss" />
     </ol>

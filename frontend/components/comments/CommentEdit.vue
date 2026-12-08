@@ -10,6 +10,7 @@ import { composeMentions, splitMentions, storedForm } from '../../utils/comment-
 import type { MentionSuggestion } from '../../api/comment-mentions'
 import type { Mentions } from '../../utils/inline-html'
 import { commentTreeKey } from './context'
+import { releaseBottomForm } from '../../composables/useBottomForm'
 import { t } from '../../i18n'
 
 const props = defineProps<{ commentId: string; text: string; mentions?: Mentions }>()
@@ -84,6 +85,7 @@ onMounted(() => field.value?.focus())
         :aria-invalid="failure ? 'true' : undefined"
         :aria-describedby="failure ? `${fieldId}-error` : undefined"
         data-testid="comment-edit-text"
+        @focus="releaseBottomForm"
         @input="failure = null"
         @keydown="onKeydown"
       />

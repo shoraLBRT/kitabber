@@ -1158,7 +1158,14 @@
   `utils/pending-action.ts`). Фейк API отвечает на `POST /api/v1/posts/{id}/comments`, не сохраняя комментарий; текст
   «сбой» — ошибка 500. Тесты: `tests/comments/CommentForm.spec.ts`, `tests/comments/comment-send.spec.ts`,
   `e2e/comment-form.spec.ts` (оба профиля). Не сделано здесь: форматирование, упоминания (E09-11), вложения (E09-10),
-  права комментирования (E09-14), прокрутка к новому комментарию (E09-07), форма у клавиатуры на телефоне (#369).
+  права комментирования (E09-14), прокрутка к новому комментарию (E09-07).
+- Форма комментария у клавиатуры на телефоне (E09-16, #369, [ADR-0226](adr/0226-comment-form-above-keyboard.md),
+  FR-COMMENT, предложено): до 639 px раскрытая форма под постом и форма ответа прижаты к низу видимой области
+  (`composables/useBottomForm.ts` на `useVisualViewport`), над полем — «Ответ: Имя» и «Закрыть форму». Пока форма прижата,
+  нет панели вкладок и баннера cookie, панель действий поста стоит в потоке, уведомления — над формой
+  (`useBottomFormState` в `ShellLayout`, `ShellCookieBanner`, `PostActions`, `UiToaster`). Форма, раскрытая страницей,
+  прижимается по нажатию на поле. Тесты: `tests/comments/CommentFormPhone.spec.ts`, `e2e/comment-form-phone.spec.ts`
+  (`mobile`; клавиатура — `keyboard` из `e2e/fixtures.ts`). Не проверено автотестом: настоящая клавиатура iOS и Android.
 - Порядок комментариев (E09-04, #60, [ADR-0058](adr/0058-comment-sorting.md), FR-COMMENT,
   [docs/ui/comments.md](ui/comments.md)): `GET /api/v1/posts/{postId}/comments` принимает `?sort=popular|date`
   (без него — `popular`, другое слово — 400 с полем `sort`); `CommentTree.Sorted` переставляет ветки под постом после

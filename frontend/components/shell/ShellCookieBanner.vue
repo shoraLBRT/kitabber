@@ -6,7 +6,9 @@
 // server page and the first client render agree and a person who has chosen never sees it flash. Below 925 px it covers
 // the end of the page, so a space as tall as the banner follows the page: the last links (the service links of the
 // «Меню» screen) can still be scrolled out from under it.
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// While the comment form is pinned to the bottom of a phone (E09-16) the banner makes way and then comes back.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useBottomFormState } from '../../composables/useBottomForm'
 import { loadCookieConsent, useCookieConsent } from '../../composables/useCookieConsent'
 import { acceptAll, necessaryOnly } from '../../utils/cookie-consent'
 import { cookieSettingsPath } from '../../utils/navigation'
@@ -15,6 +17,8 @@ import { t } from '../../i18n'
 
 const { loaded, decided, setCookieConsent } = useCookieConsent()
 onMounted(loadCookieConsent)
+const { pinned } = useBottomFormState()
+const shown = computed(() => loaded.value && !decided.value && pinned.value === null)
 
 const banner = ref<HTMLElement | null>(null)
 const space = ref(0)
@@ -33,7 +37,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <section
-    v-if="loaded && !decided"
+    v-if="shown"
     ref="banner"
     class="cookie-banner"
     :aria-label="t('cookies.banner')"
@@ -50,12 +54,7 @@ onBeforeUnmount(() => observer?.disconnect())
       <NuxtLink :to="cookieSettingsPath" class="cookie-banner__link">{{ t('cookies.customize') }}</NuxtLink>
     </div>
   </section>
-  <div
-    v-if="loaded && !decided"
-    class="cookie-banner__space"
-    :style="{ height: `${space}px` }"
-    aria-hidden="true"
-  />
+  <div v-if="shown" class="cookie-banner__space" :style="{ height: `${space}px` }" aria-hidden="true" />
 </template>
 
 <style scoped>

@@ -102,11 +102,19 @@ describe('design tokens', () => {
   })
 
   it('uses only defined tokens in the styles of both apps', () => {
-    // Besides the tokens: the variables the shell sets for what sticks under its header (E08-14, ADR-0111).
+    // Besides the tokens: the variables the shell sets for what sticks under its header (E08-14, ADR-0111),
+    // and the room a form pinned to the bottom of a phone leaves over itself (E09-16, ADR-0226).
     const shellLayout = readFileSync(join(root, 'frontend/components/shell/ShellLayout.vue'), 'utf8')
     const shellVariables = ['--shell-header-offset']
     for (const name of shellVariables) expect(shellLayout).toContain(`${name}:`)
-    const defined = new Set([...Object.keys({ ...scales(), ...colors('light') }), ...shellVariables])
+    const bottomForm = readFileSync(join(root, 'frontend/composables/useBottomForm.ts'), 'utf8')
+    const formVariables = ['--bottom-form-free']
+    for (const name of formVariables) expect(bottomForm).toContain(`'${name}':`)
+    const defined = new Set([
+      ...Object.keys({ ...scales(), ...colors('light') }),
+      ...shellVariables,
+      ...formVariables,
+    ])
     const unknown = apps
       .flatMap((app) => styleFiles(join(root, app)))
       .flatMap((file) =>

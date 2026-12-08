@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { box, expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { box, expect, isTouch, keyboard, press, test, waitForHydration } from './fixtures'
 
 // The editor on a phone (E05-10, #42, ADR-0047): the panel above the keyboard with «+», «Ж» and «К», which keeps the
 // focus in the text, and the screen that shrinks to what the keyboard leaves. Chromium opens no on-screen keyboard,
@@ -14,16 +14,6 @@ async function open(page: Page) {
   await page.goto('/write')
   await waitForHydration(page)
   await expect(editor(page)).toHaveAttribute('data-state', 'ready')
-}
-
-/** Opens (height) or closes (null) the fake keyboard: the visual viewport is that tall, the window is not. */
-async function keyboard(page: Page, height: number | null) {
-  await page.evaluate((visible) => {
-    const viewport = window.visualViewport!
-    if (visible === null) delete (viewport as unknown as Record<string, unknown>).height
-    else Object.defineProperty(viewport, 'height', { configurable: true, get: () => visible })
-    viewport.dispatchEvent(new Event('resize'))
-  }, height)
 }
 
 /** Whether the focus is in a block of the editor, so the keyboard of a phone stays open. */

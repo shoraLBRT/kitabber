@@ -11,7 +11,9 @@
 // a list with copying the canonical link and the social networks. The arrow keys move between the buttons, as in a
 // toolbar. A long read with a table of contents (E07-15, ADR-0154) has «Оглавление», which opens it in a sheet;
 // from 1240 px the table stands in the right column instead and the button is not shown.
+// While the comment form is pinned to the bottom of a phone (E09-16) it stands where it is in the page, not over it.
 import { computed } from 'vue'
+import { useBottomFormState } from '../../composables/useBottomForm'
 import { MessageCircle, TableOfContents } from 'lucide-vue-next'
 import type { Likes } from '../../composables/useLikes'
 import type { Bookmarks } from '../../composables/useBookmarks'
@@ -40,6 +42,8 @@ const props = withDefaults(
 )
 
 defineEmits<{ contents: [] }>()
+
+const { pinned: bottomForm } = useBottomFormState()
 
 const bookmark = computed(() =>
   props.bookmarks && props.postId !== null ? props.bookmarks.of('post', props.postId) : null,
@@ -77,6 +81,7 @@ function move(event: KeyboardEvent) {
 <template>
   <div
     class="post-actions"
+    :class="{ 'post-actions--still': bottomForm !== null }"
     role="toolbar"
     :aria-label="t('post.actions')"
     data-testid="post-actions"
@@ -177,6 +182,10 @@ function move(event: KeyboardEvent) {
         env(safe-area-inset-bottom)
     );
   }
+}
+
+.post-actions--still {
+  position: static;
 }
 
 /* Across the full width of a phone. */
