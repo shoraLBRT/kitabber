@@ -358,7 +358,7 @@ Prettier отвечает за форматирование, ESLint — за о�
 
 Обвязка шагов (таблица результатов, отчёты о тестах, код выхода) — в `scripts/verify-lib.ps1`. Workflow
 `.github/workflows/ci.yml` запускает скрипт параллельными частями (#475, [ADR-0127](adr/0127-parallel-verify-parts.md)):
-матричное задание `part` — по заданию `verify <часть>` на каждую часть `backend`, `frontend`, `e2e-desktop`,
+матричное задание `part` — по заданию `verify <часть>` на каждую часть `backend`, `backend-content`, `frontend`, `e2e-desktop`,
 `e2e-mobile`, `rest` (`scripts/verify.ps1 -Only <часть>`); каждое готовит только то, что нужно части (.NET по
 `global.json`, pnpm, Node 22, gitleaks с проверкой контрольной суммы, кэши NuGet, pnpm и браузеров Playwright), и
 выкладывает `artifacts/test-results` артефактом `test-results-<часть>`. Итоговое задание `verify` (`needs: part`,

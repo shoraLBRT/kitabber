@@ -32,27 +32,27 @@ jobs:
       # Every part reports its failures, not only the first one to fail.
       fail-fast: false
       matrix:
-        part: [backend, frontend, e2e-desktop, e2e-mobile, rest]
+        part: [backend, backend-content, frontend, e2e-desktop, e2e-mobile, rest]
     steps:
       - uses: actions/checkout@v4
       # .NET: the backend; its format check and the self-test in part rest.
       - uses: actions/setup-dotnet@v4
-        if: matrix.part == 'backend' || matrix.part == 'rest'
+        if: startsWith(matrix.part, 'backend') || matrix.part == 'rest'
         with:
           global-json-file: global.json
       - name: Cache NuGet packages
-        if: matrix.part == 'backend' || matrix.part == 'rest'
+        if: startsWith(matrix.part, 'backend') || matrix.part == 'rest'
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'backend/**/*.csproj', 'backend/Directory.*.props') }}
           restore-keys: nuget-${{ runner.os }}-
       - uses: pnpm/action-setup@v4
-        if: matrix.part != 'backend'
+        if: ${{ !startsWith(matrix.part, 'backend') }}
         with:
           package_json_file: frontend/package.json
       - uses: actions/setup-node@v4
-        if: matrix.part != 'backend'
+        if: ${{ !startsWith(matrix.part, 'backend') }}
         with:
           node-version: 22
           cache: pnpm
