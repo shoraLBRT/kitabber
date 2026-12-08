@@ -23,6 +23,12 @@
         <PackageReference Include="xunit.v3.extensibility.core" />
     </ItemGroup>
 
+    <!-- The module databases of the migrator, for the template the test databases are copied from (#627). The source
+         file, not the project: a reference would bring a second Program and appsettings.json into every test project. -->
+    <ItemGroup>
+        <Compile Include="../../src/Migrator/ModuleCatalog.cs" Link="Containers/ModuleCatalog.cs" />
+    </ItemGroup>
+
     <ItemGroup>
         <Using Include="Xunit" />
     </ItemGroup>

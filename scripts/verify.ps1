@@ -3,8 +3,9 @@
 # Each kind of check is added here by the task that introduces it.
 # CI runs it in parallel jobs, one part each (-Only, #475, ADR-0127); without -Only it runs every part, as before.
 param(
-    # backend: build, format, tests. frontend: the site's lint, types and unit tests. e2e-desktop / e2e-mobile: the
-    # site's build and Playwright in one profile. rest: docs, configs, secret scan, the admin app and the self-test.
+    # backend: build and tests. frontend: the site's lint, types and unit tests. e2e-desktop / e2e-mobile: the site's
+    # build and Playwright in one profile. rest: docs, configs, secret scan, the backend format, the admin app and the
+    # self-test.
     [ValidateSet('all', 'backend', 'frontend', 'e2e-desktop', 'e2e-mobile', 'rest')]
     [string]$Only = 'all',
     # Prints the names of the steps the part would run without running them (scripts/verify-selftest.ps1 checks that
@@ -113,12 +114,11 @@ if (In 'rest') {
 }
 
 $solution = Get-ChildItem -Path backend -Filter *.sln* -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($solution -and (In 'backend')) {
-    Step 'backend build' { dotnet build $solution.FullName --nologo -v q -warnaserror }
-    Step 'backend format' { dotnet format $solution.FullName --verify-no-changes -v q }
-    Step 'backend tests' {
-        Invoke-DotnetTest $solution.FullName (Join-Path $reports 'backend')
-    }
+if ($solution) {
+    if (In 'backend') { Step 'backend build' { dotnet build $solution.FullName --nologo -v q -warnaserror } }
+    # Needs no build and takes about two minutes: part rest has the time, part backend is the longest one (#627).
+    if (In 'rest') { Step 'backend format' { dotnet format $solution.FullName --verify-no-changes -v q } }
+    if (In 'backend') { Step 'backend tests' { Invoke-DotnetTest $solution.FullName (Join-Path $reports 'backend') } }
 }
 
 foreach ($app in 'frontend', 'admin') {

@@ -217,6 +217,11 @@ public sealed class HangingTests
     $global:LASTEXITCODE = 0
     $missed = @($all | Where-Object { $covered -notcontains $_ -and $_ -notmatch ' e2e \(' })
     Assert (-not $missed) "verify.ps1: no part runs $($missed -join ', ')"
+    # The steps of the backend take minutes: each runs in one part only (#627).
+    foreach ($name in 'backend build', 'backend format', 'backend tests') {
+        $times = @($covered | Where-Object { $_ -eq $name }).Count
+        Assert ($times -eq 1) "verify.ps1: '$name' must run in exactly one part, runs in $times"
+    }
     foreach ($app in 'frontend', 'admin') {
         foreach ($viewport in 'desktop', 'mobile') {
             Assert ($covered | Where-Object { $_ -match "^$app e2e \(.*\b$viewport\b" }) "verify.ps1: no part runs the $app e2e tests in profile $viewport"

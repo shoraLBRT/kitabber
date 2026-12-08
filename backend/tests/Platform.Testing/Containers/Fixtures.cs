@@ -1,6 +1,9 @@
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Platform.Migrator;
+using Platform.Persistence;
 using StackExchange.Redis;
 using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
@@ -76,31 +79,83 @@ public sealed class PostgresFixture : ContainerFixture<PostgreSqlContainer>
     /// <summary>The connection limit of the test server.</summary>
     public const int MaxConnections = 500;
 
+    private readonly SemaphoreSlim _templateGate = new(1, 1);
+    private string? _template;
+
+    /// <summary>The module contexts whose migrations a <see cref="CreateMigratedDatabaseAsync"/> database already has.</summary>
+    public IReadOnlySet<Type> TemplateContexts { get; private set; } = new HashSet<Type>();
+
     protected override string ImageName => "postgres";
 
     /// <summary>Creates a new empty database and returns its connection string.</summary>
     public async Task<string> CreateDatabaseAsync()
     {
-        var server = Container.GetConnectionString();
         var name = $"test_{Guid.NewGuid():N}";
-        await using (var connection = new NpgsqlConnection(server))
-        {
-            await connection.OpenAsync();
-            await using var create = new NpgsqlCommand($"CREATE DATABASE {name}", connection);
-            await create.ExecuteNonQueryAsync();
-        }
+        await ExecuteAsync($"CREATE DATABASE {name}");
+        return ConnectionStringTo(name);
+    }
 
-        return new NpgsqlConnectionStringBuilder(server)
-        {
-            Database = name,
-            ConnectionIdleLifetime = 10,
-            ConnectionPruningInterval = 2,
-        }.ConnectionString;
+    /// <summary>
+    /// Creates a new database with the migrations of every platform module (<see cref="ModuleCatalog"/>) applied and
+    /// returns its connection string. They run once per container, into a template the databases are copied from: a
+    /// copy takes a fraction of the time of the migrations, which used to run again for every test class (#627).
+    /// </summary>
+    public async Task<string> CreateMigratedDatabaseAsync()
+    {
+        var template = await TemplateAsync();
+        var name = $"test_{Guid.NewGuid():N}";
+        await ExecuteAsync($"CREATE DATABASE {name} TEMPLATE {template}");
+        return ConnectionStringTo(name);
     }
 
     protected override PostgreSqlContainer Build(string image) => new PostgreSqlBuilder(image)
         .WithCommand("-c", $"max_connections={MaxConnections}")
         .Build();
+
+    private async Task<string> TemplateAsync()
+    {
+        await _templateGate.WaitAsync();
+        try
+        {
+            if (_template is null)
+            {
+                var name = $"template_{Guid.NewGuid():N}";
+                await ExecuteAsync($"CREATE DATABASE {name}");
+                // Without a pool: PostgreSQL does not copy a database that still has connections.
+                var connectionString = new NpgsqlConnectionStringBuilder(ConnectionStringTo(name)) { Pooling = false };
+                var services = new ServiceCollection().AddLogging();
+                ModuleCatalog.AddModuleDatabases(services, connectionString.ConnectionString);
+                await using var provider = services.BuildServiceProvider();
+                var migrator = ActivatorUtilities.CreateInstance<ModuleMigrator>(provider);
+                await migrator.MigrateAsync(TextWriter.Null);
+                await ExecuteAsync($"ALTER DATABASE {name} WITH ALLOW_CONNECTIONS false");
+                TemplateContexts = migrator.Modules.Select(m => m.ContextType).ToHashSet();
+                _template = name;
+            }
+
+            return _template;
+        }
+        finally
+        {
+            _templateGate.Release();
+        }
+    }
+
+    private async Task ExecuteAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(Container.GetConnectionString());
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private string ConnectionStringTo(string database) =>
+        new NpgsqlConnectionStringBuilder(Container.GetConnectionString())
+        {
+            Database = database,
+            ConnectionIdleLifetime = 10,
+            ConnectionPruningInterval = 2,
+        }.ConnectionString;
 }
 
 /// <summary>

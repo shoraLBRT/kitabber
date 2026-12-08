@@ -12,7 +12,8 @@ namespace Platform.Testing.Api;
 
 /// <summary>
 /// The Api host on real PostgreSQL and Redis from Testcontainers (ADR-0008). Use it as a class fixture: the test
-/// class gets its own database (migrated once, with every registered module) and its own Redis database. Call
+/// class gets its own database (a copy of the migrated template of <see cref="PostgresFixture"/>, plus the modules only
+/// the test registers) and its own Redis database. Call
 /// <see cref="ResetAsync"/> from the test class's <c>InitializeAsync</c>: the first call starts the host, every call
 /// empties the module tables (Respawn) and Redis, so each test starts from a clean state. Without Docker the test is
 /// skipped locally and fails in CI, as with the container fixtures.
@@ -113,7 +114,7 @@ public class IntegrationApiFactory(PostgresFixture postgres, RedisFixture redis)
 
     private async Task StartHostAsync()
     {
-        DatabaseConnectionString = await postgres.CreateDatabaseAsync();
+        DatabaseConnectionString = await postgres.CreateMigratedDatabaseAsync();
         RedisConnectionString = redis.CreateDatabase();
         WithSetting($"ConnectionStrings:{DatabaseConnectionName}", DatabaseConnectionString);
         WithSetting($"ConnectionStrings:{CacheServiceCollectionExtensions.RedisConnectionName}", RedisConnectionString);
@@ -122,7 +123,12 @@ public class IntegrationApiFactory(PostgresFixture postgres, RedisFixture redis)
 
         await using var scope = Services.CreateAsyncScope();
         var migrator = ActivatorUtilities.CreateInstance<ModuleMigrator>(scope.ServiceProvider);
-        await migrator.MigrateAsync(TextWriter.Null);
+        // The template has the migrations of the platform modules; a module the test adds (WithModule) brings its own.
+        if (migrator.Modules.Any(m => !postgres.TemplateContexts.Contains(m.ContextType)))
+        {
+            await migrator.MigrateAsync(TextWriter.Null);
+        }
+
         _reset = await DatabaseReset.CreateAsync(
             DatabaseConnectionString, migrator.Modules.Select(m => m.Schema), KeepTables);
     }
