@@ -15,7 +15,7 @@ namespace Platform.Testing.Api;
 /// class gets its own database (a copy of the migrated template of <see cref="PostgresFixture"/>, plus the modules only
 /// the test registers) and its own Redis database. Call
 /// <see cref="ResetAsync"/> from the test class's <c>InitializeAsync</c>: the first call starts the host, every call
-/// empties the module tables (Respawn) and Redis, so each test starts from a clean state. Without Docker the test is
+/// empties the module tables and Redis, so each test starts from a clean state. Without Docker the test is
 /// skipped locally and fails in CI, as with the container fixtures.
 /// </summary>
 public class IntegrationApiFactory(PostgresFixture postgres, RedisFixture redis) : PlatformApiFactory

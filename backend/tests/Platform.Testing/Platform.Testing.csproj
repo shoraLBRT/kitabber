@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!-- The shared backend test framework (ADR-0008): containers from compose.yaml images, the API in process,
-         database reset with Respawn, a fake clock and test authentication. A library, not a test project. -->
+         database reset, a fake clock and test authentication. A library, not a test project. -->
     <PropertyGroup>
         <RootNamespace>Platform.Testing</RootNamespace>
         <IsPackable>false</IsPackable>
@@ -15,7 +15,6 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
         <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
-        <PackageReference Include="Respawn" />
         <PackageReference Include="Testcontainers.PostgreSql" />
         <PackageReference Include="Testcontainers.RabbitMq" />
         <PackageReference Include="Testcontainers.Redis" />

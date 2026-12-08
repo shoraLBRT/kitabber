@@ -14,7 +14,7 @@
   OpenAPI, принято в задаче E01-07).
   [ADR-0007](adr/0007-configuration-and-secrets.md) (настройки через переменные окружения, проверка на старте,
   gitleaks; принято в задаче E01-13; выкладка E01-03 берёт секреты стендов из окружений GitHub Actions).
-  [ADR-0008](adr/0008-backend-test-framework.md) (общий каркас тестов, контейнер на сборку, Respawn, управляемые
+  [ADR-0008](adr/0008-backend-test-framework.md) (общий каркас тестов, контейнер на сборку, сброс базы, управляемые
   часы, остаёмся на VSTest; принято в задаче E01-15).
   [ADR-0009](adr/0009-demo-data-and-factories.md) (демо-данные и фабрики: одно зерно, фабрики в коде модуля,
   сидер-команда `backend/tools/Seed`; принято в задаче E01-17).
@@ -738,7 +738,7 @@
 - Каркас серверных тестов (E01-15): библиотека `backend/tests/Platform.Testing` — контейнеры PostgreSQL, Redis,
   RabbitMQ из образов `compose.yaml` (один на тестовую сборку, `AssemblyFixture`), `PlatformApiFactory` (API в
   процессе, окружение `Test`, `WithSetting`/`WithModule`), `IntegrationApiFactory` (API на PostgreSQL и Redis:
-  база и номерная база Redis на тестовый класс, миграции модулей один раз, `ResetAsync()` — Respawn и `FLUSHDB`
+  база и номерная база Redis на тестовый класс, миграции модулей один раз, `ResetAsync()` — `DatabaseReset` (#627) и `FLUSHDB`
   перед каждым тестом), `TestAuthentication` (заголовки `X-Test-Account`/`X-Test-Role`), `DatabaseReset`,
   `TestClock` (`FakeTimeProvider`). API регистрирует `TimeProvider.System`, фабрика подменяет его. Все четыре
   прежних тестовых проекта переведены на каркас; образец — `backend/tests/Platform.Api.IntegrationTests`

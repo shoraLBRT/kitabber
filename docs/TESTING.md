@@ -89,7 +89,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 
   Фабрика — одна на тестовый класс: своя база (миграции модулей накатываются один раз) и своя номерная база Redis
   (тестовый Redis запущен с `--databases 256`, так что классов с Redis в одной сборке может быть до 255; ADR-0008, #474).
-  `ResetAsync()` перед каждым тестом очищает таблицы модулей (Respawn; история миграций остаётся) и Redis.
+  `ResetAsync()` перед каждым тестом очищает таблицы модулей (`DatabaseReset`; история миграций остаётся) и Redis.
   Справочные таблицы из миграций, которые должны пережить сброс, перечисляются в `KeepTables`. Клиент создаётся
   после первого `ResetAsync()`: до него хост ещё не знает строк подключения.
 - **База без API** — `PostgresFixture.CreateDatabaseAsync()` (новая пустая база) и `DatabaseReset` для очистки.
@@ -207,7 +207,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 - Время — только через `TimeProvider`; в тестах часы управляемые (`TestClock`, `FakeTimeProvider`).
 - Данные — фабрики объектов и сидер с фиксированным зерном (`SeedData`, ADR-0009); `Guid.NewGuid()` и
   `Random.Shared` в тестовых данных не используются.
-- База сбрасывается между интеграционными тестами (`IntegrationApiFactory.ResetAsync`, Respawn).
+- База сбрасывается между интеграционными тестами (`IntegrationApiFactory.ResetAsync`, `DatabaseReset`).
 - Миграции модулей накатываются один раз на тестовую сборку, в базу-шаблон; класс с `IntegrationApiFactory` получает её
   копию (`PostgresFixture.CreateMigratedDatabaseAsync`, #627, [ADR-0008](adr/0008-backend-test-framework.md)). Пустую
   базу, чтобы проверить сами миграции, даёт `CreateDatabaseAsync`.
