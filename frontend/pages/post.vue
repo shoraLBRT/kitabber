@@ -190,6 +190,21 @@ function onUpdated(post: Post) {
   clearNuxtData((key) => key.startsWith('feed:'))
 }
 
+// The co-author invited, accepted or gone (E07-13, ADR-0232): the page shows the post as it now is. Only the reader who
+// accepts becomes its co-author here; the one who leaves stops being one. The feeds are read again: the post is in the
+// co-author's blog too.
+function onCoAuthor(post: Post) {
+  const found = data.value
+  if (found?.status !== 'found') return
+  const accepted = found.post.coAuthorInvitation?.forReader === true
+  data.value = {
+    ...found,
+    post,
+    coAuthored: Boolean(post.coAuthorAccountId) && (found.coAuthored || accepted),
+  }
+  clearNuxtData((key) => key.startsWith('feed:'))
+}
+
 // What search engines and link previews read (E05-24, ADR-0150; E17-01, ADR-0207), rendered on the server where they
 // look: the title, the description, the Open Graph tags and the schema.org markup of a published post (utils/seo.ts). A
 // post that is a draft, gone, blocked or kept from guests has only the title of its state and asks not to be indexed. One
@@ -266,6 +281,7 @@ useHead(() =>
     :signed-in="account.signedIn"
     @retry="refresh()"
     @updated="onUpdated"
+    @co-author="onCoAuthor"
     @edit="navigateTo($event)"
   />
 </template>

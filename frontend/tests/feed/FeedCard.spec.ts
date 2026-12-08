@@ -246,6 +246,23 @@ describe('FeedCard', () => {
     expect(wrapper.get('article').element.lastElementChild).toBe(block.element)
   })
 
+  // E07-13, ADR-0232.
+  it('names the co-author after the author, and nobody without one', () => {
+    const boris: FeedBlog = {
+      ...anna,
+      id: '0195f3a0-0000-7000-8000-0000000000b2',
+      name: 'Борис',
+      nickname: 'boris',
+    }
+    const alone = item(paragraphs(1))
+    expect(mountCard(alone).find('[data-testid="feed-card-co-author"]').exists()).toBe(false)
+    const link = mountCard({ ...alone, post: { ...alone.post, coAuthor: boris } }).get(
+      '[data-testid="feed-card-co-author"]',
+    )
+    expect(link.text()).toBe('Борис')
+    expect(link.attributes('href')).toBe('/u/boris')
+  })
+
   it('names the outside author of a guest comment', () => {
     const wrapper = mountCard(
       item(paragraphs(1), {

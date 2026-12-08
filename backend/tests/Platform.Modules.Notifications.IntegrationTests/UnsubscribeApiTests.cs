@@ -99,7 +99,8 @@ public sealed class UnsubscribeApiTests(PushApi api) : IClassFixture<PushApi>, I
 
         var choices = await ChoicesAsync(_anna);
         Assert.Equal(
-            [NotificationEvent.CommentReplies, NotificationEvent.PostReplies, NotificationEvent.Moderation],
+            [NotificationEvent.CommentReplies, NotificationEvent.PostReplies, NotificationEvent.CoAuthors,
+                NotificationEvent.Moderation],
             NotificationSettingsRules.Events.Where(e => choices.IsOn(_anna, e, NotificationChannel.Mail)));
     }
 

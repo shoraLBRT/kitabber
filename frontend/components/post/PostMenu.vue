@@ -10,6 +10,7 @@
 // «Снять с публикации» (E07-08, ADR-0155), for the author's published post, asks first in a dialog and calls `unpublish`.
 // «История версий» (E07-09, ADR-0156), for the author's post published once, is passed on (`action`) to the page;
 // so is «Редактировать» (E07-16, ADR-0157) when `edit` offers it: the page opens the post in the editor.
+// «Соавтор» (E07-13, ADR-0232), for the author and the co-author, is passed on too.
 // «Закрепить в теме», «Открепить в теме» and «Убрать из темы» (E11-09, ADR-0186), for the owner and the moderators of
 // the post's topic (`topicPinState`), call `topicPin`; removing asks for a reason first in TopicRemoveDialog.
 // «Отписаться от треда» (E12-08, ADR-0214), for a signed-in reader of a published post: the menu asks whether the thread is
@@ -64,6 +65,8 @@ const props = withDefaults(
     history?: boolean
     /** Offers «Редактировать» (E07-16, ADR-0157): passed on as the `edit` action. */
     edit?: boolean
+    /** Offers «Соавтор» (E07-13, ADR-0232): passed on as the `co-author` action. */
+    coAuthor?: boolean
     /** Offers «Ответить постом» (E07-10, ADR-0163): passed on as the `reply` action. */
     reply?: boolean
     /** Whether the reader runs the post's topic and it is pinned there (E11-09); `null` offers no topic tools. */
@@ -130,6 +133,7 @@ const items = computed(() =>
     props.reply,
     props.topicPin && props.topicRemove ? props.topicPinState : null,
     props.threadPostId === null ? null : threadMuted.value,
+    props.coAuthor,
   ),
 )
 

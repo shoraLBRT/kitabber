@@ -18,6 +18,7 @@ import {
   type PostVersionSummary,
   type PostVersionsApi,
 } from '../../api/post-versions'
+import { personName } from '../../api/co-author'
 import type { Post } from '../../api/posts'
 import { diffBlocks, diffWords, hasChanges } from '../../utils/version-diff'
 import { locale, t } from '../../i18n'
@@ -193,7 +194,10 @@ watch(
               <span class="versions__muted"
                 >{{ kindLabel(item) }} ·
                 <time :datetime="item.createdAt">{{ dateFormat.format(new Date(item.createdAt)) }}</time> ·
-                {{ t('versions.words', { count: item.words }) }}</span
+                {{ t('versions.words', { count: item.words })
+                }}<template v-if="item.byCoAuthor">
+                  · {{ t('versions.byCoAuthor', { name: personName(item.coAuthor) }) }}</template
+                ></span
               >
             </button>
           </li>

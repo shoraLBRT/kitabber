@@ -101,7 +101,7 @@ public sealed class UnsubscribeTokensTests
     [Fact]
     public void EveryMailOfTheSettingsIsInOneList() =>
         Assert.Equal(
-            NotificationSettingsRules.Events.Where(e => NotificationSettingsRules.Has(e, NotificationChannel.Mail)),
+            NotificationSettingsRules.Events.Where(e => NotificationSettingsRules.Has(e, NotificationChannel.Mail)).Order(),
             Enum.GetValues<MailList>().SelectMany(MailLists.EventsOf).Order());
 
     private static UnsubscribeTokens Tokens(string? key, string? previous = null) =>

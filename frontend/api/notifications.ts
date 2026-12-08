@@ -194,6 +194,8 @@ export function actionText(
       return t('notifications.topicOwnerRemoved')
     case 'post_mention':
       return t('notifications.postMention')
+    case 'co_author_invitation':
+      return t('notifications.coAuthorInvitation')
     case 'post_reply':
       return t('notifications.postReply')
     case 'comment_thread_deleted':

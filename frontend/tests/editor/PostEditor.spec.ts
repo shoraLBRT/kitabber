@@ -597,11 +597,14 @@ describe('PostEditor editing a published post', () => {
     path,
   }
 
-  async function mountEditing(saveEdit: (input: PostEditInput) => Promise<PostEditOutcome>) {
+  async function mountEditing(
+    saveEdit: (input: PostEditInput) => Promise<PostEditOutcome>,
+    edited: EditablePost = post,
+  ) {
     document.body.innerHTML = '<div id="teleports"></div><div id="app"></div>'
     const publish = vi.fn(async (_: PublishInput) => published())
     wrapper = mount(PostEditor, {
-      props: { topics, publish, createEngine, edit: post, saveEdit },
+      props: { topics, publish, createEngine, edit: edited, saveEdit },
       attachTo: '#app',
     })
     await flushPromises()
@@ -610,6 +613,16 @@ describe('PostEditor editing a published post', () => {
 
   const saveState = () => page().get('[data-testid="editor-save-state"]')
   const unsaved = () => (wrapper.vm as unknown as { unsaved: boolean }).unsaved
+
+  // E07-13, ADR-0232: the settings of the post stay the author's.
+  it('shows the settings to the author and not to the co-author', async () => {
+    const settings = () => page().find('[data-testid="editor-settings"]').exists()
+    await mountEditing(vi.fn())
+    expect(settings()).toBe(true)
+    wrapper.unmount()
+    await mountEditing(vi.fn(), { ...post, coAuthored: true })
+    expect(settings()).toBe(false)
+  })
   const editKeys = () => Object.keys(localStorage).filter((key) => key.startsWith(`posts.edit.${postId}:`))
 
   beforeEach(() => {

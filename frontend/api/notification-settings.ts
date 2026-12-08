@@ -16,6 +16,7 @@ export const notificationEvents = [
   'post_comments',
   'post_replies',
   'mentions',
+  'co_authors',
   'subscription_posts',
   'reactions',
   'reposts',

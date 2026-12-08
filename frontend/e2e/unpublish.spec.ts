@@ -64,11 +64,12 @@ test.describe('снятие с публикации', () => {
       'Редактировать',
       'Закрепить в блоге',
       'История версий',
+      'Соавтор',
       'Снять с публикации',
       'Отписаться от треда',
       'Удалить',
     ])
-    await press(items.nth(3))
+    await press(items.nth(4))
     await expect(confirmDialog(page)).toBeVisible()
     await expectNoHorizontalScroll(page)
     await press(confirmDialog(page).getByRole('button', { name: 'Снять с публикации' }))

@@ -219,6 +219,7 @@ describe('notification helpers', () => {
   it('tells every type and a plain row for an unknown one', () => {
     expect(actionText({ type: 'post_comment' })).toBe('прокомментировал ваш пост')
     expect(actionText({ type: 'mention' })).toBe('упомянул вас в комментарии')
+    expect(actionText({ type: 'co_author_invitation' })).toBe('приглашает вас в соавторы поста')
     expect(actionText({ type: 'achievement' })).toBe('что-то сделал')
   })
 
