@@ -68,6 +68,9 @@ public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyn
         var foreign = Post.CreateDraft(other, blog, "Чужой", Post.EmptyBody, at);
         foreign.Publish(at);
         var comment = Comment.CreateNative(account, foreign.Id, null, "Мой комментарий", at);
+        // One a moderator deleted keeps its text for the undo (ADR-0225), but not past its author's account.
+        var takenDown = Comment.CreateNative(account, foreign.Id, null, "Удалён модератором", at);
+        takenDown.TakeDown(at);
         var foreignComment = Comment.CreateNative(other, foreign.Id, null, "Чужой комментарий", at);
         await using (var scope = _host.Services.CreateAsyncScope())
         {
@@ -78,7 +81,7 @@ public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyn
                 new ViewedPost { AccountId = other, PostId = foreign.Id, ViewedAt = at });
             await posts.SaveChangesAsync(Ct);
             var comments = scope.ServiceProvider.GetRequiredService<CommentsDbContext>();
-            comments.Comments.AddRange(comment, foreignComment);
+            comments.Comments.AddRange(comment, takenDown, foreignComment);
             comments.Visits.AddRange(
                 new CommentVisit { AccountId = account, PostId = foreign.Id, VisitedAt = at },
                 new CommentVisit { AccountId = other, PostId = foreign.Id, VisitedAt = at });
@@ -112,6 +115,9 @@ public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyn
 
         var post = await UntilPostAsync(published.Id, content);
         var own = await storedComments.SingleAsync(c => c.Id == comment.Id, Ct);
+        Assert.Equal(
+            content == AccountContentFates.Delete ? null : "Удалён модератором",
+            (await storedComments.SingleAsync(c => c.Id == takenDown.Id, Ct)).ModeratedText);
         if (content == AccountContentFates.Delete)
         {
             Assert.NotNull(post.DeletedAt);
@@ -133,7 +139,7 @@ public sealed class AccountContentErasureTests(PostgresFixture postgres) : IAsyn
     {
         await UntilAsync(async services => content != AccountContentFates.Delete
             || await services.GetRequiredService<CommentsDbContext>().Comments.IgnoreQueryFilters()
-                .AnyAsync(c => c.DeletedAt != null, Ct));
+                .AnyAsync(c => c.DeletedAt != null && c.ModeratedAt == null, Ct));
         await using var scope = _host.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Posts.IgnoreQueryFilters().AsNoTracking()
             .SingleAsync(p => p.Id == postId, Ct);

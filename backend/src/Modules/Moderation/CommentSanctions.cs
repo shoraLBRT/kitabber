@@ -149,6 +149,7 @@ public sealed class CommentSanctions(
         }
 
         await transaction.CommitAsync(ct);
+        await posts.RefreshFeedsAsync(ct);
         return (CommentSanctionOutcome.Done, sanction);
     }
 
@@ -181,6 +182,7 @@ public sealed class CommentSanctions(
         var back = sanction.Kind == SanctionKinds.CommentDeletion
             ? await comments.GiveBackAsync(commentId, ct)
             : await comments.ShowThreadAsync(commentId, ct);
+        await posts.RefreshFeedsAsync(ct);
         if (back && notify && sanction.AuthorAccountId != Guid.Empty)
         {
             await outbox.Publish(

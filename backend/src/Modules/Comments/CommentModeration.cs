@@ -21,6 +21,7 @@ internal sealed class CommentModeration(
     IBlogDirectory blogs,
     IBlockList blocks,
     IRealtimePublisher realtime,
+    PopularCommentsCache popular,
     ILogger<CommentModeration> logger,
     TimeProvider time) : ICommentModeration
 {
@@ -257,6 +258,7 @@ internal sealed class CommentModeration(
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        await popular.ForgetAsync(ct);
         return changed;
     }
 

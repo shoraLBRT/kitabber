@@ -225,6 +225,8 @@ internal sealed class PostModeration(
         return await SaveAsync(post, cancellationToken);
     }
 
+    public Task RefreshFeedsAsync(CancellationToken cancellationToken) => feed.InvalidateAsync(cancellationToken);
+
     private async Task<bool> SaveAsync(Post post, CancellationToken ct)
     {
         await outbox.Publish(new PostChanged(post.Id, time.GetUtcNow()), ct);
