@@ -97,7 +97,10 @@ test('полоса прокручивается вбок, страница — �
   const area = await box(strip)
   const y = area.y + area.height / 2
   const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Input.synthesizeScrollGesture', { x: 120, y, xDistance: 200, gestureSourceType: 'touch' })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 40, y }] })
+  for (let x = 55; x <= 220; x += 15)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0)
   await expect(first).toBeInViewport({ ratio: 0.99 })
   expect(await page.evaluate(() => window.scrollX)).toBe(0)
