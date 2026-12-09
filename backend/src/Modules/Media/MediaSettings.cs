@@ -92,7 +92,7 @@ public static class MediaSettings
         .. Gifs.GifSettings.All,
     ];
 
-   /// <summary>
+    /// <summary>
     /// The settings the workers host checks for this module (E06-06, ADR-0135): the storage and the limits, as in the API
     /// host, and the transcoding of videos.
     /// </summary>

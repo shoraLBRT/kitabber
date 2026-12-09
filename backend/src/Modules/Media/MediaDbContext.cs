@@ -5,10 +5,9 @@ using Platform.Modules.Media.Gifs;
 using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Loops;
+using Platform.Modules.Media.Telegram;
 using Platform.Modules.Media.Videos;
 using Platform.Persistence;
-
-using Platform.Modules.Media.Telegram;
 
 namespace Platform.Modules.Media;
 
