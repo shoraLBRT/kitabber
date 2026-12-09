@@ -1,0 +1,391 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Platform.Configuration;
+using Platform.Modules.Blogs;
+using Platform.Modules.Blogs.Channels;
+using Platform.Modules.Media;
+using Platform.Modules.Media.Storage;
+using Platform.Modules.Polls;
+using Platform.Modules.Posts.Telegram;
+using Platform.Telegram.Contracts;
+using Platform.Testing.Containers;
+using Platform.Testing.Hosting;
+using Platform.Workers;
+
+namespace Platform.Modules.Posts.IntegrationTests;
+
+/// <summary>
+/// E19-07 (FR-TG-2, ADR-0241): the real workers host (in-memory bus and storage) carries a linked channel's history into
+/// the blog in the background. The test plays the gateway: it answers each history and file command once the core has
+/// saved it, as the queue would deliver it. The posts keep their original dates, an album keeps its copied photos,
+/// reposts and the code of the link are left out, a lost request is sent again, a second run makes no doubles, and an
+/// unlinked channel stops the import.
+/// </summary>
+public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyncLifetime
+{
+    private const long _channelId = -1001000000077;
+    private static readonly string _channel = _channelId.ToString(CultureInfo.InvariantCulture);
+    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(60);
+    private static readonly DateTimeOffset _start = new(2024, 3, 1, 9, 0, 0, TimeSpan.Zero);
+    private static readonly TelegramChat _chat = new(_channelId, TelegramChatKind.Channel, "Записки садовника", "sadovnik_test");
+
+    private static readonly byte[] _picture = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    private readonly PlayedGateway _gateway = new();
+    private readonly Guid _author = Guid.CreateVersion7();
+    private readonly CancellationTokenSource _stop = new();
+    private IHost _host = null!;
+    private Guid _blog;
+    private Task _pump = Task.CompletedTask;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        var builder = WorkerHost.CreateBuilder(
+            ["--environment", PlatformEnvironments.Test, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory",
+                "--Media:Storage:Provider", "InMemory", "--Media:Video:Transcoder", "Fake", "--Media:Antivirus:Provider", "Fake",
+                "--Mail:Provider", "InMemory", $"--{PostsSettings.TelegramImportSweepSecondsKey}", "1",
+                $"--ConnectionStrings:Platform={database}"]);
+        builder.Services.AddSingleton<ITelegramGateway>(_gateway);
+        _host = builder.Build();
+        await HostStartGate.RunAsync(async () =>
+        {
+            await using (var scope = _host.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<BlogsDbContext>().Database.MigrateAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Database.MigrateAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<MediaDbContext>().Database.MigrateAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<PollsDbContext>().Database.MigrateAsync(Ct);
+                var blogs = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+                var blog = Subsite.CreatePersonal(_author, DateTimeOffset.UtcNow);
+                blogs.Subsites.Add(blog);
+                blogs.Channels.Add(BlogChannel.Link(blog.Id, _channel, new Uri("https://t.me/sadovnik_test"), DateTimeOffset.UtcNow));
+                await blogs.SaveChangesAsync(Ct);
+                _blog = blog.Id;
+            }
+
+            await _host.StartAsync(Ct);
+        }, Ct);
+        _pump = Task.Run(PumpAsync, CancellationToken.None);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        await _pump;
+        await _host.StopAsync(CancellationToken.None);
+        _host.Dispose();
+        _stop.Dispose();
+    }
+
+    [Fact]
+    public async Task TheHistoryIsCarriedOverWithItsDatesAndAReport()
+    {
+        _gateway.History.AddRange(History());
+
+        var import = await StartAsync();
+        await FinishedAsync(import);
+
+        await using var scope = _host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        var posts = await db.Posts.AsNoTracking().Where(p => p.SourceChannel == _channel).ToListAsync(Ct);
+        // A titled post, an album of two photos, a poll and 60 short posts; the repost and the code of the link are left out.
+        Assert.Equal(63, posts.Count);
+        Assert.All(posts, p => Assert.Equal((PostStatus.Published, _author, _blog), (p.Status, p.AuthorAccountId, p.BlogId)));
+        Assert.All(posts, p => Assert.Equal(p.SourcePublishedAt, p.PublishedAt));
+        var titled = Assert.Single(posts, p => p.SourceMessage == "10");
+        Assert.Equal("Весенняя обрезка", titled.Title);
+        Assert.Equal(_start, titled.PublishedAt);
+        Assert.Equal("https://t.me/sadovnik_test/10", titled.SourceUrl);
+        var album = Assert.Single(posts, p => p.SourceMessage == "11");
+        var gallery = JsonDocument.Parse(album.Body).RootElement.GetProperty("blocks")[0];
+        Assert.Equal("gallery", gallery.GetProperty("type").GetString());
+        Assert.Equal(2, gallery.GetProperty("data").GetProperty("items").GetArrayLength());
+        Assert.DoesNotContain(posts, p => p.SourceMessage is "12" or "13" or "14");
+        var poll = Assert.Single(posts, p => p.SourceMessage == "15");
+        Assert.Contains("\"poll\"", poll.Body, StringComparison.Ordinal);
+
+        var report = await ReportAsync(import);
+        Assert.Equal((63, 2, 0), (report.Imported, report.Skipped, report.Failed));
+        Assert.Equal(
+            [(13, TelegramImportReason.Repost), (14, TelegramImportReason.LinkCode)],
+            report.Items.Where(i => i.Outcome == TelegramImportOutcome.Skipped).OrderBy(i => i.Message)
+                .Select(i => (i.Message, i.Reason!.Value)));
+        Assert.Equal(100, report.Import.Progress);
+        Assert.True(_gateway.HistoryRequests.Count >= 2, "66 messages take two pages");
+    }
+
+    [Fact]
+    public async Task ALostRequestIsSentAgainAndASecondRunMakesNoDoubles()
+    {
+        _gateway.History.AddRange(History());
+        _gateway.DropNextHistoryRequest = true;
+
+        var import = await StartAsync();
+        var lost = await RequestSavedAsync(import);
+        // The answer was lost: once the request is old enough, the pass of the workers sends it again.
+        await AgeRequestAsync(import);
+        await FinishedAsync(import);
+        // The lost answer coming late changes nothing.
+        await _host.Services.GetRequiredService<IBus>().Publish(_gateway.Answer(lost), Ct);
+
+        var second = await StartAsync();
+        Assert.NotEqual(import, second);
+        await FinishedAsync(second);
+
+        await using var scope = _host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        Assert.Equal(63, await db.Posts.CountAsync(p => p.SourceChannel == _channel, Ct));
+        Assert.Equal((63, 2, 0), await CountsAsync(import));
+        Assert.Equal((0, 65, 0), await CountsAsync(second));
+    }
+
+    [Fact]
+    public async Task AnImportStopsWhenTheChannelIsUnlinkedOrTheHistoryCannotBeRead()
+    {
+        _gateway.History.AddRange(History());
+        _gateway.Failure = TelegramHistoryFailure.Unavailable;
+
+        var import = await StartAsync();
+        var stopped = await StoppedAsync(import);
+        Assert.Equal(TelegramImportStopReason.Unavailable, stopped.StopReason);
+
+        // Started again, it goes on; the channel unlinked meanwhile stops it before a page is carried over.
+        _gateway.Failure = null;
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var blogs = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+            await blogs.Channels.Where(c => c.Channel == _channel).ExecuteDeleteAsync(Ct);
+            var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+            var row = await db.TelegramImports.SingleAsync(i => i.Id == import, Ct);
+            row.Resume(DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        stopped = await StoppedAsync(import);
+        Assert.Equal(TelegramImportStopReason.Unlinked, stopped.StopReason);
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            Assert.False(await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Posts.AnyAsync(Ct));
+        }
+    }
+
+    private static List<TelegramMessageReceived> History()
+    {
+        var messages = new List<TelegramMessageReceived>
+        {
+            Message(10, "Весенняя обрезка\nРежем на почку, которая смотрит наружу.") with
+            {
+                Entities = [new TelegramTextEntity("bold", 0, 16)],
+            },
+            Message(11, "Первые тюльпаны") with
+            {
+                AlbumId = "album-1", Media = new TelegramMedia("photo", "file-p1", "unique-p1") { Size = _picture.Length, Width = 1, Height = 1 },
+            },
+            Message(12, string.Empty) with
+            {
+                AlbumId = "album-1", Media = new TelegramMedia("photo", "file-p2", "unique-p2") { Size = _picture.Length, Width = 1, Height = 1 },
+            },
+            Message(13, "Репост") with { Forward = new TelegramForward(-1001999999999, 7, Automatic: false) },
+            Message(14, "K7QD-3MZP-WX4H"),
+            Message(15, string.Empty) with { Poll = new TelegramPoll("Что сажаем?", ["Чеснок", "Лук"], true, false) },
+        };
+        messages.AddRange(Enumerable.Range(20, 60).Select(n => Message(n, $"Заметка номер {n}.")));
+        return messages;
+    }
+
+    private static TelegramMessageReceived Message(int id, string text) => new()
+    {
+        UpdateId = 0,
+        ReceivedAt = _start,
+        Chat = _chat,
+        MessageId = id,
+        SentAt = _start.AddHours(id - 10),
+        Text = text,
+    };
+
+    private async Task<Guid> StartAsync()
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        var import = TelegramImport.Start(_author, _blog, _channel, DateTimeOffset.UtcNow);
+        db.TelegramImports.Add(import);
+        await db.SaveChangesAsync(Ct);
+        return import.Id;
+    }
+
+    private async Task<TelegramImport> FinishedAsync(Guid id) =>
+        await EventuallyAsync(id, i => i.Status == TelegramImportStatus.Finished);
+
+    private async Task<TelegramImport> StoppedAsync(Guid id) =>
+        await EventuallyAsync(id, i => i.Status == TelegramImportStatus.Stopped);
+
+    private async Task<ReadTelegramHistory> RequestSavedAsync(Guid id)
+    {
+        var import = await EventuallyAsync(id, i => i.RequestId is not null);
+        return new ReadTelegramHistory(import.RequestId!.Value, _channelId, null, TelegramImportRules.PageSize);
+    }
+
+    private async Task AgeRequestAsync(Guid id)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var old = DateTimeOffset.UtcNow - TelegramImportRules.RequestTimeout - TimeSpan.FromMinutes(1);
+        await scope.ServiceProvider.GetRequiredService<PostsDbContext>().TelegramImports
+            .Where(i => i.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(i => i.RequestedAt, old), Ct);
+    }
+
+    private async Task<TelegramImport> EventuallyAsync(Guid id, Func<TelegramImport, bool> condition)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        deadline.CancelAfter(_timeout);
+        while (true)
+        {
+            await using (var scope = _host.Services.CreateAsyncScope())
+            {
+                var import = await scope.ServiceProvider.GetRequiredService<PostsDbContext>().TelegramImports.AsNoTracking()
+                    .SingleAsync(i => i.Id == id, Ct);
+                if (condition(import))
+                {
+                    return import;
+                }
+            }
+
+            await Task.Delay(100, deadline.Token);
+        }
+    }
+
+    private async Task<(int Imported, int Skipped, int Failed)> CountsAsync(Guid id)
+    {
+        var report = await ReportAsync(id);
+        return (report.Imported, report.Skipped, report.Failed);
+    }
+
+    private async Task<(TelegramImport Import, List<TelegramImportItem> Items, int Imported, int Skipped, int Failed)> ReportAsync(Guid id)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        var import = await db.TelegramImports.AsNoTracking().SingleAsync(i => i.Id == id, Ct);
+        var items = await db.TelegramImportItems.AsNoTracking().Where(i => i.ImportId == id).ToListAsync(Ct);
+        return (import, items, Count(TelegramImportOutcome.Imported), Count(TelegramImportOutcome.Skipped),
+            Count(TelegramImportOutcome.Failed));
+
+        int Count(TelegramImportOutcome outcome) => items.Count(i => i.Outcome == outcome);
+    }
+
+    // Answers the commands as the gateway would, each once the core has saved what names it: the request of the import,
+    // the copy of the file. An answer that came first would find nothing, as it could not over the real queue.
+    private async Task PumpAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            try
+            {
+                while (_gateway.Commands.TryDequeue(out var command))
+                {
+                    await AnswerWhenSavedAsync(command);
+                }
+
+                await Task.Delay(50, _stop.Token);
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task AnswerWhenSavedAsync(object command)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        while (!await SavedAsync(command))
+        {
+            await Task.Delay(50, deadline.Token);
+        }
+
+        var bus = _host.Services.GetRequiredService<IBus>();
+        switch (command)
+        {
+            case ReadTelegramHistory read:
+                await bus.Publish(_gateway.Answer(read), _stop.Token);
+                break;
+            case CopyTelegramFile copy:
+                await _host.Services.GetRequiredService<InMemoryObjectStorage>().AcceptAsync(copy.UploadUrl, _picture, _stop.Token);
+                await bus.Publish(new TelegramFileCopied(copy.CopyId, _picture.Length), _stop.Token);
+                break;
+        }
+    }
+
+    private async Task<bool> SavedAsync(object command)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        return command switch
+        {
+            ReadTelegramHistory read => await scope.ServiceProvider.GetRequiredService<PostsDbContext>().TelegramImports
+                .AnyAsync(i => i.RequestId == read.RequestId, _stop.Token),
+            CopyTelegramFile copy => await scope.ServiceProvider.GetRequiredService<MediaDbContext>().TelegramCopies
+                .AnyAsync(c => c.RequestId == copy.CopyId, _stop.Token),
+            _ => true,
+        };
+    }
+
+    // The gateway of the test: it notes the commands; the pump answers them.
+    private sealed class PlayedGateway : ITelegramGateway
+    {
+        public List<TelegramMessageReceived> History { get; } = [];
+
+        public ConcurrentQueue<object> Commands { get; } = new();
+
+        public ConcurrentBag<ReadTelegramHistory> HistoryRequests { get; } = [];
+
+        public TelegramHistoryFailure? Failure { get; set; }
+
+        public bool DropNextHistoryRequest { get; set; }
+
+        public Task RequestStatusAsync(Guid requestId, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default)
+        {
+            Commands.Enqueue(command);
+            return Task.CompletedTask;
+        }
+
+        public Task ReadHistoryAsync(ReadTelegramHistory command, CancellationToken ct = default)
+        {
+            HistoryRequests.Add(command);
+            if (DropNextHistoryRequest)
+            {
+                DropNextHistoryRequest = false;
+            }
+            else
+            {
+                Commands.Enqueue(command);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public object Answer(ReadTelegramHistory command)
+        {
+            if (Failure is { } failure)
+            {
+                return new TelegramHistoryNotRead(command.RequestId, command.ChannelId, failure);
+            }
+
+            var older = History.Where(m => command.BeforeMessageId is not { } before || m.MessageId < before)
+                .OrderByDescending(m => m.MessageId).ToList();
+            var page = older.Take(command.Limit).ToList();
+            return new TelegramHistoryRead(
+                command.RequestId, command.ChannelId, page, older.Count > page.Count ? page[^1].MessageId : null);
+        }
+    }
+}

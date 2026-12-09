@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Messaging;
 using Platform.Modules.Posts.Contracts;
+using Platform.Modules.Posts.Telegram;
 using Platform.Persistence;
 
 namespace Platform.Modules.Posts;
@@ -67,6 +68,15 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
 
     /// <summary>The places of the rating of blogs the last pass gave (E14-04, ADR-0206).</summary>
     public DbSet<BlogRatingRow> BlogRatings => Set<BlogRatingRow>();
+
+    /// <summary>The imports of channels' histories (E19-07, ADR-0241): one row per run.</summary>
+    public DbSet<TelegramImport> TelegramImports => Set<TelegramImport>();
+
+    /// <summary>What became of each post of the channel in an import: the report.</summary>
+    public DbSet<TelegramImportItem> TelegramImportItems => Set<TelegramImportItem>();
+
+    /// <summary>One running import per channel.</summary>
+    public const string RunningImportIndex = "ux_telegram_imports_running";
 
     /// <summary>The popular feed: scores, highest first, the id breaking ties (ADR-0086).</summary>
     public const string PopularFeedIndex = "ix_post_hotness_popular_feed";
@@ -134,6 +144,32 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             version.Property(v => v.Kind).HasConversion<string>().HasMaxLength(16);
             version.Property(v => v.CommentPolicy).HasConversion<string>().HasMaxLength(16);
             version.HasIndex(v => new { v.PostId, v.Number }).IsUnique().HasDatabaseName(PostVersionIndex);
+        });
+        modelBuilder.Entity<TelegramImport>(import =>
+        {
+            import.ToTable("telegram_imports");
+            import.HasKey(i => i.Id);
+            import.Property(i => i.Id).ValueGeneratedNever();
+            import.Property(i => i.Channel).HasMaxLength(SourceKeyMaxLength);
+            import.Property(i => i.Status).HasConversion<string>().HasMaxLength(16);
+            import.Property(i => i.StopReason).HasConversion<string>().HasMaxLength(16);
+            import.Property(i => i.PendingPage).HasColumnType("jsonb");
+            import.Property(i => i.Revision).IsConcurrencyToken();
+            import.Ignore(i => i.ChannelId);
+            import.Ignore(i => i.Progress);
+            import.HasIndex(i => i.Channel).IsUnique().HasFilter("status = 'Running'").HasDatabaseName(RunningImportIndex);
+            import.HasIndex(i => new { i.Channel, i.StartedAt });
+            import.HasIndex(i => i.AccountId);
+            import.HasIndex(i => i.RequestId);
+        });
+        modelBuilder.Entity<TelegramImportItem>(item =>
+        {
+            item.ToTable("telegram_import_items");
+            item.HasKey(i => new { i.ImportId, i.Message });
+            item.Property(i => i.Outcome).HasConversion<string>().HasMaxLength(16);
+            item.Property(i => i.Reason).HasConversion<string>().HasMaxLength(16);
+            item.Property(i => i.Url).HasMaxLength(SourceUrlMaxLength);
+            item.HasOne<TelegramImport>().WithMany().HasForeignKey(i => i.ImportId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<CoAuthorInvitation>(invitation =>
         {

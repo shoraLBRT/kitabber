@@ -6,6 +6,7 @@ using Platform.Mail;
 using Platform.Messaging;
 using Platform.Modules.Blogs;
 using Platform.Modules.Comments;
+using Platform.Modules.Editor;
 using Platform.Modules.Identity.Email;
 using Platform.Modules.Media;
 using Platform.Modules.Messages;
@@ -45,6 +46,7 @@ public static class WorkerHost
         builder.Services.AddPreferencesWorkers(builder.Configuration);
         builder.Services.AddNotificationsWorkers(builder.Configuration);
         builder.Services.AddPostsWorkers(builder.Configuration);
+        builder.Services.AddEditorWorkers();
         builder.Services.AddModerationWorkers(builder.Configuration);
         builder.Services.AddPollsWorkers(builder.Configuration);
         builder.Services.AddSearchWorkers(builder.Configuration);

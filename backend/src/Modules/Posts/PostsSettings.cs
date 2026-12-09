@@ -50,12 +50,24 @@ public static class PostsSettings
     /// <summary>The longest pause between passes of the rating of blogs: a day.</summary>
     public const int BlogRatingIntervalLimit = 86400;
 
+    /// <summary>
+    /// Seconds between passes over the running imports of channels in the workers (ADR-0241): first pages, lost
+    /// requests and pages that wait for their files; 0 turns them off.
+    /// </summary>
+    public const string TelegramImportSweepSecondsKey = "Posts:TelegramImport:SweepSeconds";
+
+    public const int DefaultTelegramImportSweepSeconds = 10;
+
     /// <summary>The settings of the module the workers read.</summary>
     public static IReadOnlyList<Setting> Worker { get; } =
     [
         new(BlogRatingIntervalSecondsKey, $"seconds between passes of the rating of blogs, 0 to {BlogRatingIntervalLimit}")
         {
             Default = DefaultBlogRatingIntervalSeconds.ToString(CultureInfo.InvariantCulture),
+        },
+        new(TelegramImportSweepSecondsKey, $"seconds between passes over the running imports of channels, 0 to {BlogRatingIntervalLimit}")
+        {
+            Default = DefaultTelegramImportSweepSeconds.ToString(CultureInfo.InvariantCulture),
         },
     ];
 
@@ -113,6 +125,26 @@ public static class PostsSettings
                 ? TimeSpan.FromSeconds(seconds)
                 : throw new InvalidOperationException(
                     $"{BlogRatingIntervalSecondsKey}: '{value}' is not a whole number from 0 to {BlogRatingIntervalLimit}.");
+    }
+
+    /// <summary>
+    /// The pause between passes over the running imports of channels; <see cref="TimeSpan.Zero"/> when this instance
+    /// runs none. A value that is not a whole number from 0 to <see cref="BlogRatingIntervalLimit"/> stops the host.
+    /// </summary>
+    public static TimeSpan ReadTelegramImportSweep(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var value = configuration[TelegramImportSweepSecondsKey];
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return TimeSpan.FromSeconds(DefaultTelegramImportSweepSeconds);
+        }
+
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            && seconds <= BlogRatingIntervalLimit
+                ? TimeSpan.FromSeconds(seconds)
+                : throw new InvalidOperationException(
+                    $"{TelegramImportSweepSecondsKey}: '{value}' is not a whole number from 0 to {BlogRatingIntervalLimit}.");
     }
 
     /// <summary>

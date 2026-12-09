@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
+using Platform.Modules.Blogs.Contracts;
 
 namespace Platform.Modules.Blogs.Channels;
 
@@ -69,7 +69,7 @@ public sealed class ChannelLinkRequest
 }
 
 /// <summary>The rules of the link codes (ADR-0238), apart from the database.</summary>
-public static partial class ChannelLinkRules
+public static class ChannelLinkRules
 {
     /// <summary>How long a code is good: enough to add the bot to the channel and publish the code.</summary>
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromHours(24);
@@ -112,7 +112,7 @@ public static partial class ChannelLinkRules
             return [];
         }
 
-        return CodePattern().Matches(text)
+        return ChannelLinkCodes.Pattern().Matches(text)
             .Select(m => m.Value.ToUpperInvariant())
             .Distinct(StringComparer.Ordinal)
             .Take(MaxCodesPerMessage)
@@ -128,9 +128,4 @@ public static partial class ChannelLinkRules
         var trimmed = text?.Trim() ?? string.Empty;
         return trimmed.Length <= max ? trimmed : trimmed[..max];
     }
-
-    [GeneratedRegex(
-        "(?<![A-Za-z0-9])[A-HJ-NP-Za-hj-np-z2-9]{4}-[A-HJ-NP-Za-hj-np-z2-9]{4}-[A-HJ-NP-Za-hj-np-z2-9]{4}(?![A-Za-z0-9])",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex CodePattern();
 }

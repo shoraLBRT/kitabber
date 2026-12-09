@@ -20,4 +20,11 @@ public interface ITelegramGateway
     /// <see cref="TelegramFileCopied"/> or <see cref="TelegramFileNotCopied"/> of the same <see cref="CopyTelegramFile.CopyId"/>.
     /// </summary>
     Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default);
+
+    /// <summary>
+    /// Asks the gateway for a page of a channel's history, newest first (ADR-0241): the messages before
+    /// <see cref="ReadTelegramHistory.BeforeMessageId"/>. It answers with <see cref="TelegramHistoryRead"/> or
+    /// <see cref="TelegramHistoryNotRead"/> of the same <see cref="ReadTelegramHistory.RequestId"/>.
+    /// </summary>
+    Task ReadHistoryAsync(ReadTelegramHistory command, CancellationToken ct = default);
 }

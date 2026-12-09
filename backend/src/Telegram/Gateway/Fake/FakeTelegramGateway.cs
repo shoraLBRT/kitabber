@@ -1,5 +1,6 @@
 using MassTransit;
 using Platform.Telegram.Contracts;
+using Platform.Telegram.Gateway.History;
 
 namespace Platform.Telegram.Gateway.Fake;
 
@@ -15,6 +16,18 @@ public sealed class FakeTelegramGateway(IPublishEndpoint publish, TimeProvider t
 
     /// <summary>Puts the bytes to the upload address of a command: the test's way into its storage.</summary>
     public Func<Uri, byte[], CancellationToken, Task>? Upload { get; set; }
+
+    /// <summary>The past posts of each channel the bot sees; a channel not here answers <see cref="TelegramHistoryFailure.NoAccess"/>.</summary>
+    public Dictionary<long, List<TelegramMessageReceived>> ChannelHistory { get; } = [];
+
+    /// <summary>When set, every history request is answered with this failure.</summary>
+    public TelegramHistoryFailure? HistoryFailure { get; set; }
+
+    /// <summary>The history requests in the order they came.</summary>
+    public List<ReadTelegramHistory> HistoryRequests { get; } = [];
+
+    /// <summary>When <c>false</c>, history requests are only noted in <see cref="HistoryRequests"/>, not answered.</summary>
+    public bool AnswerHistory { get; set; } = true;
 
     /// <summary>Publishes everything that happens in a scenario (<see cref="TelegramScenario.Names"/>), in order.</summary>
     public async Task PlayAsync(string scenario, CancellationToken ct = default)
@@ -36,6 +49,30 @@ public sealed class FakeTelegramGateway(IPublishEndpoint publish, TimeProvider t
             new TelegramGatewayStatusReported(
                 requestId, now, nameof(GatewayProvider.Fake), Connected: true, now, null, null, null),
             ct);
+    }
+
+    public async Task ReadHistoryAsync(ReadTelegramHistory command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        lock (HistoryRequests)
+        {
+            HistoryRequests.Add(command);
+        }
+
+        if (!AnswerHistory)
+        {
+            return;
+        }
+
+        if (HistoryFailure is { } failure || !ChannelHistory.TryGetValue(command.ChannelId, out var known))
+        {
+            await publish.Publish(
+                new TelegramHistoryNotRead(command.RequestId, command.ChannelId, HistoryFailure ?? TelegramHistoryFailure.NoAccess), ct);
+            return;
+        }
+
+        var (messages, next) = HistoryPages.Cut(known, command.BeforeMessageId, command.Limit);
+        await publish.Publish(new TelegramHistoryRead(command.RequestId, command.ChannelId, messages, next), ct);
     }
 
     public async Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default)

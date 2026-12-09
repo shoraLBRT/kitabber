@@ -1331,6 +1331,15 @@
   канал, группа обсуждения уникальна), копия поста в группе обсуждения — `GuestThread` (`comments.guest_threads`, ключ —
   группа + номер копии, ведёт к посту платформы). API и пользователей у них пока нет (#221, #228, #229). Тесты:
   `BlogChannelTests`, `CommentApiTests`, `PostApiTests`.
+- Импорт истории канала Telegram (E19-07, #224, [ADR-0241](adr/0241-telegram-history-import.md), FR-TG-2): `POST
+  /api/v1/profiles/me/channels/{channel}/import` запускает или продолжает импорт канала, привязанного к личному блогу, `GET`
+  — статус, причина остановки, прогресс, счёт и до 200 пропущенных и ошибочных постов. Воркеры (`TelegramImports`, проход
+  `TelegramImportService` раз в `Posts:TelegramImport:SweepSeconds`) просят у шлюза страницы истории
+  (`ITelegramGateway.ReadHistoryAsync`, `telegram.history.read.v1` → `telegram.history.page.v1` / `telegram.history.not-read.v1`),
+  ждут копий медиа (`CopyTelegramMedia`) и создают посты страницы одним изменением: `Post.PublishImported` с датой оригинала,
+  `PostChanged` без `PostPublished`. Пропускаются репосты чужих каналов, пост из кодов привязки (`ChannelLinkCodes`), пустые
+  и уже перенесённые. Шлюз: `IHistorySource`, `FakeHistorySource` (запись `Fake/History/history.json`),
+  `UnavailableHistorySource` для `Provider=BotApi` — MTProto после #647.
 - Перенос медиа из Telegram в хранилище (E19-06, #223, [ADR-0240](adr/0240-telegram-media-copy.md), FR-TG-3): команда
   `CopyTelegramMedia` (`Media.Contracts`) ставит копии в `media.media_telegram_copies` (одна на владельца и
   `file_unique_id`) и шлёт шлюзу `ITelegramGateway.CopyFileAsync` с подписанным адресом `PUT` во `telegram-inbox/`

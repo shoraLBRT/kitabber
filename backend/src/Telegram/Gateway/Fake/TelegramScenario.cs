@@ -35,10 +35,20 @@ public sealed class TelegramScenario
     internal IReadOnlyList<RecordedBatch> Batches { get; }
 
     /// <summary>Reads a scenario by its name, the file name without <c>.json</c>.</summary>
-    public static TelegramScenario Load(string name)
+    public static TelegramScenario Load(string name) =>
+        Read(name, _prefix + name, $"No scenario '{name}'; there are: {string.Join(", ", Names)}.");
+
+    /// <summary>
+    /// The recorded past posts of the fake channel (<c>Fake/History</c>): the same format as a scenario, but never played
+    /// as updates; <see cref="FakeHistorySource"/> answers history requests with them (ADR-0241).
+    /// </summary>
+    public static TelegramScenario LoadHistory(string name) =>
+        Read(name, "history/" + name, $"No recorded history '{name}'.");
+
+    private static TelegramScenario Read(string name, string resource, string missing)
     {
-        using var file = typeof(TelegramScenario).Assembly.GetManifestResourceStream(_prefix + name)
-            ?? throw new ArgumentException($"No scenario '{name}'; there are: {string.Join(", ", Names)}.", nameof(name));
+        using var file = typeof(TelegramScenario).Assembly.GetManifestResourceStream(resource)
+            ?? throw new ArgumentException(missing, nameof(name));
         var recorded = JsonSerializer.Deserialize<Recording>(file, BotApiJson.Options)!;
         return new TelegramScenario(name, [.. recorded.Batches.Select(updates => new RecordedBatch(updates))]);
     }

@@ -32,4 +32,7 @@ public static class TelegramMessageNames
     public const string CopyFile = "telegram.file.copy.v1";
     public const string FileCopied = "telegram.file.copied.v1";
     public const string FileNotCopied = "telegram.file.not-copied.v1";
+    public const string ReadHistory = "telegram.history.read.v1";
+    public const string HistoryRead = "telegram.history.page.v1";
+    public const string HistoryNotRead = "telegram.history.not-read.v1";
 }

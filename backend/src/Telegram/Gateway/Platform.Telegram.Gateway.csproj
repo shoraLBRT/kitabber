@@ -23,6 +23,8 @@
     <ItemGroup>
         <Content Remove="Fake/Scenarios/*.json" />
         <EmbeddedResource Include="Fake/Scenarios/*.json" LogicalName="scenarios/%(Filename)" />
+        <Content Remove="Fake/History/*.json" />
+        <EmbeddedResource Include="Fake/History/*.json" LogicalName="history/%(Filename)" />
     </ItemGroup>
 
     <ItemGroup>
