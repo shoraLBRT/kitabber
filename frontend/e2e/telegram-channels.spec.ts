@@ -96,6 +96,11 @@ test.describe('каналы Telegram', () => {
     await press(result.getByRole('button', { name: 'К каналам' }))
     await expect(wizard.getByTestId('telegram-channel')).toContainText('t.me/zapiski')
   })
+})
+
+test.describe('каналы Telegram: отказы', () => {
+  // The channel of another blog is a 409 of the confirmation, which the browser logs.
+  test.use({ missingResources: ['/bff/telegram-channels/confirm'] })
 
   test('остановленный перенос и чужой канал объяснены по-человечески', async ({ page, request }) => {
     const address = await asOwnAddress(page)

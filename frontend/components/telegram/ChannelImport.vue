@@ -68,9 +68,9 @@ async function load() {
   show('loading')
   const result = await props.api.loadImport(props.channel)
   if (!alive || !take(result)) return
-  // No import yet: the site's server answers null, the API itself 404.
+  // No import yet: the site's server answers 204, the API itself 404.
   if (result.status === 200 && result.body) present(result.body as ChannelImport)
-  else if (result.status === 200 || result.status === 404) show('choose')
+  else if ([200, 204, 404].includes(result.status)) show('choose')
   else show('error')
 }
 

@@ -42,9 +42,9 @@ describe('ChannelImport', () => {
     expect(wrapper!.emitted('phase')!.at(-1)).toEqual(['choose'])
   })
 
-  it('takes the null of the site server for a channel never imported', async () => {
+  it('takes the empty answer of the site server for a channel never imported', async () => {
     const fake = fakeChannels({ channels: [linked()] })
-    fake.api.loadImport.mockResolvedValueOnce({ status: 200, body: null })
+    fake.api.loadImport.mockResolvedValueOnce({ status: 204 })
     open(fake)
     await flushPromises()
     expect(testId('channel-import-choose').exists()).toBe(true)
