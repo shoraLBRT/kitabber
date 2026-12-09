@@ -1,0 +1,48 @@
+{
+  "about": "Абзац со спойлером внутри скрывается целиком, абзац без спойлера остаётся абзацем",
+  "messages": [
+    {
+      "updateId": 10,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 100,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "text": "Чем кончится сезон?\n\nУрожай съели зайцы.",
+      "entities": [
+        {
+          "type": "spoiler",
+          "offset": 34,
+          "length": 5
+        }
+      ]
+    }
+  ],
+  "stored": {},
+  "expected": {
+    "title": null,
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "id": "tg-1",
+          "type": "paragraph",
+          "data": {
+            "text": "Чем кончится сезон?"
+          }
+        },
+        {
+          "id": "tg-2",
+          "type": "spoiler",
+          "data": {
+            "text": "Урожай съели зайцы."
+          }
+        }
+      ]
+    }
+  }
+}

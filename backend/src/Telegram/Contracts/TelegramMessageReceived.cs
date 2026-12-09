@@ -50,8 +50,11 @@ public sealed record TelegramMessageReceived
     /// <summary>The file of the message; the gateway fetches it by <see cref="TelegramMedia.FileId"/>.</summary>
     public TelegramMedia? Media { get; init; }
 
+    /// <summary>The poll of the message (ADR-0239); such a message has no text and no media.</summary>
+    public TelegramPoll? Poll { get; init; }
+
     /// <summary>
-    /// Content this contract does not carry, by its name in the Bot API, such as <c>poll</c>. A message without text,
+    /// Content this contract does not carry, by its name in the Bot API, such as <c>checklist</c>. A message without text,
     /// media and this is of a kind the gateway does not know yet: the original still has it.
     /// </summary>
     public IReadOnlyList<string> OtherContent { get; init; } = [];
@@ -123,3 +126,10 @@ public sealed record TelegramMedia(string Kind, string FileId, string FileUnique
     /// <summary>Hidden until the reader opens it.</summary>
     public bool Spoiler { get; init; }
 }
+
+/// <summary>A poll as the channel shows it; votes are not carried, and a quiz comes as a poll without its answer.</summary>
+/// <param name="Question">The question as plain text.</param>
+/// <param name="Options">The texts of the options in their order.</param>
+/// <param name="Anonymous">Whether the voters are hidden.</param>
+/// <param name="Multiple">Whether several options may be chosen.</param>
+public sealed record TelegramPoll(string Question, IReadOnlyList<string> Options, bool Anonymous, bool Multiple);

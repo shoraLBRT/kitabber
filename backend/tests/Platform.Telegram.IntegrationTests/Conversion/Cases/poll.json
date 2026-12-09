@@ -1,0 +1,56 @@
+{
+  "about": "Опрос становится блоком опроса без голосов",
+  "messages": [
+    {
+      "updateId": 10,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 100,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "poll": {
+        "question": " Что сажаем? ",
+        "options": [
+          "Чеснок",
+          "Лук",
+          "Оба"
+        ],
+        "anonymous": true,
+        "multiple": true
+      }
+    }
+  ],
+  "stored": {},
+  "expected": {
+    "title": null,
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "id": "tg-1",
+          "type": "poll",
+          "data": {
+            "question": "Что сажаем?",
+            "options": [
+              {
+                "text": "Чеснок"
+              },
+              {
+                "text": "Лук"
+              },
+              {
+                "text": "Оба"
+              }
+            ],
+            "anonymous": true,
+            "multiple": true
+          }
+        }
+      ]
+    }
+  }
+}

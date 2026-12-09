@@ -1,0 +1,102 @@
+{
+  "about": "Строчная разметка: жирный, курсив, вложенность, ссылки, упоминание, почта; подчёркнутое, зачёркнутое, строчный код и хэштег остаются текстом; HTML экранируется",
+  "messages": [
+    {
+      "updateId": 10,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 100,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "text": "Жирный и курсив, а тут жирный курсив.\nСсылка на сайт, адрес example.org/page и почта mail@example.org.\nПишите @sadovnik_fixture, #грядки, подчёркнуто, зачёркнуто и `код`.\nТеги <script>alert(1)</script> & «кавычки» — просто текст \uD83C\uDF31",
+      "entities": [
+        {
+          "type": "bold",
+          "offset": 0,
+          "length": 6
+        },
+        {
+          "type": "italic",
+          "offset": 9,
+          "length": 6
+        },
+        {
+          "type": "italic",
+          "offset": 23,
+          "length": 13
+        },
+        {
+          "type": "bold",
+          "offset": 23,
+          "length": 6
+        },
+        {
+          "type": "text_link",
+          "offset": 38,
+          "length": 14,
+          "url": "https://example.com/a?b=1&c=2"
+        },
+        {
+          "type": "url",
+          "offset": 60,
+          "length": 16
+        },
+        {
+          "type": "email",
+          "offset": 85,
+          "length": 16
+        },
+        {
+          "type": "mention",
+          "offset": 110,
+          "length": 17
+        },
+        {
+          "type": "hashtag",
+          "offset": 129,
+          "length": 7
+        },
+        {
+          "type": "underline",
+          "offset": 138,
+          "length": 11
+        },
+        {
+          "type": "strikethrough",
+          "offset": 151,
+          "length": 10
+        },
+        {
+          "type": "code",
+          "offset": 164,
+          "length": 5
+        },
+        {
+          "type": "custom_emoji",
+          "offset": 229,
+          "length": 2
+        }
+      ]
+    }
+  ],
+  "stored": {},
+  "expected": {
+    "title": null,
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "id": "tg-1",
+          "type": "paragraph",
+          "data": {
+            "text": "<b>Жирный</b> и <i>курсив</i>, а тут <i><b>жирный</b> курсив</i>.<br><a href=\"https://example.com/a?b=1&amp;c=2\">Ссылка на сайт</a>, адрес <a href=\"https://example.org/page\">example.org/page</a> и почта <a href=\"mailto:mail@example.org\">mail@example.org</a>.<br>Пишите <a href=\"https://t.me/sadovnik_fixture\">@sadovnik_fixture</a>, #грядки, подчёркнуто, зачёркнуто и `код`.<br>Теги &lt;script&gt;alert(1)&lt;/script&gt; &amp; «кавычки» — просто текст \uD83C\uDF31"
+          }
+        }
+      ]
+    }
+  }
+}

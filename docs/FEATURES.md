@@ -1331,6 +1331,12 @@
   канал, группа обсуждения уникальна), копия поста в группе обсуждения — `GuestThread` (`comments.guest_threads`, ключ —
   группа + номер копии, ведёт к посту платформы). API и пользователей у них пока нет (#221, #228, #229). Тесты:
   `BlogChannelTests`, `CommentApiTests`, `PostApiTests`.
+- Конвертер сообщения Telegram в пост (E19-05, #222, [ADR-0239](adr/0239-telegram-message-to-post.md), FR-TG-3): сборка
+  `Platform.Telegram.Conversion` — `TelegramPostConverter.Convert(части, сохранённые файлы)` даёт заголовок и документ блоков
+  (`tg-1`, `tg-2`, …), `MediaToStore` — файлы для копирования (#223), `TelegramLinks.Message` — ссылка на оригинал. Опрос
+  теперь в договоре шлюза (`TelegramMessageReceived.Poll`). Пользователей у конвертера пока нет (#224, #226, #236). Тесты:
+  `TelegramPostConverterTests` (эталонные сообщения со снимками в `Conversion/Cases/*.json`; `TELEGRAM_SNAPSHOTS=update`
+  переписывает снимки), `ScenarioTests`.
 - Привязка канала Telegram (E19-03, #221, [ADR-0238](adr/0238-telegram-channel-link.md), FR-TG-1): `/api/v1/profiles/me/channels` —
   список каналов блога и открытый запрос, новый одноразовый код (`POST …/request`, 24 часа, один запрос на блог —
   `blogs.channel_link_requests`), отмена, подтверждение (`POST …/confirm`; `channel_code_not_seen`, `channel_code_expired`,
