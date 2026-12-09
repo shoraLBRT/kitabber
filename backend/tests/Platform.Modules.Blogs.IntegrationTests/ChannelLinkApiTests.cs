@@ -206,6 +206,36 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
     }
 
     [Fact]
+    public async Task TheAuthorHidesTheLinkToTheOriginal()
+    {
+        var author = Guid.CreateVersion7();
+        var stranger = Guid.CreateVersion7();
+        await LinkAsync(author, -1015);
+        var fresh = Assert.Single((await ReadAsync(await SendAsync(HttpMethod.Get, author))).GetProperty("channels").EnumerateArray());
+
+        using var hidden = await OriginalLinkAsync(author, "/-1015", new { shown = false });
+        using var foreign = await OriginalLinkAsync(stranger, "/-1015", new { shown = true });
+        using var guest = await OriginalLinkAsync(null, "/-1015", new { shown = true });
+        using var empty = await OriginalLinkAsync(author, "/-1015", new { });
+        using var missing = await OriginalLinkAsync(author, "/-1099", new { shown = true });
+
+        // A freshly linked channel shows the link (FR-TG-5).
+        Assert.True(fresh.GetProperty("originalLink").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, hidden.StatusCode);
+        Assert.False((await ReadAsync(hidden)).GetProperty("originalLink").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.True((await ReadAsync(empty)).GetProperty("errors").TryGetProperty("shown", out _));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        await using var scope = api.Services.CreateAsyncScope();
+        var directory = scope.ServiceProvider.GetRequiredService<IBlogDirectory>();
+        Assert.Equal(["-1015"], await directory.ChannelsHidingOriginalLinkAsync(["-1015", "-1099"], Ct));
+        using var shownAgain = await OriginalLinkAsync(author, "/-1015", new { shown = true });
+        Assert.Empty(await directory.ChannelsHidingOriginalLinkAsync(["-1015"], Ct));
+    }
+
+    [Fact]
     public async Task TheAuthorDropsTheRequest()
     {
         var author = Guid.CreateVersion7();
@@ -281,6 +311,20 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
         using var request = new HttpRequestMessage(HttpMethod.Put, _path + channel + "/relay")
         {
             Content = JsonContent.Create(new { relay }),
+        };
+        if (account is { } id)
+        {
+            request.As(id.ToString("D"));
+        }
+
+        return await _client.SendAsync(request, Ct);
+    }
+
+    private async Task<HttpResponseMessage> OriginalLinkAsync(Guid? account, string channel, object body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, _path + channel + "/original-link")
+        {
+            Content = JsonContent.Create(body),
         };
         if (account is { } id)
         {

@@ -1606,6 +1606,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/me/channels/{channel}/original-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Shows or hides the link to the original on the posts of a channel of the signed-in account's blog */
+        put: operations["ChangeChannelOriginalLink"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts": {
         parameters: {
             query?: never;
@@ -1789,7 +1806,7 @@ export interface paths {
         };
         /**
          * Published posts, newest first, page by page with a cursor
-         * @description `minRating` keeps only the posts rated at least that much: `-10`, `5` or `10`; without it, every post.
+         * @description `minRating` keeps only the posts rated at least that much: `-10`, `5` or `10`; without it, every post. `origin` keeps only the posts carried over from Telegram (`telegram`) or written here (`native`).
          */
         get: operations["GetFreshFeed"];
         put?: never;
@@ -1827,7 +1844,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The published posts of one blog or topic, newest first, page by page with a cursor */
+        /**
+         * The published posts of one blog or topic, newest first, page by page with a cursor
+         * @description `origin` keeps only the posts carried over from Telegram (`telegram`) or written here (`native`).
+         */
         get: operations["GetBlogFeed"];
         put?: never;
         post?: never;
@@ -3071,7 +3091,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A page of the posts a query finds: in the titles only, for a period, by relevance or date */
+        /**
+         * A page of the posts a query finds: in the titles only, for a period, by relevance or date
+         * @description `origin` keeps only the posts carried over from Telegram (`telegram`) or written here (`native`).
+         */
         get: operations["SearchPosts"];
         put?: never;
         post?: never;
@@ -4276,6 +4299,9 @@ export interface components {
             expiresAt: string;
             seen: null | components["schemas"]["SeenChannelView"];
         };
+        ChannelOriginalLinkInput: {
+            shown: null | boolean;
+        };
         ChannelRelayInput: {
             relay: null | string;
         };
@@ -4664,6 +4690,8 @@ export interface components {
             /** Format: date-time */
             publishedAt: string;
             blog: null | components["schemas"]["SuggestedBlogView"];
+            /** @default native */
+            origin: string;
         };
         GeneralPreferencesInput: {
             theme?: null | string;
@@ -4830,6 +4858,7 @@ export interface components {
             /** Format: date-time */
             linkedAt: string;
             relay: string;
+            originalLink: boolean;
         };
         LinkPreview: {
             url: string;
@@ -10411,6 +10440,59 @@ export interface operations {
             };
         };
     };
+    ChangeChannelOriginalLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelOriginalLinkInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedChannelView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     CreatePost: {
         parameters: {
             query?: never;
@@ -11232,6 +11314,7 @@ export interface operations {
                 cursor?: string;
                 limit?: number;
                 minRating?: number;
+                origin?: string;
             };
             header?: never;
             path?: never;
@@ -11295,6 +11378,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                origin?: string;
             };
             header?: never;
             path: {
@@ -15209,6 +15293,7 @@ export interface operations {
                 period?: string;
                 order?: string;
                 offset?: number;
+                origin?: string;
             };
             header?: never;
             path?: never;

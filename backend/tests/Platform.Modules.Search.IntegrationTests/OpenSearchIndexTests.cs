@@ -73,6 +73,45 @@ public sealed class OpenSearchIndexTests(OpenSearchFixture openSearch)
     }
 
     [Fact]
+    public async Task IndexCreatedBeforeTheOriginTakesTelegramPostsAndFiltersByOrigin()
+    {
+        // ADR-0244: the index of posts as it was before E19-12 — strict, without «origin».
+        using var index = NewIndex();
+        using (var http = new HttpClient { BaseAddress = openSearch.Url })
+        {
+            var alias = index.Alias(SearchIndexKind.Posts);
+            var old = new System.Text.Json.Nodes.JsonObject
+            {
+                ["mappings"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["dynamic"] = "strict",
+                    ["properties"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["title"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "text" },
+                        ["text"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "text" },
+                        ["blogId"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "keyword" },
+                        ["authorAccountId"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "keyword" },
+                        ["publishedAt"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "date" },
+                    },
+                },
+                ["aliases"] = new System.Text.Json.Nodes.JsonObject { [alias] = new System.Text.Json.Nodes.JsonObject() },
+            };
+            using var content = new StringContent(old.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+            using var created = await http.PutAsync(new Uri($"{alias}_old", UriKind.Relative), content, Ct);
+            created.EnsureSuccessStatusCode();
+        }
+
+        var native = Post("Сад весной", "Текст");
+        var carried = Post("Сад из канала", "Текст") with { Origin = "telegram" };
+        await index.PutAsync(native, Ct);
+        await index.PutAsync(carried, Ct);
+        await WaitForAsync(index, SearchIndexKind.Posts, "сад", [native.Id, carried.Id]);
+
+        Assert.Equal([carried.Id], (await index.FindAsync(SearchIndexKind.Posts, new("сад", 0, 10, Origin: "telegram"), Ct)).Select(d => d.Id));
+        Assert.Equal([native.Id], (await index.FindAsync(SearchIndexKind.Posts, new("сад", 0, 10, Origin: "native"), Ct)).Select(d => d.Id));
+    }
+
+    [Fact]
     public async Task BlogsAndTopicsAreFoundByNameNicknameAndDescription()
     {
         using var index = NewIndex();

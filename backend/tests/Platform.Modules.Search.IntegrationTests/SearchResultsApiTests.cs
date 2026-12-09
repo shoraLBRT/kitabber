@@ -119,6 +119,29 @@ public sealed class SearchResultsApiTests(SearchApi api) : IClassFixture<SearchA
     }
 
     [Fact]
+    public async Task PostsFromTelegramAreMarkedAndFilteredByOrigin()
+    {
+        // E19-12, FR-TG-5, ADR-0244.
+        var now = api.Time.GetUtcNow();
+        var blog = await NamedBlogAsync(_boris, "Борис о хлебе");
+        var native = new IndexedPost(Guid.CreateVersion7(), blog, _boris, "Хлеб на закваске", "Текст", now.AddHours(-2));
+        var carried = new IndexedPost(
+            Guid.CreateVersion7(), blog, _boris, "Хлеб из канала", "Текст", now.AddHours(-1), "telegram");
+        await api.Index.PutAsync(native, Ct);
+        await api.Index.PutAsync(carried, Ct);
+        using var client = api.CreateClient();
+
+        var all = await ReadAsync(client, "/api/v1/search/posts?q=хлеб&order=date", null);
+        var telegram = await ReadAsync(client, "/api/v1/search/posts?q=хлеб&origin=telegram", null);
+        var own = await ReadAsync(client, "/api/v1/search/posts?q=хлеб&origin=Native", null);
+
+        Assert.Equal([carried.Id, native.Id], Ids(all));
+        Assert.Equal(["telegram", "native"], all.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("origin").GetString()));
+        Assert.Equal([carried.Id], Ids(telegram));
+        Assert.Equal([native.Id], Ids(own));
+    }
+
+    [Fact]
     public async Task PostsComeWithTheirBlogFilteredByTitlePeriodAndBlackListAndByDate()
     {
         var now = api.Time.GetUtcNow();
@@ -218,6 +241,7 @@ public sealed class SearchResultsApiTests(SearchApi api) : IClassFixture<SearchA
     [InlineData("/api/v1/search/posts?q=сыр&order=rating", "order")]
     [InlineData("/api/v1/search/posts?q=сыр&offset=-1", "offset")]
     [InlineData("/api/v1/search/posts?q=сыр&offset=501", "offset")]
+    [InlineData("/api/v1/search/posts?q=сыр&origin=vk", "origin")]
     public async Task BadQueryOrFilterIsAValidationError(string path, string field)
     {
         using var client = api.CreateClient();
