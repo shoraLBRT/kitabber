@@ -1,0 +1,114 @@
+{
+  "about": "Цитата, сворачиваемая цитата и код — отдельные блоки посреди текста; язык кода берётся по имени или синониму, неизвестный — plain",
+  "messages": [
+    {
+      "updateId": 10,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 100,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "text": "До цитаты.\nВсё растёт само,\nесли не мешать.\nПосле цитаты.\n\ndef water(bed):\n    return bed.wet()\n\nСкрипт:\nmake garden\nДлинная цитата под катом.\nКонец.",
+      "entities": [
+        {
+          "type": "blockquote",
+          "offset": 11,
+          "length": 33
+        },
+        {
+          "type": "italic",
+          "offset": 22,
+          "length": 4
+        },
+        {
+          "type": "pre",
+          "offset": 59,
+          "length": 37,
+          "language": "py"
+        },
+        {
+          "type": "pre",
+          "offset": 105,
+          "length": 12,
+          "language": "makefile"
+        },
+        {
+          "type": "expandable_blockquote",
+          "offset": 117,
+          "length": 26
+        }
+      ]
+    }
+  ],
+  "stored": {},
+  "expected": {
+    "title": null,
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "id": "tg-1",
+          "type": "paragraph",
+          "data": {
+            "text": "До цитаты."
+          }
+        },
+        {
+          "id": "tg-2",
+          "type": "quote",
+          "data": {
+            "text": "Всё растёт <i>само</i>,<br>если не мешать."
+          }
+        },
+        {
+          "id": "tg-3",
+          "type": "paragraph",
+          "data": {
+            "text": "После цитаты."
+          }
+        },
+        {
+          "id": "tg-4",
+          "type": "code",
+          "data": {
+            "code": "def water(bed):\n    return bed.wet()",
+            "language": "python"
+          }
+        },
+        {
+          "id": "tg-5",
+          "type": "paragraph",
+          "data": {
+            "text": "Скрипт:"
+          }
+        },
+        {
+          "id": "tg-6",
+          "type": "code",
+          "data": {
+            "code": "make garden",
+            "language": "plain"
+          }
+        },
+        {
+          "id": "tg-7",
+          "type": "quote",
+          "data": {
+            "text": "Длинная цитата под катом."
+          }
+        },
+        {
+          "id": "tg-8",
+          "type": "paragraph",
+          "data": {
+            "text": "Конец."
+          }
+        }
+      ]
+    }
+  }
+}

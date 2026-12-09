@@ -1,0 +1,60 @@
+{
+  "about": "Опрос на 12 вариантов не помещается в блок и назван в пометке со ссылкой на оригинал",
+  "messages": [
+    {
+      "updateId": 10,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 100,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "text": "Голосуем!",
+      "poll": {
+        "question": "Месяц посадки?",
+        "options": [
+          "Январь",
+          "Февраль",
+          "Март",
+          "Апрель",
+          "Май",
+          "Июнь",
+          "Июль",
+          "Август",
+          "Сентябрь",
+          "Октябрь",
+          "Ноябрь",
+          "Декабрь"
+        ],
+        "anonymous": false,
+        "multiple": false
+      }
+    }
+  ],
+  "stored": {},
+  "expected": {
+    "title": null,
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "id": "tg-1",
+          "type": "paragraph",
+          "data": {
+            "text": "Голосуем!"
+          }
+        },
+        {
+          "id": "tg-2",
+          "type": "callout",
+          "data": {
+            "text": "Не перенесено: опрос. <a href=\"https://t.me/sadovnik_fixture/100\">Открыть оригинал в Telegram</a>"
+          }
+        }
+      ]
+    }
+  }
+}

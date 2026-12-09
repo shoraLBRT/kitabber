@@ -1,0 +1,195 @@
+{
+  "about": "Документы, аудио, голосовое и видеосообщение — своими блоками; файл без копии и стикер названы в пометке",
+  "messages": [
+    {
+      "updateId": 10,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 20,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "albumId": "d1",
+      "media": {
+        "kind": "document",
+        "fileId": "file-d1",
+        "fileUniqueId": "d1",
+        "size": 52000,
+        "mimeType": "application/pdf",
+        "fileName": "plan.pdf"
+      }
+    },
+    {
+      "updateId": 11,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 21,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "albumId": "d1",
+      "text": "План и архив",
+      "media": {
+        "kind": "document",
+        "fileId": "file-d2",
+        "fileUniqueId": "d2",
+        "size": 900000000,
+        "mimeType": "application/zip",
+        "fileName": "archive.zip"
+      }
+    },
+    {
+      "updateId": 12,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 22,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "media": {
+        "kind": "audio",
+        "fileId": "file-a1",
+        "fileUniqueId": "a1",
+        "fileName": "song.mp3"
+      }
+    },
+    {
+      "updateId": 13,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 23,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "media": {
+        "kind": "voice",
+        "fileId": "file-vo1",
+        "fileUniqueId": "vo1"
+      }
+    },
+    {
+      "updateId": 14,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 24,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "media": {
+        "kind": "video_note",
+        "fileId": "file-vn1",
+        "fileUniqueId": "vn1",
+        "width": 384,
+        "height": 384
+      }
+    },
+    {
+      "updateId": 15,
+      "chat": {
+        "id": -1001000000001,
+        "kind": "Channel",
+        "title": "Записки садовника",
+        "username": "sadovnik_fixture"
+      },
+      "messageId": 25,
+      "receivedAt": "2026-01-01T08:00:05+00:00",
+      "sentAt": "2026-01-01T08:00:00+00:00",
+      "media": {
+        "kind": "sticker",
+        "fileId": "file-s1",
+        "fileUniqueId": "s1",
+        "width": 512,
+        "height": 512
+      }
+    }
+  ],
+  "stored": {
+    "d1": {
+      "mediaId": "0193a000-0000-7000-8000-000000000007",
+      "size": 7000
+    },
+    "a1": {
+      "mediaId": "0193a000-0000-7000-8000-000000000008",
+      "size": 8000
+    },
+    "vo1": {
+      "mediaId": "0193a000-0000-7000-8000-000000000009",
+      "size": 9000
+    },
+    "vn1": {
+      "mediaId": "0193a000-0000-7000-8000-000000000010",
+      "size": 10000
+    },
+    "s1": {
+      "mediaId": "0193a000-0000-7000-8000-000000000011",
+      "size": 11000
+    }
+  },
+  "expected": {
+    "title": null,
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "id": "tg-1",
+          "type": "file",
+          "data": {
+            "media": "0193a000-0000-7000-8000-000000000007",
+            "name": "plan.pdf",
+            "size": 7000
+          }
+        },
+        {
+          "id": "tg-2",
+          "type": "audio",
+          "data": {
+            "media": "0193a000-0000-7000-8000-000000000008"
+          }
+        },
+        {
+          "id": "tg-3",
+          "type": "audio",
+          "data": {
+            "media": "0193a000-0000-7000-8000-000000000009"
+          }
+        },
+        {
+          "id": "tg-4",
+          "type": "video",
+          "data": {
+            "media": "0193a000-0000-7000-8000-000000000010"
+          }
+        },
+        {
+          "id": "tg-5",
+          "type": "paragraph",
+          "data": {
+            "text": "План и архив"
+          }
+        },
+        {
+          "id": "tg-6",
+          "type": "callout",
+          "data": {
+            "text": "Не перенесено: файл «archive.zip», стикер. <a href=\"https://t.me/sadovnik_fixture/20\">Открыть оригинал в Telegram</a>"
+          }
+        }
+      ]
+    }
+  }
+}

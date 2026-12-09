@@ -82,7 +82,10 @@ public sealed class ScenarioTests
             ("fixture-file-video", "fixture-video", 314572800L, "video/mp4", "obrezka.mp4", 754),
             (video.FileId, video.FileUniqueId, video.Size, video.MimeType, video.FileName, video.DurationSeconds));
         Assert.Equal((384, 384), (messages[5].Media!.Width, messages[5].Media!.Height));
-        Assert.Equal(["poll"], messages[6].OtherContent);
+        var poll = messages[6].Poll!;
+        Assert.Equal(("Что сажаем?", true, false), (poll.Question, poll.Anonymous, poll.Multiple));
+        Assert.Equal(["Чеснок", "Лук"], poll.Options);
+        Assert.Empty(messages[6].OtherContent);
         Assert.Equal((137, string.Empty, 0), (messages[7].MessageId, messages[7].Text, messages[7].OtherContent.Count));
     }
 

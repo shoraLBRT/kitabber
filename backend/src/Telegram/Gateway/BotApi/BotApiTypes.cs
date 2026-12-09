@@ -53,6 +53,8 @@ internal sealed record ApiMessage
 
     public ApiFile? Sticker { get; init; }
 
+    public ApiPoll? Poll { get; init; }
+
     public ApiFile? Document { get; init; }
 }
 
@@ -95,3 +97,7 @@ internal sealed record ApiMemberUpdate(ApiChat Chat, ApiUser From, long Date, Ap
 /// <param name="Status"><c>creator</c>, <c>administrator</c>, <c>member</c>, <c>restricted</c>, <c>left</c> or <c>kicked</c>.</param>
 /// <param name="IsMember">Given for <c>restricted</c> only: whether it is in the chat now.</param>
 internal sealed record ApiMember(string Status, bool IsMember = true);
+
+internal sealed record ApiPoll(string Question, IReadOnlyList<ApiPollOption> Options, bool IsAnonymous, bool AllowsMultipleAnswers);
+
+internal sealed record ApiPollOption(string Text);

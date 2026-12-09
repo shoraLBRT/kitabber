@@ -112,6 +112,7 @@
   <Folder Name="/src/Telegram/">
     <Project Path="src/Telegram/Bridge/Platform.Telegram.Bridge.csproj" />
     <Project Path="src/Telegram/Contracts/Platform.Telegram.Contracts.csproj" />
+    <Project Path="src/Telegram/Conversion/Platform.Telegram.Conversion.csproj" />
     <Project Path="src/Telegram/Gateway/Platform.Telegram.Gateway.csproj" />
   </Folder>
   <Folder Name="/src/Workers/">

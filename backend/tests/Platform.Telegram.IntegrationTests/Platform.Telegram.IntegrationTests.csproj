@@ -24,7 +24,14 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The reference messages of the converter (ADR-0239). -->
+        <None Include="Conversion/Cases/*.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="../../src/Telegram/Bridge/Platform.Telegram.Bridge.csproj" />
+        <ProjectReference Include="../../src/Telegram/Conversion/Platform.Telegram.Conversion.csproj" />
+        <ProjectReference Include="../../src/Modules/Editor/Platform.Modules.Editor.csproj" />
         <ProjectReference Include="../../src/Telegram/Gateway/Platform.Telegram.Gateway.csproj" />
         <ProjectReference Include="../Platform.Testing/Platform.Testing.csproj" />
     </ItemGroup>

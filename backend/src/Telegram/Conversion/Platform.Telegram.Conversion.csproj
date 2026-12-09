@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Turns a message of a Telegram channel into the blocks of a post (ADR-0239): pure rules, no bus, no storage, no
+         module. Whoever carries posts over (#224, #226, #236) validates its document with the Editor's validator. -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Telegram.Conversion</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../Contracts/Platform.Telegram.Contracts.csproj" />
+    </ItemGroup>
+
+</Project>
