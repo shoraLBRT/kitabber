@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Platform.Modules.Posts.Contracts;
 
 namespace Platform.Modules.Search;
 
@@ -222,6 +223,16 @@ public sealed class OpenSearchIndex : ISearchIndex, IDisposable
             });
         }
 
+        // A post indexed before the field of origin was there is a native one (ADR-0244).
+        if (posts && query.Origin == PostSearchDocument.TelegramOrigin)
+        {
+            filter.Add(new JsonObject { ["term"] = new JsonObject { ["origin"] = PostSearchDocument.TelegramOrigin } });
+        }
+        else if (posts && query.Origin is not null)
+        {
+            mustNot.Add(new JsonObject { ["term"] = new JsonObject { ["origin"] = PostSearchDocument.TelegramOrigin } });
+        }
+
         if (!posts && query.BlogKind is { } kind)
         {
             filter.Add(new JsonObject { ["term"] = new JsonObject { ["kind"] = kind } });
@@ -292,7 +303,8 @@ public sealed class OpenSearchIndex : ISearchIndex, IDisposable
                 source["authorAccountId"]!.GetValue<Guid>(),
                 source["title"]?.GetValue<string>(),
                 source["text"]?.GetValue<string>() ?? string.Empty,
-                source["publishedAt"]!.GetValue<DateTimeOffset>()),
+                source["publishedAt"]!.GetValue<DateTimeOffset>(),
+                source["origin"]?.GetValue<string>() ?? PostSearchDocument.NativeOrigin),
             _ => new IndexedBlog(
                 id,
                 source["kind"]!.GetValue<string>(),
@@ -323,6 +335,7 @@ public sealed class OpenSearchIndex : ISearchIndex, IDisposable
             if (head.StatusCode != HttpStatusCode.NotFound)
             {
                 await EnsureSuccessAsync(head, cancellationToken);
+                await AddNewFieldsAsync(index, cancellationToken);
                 _ready[index] = true;
                 return;
             }
@@ -330,6 +343,21 @@ public sealed class OpenSearchIndex : ISearchIndex, IDisposable
 
         await CreateAsync(index, $"{Alias(index)}_initial", withAlias: true, cancellationToken);
         _ready[index] = true;
+    }
+
+    // An index created before a field was declared gets it: a strict index refuses a document with an unknown field.
+    // Adding a field to the mappings is allowed and repeating it changes nothing (ADR-0244).
+    private async Task AddNewFieldsAsync(SearchIndexKind index, CancellationToken cancellationToken)
+    {
+        if (index != SearchIndexKind.Posts)
+        {
+            return;
+        }
+
+        var mapping = new JsonObject { ["properties"] = new JsonObject { ["origin"] = Keyword() } };
+        using var response = await _http.PutAsync(
+            new Uri($"{Alias(index)}/_mapping", UriKind.Relative), Json(mapping.ToJsonString()), cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
     }
 
     private async Task CreateAsync(SearchIndexKind index, string name, bool withAlias, CancellationToken cancellationToken)
@@ -406,6 +434,7 @@ public sealed class OpenSearchIndex : ISearchIndex, IDisposable
                 ["blogId"] = Keyword(),
                 ["authorAccountId"] = Keyword(),
                 ["publishedAt"] = new JsonObject { ["type"] = "date" },
+                ["origin"] = Keyword(),
             },
             _ => new JsonObject
             {

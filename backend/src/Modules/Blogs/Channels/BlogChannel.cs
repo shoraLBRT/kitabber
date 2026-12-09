@@ -30,6 +30,12 @@ public sealed class BlogChannel
     /// <summary>What becomes of a new post of the channel (FR-TG-4, ADR-0242): the author is asked until they choose otherwise.</summary>
     public ChannelRelayMode RelayMode { get; private set; } = ChannelRelayMode.Confirm;
 
+    /// <summary>
+    /// Whether the posts carried over from the channel show the link to their original (FR-TG-5, ADR-0244): they do
+    /// until the author hides it; the mark «из Telegram» stays either way.
+    /// </summary>
+    public bool ShowsOriginalLink { get; private set; } = true;
+
     /// <summary>A link of <paramref name="channel"/> to the blog <paramref name="subsiteId"/>.</summary>
     public static BlogChannel Link(Guid subsiteId, string channel, Uri? url, DateTimeOffset now)
     {
@@ -52,6 +58,9 @@ public sealed class BlogChannel
 
         RelayMode = mode;
     }
+
+    /// <summary>The author shows or hides the link to the original on the channel's posts.</summary>
+    public void ChangeOriginalLink(bool shown) => ShowsOriginalLink = shown;
 
     /// <summary>The discussion group of the channel; <c>null</c> once the channel has none.</summary>
     public void ChangeDiscussionGroup(string? group) =>

@@ -265,6 +265,12 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasDefaultValue("Confirm")
                         .HasColumnName("relay_mode");
 
+                    b.Property<bool>("ShowsOriginalLink")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("shows_original_link");
+
                     b.Property<Guid>("SubsiteId")
                         .HasColumnType("uuid")
                         .HasColumnName("subsite_id");

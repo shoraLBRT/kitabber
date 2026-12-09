@@ -1015,9 +1015,14 @@ public sealed class PostEndpoints : IApiEndpoints
         var cards = blogsById.ToDictionary(c => c.Key, c => new PostMentionView(c.Key, c.Value.Name, c.Value.Nickname));
         var embeddedCards = embedded.ToDictionary(
             e => e.Key, e => PostEmbeds.Card(e.Value, blogsById, personalByOwner, covers));
+        // The channels whose authors hid the link to the original (FR-TG-5, ADR-0244): the mark stays, the link goes.
+        var channels = posts.Select(p => p.Source?.Channel).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var hiddenLinks = channels.Count == 0
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : await blogs.ChannelsHidingOriginalLinkAsync(channels, ct);
         return
         [
-            .. posts.Select((post, i) => View(
+            .. posts.Select((post, i) => WithoutHiddenLink(View(
                 post,
                 bodies[i],
                 sources,
@@ -1027,9 +1032,14 @@ public sealed class PostEndpoints : IApiEndpoints
                 post.CoverMediaId is { } cover ? covers.GetValueOrDefault(cover) : null,
                 embeds[i].Where(embeddedCards.ContainsKey).ToDictionary(id => id, id => embeddedCards[id]),
                 pictures[i] is { } picture ? covers.GetValueOrDefault(picture)?.OpenGraphImage : null,
-                post.CoAuthorAccountId is { } coAuthor ? personalByOwner.GetValueOrDefault(coAuthor) : null)),
+                post.CoAuthorAccountId is { } coAuthor ? personalByOwner.GetValueOrDefault(coAuthor) : null), hiddenLinks)),
         ];
     }
+
+    private static PostView WithoutHiddenLink(PostView view, IReadOnlySet<string> hiddenLinks) =>
+        view.Source is { Url: not null } source && hiddenLinks.Contains(source.Channel)
+            ? view with { Source = source with { Url = null } }
+            : view;
 
     private static PostView View(
         Post post,

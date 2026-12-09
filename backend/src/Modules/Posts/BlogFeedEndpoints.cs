@@ -38,12 +38,15 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetBlogFeed")
-            .WithSummary("The published posts of one blog or topic, newest first, page by page with a cursor");
+            .WithSummary("The published posts of one blog or topic, newest first, page by page with a cursor")
+            .WithDescription(
+                "`origin` keeps only the posts carried over from Telegram (`telegram`) or written here (`native`).");
     }
 
     private static async Task<IResult> GetAsync(
         Guid blogId,
         [AsParameters] PageQuery query,
+        string? origin,
         PostsDbContext db,
         IMediaLibrary media,
         IBlogDirectory blogs,
@@ -53,6 +56,7 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
         IEnumerable<IFeedExclusionSource> exclusionSources,
         CancellationToken ct)
     {
+        var kept = PostOrigins.Parse(origin);
         var page = query.ToRequest<FreshFeedCursor>();
         // The posts tab of a hidden profile is for signed-in readers (ADR-0128); its posts may still be in the feeds.
         if (PostEndpoints.AccountOf(user) is null && (await blogs.GuestPrivacyAsync(ct)).HiddenBlogs.Contains(blogId))
@@ -69,9 +73,9 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
         // The reader's exclusions after the shared cache (ADR-0091). A topic the reader hid stays readable on its own
         // page (ADR-0119): only the other hidden blogs, the hidden posts and the blocked authors are left out there.
         if (await cache.GetOrReadAsync(
-                FeedPageCache.BlogFeed(blogId),
+                PostOrigins.CacheName(FeedPageCache.BlogFeed(blogId), kept),
                 page,
-                token => ReadAsync(blogId, page, db, media, blogs, comments, token),
+                token => ReadAsync(blogId, page, kept, db, media, blogs, comments, token),
                 ct) is not { } result)
         {
             return ApiProblems.NotFound(BlogNotFoundCode);
@@ -86,6 +90,7 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
     private static async Task<CursorPage<FeedPostView>?> ReadAsync(
         Guid blogId,
         PageRequest<FreshFeedCursor> page,
+        PostOrigin? origin,
         PostsDbContext db,
         IMediaLibrary media,
         IBlogDirectory blogs,
@@ -99,6 +104,7 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
 
         var published = db.Posts.AsNoTracking()
             .Where(p => p.BlogId == blogId && p.Status == PostStatus.Published && p.PublishedAt != null)
+            .OfOrigin(origin)
             .WithShownOriginals(db);
         // The pinned post (E04-07, ADR-0126) leads the first page and is not among the posts by date on any page.
         var pinned = await published.Where(p => p.PinnedAt != null)
@@ -112,7 +118,7 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
             // the owner is the author of what is in their own blog, never its co-author.
             newest = newest.Concat(Newest(
                 db.Posts.AsNoTracking().Where(p => p.CoAuthorAccountId == owner
-                    && p.Status == PostStatus.Published && p.PublishedAt != null),
+                    && p.Status == PostStatus.Published && p.PublishedAt != null).OfOrigin(origin),
                 page));
         }
 

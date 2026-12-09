@@ -27,5 +27,11 @@ internal sealed class PostSearchSource(PostsDbContext db) : IPostSearchSource
             .Where(p => p.Status == PostStatus.Published && p.DeletedAt == null && p.RepostOfPostId == null);
 
     private static PostSearchDocument Document(Post post) => new(
-        post.Id, post.BlogId, post.AuthorAccountId, post.Title, PostText.Of(post.Body), post.PublishedAt!.Value);
+        post.Id,
+        post.BlogId,
+        post.AuthorAccountId,
+        post.Title,
+        PostText.Of(post.Body),
+        post.PublishedAt!.Value,
+        post.Origin == PostOrigin.Telegram ? PostSearchDocument.TelegramOrigin : PostSearchDocument.NativeOrigin);
 }
