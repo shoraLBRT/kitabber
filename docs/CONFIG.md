@@ -544,6 +544,7 @@ oles (роли платформы, [ADR-0168](adr/0168-roles-and-permissions.md)
   | `NUXT_API_BASE` | нет | — | адрес API для отрисовки на сервере; на стенде `http://api:8080` |
   | `NUXT_PUBLIC_API_BASE` | нет | тот же адрес сайта | адрес API для браузера |
   | `NUXT_PUBLIC_SITE_URL` | нет | адрес запроса | один адрес сайта для канонических ссылок, `og:url`, sitemap и RSS ([ADR-0208](adr/0208-sitemap-rss-canonical.md)); на стенде — `SITE_URL` |
+  | `NUXT_PUBLIC_TELEGRAM_BOT` | нет | пусто | имя бота платформы без «@» для инструкции привязки канала (#225, [ADR-0238](adr/0238-telegram-channel-link.md)); пусто — «бот платформы» без ссылки |
   | `NUXT_OIDC_ISSUER` | нет | в `nuxt dev` — `http://localhost:5103/` | провайдер входа (E18-02), на стенде — адрес сайта со слешем; должен совпадать с `Identity:Issuer` |
   | `NUXT_OIDC_CLIENT_ID` | нет | `web` | клиент сайта у провайдера |
   | `NUXT_OIDC_REDIRECT_URI` | нет | в `nuxt dev` — `http://localhost:3000/auth/callback` | адрес `/auth/callback` сайта, ровно как в `Identity:Clients:Web:RedirectUris` |

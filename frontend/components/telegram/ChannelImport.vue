@@ -59,7 +59,7 @@ function schedule() {
 async function poll() {
   const result = await props.api.loadImport(props.channel)
   if (!alive || !take(result)) return
-  if (result.status === 200) present(result.body as ChannelImport)
+  if (result.status === 200 && result.body) present(result.body as ChannelImport)
   // A failed look leaves the last progress on the screen and asks again.
   else schedule()
 }
@@ -68,8 +68,9 @@ async function load() {
   show('loading')
   const result = await props.api.loadImport(props.channel)
   if (!alive || !take(result)) return
-  if (result.status === 200) present(result.body as ChannelImport)
-  else if (result.status === 404) show('choose')
+  // No import yet: the site's server answers null, the API itself 404.
+  if (result.status === 200 && result.body) present(result.body as ChannelImport)
+  else if (result.status === 200 || result.status === 404) show('choose')
   else show('error')
 }
 

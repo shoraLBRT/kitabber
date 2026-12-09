@@ -42,6 +42,14 @@ describe('ChannelImport', () => {
     expect(wrapper!.emitted('phase')!.at(-1)).toEqual(['choose'])
   })
 
+  it('takes the null of the site server for a channel never imported', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    fake.api.loadImport.mockResolvedValueOnce({ status: 200, body: null })
+    open(fake)
+    await flushPromises()
+    expect(testId('channel-import-choose').exists()).toBe(true)
+  })
+
   it('shows the progress moving on its own and the report at the end', async () => {
     const fake = fakeChannels({ channels: [linked()] })
     open(fake)

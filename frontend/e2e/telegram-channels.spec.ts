@@ -10,6 +10,10 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 
 const api = 'http://127.0.0.1:3102'
 
+/** A toast on the screen trips axe in the toaster itself (#658); the checks wait until it is gone. */
+const noToasts = (page: Page) =>
+  expect(page.getByTestId('toasts-polite').locator('li')).toHaveCount(0, { timeout: 10_000 })
+
 async function asOwnAddress(page: Page): Promise<string> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   const address = `10.${octet()}.${octet()}.${octet()}`
@@ -68,6 +72,7 @@ test.describe('каналы Telegram', () => {
     const choose = wizard.getByTestId('channel-import-choose')
     await expect(choose).toContainText('Репосты из других каналов.')
     await expectNoHorizontalScroll(page)
+    await noToasts(page)
     expect(await axeProblems(page), 'axe').toEqual([])
 
     await press(choose.getByRole('button', { name: 'Начать перенос' }))
@@ -85,6 +90,7 @@ test.describe('каналы Telegram', () => {
     await expect(wizard.getByTestId('channel-import-problems').getByRole('listitem')).toHaveCount(3)
     await expect(result).toContainText('репост из другого канала')
     await expectNoHorizontalScroll(page)
+    await noToasts(page)
     expect(await axeProblems(page), 'axe').toEqual([])
 
     await press(result.getByRole('button', { name: 'К каналам' }))
@@ -118,6 +124,7 @@ test.describe('каналы Telegram', () => {
     )
     await expect(result.getByRole('button', { name: 'Продолжить перенос' })).toBeVisible()
     await expectNoHorizontalScroll(page)
+    await noToasts(page)
     expect(await axeProblems(page), 'axe').toEqual([])
   })
 })
