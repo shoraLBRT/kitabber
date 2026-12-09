@@ -17,6 +17,7 @@ using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Loops;
 using Platform.Modules.Media.Scanning;
 using Platform.Modules.Media.Storage;
+using Platform.Modules.Media.Telegram;
 using Platform.Modules.Media.Uploads;
 using Platform.Modules.Media.UrlImports;
 using Platform.Modules.Media.Videos;
@@ -46,6 +47,7 @@ public static class MediaModule
         services.AddScoped<IMediaLibrary, MediaLibrary>();
         services.AddScoped<IPrivateImages, PrivateImages>();
         services.AddScoped<IMediaModeration, MediaModeration>();
+        services.AddScoped<ITelegramMediaCopies, TelegramMediaCopies>();
         services.AddApiEndpoints<UploadEndpoints>();
         services.AddApiEndpoints<VideoEndpoints>();
         services.AddApiEndpoints<LoopEndpoints>();
@@ -164,6 +166,12 @@ public static class MediaModule
         ArgumentNullException.ThrowIfNull(configuration);
         AddDatabaseAndStorage(services, configuration);
         services.TryAddSingleton(_ => MediaSettings.ReadVideo(configuration));
+
+        // The copies of Telegram files go into the library through the upload (ADR-0240), inside the module's consumers.
+        services.TryAddSingleton(_ => MediaSettings.ReadLimits(configuration));
+        services.AddScoped<MediaUploads>();
+        services.AddModuleConsumerOutbox<MediaDbContext>();
+        services.AddScoped<ITelegramMediaCopies, TelegramMediaCopies>();
         services.TryAddSingleton(_ => MediaSettings.ReadGifVideo(configuration));
 
         // The GIFs are converted by the same FFmpeg as the videos, or by the fake with the fake transcoder (ADR-0164).
@@ -227,6 +235,9 @@ public static class MediaModule
         bus.AddConsumer<ScanMediaFileConsumer>();
         bus.AddConsumer<CheckImageConsumer, CheckImageConsumerDefinition>();
         bus.AddConsumer<MediaAccountDeletedConsumer, MediaAccountDeletedConsumerDefinition>();
+        bus.AddConsumer<CopyTelegramMediaConsumer, CopyTelegramMediaConsumerDefinition>();
+        bus.AddConsumer<TelegramFileCopiedConsumer, TelegramFileCopiedConsumerDefinition>();
+        bus.AddConsumer<TelegramFileNotCopiedConsumer, TelegramFileNotCopiedConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<MediaDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

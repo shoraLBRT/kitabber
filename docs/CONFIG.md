@@ -237,7 +237,9 @@ openssl rand -base64 32                                                         
 
 Воркеры перекодируют загруженное видео в HLS нескольких качеств и делают постер
 ([ADR-0135](adr/0135-video-transcoding.md)). Им нужно то же хранилище, что и API: ключи `Media:Storage:*` из таблицы
-выше читаются и воркерами (на стенде — те же значения), плюс ключи ниже.
+выше читаются и воркерами (на стенде — те же значения), плюс ключи ниже. Пределы `Media:MaxBytes:*` воркеры тоже
+читают: по ним проверяются файлы, скопированные из Telegram ([ADR-0240](adr/0240-telegram-media-copy.md)); значения
+должны совпадать с API.
 
 | Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
 | --- | --- | --- | --- | --- | --- |
@@ -501,6 +503,7 @@ Web Push с ключами VAPID ([ADR-0200](adr/0200-web-push.md)). API отд�
 | `Telegram:Gateway:BotToken` | `Telegram__Gateway__BotToken` | да | при `BotApi` | — | токен бота моста; это не бот входа (`Identity:External:Telegram:BotToken`) |
 | `Telegram:Gateway:ApiUrl` | `Telegram__Gateway__ApiUrl` | нет | нет | `https://api.telegram.org` | адрес Bot API: Telegram или свой сервер Bot API |
 | `Telegram:Gateway:Scenarios` | `Telegram__Gateway__Scenarios` | нет | нет | все | сценарии фейка через запятую: имена файлов `Fake/Scenarios` без `.json` |
+| `Telegram:Gateway:FilesFolder` | `Telegram__Gateway__FilesFolder` | нет | нет | `platform-telegram-files` во временной папке системы | куда шлюз скачивает файлы сообщений перед отправкой в хранилище ([ADR-0240](adr/0240-telegram-media-copy.md)); прерванное скачивание продолжается с того, что уже лежит здесь, в том числе после перезапуска. Нужно место под самый большой файл каждой одновременной копии |
 | `ConnectionStrings:TelegramRabbitMq` | `ConnectionStrings__TelegramRabbitMq` | да | да | — | брокер моста, тот же виртуальный хост, что у воркеров |
 | `Telegram:RabbitMq:CaFile` | `Telegram__RabbitMq__CaFile` | нет | нет | — | для `amqps://`: файл PEM центра сертификации, который подписал сертификат брокера; без него — центры, которым доверяет система |
 | `Telegram:RabbitMq:CertificateFile` | `Telegram__RabbitMq__CertificateFile` | нет | вместе с `KeyFile` | — | файл PEM сертификата клиента, если брокер его требует |

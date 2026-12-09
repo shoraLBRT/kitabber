@@ -12,12 +12,17 @@ internal sealed class QueuedTelegramGateway(IPublishEndpoint publish) : ITelegra
 {
     public Task RequestStatusAsync(Guid requestId, CancellationToken ct = default) =>
         publish.Publish(new ReportTelegramGatewayStatus(requestId), ct);
+
+    public Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default) => publish.Publish(command, ct);
 }
 
 /// <summary>Every command of <see cref="ITelegramGateway"/> is consumed here and goes to the gateway's queue.</summary>
-internal sealed class TelegramCommandRelayConsumer(TelegramBridge bridge) : IConsumer<ReportTelegramGatewayStatus>
+internal sealed class TelegramCommandRelayConsumer(TelegramBridge bridge)
+    : IConsumer<ReportTelegramGatewayStatus>, IConsumer<CopyTelegramFile>
 {
     public Task Consume(ConsumeContext<ReportTelegramGatewayStatus> context) => bridge.SendCommandAsync(context);
+
+    public Task Consume(ConsumeContext<CopyTelegramFile> context) => bridge.SendCommandAsync(context);
 }
 
 /// <summary>
@@ -67,6 +72,8 @@ internal sealed partial class TelegramBridge : IHostedService, IDisposable
                 endpoint.Handler<TelegramMessageReceived>(PublishAsync);
                 endpoint.Handler<TelegramAccessChanged>(PublishAsync);
                 endpoint.Handler<TelegramGatewayStatusReported>(PublishAsync);
+                endpoint.Handler<TelegramFileCopied>(PublishAsync);
+                endpoint.Handler<TelegramFileNotCopied>(PublishAsync);
             });
         });
     }

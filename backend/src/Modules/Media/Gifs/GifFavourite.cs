@@ -31,7 +31,8 @@ public sealed class GifFavourite
 }
 
 /// <summary>
-/// Erases the favourite GIFs of a deleted account (FR-ID-5, ADR-0087, ADR-0162). The removal and the inbox record are
+/// Erases the favourite GIFs (ADR-0162) and the records of Telegram copies (ADR-0240) of a deleted account (FR-ID-5,
+/// ADR-0087). The removal and the inbox record are
 /// saved together after it returns (<see cref="MediaAccountDeletedConsumerDefinition"/>); a repeat does nothing. The
 /// name carries the module's: the queue is named after the consumer, and another module's consumer of the same event
 /// under the same name would share it.
@@ -43,6 +44,9 @@ public sealed class MediaAccountDeletedConsumer(MediaDbContext db) : IConsumer<A
         var account = context.Message.AccountId;
         db.GifFavourites.RemoveRange(await db.GifFavourites
             .Where(f => f.OwnerAccountId == account)
+            .ToListAsync(context.CancellationToken));
+        db.TelegramCopies.RemoveRange(await db.TelegramCopies
+            .Where(c => c.OwnerAccountId == account)
             .ToListAsync(context.CancellationToken));
     }
 }

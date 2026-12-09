@@ -64,6 +64,15 @@ public static class MediaSettings
     public const string ImagesSaltKey = "Media:Images:Salt";
     public const string DefaultRegion = "us-east-1";
 
+    /// <summary>The limits of uploads, by kind: the API's and those of the Telegram copies in the workers (ADR-0240).</summary>
+    public static IReadOnlyList<Setting> Limits { get; } =
+    [
+        new(ImageMaxBytesKey, "largest image upload in bytes") { Default = Bytes(MediaLimits.Default.Image) },
+        new(VideoMaxBytesKey, "largest video upload in bytes") { Default = Bytes(MediaLimits.Default.Video) },
+        new(AudioMaxBytesKey, "largest audio upload in bytes") { Default = Bytes(MediaLimits.Default.Audio) },
+        new(FileMaxBytesKey, "largest upload of another file (PDF) in bytes") { Default = Bytes(MediaLimits.Default.File) },
+    ];
+
     /// <summary>
     /// The settings the API host checks for this module. The platform database (<see cref="DatabaseKey"/>) is not
     /// repeated here: the host already requires it.
@@ -71,10 +80,7 @@ public static class MediaSettings
     public static IReadOnlyList<Setting> All { get; } =
     [
         .. Storage,
-        new(ImageMaxBytesKey, "largest image upload in bytes") { Default = Bytes(MediaLimits.Default.Image) },
-        new(VideoMaxBytesKey, "largest video upload in bytes") { Default = Bytes(MediaLimits.Default.Video) },
-        new(AudioMaxBytesKey, "largest audio upload in bytes") { Default = Bytes(MediaLimits.Default.Audio) },
-        new(FileMaxBytesKey, "largest upload of another file (PDF) in bytes") { Default = Bytes(MediaLimits.Default.File) },
+        .. Limits,
         new(ImagesBaseUrlKey, "public address of imgproxy or of the CDN in front of it, for example http://localhost:8081")
         {
             RequiredWhen = Setting.Always,
@@ -86,13 +92,14 @@ public static class MediaSettings
         .. Gifs.GifSettings.All,
     ];
 
-    /// <summary>
-    /// The settings the workers host checks for this module (E06-06, ADR-0135): the storage, as in the API host, and
-    /// the transcoding of videos.
+   /// <summary>
+    /// The settings the workers host checks for this module (E06-06, ADR-0135): the storage and the limits, as in the API
+    /// host, and the transcoding of videos.
     /// </summary>
     public static IReadOnlyList<Setting> Worker { get; } =
     [
         .. Storage,
+        .. Limits,
         new(VideoTranscoderKey, "transcoder of videos: Ffmpeg, or Fake for tests and a machine without FFmpeg")
         {
             Default = nameof(VideoTranscoderProvider.Ffmpeg),

@@ -117,6 +117,22 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
         }
     }
 
+    // Signed with the key of the storage, by the SDK and without a request: only the address leaves the process.
+    public async Task<Uri> GetUploadUrlAsync(string key, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        await EnsureBucketAsync(cancellationToken);
+        var url = await _client.GetPreSignedURLAsync(new GetPreSignedUrlRequest
+        {
+            BucketName = _options.Bucket,
+            Key = key,
+            Verb = HttpVerb.PUT,
+            Expires = expiresAt.UtcDateTime,
+            Protocol = _options.ServiceUrl.Scheme == Uri.UriSchemeHttp ? Protocol.HTTP : Protocol.HTTPS,
+        });
+        return new Uri(url);
+    }
+
     public async Task DeleteAsync(string key, CancellationToken cancellationToken) =>
         await _client.DeleteObjectAsync(_options.Bucket, key, cancellationToken);
 

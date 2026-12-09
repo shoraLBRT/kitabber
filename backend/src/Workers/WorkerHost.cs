@@ -56,6 +56,8 @@ public static class WorkerHost
         builder.Services.AddAnalyticsDelivery(builder.Configuration);
         // The only way between the core and the Telegram gateway; off without its broker (ADR-0236).
         builder.Services.AddTelegramBridge(builder.Configuration);
+        // The modules give the gateway commands also while the bridge is off; then nobody takes them.
+        builder.Services.AddTelegramGateway();
         Configure(builder.Services, builder.Configuration, bus =>
         {
             AddModules(bus);

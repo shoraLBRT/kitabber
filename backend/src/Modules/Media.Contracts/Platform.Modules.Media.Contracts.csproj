@@ -8,4 +8,8 @@
         <RootNamespace>Platform.Modules.Media.Contracts</RootNamespace>
     </PropertyGroup>
 
+    <ItemGroup>
+        <PackageReference Include="MassTransit.Abstractions" />
+    </ItemGroup>
+
 </Project>

@@ -1,3 +1,4 @@
+using System.Net;
 using Platform.Modules.Media.Storage;
 
 namespace Platform.Modules.Media.IntegrationTests;
@@ -32,6 +33,38 @@ public sealed class S3ObjectStorageTests(MinioFixture minio)
         await storage.DeleteAsync(key, Ct);
         Assert.Null(await storage.FindAsync(key, Ct));
         Assert.Null(await storage.OpenReadAsync(key, Ct));
+    }
+
+    [Fact]
+    public async Task ASignedAddressTakesOnePutWithoutAKeyUntilItExpires()
+    {
+        using var storage = Create($"media-{Guid.NewGuid():N}");
+        using var http = new HttpClient();
+        var key = StorageKeys.NewTelegramInbox();
+        var bytes = SampleFiles.Png(30_000);
+
+        var url = await storage.GetUploadUrlAsync(key, DateTimeOffset.UtcNow.AddMinutes(10), Ct);
+        using (var put = await http.PutAsync(url, new ByteArrayContent(bytes), Ct))
+        {
+            Assert.True(put.IsSuccessStatusCode, put.StatusCode.ToString());
+        }
+
+        Assert.Equal(bytes.Length, (await storage.FindAsync(key, Ct))!.Size);
+        Assert.DoesNotContain(MinioFixture.SecretKey, url.ToString(), StringComparison.Ordinal);
+
+        // Another key is not covered by the signature, and an expired address is refused.
+        var other = new UriBuilder(url) { Path = url.AbsolutePath.Replace(key, StorageKeys.NewOriginal(), StringComparison.Ordinal) }.Uri;
+        using (var forged = await http.PutAsync(other, new ByteArrayContent(bytes), Ct))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, forged.StatusCode);
+        }
+
+        var expired = await storage.GetUploadUrlAsync(StorageKeys.NewTelegramInbox(), DateTimeOffset.UtcNow.AddSeconds(1), Ct);
+        await Task.Delay(TimeSpan.FromSeconds(2), Ct);
+        using (var late = await http.PutAsync(expired, new ByteArrayContent(bytes), Ct))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, late.StatusCode);
+        }
     }
 
     [Fact]

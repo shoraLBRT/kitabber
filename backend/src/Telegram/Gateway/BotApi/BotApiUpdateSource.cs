@@ -10,6 +10,9 @@ internal sealed class BotApiOptions(Uri url, string token)
 {
     /// <summary>The method's address. The token is in it, so it must not get into a log or a trace.</summary>
     public Uri Method(string name) => new(url, $"{url.AbsolutePath.TrimEnd('/')}/bot{token}/{name}");
+
+    /// <summary>The address of a file by the path <c>getFile</c> gave. The token is in it too.</summary>
+    public Uri File(string path) => new(url, $"{url.AbsolutePath.TrimEnd('/')}/file/bot{token}/{path.TrimStart('/')}");
 }
 
 /// <summary>

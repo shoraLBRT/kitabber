@@ -22,6 +22,28 @@ public sealed class InMemoryObjectStorage : IObjectStorage
         _objects[key] = (contentType, buffer.ToArray());
     }
 
+    /// <summary>The scheme of <see cref="GetUploadUrlAsync"/>: no HTTP, the test puts the bytes by <see cref="AcceptAsync"/>.</summary>
+    public const string UploadScheme = "memory";
+
+    public Task<Uri> GetUploadUrlAsync(string key, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return Task.FromResult(new Uri($"{UploadScheme}:///{Uri.EscapeDataString(key)}"));
+    }
+
+    /// <summary>Puts <paramref name="content"/> where an address of <see cref="GetUploadUrlAsync"/> points, as a PUT would.</summary>
+    public Task AcceptAsync(Uri uploadUrl, byte[] content, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(uploadUrl);
+        if (uploadUrl.Scheme != UploadScheme)
+        {
+            throw new ArgumentException("Not an upload address of this storage.", nameof(uploadUrl));
+        }
+
+        _objects[Uri.UnescapeDataString(uploadUrl.AbsolutePath.TrimStart('/'))] = ("application/octet-stream", [.. content]);
+        return Task.CompletedTask;
+    }
+
     public Task<StoredObject?> FindAsync(string key, CancellationToken cancellationToken) =>
         Task.FromResult(_objects.TryGetValue(key, out var o) ? new StoredObject(key, o.ContentType, o.Bytes.Length) : null);
 
