@@ -106,6 +106,7 @@ public static class PostsModule
         services.AddHostedService<BlogRatingService>();
         // The imports of channels' histories (E19-07, ADR-0241).
         services.AddScoped<Telegram.TelegramImports>();
+        services.AddModuleConsumerOutbox<PostsDbContext>();
         services.AddHostedService<Telegram.TelegramImportService>();
         // The events of views the workers deliver to the analytics database (E16-18, ADR-0234).
         services.AddSingleton(ViewEvents.Stream);

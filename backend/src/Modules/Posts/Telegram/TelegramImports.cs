@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Editor.Contracts;
 using Platform.Modules.Media.Contracts;
@@ -93,8 +93,9 @@ public static class TelegramImportRules
 
 /// <summary>
 /// The import of a channel's history in the workers (E19-07, FR-TG-2, ADR-0241): the pages the gateway answers, the
-/// files they wait for and the posts they become. Each step is one change of the database with the messages it sends;
-/// <see cref="SweepAsync"/> takes up what a lost message or a crash left.
+/// files they wait for and the posts they become. Each step is one change of the database with the messages it sends,
+/// inside the module's consumers; <see cref="SweepAsync"/> takes up what a lost message or a crash left, and talks only
+/// to the gateway.
 /// </summary>
 public sealed class TelegramImports(
     PostsDbContext db,
@@ -103,7 +104,7 @@ public sealed class TelegramImports(
     ITelegramMediaCopies copies,
     IBlockDocumentValidator validator,
     IPostPolls polls,
-    IPublishEndpoint publish,
+    IModuleOutbox<PostsDbContext> publish,
     FeedPageCache feed,
     TimeProvider time)
 {
@@ -186,7 +187,8 @@ public sealed class TelegramImports(
 
     /// <summary>
     /// One pass over the running imports: a new one asks for its first page, a request without an answer is sent again,
-    /// a page that waited too long for its files asks for them again. This is how an import resumes after a crash.
+    /// a page that waited too long for its files is read again — its answer asks for the files again, and a finished copy
+    /// tells its end again. This is how an import resumes after a crash.
     /// </summary>
     public async Task SweepAsync(CancellationToken ct)
     {
@@ -217,20 +219,9 @@ public sealed class TelegramImports(
                 continue;
             }
 
-            import.Remind(now);
-            var posts = TelegramImportRules.Posts(TelegramImportRules.Deserialize(import.PendingPage));
-            var files = (await ToCarryAsync(import, posts, ct)).SelectMany(TelegramImportRules.Files).ToList();
-            if (!await CarryAsync(import, now, ct) && files.Count > 0)
-            {
-                await publish.Publish(new CopyTelegramMedia(import.AccountId, files), ct);
-            }
-
+            import.Reread(now);
+            _asking.Add(import);
             await SaveAsync(ct);
-        }
-
-        if (due.Count > 0)
-        {
-            await feed.InvalidateAsync(ct);
         }
     }
 

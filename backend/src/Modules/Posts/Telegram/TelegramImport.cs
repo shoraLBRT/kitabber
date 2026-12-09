@@ -164,10 +164,14 @@ public sealed class TelegramImport
         Touch(now);
     }
 
-    /// <summary>The files of the held page are asked for again.</summary>
-    public void Remind(DateTimeOffset now)
+    /// <summary>The held page waited too long: it is dropped and asked for again.</summary>
+    public void Reread(DateTimeOffset now)
     {
-        PendingSince = now;
+        PendingPage = null;
+        PendingNext = null;
+        PendingSince = null;
+        RequestId = Guid.CreateVersion7(now);
+        RequestedAt = now;
         Touch(now);
     }
 
