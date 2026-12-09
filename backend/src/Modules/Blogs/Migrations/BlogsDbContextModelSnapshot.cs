@@ -280,6 +280,59 @@ namespace Platform.Modules.Blogs.Migrations
                     b.ToTable("blog_channels", "blogs");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Blogs.Channels.ChannelLinkRequest", b =>
+                {
+                    b.Property<Guid>("SubsiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subsite_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Channel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("ChannelTitle")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("channel_title");
+
+                    b.Property<string>("ChannelUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("channel_url");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset?>("SeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("seen_at");
+
+                    b.HasKey("SubsiteId")
+                        .HasName("pk_channel_link_requests");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_channel_link_requests_code");
+
+                    b.ToTable("channel_link_requests", "blogs");
+                });
+
             modelBuilder.Entity("Platform.Modules.Blogs.FormerNickname", b =>
                 {
                     b.Property<string>("Nickname")
@@ -526,6 +579,16 @@ namespace Platform.Modules.Blogs.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_blog_channels_subsites_subsite_id");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Blogs.Channels.ChannelLinkRequest", b =>
+                {
+                    b.HasOne("Platform.Modules.Blogs.Subsite", null)
+                        .WithMany()
+                        .HasForeignKey("SubsiteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_channel_link_requests_subsites_subsite_id");
                 });
 
             modelBuilder.Entity("Platform.Modules.Blogs.FormerNickname", b =>

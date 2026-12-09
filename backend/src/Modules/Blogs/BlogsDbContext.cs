@@ -48,6 +48,9 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
     /// <summary>The outside channels linked to blogs (FR-TG-1, E19-04).</summary>
     public DbSet<BlogChannel> Channels => Set<BlogChannel>();
 
+    /// <summary>The open requests to link a channel (ADR-0238): one per blog.</summary>
+    public DbSet<ChannelLinkRequest> ChannelLinkRequests => Set<ChannelLinkRequest>();
+
     /// <summary>A discussion group serves one channel.</summary>
     public const string ChannelDiscussionGroupIndex = "ux_blog_channels_discussion_group";
 
@@ -118,6 +121,18 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
                 .HasFilter("discussion_group IS NOT NULL");
             channel.HasIndex(c => c.SubsiteId);
             channel.HasOne<Subsite>().WithMany().HasForeignKey(c => c.SubsiteId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ChannelLinkRequest>(request =>
+        {
+            request.ToTable("channel_link_requests");
+            // One open request per blog: a new code replaces the old one.
+            request.HasKey(r => r.SubsiteId);
+            request.Property(r => r.Code).HasMaxLength(ChannelLinkRules.CodeMaxLength);
+            request.HasIndex(r => r.Code).IsUnique();
+            request.Property(r => r.Channel).HasMaxLength(BlogChannelRules.KeyMaxLength);
+            request.Property(r => r.ChannelTitle).HasMaxLength(ChannelLinkRules.TitleMaxLength);
+            request.Property(r => r.ChannelUrl).HasMaxLength(BlogChannelRules.UrlMaxLength);
+            request.HasOne<Subsite>().WithMany().HasForeignKey(r => r.SubsiteId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

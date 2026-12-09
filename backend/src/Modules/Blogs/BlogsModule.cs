@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Configuration;
 using Platform.Http;
 using Platform.Messaging;
+using Platform.Modules.Blogs.Channels;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Blogs.Profiles;
 using Platform.Modules.Blogs.Subscriptions;
@@ -59,6 +60,7 @@ public static class BlogsModule
         builder.Services.AddApiEndpoints<SubscriptionListEndpoints>();
         builder.Services.AddApiEndpoints<OwnSubscriptionEndpoints>();
         builder.Services.AddApiEndpoints<Topics.AdminTopicEndpoints>();
+        builder.Services.AddApiEndpoints<ChannelEndpoints>();
         return builder;
     }
 
@@ -92,6 +94,8 @@ public static class BlogsModule
         bus.AddConsumer<AccountUnfrozenBlogsConsumer, AccountUnfrozenBlogsConsumerDefinition>();
         // Drains the queue of the former AccountActivated for one release (ADR-0087, item 9).
         bus.AddConsumer<AccountActivatedConsumer, AccountActivatedConsumerDefinition>();
+        // The link codes in the posts of channels (FR-TG-1, ADR-0238).
+        bus.AddConsumer<ChannelLinkCodeConsumer, ChannelLinkCodeConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<BlogsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();
@@ -111,5 +115,7 @@ public static class BlogsModule
         services.AddScoped<Profiles.GuestPrivacyCache>();
         services.AddScoped<IBlogSubscriptions, BlogSubscriptions>();
         services.AddScoped<IBlogSearchSource, BlogSearchSource>();
+        services.AddScoped<ChannelLinks>();
+        services.AddScoped<IBlogChannels, BlogChannels>();
     }
 }

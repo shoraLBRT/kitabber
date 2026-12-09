@@ -5397,6 +5397,175 @@
         }
       }
     },
+    "/api/v1/profiles/me/channels": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "The Telegram channels of the signed-in account's blog and the open link request",
+        "operationId": "GetOwnChannels",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnChannelsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/me/channels/request": {
+      "post": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "A fresh one-time code to publish in the channel; replaces the open request of the blog",
+        "operationId": "RequestChannelLink",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelLinkRequestView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Drops the open link request of the signed-in account's blog; idempotent",
+        "operationId": "CancelChannelLink",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/me/channels/confirm": {
+      "post": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Links the channel the code was seen in to the signed-in account's blog",
+        "operationId": "ConfirmChannelLink",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedChannelView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/me/channels/{channel}": {
+      "delete": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Unlinks a channel of the signed-in account's blog: its posts are no longer carried over",
+        "operationId": "UnlinkChannel",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts": {
       "post": {
         "tags": [
@@ -17265,6 +17434,33 @@
           }
         }
       },
+      "ChannelLinkRequestView": {
+        "required": [
+          "code",
+          "expiresAt",
+          "seen"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seen": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SeenChannelView"
+              }
+            ]
+          }
+        }
+      },
       "CoAuthorInput": {
         "required": [
           "nickname"
@@ -19530,6 +19726,29 @@
           }
         }
       },
+      "LinkedChannelView": {
+        "required": [
+          "channel",
+          "url",
+          "linkedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "LinkPreview": {
         "required": [
           "url",
@@ -20112,6 +20331,31 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "OwnChannelsView": {
+        "required": [
+          "channels",
+          "request"
+        ],
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedChannelView"
+            }
+          },
+          "request": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelLinkRequestView"
+              }
+            ]
           }
         }
       },
@@ -22322,6 +22566,36 @@
             "items": {
               "$ref": "#/components/schemas/SuggestedPostView"
             }
+          }
+        }
+      },
+      "SeenChannelView": {
+        "required": [
+          "channel",
+          "title",
+          "url",
+          "seenAt"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seenAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
