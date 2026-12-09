@@ -1,0 +1,123 @@
+import type { APIRequestContext, Page } from '@playwright/test'
+import { axeProblems } from './accessibility'
+import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+
+// The channel wizard (E19-20, #225, FR-TG-1, FR-TG-2) in both profiles against the fake API and its fake gateway: the
+// blog settings lead to it; a one-time code, the channel the code was seen in appearing on its own, the confirmation,
+// «Что переносим», the progress moving on its own and the report; a stopped import (the real gateway's «unavailable»)
+// and a channel of another blog explained in plain words. What the API decides is tested there (ChannelLinkApiTests,
+// TelegramImportApiTests).
+
+const api = 'http://127.0.0.1:3102'
+
+async function asOwnAddress(page: Page): Promise<string> {
+  const octet = () => Math.floor(Math.random() * 254) + 1
+  const address = `10.${octet()}.${octet()}.${octet()}`
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': address })
+  return address
+}
+
+async function signIn(page: Page): Promise<void> {
+  await page.goto(isTouch() ? '/menu' : '/')
+  const login = isTouch()
+    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
+    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
+  await press(login)
+  await page.waitForURL((url) => url.pathname === '/')
+}
+
+/** The fake gateway's bot sees the open code posted in a channel. */
+const postCode = (request: APIRequestContext, address: string, channel: Record<string, unknown>) =>
+  request.post(`${api}/__telegram/seen?client=${address}`, { data: channel })
+
+async function linkChannel(
+  page: Page,
+  request: APIRequestContext,
+  address: string,
+  channel: Record<string, unknown>,
+) {
+  const wizard = page.getByTestId('telegram-channels')
+  await press(wizard.getByRole('button', { name: 'Привязать канал' }))
+  await expect(wizard.getByTestId('telegram-code')).toHaveText(/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/)
+  await expect(wizard.getByTestId('telegram-waiting')).toHaveText('Ждём код в канале…')
+  expect((await postCode(request, address, channel)).status()).toBe(204)
+  // No click: the screen asks again on its own.
+  await expect(wizard.getByTestId('telegram-seen-channel')).toHaveText(String(channel.title))
+  await press(wizard.getByRole('button', { name: 'Да, это мой канал' }))
+}
+
+test.describe('каналы Telegram', () => {
+  test('мастер: привязка, что переносим, прогресс и итог', async ({ page, request }) => {
+    const address = await asOwnAddress(page)
+    await signIn(page)
+    await page.goto('/settings/blog')
+    await waitForHydration(page)
+    await press(page.getByTestId('settings-telegram').getByRole('link', { name: /Каналы Telegram/ }))
+    await page.waitForURL((url) => url.pathname === '/settings/telegram')
+    await waitForHydration(page)
+
+    const wizard = page.getByTestId('telegram-channels')
+    await expect(wizard.getByTestId('telegram-empty')).toHaveText('Каналы ещё не привязаны')
+    await linkChannel(page, request, address, {
+      channel: '-1001234',
+      title: 'Записки',
+      url: 'https://t.me/zapiski',
+    })
+
+    await expect(wizard.locator('[aria-current="step"]')).toContainText('Что переносим')
+    const choose = wizard.getByTestId('channel-import-choose')
+    await expect(choose).toContainText('Репосты из других каналов.')
+    await expectNoHorizontalScroll(page)
+    expect(await axeProblems(page), 'axe').toEqual([])
+
+    await press(choose.getByRole('button', { name: 'Начать перенос' }))
+    await expect(wizard.getByTestId('channel-import-progress')).toContainText('Переносим канал t.me/zapiski')
+    await expect(wizard.getByRole('progressbar')).toBeVisible()
+    await expectNoHorizontalScroll(page)
+
+    // The progress moves without a click, to the report.
+    const result = wizard.getByTestId('channel-import-result')
+    await expect(result).toContainText('Перенос закончен', { timeout: 20_000 })
+    await expect(wizard.locator('[aria-current="step"]')).toContainText('Итог')
+    await expect(wizard.getByTestId('channel-import-imported')).toHaveText('12')
+    await expect(wizard.getByTestId('channel-import-skipped')).toHaveText('2')
+    await expect(wizard.getByTestId('channel-import-failed')).toHaveText('1')
+    await expect(wizard.getByTestId('channel-import-problems').getByRole('listitem')).toHaveCount(3)
+    await expect(result).toContainText('репост из другого канала')
+    await expectNoHorizontalScroll(page)
+    expect(await axeProblems(page), 'axe').toEqual([])
+
+    await press(result.getByRole('button', { name: 'К каналам' }))
+    await expect(wizard.getByTestId('telegram-channel')).toContainText('t.me/zapiski')
+  })
+
+  test('остановленный перенос и чужой канал объяснены по-человечески', async ({ page, request }) => {
+    const address = await asOwnAddress(page)
+    await signIn(page)
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+    const wizard = page.getByTestId('telegram-channels')
+
+    // A channel already linked to another blog.
+    await linkChannel(page, request, address, { channel: '-1009', title: 'Чужой', url: null })
+    await expect(wizard.getByTestId('telegram-failure')).toContainText('уже привязан к другому блогу')
+    await press(wizard.getByRole('button', { name: 'Отмена' }))
+
+    // The real gateway cannot read history yet: the import stops and says why.
+    await linkChannel(page, request, address, {
+      channel: '-1005678',
+      title: 'Дневник',
+      url: 'https://t.me/dnevnik',
+      unavailable: true,
+    })
+    await press(wizard.getByRole('button', { name: 'Начать перенос' }))
+    const result = wizard.getByTestId('channel-import-result')
+    await expect(result).toContainText('Перенос остановлен', { timeout: 20_000 })
+    await expect(wizard.getByTestId('channel-import-stop')).toContainText(
+      'Платформа пока не умеет читать историю каналов Telegram',
+    )
+    await expect(result.getByRole('button', { name: 'Продолжить перенос' })).toBeVisible()
+    await expectNoHorizontalScroll(page)
+    expect(await axeProblems(page), 'axe').toEqual([])
+  })
+})

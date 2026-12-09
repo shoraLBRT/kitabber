@@ -1340,6 +1340,15 @@
   `PostChanged` без `PostPublished`. Пропускаются репосты чужих каналов, пост из кодов привязки (`ChannelLinkCodes`), пустые
   и уже перенесённые. Шлюз: `IHistorySource`, `FakeHistorySource` (запись `Fake/History/history.json`),
   `UnavailableHistorySource` для `Provider=BotApi` — MTProto после #647.
+- Экран каналов Telegram и мастер импорта (E19-20, #225, FR-TG-1, FR-TG-2): `/settings/telegram`, вход — карточка
+  «Telegram» в настройках блога. Список привязанных каналов («Перенести историю», «Отвязать» с предупреждением), мастер
+  «Привязка → Что переносим → Перенос → Итог»: одноразовый код с инструкцией (бот по `NUXT_PUBLIC_TELEGRAM_BOT`, без
+  неё — «бот платформы»), канал с кодом появляется сам (экран спрашивает API раз в 2 с), автор подтверждает «Да, это мой
+  канал»; затем что переносится и что нет, прогресс (опрос раз в 2 с, пока импорт идёт), отчёт со счётом и списком
+  пропущенных и ошибочных постов со ссылками; остановленный импорт объяснён (`unavailable` настоящего шлюза, `no_access`,
+  `unlinked`) и продолжается. Ошибки привязки — `channel_taken`, `channel_code_expired`, `channel_code_not_seen` —
+  словами. Браузер ходит через `/bff/telegram-channels*`. Тесты: `tests/telegram/ChannelWizard.spec.ts`,
+  `ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts` (фейковый шлюз в `e2e/fake-api.mjs`, `/__telegram/seen`).
 - Перенос медиа из Telegram в хранилище (E19-06, #223, [ADR-0240](adr/0240-telegram-media-copy.md), FR-TG-3): команда
   `CopyTelegramMedia` (`Media.Contracts`) ставит копии в `media.media_telegram_copies` (одна на владельца и
   `file_unique_id`) и шлёт шлюзу `ITelegramGateway.CopyFileAsync` с подписанным адресом `PUT` во `telegram-inbox/`

@@ -138,6 +138,12 @@ function onUnauthorized() {
     <div v-if="!pending && data" class="settings__card">
       <BlogIndexingForm :api="indexing" />
     </div>
+
+    <div v-if="!pending && data" class="settings__card settings__message" data-testid="settings-telegram">
+      <h2 class="settings__section-title">{{ t('telegram.settingsCard') }}</h2>
+      <p class="settings__muted">{{ t('telegram.settingsHint') }}</p>
+      <NuxtLink to="/settings/telegram" class="settings__link">{{ t('telegram.settingsLink') }} →</NuxtLink>
+    </div>
   </section>
 </template>
 
@@ -190,6 +196,11 @@ function onUnauthorized() {
   margin: 0;
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
+}
+
+.settings__link {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
 }
 
 .settings__muted {
