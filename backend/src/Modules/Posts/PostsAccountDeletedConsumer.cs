@@ -25,6 +25,8 @@ public sealed class PostsAccountDeletedConsumer(PostsDbContext db, FeedPageCache
         var deleteAll = context.Message.Content == AccountContentFates.Delete;
         // The history of opened posts is the person's own (E08-10, ADR-0195): it goes whatever becomes of the posts.
         await db.ViewedPosts.Where(v => v.AccountId == account).ExecuteDeleteAsync(ct);
+        // The imports of the account's channels and their reports stop and go (ADR-0241); their items go with them.
+        await db.TelegramImports.Where(i => i.AccountId == account).ExecuteDeleteAsync(ct);
         // A co-authorship ends with the account, whatever becomes of its own posts: the post is its author's (ADR-0232).
         await db.CoAuthorInvitations
             .Where(i => i.AccountId == account

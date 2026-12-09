@@ -1,0 +1,361 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Platform.Modules.Blogs.Contracts;
+using Platform.Modules.Editor.Contracts;
+using Platform.Modules.Media.Contracts;
+using Platform.Modules.Polls.Contracts;
+using Platform.Modules.Posts.Contracts;
+using Platform.Telegram.Contracts;
+using Platform.Telegram.Conversion;
+
+namespace Platform.Modules.Posts.Telegram;
+
+/// <summary>
+/// The rules of an import that need no database: how the messages of a page make posts and which posts are not carried.
+/// </summary>
+public static class TelegramImportRules
+{
+    /// <summary>The messages asked for in one page.</summary>
+    public const int PageSize = 50;
+
+    /// <summary>A page request without an answer for this long is sent again: the gateway may have lost it.</summary>
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(15);
+
+    /// <summary>A page waiting for its files this long asks for them again: an event may have been lost.</summary>
+    public static readonly TimeSpan CopyTimeout = TimeSpan.FromMinutes(15);
+
+    private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// The posts of a page, oldest first: an album is one post of all its parts, any other message a post of its own.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<TelegramMessageReceived>> Posts(IEnumerable<TelegramMessageReceived> messages) =>
+        [.. messages
+            .GroupBy(m => m.AlbumId is { } album ? $"a:{album}" : $"m:{m.MessageId.ToString(CultureInfo.InvariantCulture)}", StringComparer.Ordinal)
+            .Select(g => (IReadOnlyList<TelegramMessageReceived>)[.. g.OrderBy(m => m.MessageId)])
+            .OrderBy(g => g[0].MessageId)];
+
+    /// <summary>
+    /// The posts of an answer to carry over now and where the next page starts. While pages follow, an album at the old
+    /// end of the page may go on in the next one: it is left to that page, which is read from just above it.
+    /// </summary>
+    public static (IReadOnlyList<IReadOnlyList<TelegramMessageReceived>> Posts, int? Next) Page(
+        IReadOnlyList<TelegramMessageReceived> messages, int? next)
+    {
+        var posts = Posts(messages);
+        if (next is not null && posts.Count > 1 && posts[0][0].AlbumId is not null)
+        {
+            return (posts.Skip(1).ToList(), posts[0][^1].MessageId + 1);
+        }
+
+        return (posts, next);
+    }
+
+    /// <summary>Why the post is not carried over by its kind; <c>null</c> when it is.</summary>
+    public static TelegramImportReason? Skipped(IReadOnlyList<TelegramMessageReceived> post, string channel)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+        if (post.Any(m => m.Forward is { Automatic: false } forward
+            && forward.ChatId?.ToString(CultureInfo.InvariantCulture) != channel))
+        {
+            return TelegramImportReason.Repost;
+        }
+
+        if (post.All(m => m.Media is null && m.Poll is null && m.OtherContent.Count == 0))
+        {
+            var text = string.Join('\n', post.Select(m => m.Text));
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return TelegramImportReason.Empty;
+            }
+
+            if (ChannelLinkCodes.IsOnlyCodes(text))
+            {
+                return TelegramImportReason.LinkCode;
+            }
+        }
+
+        return null;
+    }
+
+    public static string Serialize(IEnumerable<TelegramMessageReceived> messages) => JsonSerializer.Serialize(messages.ToList(), _json);
+
+    public static IReadOnlyList<TelegramMessageReceived> Deserialize(string page) =>
+        JsonSerializer.Deserialize<List<TelegramMessageReceived>>(page, _json) ?? [];
+
+    /// <summary>The files the gateway is asked to copy for the post, as the Media module names them.</summary>
+    public static IReadOnlyList<TelegramMediaFile> Files(IEnumerable<TelegramMessageReceived> parts) =>
+        [.. TelegramPostConverter.MediaToStore(parts).Select(m => new TelegramMediaFile(m.Kind, m.FileId, m.FileUniqueId, m.Size, m.FileName))];
+}
+
+/// <summary>
+/// The import of a channel's history in the workers (E19-07, FR-TG-2, ADR-0241): the pages the gateway answers, the
+/// files they wait for and the posts they become. Each step is one change of the database with the messages it sends;
+/// <see cref="SweepAsync"/> takes up what a lost message or a crash left.
+/// </summary>
+public sealed class TelegramImports(
+    PostsDbContext db,
+    IBlogChannels channels,
+    ITelegramGateway gateway,
+    ITelegramMediaCopies copies,
+    IBlockDocumentValidator validator,
+    IPostPolls polls,
+    IPublishEndpoint publish,
+    FeedPageCache feed,
+    TimeProvider time)
+{
+    // The imports whose next page is asked for once their change is saved: an answer must find the request.
+    private readonly List<TelegramImport> _asking = [];
+
+    /// <summary>A page answered: it waits for its files, or is carried over at once when it has none.</summary>
+    public async Task ReadAsync(TelegramHistoryRead answer, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        var import = await db.TelegramImports.SingleOrDefaultAsync(
+            i => i.RequestId == answer.RequestId && i.Status == TelegramImportStatus.Running, ct);
+        if (import is null)
+        {
+            return;
+        }
+
+        var now = time.GetUtcNow();
+        if (!await LinkedAsync(import, ct))
+        {
+            import.Stop(TelegramImportStopReason.Unlinked, now);
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+
+        var messages = answer.Messages.Where(m => m.Chat.Id == answer.ChannelId).ToList();
+        var (posts, next) = TelegramImportRules.Page(messages, answer.NextBeforeMessageId);
+        var newest = messages.Count == 0 ? 0 : messages.Max(m => m.MessageId);
+        import.Hold(TelegramImportRules.Serialize(posts.SelectMany(p => p)), newest, next, now);
+        var files = (await ToCarryAsync(import, posts, ct)).SelectMany(TelegramImportRules.Files).ToList();
+        if (files.Count > 0)
+        {
+            await publish.Publish(new CopyTelegramMedia(import.AccountId, files), ct);
+        }
+        else
+        {
+            await CarryAsync(import, now, ct);
+        }
+
+        await SaveAsync(ct);
+        await feed.InvalidateAsync(ct);
+    }
+
+    /// <summary>The gateway cannot read the history: the import stops with the reason and may be started again.</summary>
+    public async Task NotReadAsync(TelegramHistoryNotRead answer, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        var import = await db.TelegramImports.SingleOrDefaultAsync(
+            i => i.RequestId == answer.RequestId && i.Status == TelegramImportStatus.Running, ct);
+        if (import is null)
+        {
+            return;
+        }
+
+        import.Stop(
+            answer.Failure == TelegramHistoryFailure.NoAccess ? TelegramImportStopReason.NoAccess : TelegramImportStopReason.Unavailable,
+            time.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>A file of the owner is copied or refused: the pages of the owner that waited for it may go on.</summary>
+    public async Task CopiedAsync(Guid ownerAccountId, CancellationToken ct)
+    {
+        var waiting = await db.TelegramImports
+            .Where(i => i.AccountId == ownerAccountId && i.Status == TelegramImportStatus.Running && i.PendingPage != null)
+            .ToListAsync(ct);
+        var now = time.GetUtcNow();
+        var moved = false;
+        foreach (var import in waiting)
+        {
+            moved |= await CarryAsync(import, now, ct);
+        }
+
+        if (moved)
+        {
+            await SaveAsync(ct);
+            await feed.InvalidateAsync(ct);
+        }
+    }
+
+    /// <summary>
+    /// One pass over the running imports: a new one asks for its first page, a request without an answer is sent again,
+    /// a page that waited too long for its files asks for them again. This is how an import resumes after a crash.
+    /// </summary>
+    public async Task SweepAsync(CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var requestBefore = now - TelegramImportRules.RequestTimeout;
+        var copyBefore = now - TelegramImportRules.CopyTimeout;
+        var due = await db.TelegramImports
+            .Where(i => i.Status == TelegramImportStatus.Running
+                && ((i.PendingPage == null && (i.RequestedAt == null || i.RequestedAt < requestBefore))
+                    || (i.PendingPage != null && i.PendingSince < copyBefore)))
+            .OrderBy(i => i.UpdatedAt)
+            .Take(100)
+            .ToListAsync(ct);
+        foreach (var import in due)
+        {
+            if (import.PendingPage is null)
+            {
+                if (!await LinkedAsync(import, ct))
+                {
+                    import.Stop(TelegramImportStopReason.Unlinked, now);
+                    await db.SaveChangesAsync(ct);
+                    continue;
+                }
+
+                import.Request(now);
+                _asking.Add(import);
+                await SaveAsync(ct);
+                continue;
+            }
+
+            import.Remind(now);
+            var posts = TelegramImportRules.Posts(TelegramImportRules.Deserialize(import.PendingPage));
+            var files = (await ToCarryAsync(import, posts, ct)).SelectMany(TelegramImportRules.Files).ToList();
+            if (!await CarryAsync(import, now, ct) && files.Count > 0)
+            {
+                await publish.Publish(new CopyTelegramMedia(import.AccountId, files), ct);
+            }
+
+            await SaveAsync(ct);
+        }
+
+        if (due.Count > 0)
+        {
+            await feed.InvalidateAsync(ct);
+        }
+    }
+
+    // Saves the change, then asks for the pages it requested.
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        foreach (var import in _asking)
+        {
+            await gateway.ReadHistoryAsync(
+                new ReadTelegramHistory(import.RequestId!.Value, import.ChannelId, import.Cursor, TelegramImportRules.PageSize), ct);
+        }
+
+        _asking.Clear();
+    }
+
+    private async Task<bool> LinkedAsync(TelegramImport import, CancellationToken ct) =>
+        await channels.BlogOfAsync(import.Channel, ct) == import.BlogId;
+
+    // The posts of the page that are to become posts: not skipped by their kind and not on the platform already.
+    private async Task<IReadOnlyList<IReadOnlyList<TelegramMessageReceived>>> ToCarryAsync(
+        TelegramImport import, IReadOnlyList<IReadOnlyList<TelegramMessageReceived>> posts, CancellationToken ct)
+    {
+        var keys = posts.Select(p => Key(p)).ToList();
+        var there = await db.Posts
+            .Where(p => p.SourceChannel == import.Channel && keys.Contains(p.SourceMessage!))
+            .Select(p => p.SourceMessage!)
+            .ToListAsync(ct);
+        return [.. posts.Where(p => TelegramImportRules.Skipped(p, import.Channel) is null && !there.Contains(Key(p)))];
+    }
+
+    // Carries the held page over when every file it waits for is finished; false while some are not.
+    private async Task<bool> CarryAsync(TelegramImport import, DateTimeOffset now, CancellationToken ct)
+    {
+        if (import.PendingPage is not { } page)
+        {
+            return false;
+        }
+
+        var posts = TelegramImportRules.Posts(TelegramImportRules.Deserialize(page));
+        var carried = await ToCarryAsync(import, posts, ct);
+        var wanted = carried.SelectMany(TelegramPostConverter.MediaToStore).Select(m => m.FileUniqueId)
+            .Distinct(StringComparer.Ordinal).ToList();
+        var stored = new Dictionary<string, TelegramStoredMedia>(StringComparer.Ordinal);
+        if (wanted.Count > 0)
+        {
+            var found = await copies.FindAsync(import.AccountId, wanted, ct);
+            if (found.Count < wanted.Count || found.Any(c => !c.Finished))
+            {
+                return false;
+            }
+
+            foreach (var copy in found.Where(c => c.MediaFileId is not null))
+            {
+                stored[copy.FileUniqueId] = new TelegramStoredMedia(copy.MediaFileId!.Value, copy.Size ?? 0);
+            }
+        }
+
+        var numbers = posts.Select(p => p[0].MessageId).ToList();
+        var noted = (await db.TelegramImportItems
+            .Where(i => i.ImportId == import.Id && numbers.Contains(i.Message))
+            .Select(i => i.Message)
+            .ToListAsync(ct)).ToHashSet();
+        foreach (var post in posts.Where(p => !noted.Contains(p[0].MessageId)))
+        {
+            db.TelegramImportItems.Add(await CarryPostAsync(import, post, carried.Contains(post), stored, now, ct));
+        }
+
+        import.Advance(now);
+        if (import.Status == TelegramImportStatus.Running)
+        {
+            import.Request(now);
+            _asking.Add(import);
+        }
+
+        return true;
+    }
+
+    private async Task<TelegramImportItem> CarryPostAsync(
+        TelegramImport import,
+        IReadOnlyList<TelegramMessageReceived> parts,
+        bool carry,
+        IReadOnlyDictionary<string, TelegramStoredMedia> stored,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var first = parts[0];
+        var url = TelegramLinks.Message(first.Chat, first.MessageId);
+        if (!carry)
+        {
+            return TelegramImportItem.Of(
+                import.Id, first.MessageId, TelegramImportOutcome.Skipped,
+                TelegramImportRules.Skipped(parts, import.Channel) ?? TelegramImportReason.AlreadyThere, null, url, now);
+        }
+
+        var content = TelegramPostConverter.Convert(parts, stored);
+        var result = validator.Validate(JsonSerializer.SerializeToElement(content.Document));
+        var body = result.IsValid ? result.Document!.ToJsonString() : null;
+        if (body is null || PostChecks.Problems(content.Title, body, validator).Count > 0)
+        {
+            return Failed();
+        }
+
+        // The polls are saved under the post first (ADR-0146).
+        var id = Guid.CreateVersion7(now);
+        var document = JsonNode.Parse(body)!.AsObject();
+        if ((await PostPollBlocks.SaveAsync(document, id, import.AccountId, polls, ct)).Count > 0)
+        {
+            return Failed();
+        }
+
+        var post = Post.CreateImported(
+            id, import.AccountId, import.BlogId, content.Title, document.ToJsonString(),
+            new PostSource(import.Channel, Key(parts), url, first.SentAt), now);
+        post.PublishImported(now);
+        db.Posts.Add(post);
+        await PostVersions.RecordAsync(db, post, PostVersionKind.Published, now, ct: ct);
+        // Search finds it (ADR-0094); no one is notified: the post is old news (FR-TG-2).
+        await publish.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);
+        return TelegramImportItem.Of(import.Id, first.MessageId, TelegramImportOutcome.Imported, null, post.Id, url, now);
+
+        TelegramImportItem Failed() => TelegramImportItem.Of(
+            import.Id, first.MessageId, TelegramImportOutcome.Failed, TelegramImportReason.Invalid, null, url, now);
+    }
+
+    private static string Key(IReadOnlyList<TelegramMessageReceived> post) =>
+        post[0].MessageId.ToString(CultureInfo.InvariantCulture);
+}

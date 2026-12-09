@@ -37,6 +37,7 @@ public static class PostsModule
         builder.Services.AddApiEndpoints<PostVersionEndpoints>();
         builder.Services.AddRateLimitPolicy(CoAuthorEndpoints.Policy, CoAuthorEndpoints.PolicyDefaults);
         builder.Services.AddApiEndpoints<CoAuthorEndpoints>();
+        builder.Services.AddApiEndpoints<Telegram.TelegramImportEndpoints>();
         builder.Services.AddPlatformCache(builder.Configuration);
         builder.Services.AddScoped<FeedPageCache>();
         builder.Services.AddScoped<IFeedExclusionSource, GuestExclusions>();
@@ -103,6 +104,9 @@ public static class PostsModule
         services.AddScoped<Media.Contracts.IMediaReferences, PostMediaReferences>();
         services.AddScoped<BlogRatingCalculator>();
         services.AddHostedService<BlogRatingService>();
+        // The imports of channels' histories (E19-07, ADR-0241).
+        services.AddScoped<Telegram.TelegramImports>();
+        services.AddHostedService<Telegram.TelegramImportService>();
         // The events of views the workers deliver to the analytics database (E16-18, ADR-0234).
         services.AddSingleton(ViewEvents.Stream);
         return services;
@@ -117,6 +121,8 @@ public static class PostsModule
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<TopicMergedPostsConsumer, TopicMergedPostsConsumerDefinition>();
         bus.AddConsumer<PostsAccountDeletedConsumer, PostsAccountDeletedConsumerDefinition>();
+        bus.AddConsumer<Telegram.TelegramHistoryConsumer, Telegram.TelegramHistoryConsumerDefinition>();
+        bus.AddConsumer<Telegram.TelegramImportCopyConsumer, Telegram.TelegramImportCopyConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<PostsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

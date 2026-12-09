@@ -36,6 +36,8 @@ public static class PollsModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         AddDatabase(services, configuration);
+        // The import of a channel saves the polls of the posts it makes (ADR-0241).
+        services.AddScoped<IPostPolls, PostPolls>();
         return services;
     }
 

@@ -7,6 +7,7 @@ using Platform.Telegram.Contracts;
 using Platform.Telegram.Gateway.BotApi;
 using Platform.Telegram.Gateway.Fake;
 using Platform.Telegram.Gateway.Files;
+using Platform.Telegram.Gateway.History;
 
 namespace Platform.Telegram.Gateway;
 
@@ -48,11 +49,14 @@ public static class GatewayHost
             services.AddSingleton<IUpdateSource>(provider =>
                 new FakeUpdateSource(scenarios, provider.GetRequiredService<TimeProvider>()));
             services.AddSingleton<ITelegramFiles, FakeTelegramFiles>();
+            services.AddSingleton<IHistorySource, FakeHistorySource>();
             return;
         }
 
         var options = GatewaySettings.ReadBotApi(configuration);
         services.AddSingleton<ITelegramFiles>(_ => new BotApiFiles(options));
+        // MTProto is not set up yet (#647): an import is told that history cannot be read (ADR-0241).
+        services.AddSingleton<IHistorySource, UnavailableHistorySource>();
         services.AddSingleton<IUpdateSource>(provider =>
             new BotApiUpdateSource(options, provider.GetRequiredService<TimeProvider>()));
     }
@@ -72,6 +76,7 @@ public static class GatewayHost
         {
             bus.AddConsumer<StatusCommandConsumer>();
             bus.AddConsumer<CopyFileConsumer>();
+            bus.AddConsumer<ReadHistoryConsumer>();
             bus.UsingRabbitMq((context, cfg) =>
             {
                 cfg.Host(broker, tls);
@@ -83,6 +88,7 @@ public static class GatewayHost
                     endpoint.UseMessageRetry(retry => retry.Intervals(100, 1000, 5000));
                     endpoint.ConfigureConsumer<StatusCommandConsumer>(context);
                     endpoint.ConfigureConsumer<CopyFileConsumer>(context);
+                    endpoint.ConfigureConsumer<ReadHistoryConsumer>(context);
                 });
             });
         });

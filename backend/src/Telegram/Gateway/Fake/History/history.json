@@ -1,0 +1,216 @@
+{
+  "about": "История канала для импорта (#224): пост с заголовком, альбом из двух фото, репост чужого канала, пост с кодом привязки, опрос и короткий пост",
+  "batches": [
+    [
+      {
+        "update_id": 600000000,
+        "channel_post": {
+          "message_id": 101,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1735700000,
+          "text": "Весенняя обрезка\nРежем на почку, которая смотрит наружу.",
+          "entities": [
+            {
+              "type": "bold",
+              "offset": 0,
+              "length": 16
+            }
+          ]
+        }
+      },
+      {
+        "update_id": 600000001,
+        "channel_post": {
+          "message_id": 102,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1735800000,
+          "media_group_id": "13600000000000001",
+          "photo": [
+            {
+              "file_id": "fixture-file-hist1s",
+              "file_unique_id": "fixture-hist1s",
+              "file_size": 1200,
+              "width": 90,
+              "height": 60
+            },
+            {
+              "file_id": "fixture-file-hist1",
+              "file_unique_id": "fixture-hist1",
+              "file_size": 4000,
+              "width": 1280,
+              "height": 853
+            }
+          ],
+          "caption": "Первые тюльпаны"
+        }
+      },
+      {
+        "update_id": 600000002,
+        "channel_post": {
+          "message_id": 103,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1735800000,
+          "media_group_id": "13600000000000001",
+          "photo": [
+            {
+              "file_id": "fixture-file-hist2s",
+              "file_unique_id": "fixture-hist2s",
+              "file_size": 1200,
+              "width": 90,
+              "height": 60
+            },
+            {
+              "file_id": "fixture-file-hist2",
+              "file_unique_id": "fixture-hist2",
+              "file_size": 4000,
+              "width": 1280,
+              "height": 853
+            }
+          ]
+        }
+      },
+      {
+        "update_id": 600000003,
+        "channel_post": {
+          "message_id": 104,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1735900000,
+          "forward_origin": {
+            "type": "channel",
+            "chat": {
+              "id": -1001999999999,
+              "title": "Чужой канал",
+              "username": "chuzhoy_fixture",
+              "type": "channel"
+            },
+            "message_id": 7,
+            "date": 1735890000
+          },
+          "text": "Репост из чужого канала"
+        }
+      },
+      {
+        "update_id": 600000004,
+        "channel_post": {
+          "message_id": 105,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1736000000,
+          "text": "K7QD-3MZP-WX4H"
+        }
+      },
+      {
+        "update_id": 600000005,
+        "channel_post": {
+          "message_id": 106,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1736100000,
+          "poll": {
+            "id": "5000000000000000101",
+            "question": "Что сажаем весной?",
+            "options": [
+              {
+                "text": "Чеснок",
+                "voter_count": 0
+              },
+              {
+                "text": "Лук",
+                "voter_count": 0
+              }
+            ],
+            "total_voter_count": 0,
+            "is_closed": false,
+            "is_anonymous": true,
+            "type": "regular",
+            "allows_multiple_answers": false
+          }
+        }
+      },
+      {
+        "update_id": 600000006,
+        "channel_post": {
+          "message_id": 107,
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "date": 1736200000,
+          "text": "Полил рассаду. Ждём всходов."
+        }
+      }
+    ]
+  ]
+}

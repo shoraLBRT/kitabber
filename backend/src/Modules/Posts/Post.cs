@@ -220,12 +220,20 @@ public sealed class Post
 
     /// <summary>A new draft carried over from <paramref name="source"/> (ADR-0003): its origin is Telegram.</summary>
     public static Post CreateImported(
-        Guid authorAccountId, Guid blogId, string? title, string body, PostSource source, DateTimeOffset now)
+        Guid authorAccountId, Guid blogId, string? title, string body, PostSource source, DateTimeOffset now) =>
+        CreateImported(Guid.CreateVersion7(now), authorAccountId, blogId, title, body, source, now);
+
+    /// <summary>
+    /// A draft carried over from <paramref name="source"/> with a given identifier: the import of a channel saves the
+    /// polls of the post under it first (ADR-0146, ADR-0241).
+    /// </summary>
+    internal static Post CreateImported(
+        Guid id, Guid authorAccountId, Guid blogId, string? title, string body, PostSource source, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(source.Channel);
         ArgumentException.ThrowIfNullOrWhiteSpace(source.Message);
-        return Create(Guid.CreateVersion7(now), authorAccountId, blogId, title, body, now, source);
+        return Create(id, authorAccountId, blogId, title, body, now, source);
     }
 
     /// <summary>The body of a repost: a block document without blocks (ADR-0023).</summary>
@@ -345,6 +353,31 @@ public sealed class Post
         Status = PostStatus.Published;
         Tags = [.. Hashtags.OfBody(Body)];
         PublishedAt ??= now;
+        UpdatedAt = now;
+        Revision++;
+    }
+
+    /// <summary>
+    /// Publishes a post carried over from a channel's history under the date of its original (FR-TG-2, ADR-0241): it
+    /// takes its place among the author's posts of that time instead of rising in the feeds as a new one. Publishing
+    /// again changes nothing.
+    /// </summary>
+    public void PublishImported(DateTimeOffset now)
+    {
+        EnsureNotDeleted();
+        if (Source is not { } source)
+        {
+            throw new InvalidOperationException("Only a carried-over post keeps the date of its original.");
+        }
+
+        if (Status == PostStatus.Published)
+        {
+            return;
+        }
+
+        Status = PostStatus.Published;
+        Tags = [.. Hashtags.OfBody(Body)];
+        PublishedAt ??= source.PublishedAt;
         UpdatedAt = now;
         Revision++;
     }
