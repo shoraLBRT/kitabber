@@ -185,7 +185,23 @@ public sealed class TelegramCopyTests(PostgresFixture postgres) : IAsyncLifetime
             await Task.Delay(50, Ct);
         }
 
-        return _gateway.Commands.ElementAt(count - 1);
+        // The recording gateway sees the command inside the consumer; the real one gets it from the outbox after the
+        // commit. The test answers only once the copy is saved with it, as the gateway would.
+        var command = _gateway.Commands[count - 1];
+        while (true)
+        {
+            await using (var scope = _host.Services.CreateAsyncScope())
+            {
+                if (await scope.ServiceProvider.GetRequiredService<MediaDbContext>().TelegramCopies.AsNoTracking()
+                    .AnyAsync(c => c.RequestId == command.CopyId, Ct))
+                {
+                    return command;
+                }
+            }
+
+            Assert.True(DateTime.UtcNow < deadline, $"the command {count} was not saved in {_timeout.TotalSeconds:0}s");
+            await Task.Delay(50, Ct);
+        }
     }
 
     private async Task<TelegramFileCopy> FinishedAsync(Guid owner, string fileUniqueId)
