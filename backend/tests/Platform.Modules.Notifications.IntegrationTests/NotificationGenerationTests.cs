@@ -313,6 +313,32 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         Assert.Empty(await NotificationsOfAsync(author));
     }
 
+    // E19-10, ADR-0243: a proposal of a channel's post notifies its author once, and its answer takes the notification
+    // away; another proposal stays.
+    [Fact]
+    public async Task AProposalOfAChannelPostNotifiesItsAuthorUntilAnswered()
+    {
+        var author = NewAccount();
+        var blog = Guid.CreateVersion7(_at);
+        var post = Guid.CreateVersion7(_at);
+        var other = Guid.CreateVersion7(_at.AddMinutes(1));
+        var url = new Uri("https://t.me/channel/7");
+        var proposed = new Posts.Contracts.TelegramPostProposed(post, blog, author, "-1001", url, _at);
+
+        await PublishAsync(proposed);
+        await PublishAsync(proposed);
+        await PublishAsync(proposed with { PostId = other, OccurredAt = _at.AddMinutes(1) });
+
+        var rows = await NotificationsOfAsync(author);
+        Assert.Equal(2, rows.Count);
+        var row = rows.Single(n => n.PostId == post);
+        Assert.Equal((NotificationType.TelegramPostProposal, author, blog), (row.Type, row.ActorAccountId, row.BlogId));
+
+        await PublishAsync(new Posts.Contracts.TelegramPostProposalSettled(post, author, false, _at.AddHours(1)));
+
+        Assert.Equal([other], (await NotificationsOfAsync(author)).Select(n => n.PostId));
+    }
+
     // E11-12, ADR-0121: an offer of a topic notifies the person it is offered to, about the topic.
     [Fact]
     public async Task AnOfferOfATopicNotifiesItsRecipient()

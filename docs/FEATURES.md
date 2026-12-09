@@ -1349,6 +1349,15 @@
   `unlinked`) и продолжается. Ошибки привязки — `channel_taken`, `channel_code_expired`, `channel_code_not_seen` —
   словами. Браузер ходит через `/bff/telegram-channels*`. Тесты: `tests/telegram/ChannelWizard.spec.ts`,
   `ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts` (фейковый шлюз в `e2e/fake-api.mjs`, `/__telegram/seen`).
+- Предложение переноса поста канала Telegram (E19-10, #227, [ADR-0243](adr/0243-telegram-post-proposal.md), FR-TG-4):
+  уведомление `TelegramPostProposal` (`telegram_post_proposal`) по `TelegramPostProposed` — строка от «Telegram» ведёт в
+  редактор черновика, под ней `TelegramProposalActions.vue`: «Опубликовать» (`POST /api/v1/posts/{id}/publish` через
+  `/bff/telegram-proposals/{id}`), «Править» (`/write?draft={id}`), «Пропустить» (`DELETE /api/v1/posts/{id}`).
+  `TelegramProposals.SettleAsync` (из `PostPublication` и удаления поста) отмечает строку `posts.telegram_relays`
+  `Published` или `Skipped`/`Declined` и шлёт `TelegramPostProposalSettled`; Notifications удаляет уведомление. Импорт
+  истории пропускает `Declined`. Строка настроек `telegram`: сайт всегда, push по умолчанию, почта выключена. Тесты:
+  `TelegramProposalApiTests`, `TelegramImportWorkersTests`, `NotificationGenerationTests`, `NotificationRulesTests`,
+  `tests/notifications/telegram-proposal.spec.ts`, `e2e/telegram-proposal.spec.ts`.
 - Ретрансляция новых постов канала Telegram (E19-09, #226, [ADR-0242](adr/0242-telegram-relay.md), FR-TG-4): режим канала
   `BlogChannel.RelayMode` («по подтверждению» по умолчанию, «автоматически», «выключено»), `PUT
   /api/v1/profiles/me/channels/{channel}/relay` с `{ "relay": "confirm" | "auto" | "off" }`, поле `relay` в списке каналов,

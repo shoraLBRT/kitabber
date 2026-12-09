@@ -9,7 +9,8 @@
 // row (E12-03, ADR-0122): «Борис и ещё 9 оценили вашу публикацию». «Прочитать все» marks every notification read, the
 // ones not shown too, takes the dots off at once and gives the counter 0; when it fails, a toast says so and the dots
 // come back. A row of a comment has a menu with «Отписаться от треда» or its way back (E12-08, ADR-0214), which changes
-// every row of the same post.
+// every row of the same post. A proposal of a channel's post has «Опубликовать», «Править» and «Пропустить» under it
+// (E19-10, ADR-0243); an answered one leaves the list.
 import { BellOff, Bell, Ellipsis } from 'lucide-vue-next'
 import { computed, onMounted, ref, resolveComponent } from 'vue'
 import UiAvatar from '../ui/UiAvatar.vue'
@@ -17,6 +18,7 @@ import UiButton from '../ui/UiButton.vue'
 import UiMenu from '../ui/UiMenu.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
+import TelegramProposalActions from './TelegramProposalActions.vue'
 import {
   actionText,
   actorName,
@@ -25,19 +27,27 @@ import {
   notificationLink,
   reasonText,
   othersText,
+  telegramProposalType,
   unreadOf,
   type Notification,
   type NotificationPage,
   type NotificationsApi,
 } from '../../api/notifications'
 import { mutedOf, mutedThreadsApi, type MutedThreadsApi } from '../../api/muted-threads'
+import type { TelegramProposalsApi } from '../../api/telegram-proposals'
 import { useToast } from '../../composables/useToast'
 import { locale, t } from '../../i18n'
 
 const props = withDefaults(
-  defineProps<{ api: NotificationsApi; threads?: MutedThreadsApi; compact?: boolean }>(),
+  defineProps<{
+    api: NotificationsApi
+    threads?: MutedThreadsApi
+    proposals?: TelegramProposalsApi
+    compact?: boolean
+  }>(),
   {
     threads: undefined,
+    proposals: undefined,
     compact: false,
   },
 )
@@ -139,6 +149,11 @@ async function setThread(postId: string, muted: boolean) {
   toast.show(t(muted ? 'notifications.threadMuted' : 'notifications.threadUnmuted'), { tone: 'success' })
 }
 
+// A proposal of a channel's post answered, or no longer there, leaves the list (E19-10, ADR-0243).
+function dropRow(id: string) {
+  items.value = items.value.filter((n) => n.id !== id)
+}
+
 onMounted(load)
 
 const hasMore = computed(() => cursor.value !== null)
@@ -237,6 +252,13 @@ const link = resolveComponent('NuxtLink')
             @click="emit('open')"
             >{{ t('notifications.appeal') }}</NuxtLink
           >
+          <TelegramProposalActions
+            v-if="item.type === telegramProposalType && item.postId"
+            :post-id="item.postId"
+            :api="proposals"
+            @answered="dropRow(item.id)"
+            @open="emit('open')"
+          />
         </li>
       </ul>
       <div v-if="hasMore || moreFailed" class="notifications__more">

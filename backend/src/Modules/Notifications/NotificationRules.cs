@@ -301,6 +301,27 @@ public static class NotificationRules
     }
 
     /// <summary>
+    /// The notification of a proposal of a channel's post (E19-10, FR-TG-4, ADR-0243): the author, about their draft, the
+    /// author as the actor — the one case of a person notified of what came «from» themselves: the action is Telegram's.
+    /// The key is the draft, so a repeated event notifies once.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForTelegramPostProposal(TelegramPostProposed proposed)
+    {
+        ArgumentNullException.ThrowIfNull(proposed);
+        return
+        [
+            new NotificationDraft(
+                proposed.AuthorAccountId,
+                NotificationType.TelegramPostProposal,
+                proposed.AuthorAccountId,
+                $"telegram-proposal:{proposed.PostId:N}",
+                proposed.OccurredAt,
+                PostId: proposed.PostId,
+                BlogId: proposed.BlogId),
+        ];
+    }
+
+    /// <summary>
     /// The notification of an invitation to be a co-author (E07-13, ADR-0232): the invited person, about the post. The key is
     /// the post and the person, so inviting again after an answer or a withdrawal never notifies twice.
     /// </summary>

@@ -13,7 +13,8 @@ public sealed class NotificationViewRulesTests
                 "topic_transfer_offer", "post_mention", "post_reply", "moderation_sanction", "moderation_sanction_lifted",
                 "account_restricted", "account_restriction_lifted", "topic_merged", "topic_owner_assigned",
                 "topic_owner_removed", "comment_thread_deleted", "moderation_content_rejected",
-                "moderation_appeal_upheld", "moderation_appeal_overturned", "co_author_invitation"],
+                "moderation_appeal_upheld", "moderation_appeal_overturned", "co_author_invitation",
+                "telegram_post_proposal"],
             names);
     }
 

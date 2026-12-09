@@ -270,6 +270,26 @@ public sealed class NotificationRulesTests
         Assert.Empty(NotificationRules.ForCoAuthorInvitation(invited with { InvitedAccountId = _postAuthor }));
     }
 
+    // E19-10, ADR-0243: a proposal of a channel's post tells its author, about the draft and the blog, once per draft.
+    [Fact]
+    public void AProposalOfAChannelPostNotifiesItsAuthorOncePerDraft()
+    {
+        var post = Guid.CreateVersion7(_at);
+        var blog = Guid.CreateVersion7(_at.AddDays(-1));
+        var proposed = new TelegramPostProposed(post, blog, _postAuthor, "-1001", new Uri("https://t.me/c/1/7"), _at);
+
+        var draft = Assert.Single(NotificationRules.ForTelegramPostProposal(proposed));
+        Assert.Equal(
+            (_postAuthor, NotificationType.TelegramPostProposal, _postAuthor, post, blog),
+            (draft.RecipientAccountId, draft.Type, draft.ActorAccountId, draft.PostId, draft.BlogId));
+        Assert.Equal(
+            draft.SourceKey,
+            Assert.Single(NotificationRules.ForTelegramPostProposal(proposed with { OccurredAt = _at.AddDays(1) })).SourceKey);
+        Assert.NotEqual(
+            draft.SourceKey,
+            Assert.Single(NotificationRules.ForTelegramPostProposal(proposed with { PostId = Guid.NewGuid() })).SourceKey);
+    }
+
     // E09-13, ADR-0184: a thread the post's author deleted tells each author of its comments once, from the post's
     // author and about the post; the post's author is not told about their own comments.
     [Fact]

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using Platform.Configuration;
 using Platform.Modules.Blogs;
 using Platform.Modules.Blogs.Channels;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media;
 using Platform.Modules.Media.Storage;
 using Platform.Modules.Polls;
@@ -146,6 +147,35 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
         Assert.Equal(63, await db.Posts.CountAsync(p => p.SourceChannel == _channel, Ct));
         Assert.Equal((63, 2, 0), await CountsAsync(import));
         Assert.Equal((0, 65, 0), await CountsAsync(second));
+    }
+
+    // E19-10, ADR-0243: a proposal the author skipped does not come back with the history import either; its draft is
+    // deleted, so only the relay's row remembers it.
+    [Fact]
+    public async Task AProposalTheAuthorSkippedIsNotImported()
+    {
+        _gateway.History.AddRange([Message(20, "Пропущенная заметка."), Message(21, "Новая заметка.")]);
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+            var now = DateTimeOffset.UtcNow;
+            var relay = TelegramRelay.Receive(
+                _channel, new ChannelRelay(_blog, _author, ChannelRelayMode.Confirm), Message(20, "Пропущенная заметка."), now);
+            relay.Proposed(Guid.CreateVersion7(now), null, now);
+            relay.Declined(now);
+            db.TelegramRelays.Add(relay);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var import = await StartAsync();
+        await FinishedAsync(import);
+
+        await using var read = _host.Services.CreateAsyncScope();
+        Assert.Equal(
+            ["21"],
+            await read.ServiceProvider.GetRequiredService<PostsDbContext>().Posts
+                .Where(p => p.SourceChannel == _channel).Select(p => p.SourceMessage).ToListAsync(Ct));
+        Assert.Equal((1, 1, 0), await CountsAsync(import));
     }
 
     [Fact]

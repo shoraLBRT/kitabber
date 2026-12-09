@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Platform.Messaging;
 using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts.Contracts;
+using Platform.Modules.Posts.Telegram;
 
 namespace Platform.Modules.Posts;
 
@@ -59,6 +60,9 @@ internal static class PostPublication
         {
             await outbox.Publish(new PostPublished(post.Id, post.BlogId, post.AuthorAccountId, post.PublishedAt!.Value), ct);
         }
+
+        // A proposal of a channel's post is answered by its publication, wherever it came from (ADR-0243).
+        await TelegramProposals.SettleAsync(post, published: true, db, outbox, now, ct);
 
         if (announced && await PostReplies.RepliedAsync(post, db, ct) is { } replied)
         {

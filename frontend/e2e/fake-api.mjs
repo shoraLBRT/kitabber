@@ -623,6 +623,59 @@ function notificationArrival(request) {
   return { unread: list.filter((n) => !n.read).length }
 }
 
+// Control for the tests (E19-10, ADR-0243, e2e/telegram-proposal.spec.ts): POST /__telegram-proposal with the client
+// address in `x-forwarded-for` makes a new post of the signed-in person's channel a draft of theirs and puts its row
+// from «Telegram» on top of that address's notifications, as the relay and the workers host would. Publishing or
+// deleting the draft takes the row away, as TelegramPostProposalSettled does.
+function telegramProposal(request) {
+  const list = notificationsOf(request)
+  const own = blogs[0]
+  const id = randomUUID()
+  const now = new Date().toISOString()
+  written.set(id, {
+    ...arabicPost,
+    id,
+    blogId: own.id,
+    authorAccountId: own.owner,
+    title: null,
+    body: { version: 1, blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Черенкуем смородину.' } }] },
+    status: 'draft',
+    createdAt: now,
+    updatedAt: now,
+    publishedAt: null,
+    revision: 1,
+  })
+  list.unshift({
+    id: randomUUID(),
+    type: 'telegram_post_proposal',
+    actor: {
+      accountId: own.owner,
+      blogId: own.id,
+      name: own.name,
+      nickname: own.nickname,
+      avatarSources: [],
+    },
+    postId: id,
+    commentId: null,
+    reactionKind: null,
+    blogId: own.id,
+    createdAt: now,
+    read: false,
+    group: randomUUID(),
+    actorCount: 1,
+    moderation: null,
+    threadMuted: null,
+  })
+  tellNotificationsChanged(clientOf(request))
+  return { postId: id }
+}
+
+function dropTelegramProposal(postId) {
+  for (const list of ownNotifications.values()) {
+    const at = list.findIndex((n) => n.type === 'telegram_post_proposal' && n.postId === postId)
+    if (at >= 0) list.splice(at, 1)
+  }
+}
 // «Отписаться от треда» (E12-08, ADR-0214): GET, PUT and DELETE /api/v1/notifications/me/muted-threads/{postId}, kept per
 // client address; the rows of the post's comments carry the state.
 const mutedThreads = new Map() // client address -> Set of post ids
@@ -1100,8 +1153,9 @@ const notificationDefaults = {
   topics: { site: true, push: true, mail: true },
   moderation: { site: true, push: true, mail: true },
   digest: { mail: false },
+  telegram: { site: true, push: true, mail: false },
 }
-const requiredOnSite = ['co_authors', 'topics', 'moderation']
+const requiredOnSite = ['co_authors', 'topics', 'moderation', 'telegram']
 const notificationChoices = new Map() // client address -> { 'event:channel': enabled }
 
 async function notificationSettingsRoute(request, response) {
@@ -2819,6 +2873,7 @@ async function writePost(request, response, url) {
       // What readers are shown from now on is a version (E07-09, ADR-0156).
       recordVersion(existing, first ? 'published' : 'republished')
     }
+    dropTelegramProposal(existing.id)
     return send(response, 200, existing)
   }
 
@@ -3056,6 +3111,7 @@ function deletePost(request, response, url) {
   if (!existing || existing.authorAccountId !== account)
     return send(response, 404, { status: 404, code: 'posts.post_not_found' })
   written.delete(id)
+  dropTelegramProposal(id)
   return send(response, 204)
 }
 
@@ -5247,6 +5303,8 @@ createServer(async (request, response) => {
     return send(response, 200, state(client))
   }
 
+  if (url.pathname === '/__telegram-proposal' && request.method === 'POST')
+    return send(response, 201, telegramProposal(request))
   if (url.pathname === '/__notification-arrival' && request.method === 'POST')
     return send(response, 201, notificationArrival(request))
   if (url.pathname === '/__dialog-arrival' && request.method === 'POST')
