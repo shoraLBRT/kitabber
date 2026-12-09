@@ -35,6 +35,9 @@ public enum NotificationEvent
 
     /// <summary>The invitations to be the co-author of a post (E07-13, ADR-0232).</summary>
     CoAuthors = 12,
+
+    /// <summary>The proposals to carry a new post of the person's Telegram channel over (E19-10, ADR-0243).</summary>
+    Telegram = 13,
 }
 
 /// <summary>
@@ -60,6 +63,7 @@ public static class NotificationSettingsRules
         NotificationType.PostReply => NotificationEvent.PostReplies,
         NotificationType.Mention or NotificationType.PostMention => NotificationEvent.Mentions,
         NotificationType.CoAuthorInvitation => NotificationEvent.CoAuthors,
+        NotificationType.TelegramPostProposal => NotificationEvent.Telegram,
         NotificationType.SubscriptionPost => NotificationEvent.SubscriptionPosts,
         NotificationType.Reaction => NotificationEvent.Reactions,
         NotificationType.Repost => NotificationEvent.Reposts,
@@ -85,10 +89,12 @@ public static class NotificationSettingsRules
 
     /// <summary>
     /// What cannot be turned off: on the site, the decisions about the person's own content, account and topics — they
-    /// have a right to know of them, and an offer of a topic or of a co-authorship waits for their answer.
+    /// have a right to know of them, and an offer of a topic, of a co-authorship or of a post of their channel waits for
+    /// their answer.
     /// </summary>
     public static bool IsRequired(NotificationEvent row, NotificationChannel channel) =>
-        channel == NotificationChannel.Site && row is (NotificationEvent.Moderation or NotificationEvent.Topics or NotificationEvent.CoAuthors);
+        channel == NotificationChannel.Site && row is (NotificationEvent.Moderation or NotificationEvent.Topics or NotificationEvent.CoAuthors
+            or NotificationEvent.Telegram);
 
     /// <summary>
     /// What is on until the person chooses: everything on the site; push for what is addressed to them or asked for with
@@ -125,6 +131,7 @@ public static class NotificationSettingsRules
         NotificationEvent.Moderation => "moderation",
         NotificationEvent.Digest => "digest",
         NotificationEvent.CoAuthors => "co_authors",
+        NotificationEvent.Telegram => "telegram",
         _ => throw new ArgumentOutOfRangeException(nameof(row), row, "The row has no name."),
     };
 

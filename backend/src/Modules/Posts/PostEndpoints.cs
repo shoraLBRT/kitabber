@@ -15,6 +15,7 @@ using Platform.Modules.Media.Contracts;
 using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Polls.Contracts;
 using Platform.Modules.Posts.Contracts;
+using Platform.Modules.Posts.Telegram;
 
 namespace Platform.Modules.Posts;
 
@@ -773,6 +774,8 @@ public sealed class PostEndpoints : IApiEndpoints
 
         var shownInFeed = post!.Status == PostStatus.Published && post.DeletedAt is null;
         post.Delete(time.GetUtcNow());
+        // A proposal of a channel's post deleted is skipped: it never comes back (ADR-0243).
+        await TelegramProposals.SettleAsync(post, published: false, db, outbox, post.DeletedAt!.Value, ct);
         if (shownInFeed)
         {
             // A deleted post leaves search (ADR-0094).

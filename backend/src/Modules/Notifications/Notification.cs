@@ -97,6 +97,13 @@ public enum NotificationType
     /// post's page.
     /// </summary>
     CoAuthorInvitation = 22,
+
+    /// <summary>
+    /// A new post of the recipient's linked Telegram channel waits as their draft (E19-10, ADR-0243): «Опубликовать»,
+    /// «Править» or «Пропустить». The actor is the recipient; the row is from «Telegram». The notification goes when the
+    /// proposal is answered.
+    /// </summary>
+    TelegramPostProposal = 23,
 }
 
 /// <summary>

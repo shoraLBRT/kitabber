@@ -15,7 +15,7 @@ public enum TelegramRelayStatus
     /// <summary>The post is published on the platform.</summary>
     Published,
 
-    /// <summary>The post is the author's draft, offered to publish, edit or skip (FR-TG-4; the offer itself is #227).</summary>
+    /// <summary>The post is the author's draft, offered to publish, edit or skip (FR-TG-4, ADR-0243).</summary>
     Proposed,
 
     /// <summary>The post is not carried over: see <see cref="TelegramRelay.Reason"/>.</summary>
@@ -48,6 +48,12 @@ public enum TelegramRelayReason
 
     /// <summary>The antispam rejected the post (ADR-0172): the post waits as a proposal instead.</summary>
     Rejected,
+
+    /// <summary>
+    /// The author skipped the proposal (ADR-0243): its draft is deleted, and neither the relay nor the history import
+    /// brings the post back.
+    /// </summary>
+    Declined,
 }
 
 /// <summary>
@@ -153,6 +159,10 @@ public sealed class TelegramRelay
 
     public void Proposed(Guid postId, TelegramRelayReason? reason, DateTimeOffset now) =>
         Finish(TelegramRelayStatus.Proposed, reason, postId, now);
+
+    /// <summary>The author skipped the proposal (ADR-0243): the row keeps the draft it made, deleted now.</summary>
+    public void Declined(DateTimeOffset now) =>
+        Finish(TelegramRelayStatus.Skipped, TelegramRelayReason.Declined, PostId, now);
 
     public void Skipped(TelegramRelayReason reason, DateTimeOffset now) => Finish(TelegramRelayStatus.Skipped, reason, null, now);
 

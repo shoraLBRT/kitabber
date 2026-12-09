@@ -241,7 +241,8 @@ public sealed class TelegramImports(
     private async Task<bool> LinkedAsync(TelegramImport import, CancellationToken ct) =>
         await channels.BlogOfAsync(import.Channel, ct) == import.BlogId;
 
-    // The posts of the page that are to become posts: not skipped by their kind and not on the platform already.
+    // The posts of the page that are to become posts: not skipped by their kind, not on the platform already and not
+    // a proposal the author skipped (ADR-0243).
     private async Task<IReadOnlyList<IReadOnlyList<TelegramMessageReceived>>> ToCarryAsync(
         TelegramImport import, IReadOnlyList<IReadOnlyList<TelegramMessageReceived>> posts, CancellationToken ct)
     {
@@ -250,6 +251,13 @@ public sealed class TelegramImports(
             .Where(p => p.SourceChannel == import.Channel && keys.Contains(p.SourceMessage!))
             .Select(p => p.SourceMessage!)
             .ToListAsync(ct);
+        var messages = posts.Select(p => p[0].MessageId).ToList();
+        var declined = await db.TelegramRelays
+            .Where(r => r.Channel == import.Channel && messages.Contains(r.Message)
+                && r.Reason == TelegramRelayReason.Declined)
+            .Select(r => r.Message)
+            .ToListAsync(ct);
+        there.AddRange(declined.Select(m => m.ToString(CultureInfo.InvariantCulture)));
         return [.. posts.Where(p => TelegramImportRules.Skipped(p, import.Channel) is null && !there.Contains(Key(p)))];
     }
 

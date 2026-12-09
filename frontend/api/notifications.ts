@@ -5,6 +5,7 @@
 import type { ApiClient } from './client'
 import { outcome, type RegistrationOutcome } from './registration'
 import { commentHash } from './comments'
+import { draftEditorPath } from './drafts'
 import { blogPath } from './profiles'
 import { termText } from './restrictions'
 import type { components } from './schema'
@@ -91,6 +92,12 @@ const moderationTypes = new Set([
  */
 const administrationTypes = new Set(['topic_merged', 'topic_owner_assigned', 'topic_owner_removed'])
 
+/**
+ * A new post of the reader's Telegram channel waits as their draft (E19-10, ADR-0243): from «Telegram», with
+ * «Опубликовать», «Править» and «Пропустить»; the row goes when the proposal is answered.
+ */
+export const telegramProposalType = 'telegram_post_proposal'
+
 const restrictionKinds = ['general', 'messages'] as const
 
 const sanctions = [
@@ -120,6 +127,7 @@ export function actorName(
 ): string {
   if (isModeration(notification)) return t('notifications.moderation')
   if (administrationTypes.has(notification.type ?? '')) return t('notifications.administration')
+  if (notification.type === telegramProposalType) return t('notifications.telegram')
   const { name, nickname } = notification.actor
   return name ?? (nickname ? `@${nickname}` : t('notifications.someone'))
 }
@@ -194,6 +202,8 @@ export function actionText(
       return t('notifications.topicOwnerRemoved')
     case 'post_mention':
       return t('notifications.postMention')
+    case telegramProposalType:
+      return t('notifications.telegramPostProposal')
     case 'co_author_invitation':
       return t('notifications.coAuthorInvitation')
     case 'post_reply':
@@ -250,6 +260,9 @@ export function notificationLink(notification: Notification): string | null {
   // An appeal upheld leads to the page of appeals, where the decision stays with the answer; one overturned to the post
   // or the comment it gave back (the common path below), or nowhere for a ban (E15-21).
   if (notification.type === 'moderation_appeal_upheld') return '/appeals'
+  // A proposal of a channel's post leads to the editor with its draft (E19-10, ADR-0243).
+  if (notification.type === telegramProposalType && notification.postId)
+    return draftEditorPath(notification.postId)
   if (notification.type === 'moderation_appeal_overturned' && !notification.postId) return null
   // A comment a moderator deleted or hid is not shown: the row leads to its post (E15-04b, ADR-0225).
   if (notification.type === 'moderation_sanction' && notification.postId) return `/u/-/${notification.postId}`

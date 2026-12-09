@@ -46,6 +46,7 @@ public static class NotificationMailText
         ArgumentNullException.ThrowIfNull(row);
         var n = row.Newest;
         var who = IsFromModeration(n.Type) ? "Модерация"
+            : n.Type == NotificationType.TelegramPostProposal ? "Telegram"
             : IsFromAdministration(n.Type) ? "Администрация"
             : OneLine(row.ActorTitle) ?? "Пользователь";
         var others = row.Actors > 1 ? $" и ещё {(row.Actors - 1).ToString(_culture)}" : string.Empty;
@@ -64,6 +65,12 @@ public static class NotificationMailText
         if (n.Type == NotificationType.ModerationAppealUpheld)
         {
             return "/appeals";
+        }
+
+        // A proposal of a channel's post is a draft: the letter leads to the editor with it (ADR-0243).
+        if (n.Type == NotificationType.TelegramPostProposal && n.PostId is { } draft)
+        {
+            return $"/write?draft={draft}";
         }
 
         if (n.Type is NotificationType.TopicTransferOffer or NotificationType.TopicOwnerAssigned && n.BlogId is { } topic)
@@ -115,6 +122,7 @@ public static class NotificationMailText
         NotificationType.TopicTransferOffer => "предлагает вам тему",
         NotificationType.PostMention => "упомянул вас в посте",
         NotificationType.CoAuthorInvitation => "приглашает вас в соавторы поста",
+        NotificationType.TelegramPostProposal => "в вашем канале новый пост: опубликуйте, поправьте или пропустите его",
         NotificationType.PostReply => "ответил постом на ваш пост",
         NotificationType.ModerationSanction => n.Sanction switch
         {
