@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Platform.Http;
 using Platform.Http.Problems;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Blogs.Profiles;
 
 namespace Platform.Modules.Blogs.Channels;
@@ -12,7 +13,12 @@ namespace Platform.Modules.Blogs.Channels;
 /// <summary>A channel linked to the blog.</summary>
 /// <param name="Channel">The channel's identifier in Telegram.</param>
 /// <param name="Url">The public link to the channel; <c>null</c> for a private one.</param>
-public sealed record LinkedChannelView(string Channel, string? Url, DateTimeOffset LinkedAt);
+/// <param name="Relay">What becomes of the channel's new posts: <c>confirm</c>, <c>auto</c> or <c>off</c> (FR-TG-4).</param>
+public sealed record LinkedChannelView(string Channel, string? Url, DateTimeOffset LinkedAt, string Relay);
+
+/// <summary>The author's choice of what becomes of the channel's new posts.</summary>
+/// <param name="Relay"><c>confirm</c> — offer each post, <c>auto</c> — publish it, <c>off</c> — do nothing.</param>
+public sealed record ChannelRelayInput(string? Relay);
 
 /// <summary>The channel the code was published in, waiting for the author's confirmation.</summary>
 public sealed record SeenChannelView(string Channel, string? Title, string? Url, DateTimeOffset SeenAt);
@@ -69,6 +75,14 @@ public sealed class ChannelEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("UnlinkChannel")
             .WithSummary("Unlinks a channel of the signed-in account's blog: its posts are no longer carried over");
+        channels.MapPut("/{channel}/relay", ChangeRelayAsync)
+            .RequiresUnrestrictedAccount()
+            .Produces<LinkedChannelView>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("ChangeChannelRelay")
+            .WithSummary("Chooses what becomes of the new posts of a channel of the signed-in account's blog");
     }
 
     private static async Task<IResult> ListAsync(
@@ -83,11 +97,10 @@ public sealed class ChannelEndpoints : IApiEndpoints
         var linked = await db.Channels.AsNoTracking()
             .Where(c => c.SubsiteId == blog.Id)
             .OrderBy(c => c.LinkedAt)
-            .Select(c => new LinkedChannelView(c.Channel, c.Url, c.LinkedAt))
             .ToListAsync(ct);
         var request = await db.ChannelLinkRequests.AsNoTracking().SingleOrDefaultAsync(r => r.SubsiteId == blog.Id, ct);
         return TypedResults.Ok(new OwnChannelsView(
-            linked, request is null || request.IsExpired(time.GetUtcNow()) ? null : View(request)));
+            linked.Select(View).ToList(), request is null || request.IsExpired(time.GetUtcNow()) ? null : View(request)));
     }
 
     private static async Task<IResult> RequestAsync(
@@ -114,7 +127,7 @@ public sealed class ChannelEndpoints : IApiEndpoints
         var (outcome, channel) = await links.ConfirmAsync(blog.Id, ct);
         return outcome switch
         {
-            ChannelLinkOutcome.Linked => TypedResults.Ok(new LinkedChannelView(channel!.Channel, channel.Url, channel.LinkedAt)),
+            ChannelLinkOutcome.Linked => TypedResults.Ok(View(channel!)),
             ChannelLinkOutcome.Expired => ApiProblems.Conflict(Expired, "Код устарел. Получите новый."),
             ChannelLinkOutcome.Taken => ApiProblems.Conflict(Taken, "Этот канал уже привязан к другому блогу."),
             _ => ApiProblems.Conflict(NotSeen, "Код ещё не появился в канале, где бот — администратор."),
@@ -149,6 +162,50 @@ public sealed class ChannelEndpoints : IApiEndpoints
             ? TypedResults.NoContent()
             : ApiProblems.NotFound(detail: "У вашего блога нет такого канала.");
     }
+
+    /// <summary>The names of <see cref="ChannelRelayMode"/> in the API.</summary>
+    internal static readonly IReadOnlyDictionary<ChannelRelayMode, string> RelayNames = new Dictionary<ChannelRelayMode, string>
+    {
+        [ChannelRelayMode.Confirm] = "confirm",
+        [ChannelRelayMode.Auto] = "auto",
+        [ChannelRelayMode.Off] = "off",
+    };
+
+    private static async Task<IResult> ChangeRelayAsync(
+        string channel, ChannelRelayInput input, ClaimsPrincipal user, PersonalBlogs blogs, BlogsDbContext db, CancellationToken ct)
+    {
+        if (ProfileEndpoints.AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var chosen = RelayNames
+            .Where(m => string.Equals(m.Value, input?.Relay?.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Select(m => (ChannelRelayMode?)m.Key)
+            .FirstOrDefault();
+        if (chosen is not { } mode)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["relay"] = ["Что делать с новыми постами канала — confirm, auto или off."],
+            });
+        }
+
+        var linked = await blogs.FindAsync(account, ct) is { } blog
+            ? await db.Channels.SingleOrDefaultAsync(c => c.SubsiteId == blog.Id && c.Channel == channel, ct)
+            : null;
+        if (linked is null)
+        {
+            return ApiProblems.NotFound(detail: "У вашего блога нет такого канала.");
+        }
+
+        linked.ChangeRelayMode(mode);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(View(linked));
+    }
+
+    private static LinkedChannelView View(BlogChannel channel) =>
+        new(channel.Channel, channel.Url, channel.LinkedAt, RelayNames[channel.RelayMode]);
 
     private static ChannelLinkRequestView View(ChannelLinkRequest request) => new(
         request.Code,

@@ -257,6 +257,14 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("linked_at");
 
+                    b.Property<string>("RelayMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Confirm")
+                        .HasColumnName("relay_mode");
+
                     b.Property<Guid>("SubsiteId")
                         .HasColumnType("uuid")
                         .HasColumnName("subsite_id");

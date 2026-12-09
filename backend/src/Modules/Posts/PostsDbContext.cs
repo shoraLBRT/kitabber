@@ -75,6 +75,9 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
     /// <summary>What became of each post of the channel in an import: the report.</summary>
     public DbSet<TelegramImportItem> TelegramImportItems => Set<TelegramImportItem>();
 
+    /// <summary>The new posts of linked channels on their way to the platform (E19-09, ADR-0242).</summary>
+    public DbSet<TelegramRelay> TelegramRelays => Set<TelegramRelay>();
+
     /// <summary>One running import per channel.</summary>
     public const string RunningImportIndex = "ux_telegram_imports_running";
 
@@ -170,6 +173,25 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             item.Property(i => i.Reason).HasConversion<string>().HasMaxLength(16);
             item.Property(i => i.Url).HasMaxLength(SourceUrlMaxLength);
             item.HasOne<TelegramImport>().WithMany().HasForeignKey(i => i.ImportId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<TelegramRelay>(relay =>
+        {
+            relay.ToTable("telegram_relays");
+            relay.HasKey(r => r.Id);
+            relay.Property(r => r.Id).ValueGeneratedNever();
+            relay.Property(r => r.Channel).HasMaxLength(SourceKeyMaxLength);
+            relay.Property(r => r.AlbumId).HasMaxLength(SourceKeyMaxLength);
+            relay.Property(r => r.Mode).HasConversion<string>().HasMaxLength(16);
+            relay.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+            relay.Property(r => r.Reason).HasConversion<string>().HasMaxLength(16);
+            relay.Property(r => r.Parts).HasColumnType("jsonb");
+            relay.Property(r => r.Revision).IsConcurrencyToken();
+            relay.Ignore(r => r.Messages);
+            // One row per post of a channel; the parts of an album come together in one row.
+            relay.HasIndex(r => new { r.Channel, r.Message }).IsUnique();
+            relay.HasIndex(r => new { r.Channel, r.AlbumId }).IsUnique().HasFilter("album_id IS NOT NULL");
+            relay.HasIndex(r => new { r.Status, r.DueAt });
+            relay.HasIndex(r => r.AccountId);
         });
         modelBuilder.Entity<CoAuthorInvitation>(invitation =>
         {

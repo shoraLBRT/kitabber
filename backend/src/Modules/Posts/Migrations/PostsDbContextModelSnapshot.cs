@@ -819,6 +819,98 @@ namespace Platform.Modules.Posts.Migrations
                     b.ToTable("telegram_import_items", "posts");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramRelay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("AlbumId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("album_id");
+
+                    b.Property<Guid>("BlogId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("blog_id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<int>("Message")
+                        .HasColumnType("integer")
+                        .HasColumnName("message");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("mode");
+
+                    b.Property<string>("Parts")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parts");
+
+                    b.Property<Guid?>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_telegram_relays");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_telegram_relays_account_id");
+
+                    b.HasIndex("Channel", "AlbumId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_telegram_relays_channel_album_id")
+                        .HasFilter("album_id IS NOT NULL");
+
+                    b.HasIndex("Channel", "Message")
+                        .IsUnique()
+                        .HasDatabaseName("ix_telegram_relays_channel_message");
+
+                    b.HasIndex("Status", "DueAt")
+                        .HasDatabaseName("ix_telegram_relays_status_due_at");
+
+                    b.ToTable("telegram_relays", "posts");
+                });
+
             modelBuilder.Entity("Platform.Modules.Posts.ViewSalt", b =>
                 {
                     b.Property<DateTimeOffset>("PeriodStart")

@@ -1,3 +1,5 @@
+using Platform.Modules.Blogs.Contracts;
+
 namespace Platform.Modules.Blogs.Channels;
 
 /// <summary>
@@ -25,6 +27,9 @@ public sealed class BlogChannel
     /// <summary>When the channel was linked.</summary>
     public DateTimeOffset LinkedAt { get; init; }
 
+    /// <summary>What becomes of a new post of the channel (FR-TG-4, ADR-0242): the author is asked until they choose otherwise.</summary>
+    public ChannelRelayMode RelayMode { get; private set; } = ChannelRelayMode.Confirm;
+
     /// <summary>A link of <paramref name="channel"/> to the blog <paramref name="subsiteId"/>.</summary>
     public static BlogChannel Link(Guid subsiteId, string channel, Uri? url, DateTimeOffset now)
     {
@@ -35,6 +40,17 @@ public sealed class BlogChannel
         }
 
         return new BlogChannel { Channel = channel.Trim(), SubsiteId = subsiteId, Url = url?.AbsoluteUri, LinkedAt = now };
+    }
+
+    /// <summary>The author chooses what becomes of the channel's new posts.</summary>
+    public void ChangeRelayMode(ChannelRelayMode mode)
+    {
+        if (!Enum.IsDefined(mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "An unknown mode of the relay.");
+        }
+
+        RelayMode = mode;
     }
 
     /// <summary>The discussion group of the channel; <c>null</c> once the channel has none.</summary>

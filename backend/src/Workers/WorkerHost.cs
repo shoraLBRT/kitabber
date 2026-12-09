@@ -34,7 +34,7 @@ public static class WorkerHost
     /// <summary>The service name in traces, metrics and logs (ADR-0015).</summary>
     public const string ServiceName = "platform-workers";
 
-    public static IReadOnlyList<Setting> Settings { get; } = [.. MessagingSettings.All, .. CacheSettings.All, .. MailSettings.All, .. AnalyticsSettings.Delivery, .. TelegramBridgeSettings.Core, .. ObservabilitySettings.All, .. BlogsModule.WorkerSettings, .. SearchModule.Settings, .. MediaSettings.Worker, .. PostsSettings.Worker, .. Platform.Modules.Notifications.Push.WebPushSettings.All, .. Platform.Modules.Notifications.Mails.NotificationMailSettings.Workers];
+    public static IReadOnlyList<Setting> Settings { get; } = [.. MessagingSettings.All, .. CacheSettings.All, .. MailSettings.All, .. AnalyticsSettings.Delivery, .. TelegramBridgeSettings.Core, .. ObservabilitySettings.All, .. BlogsModule.WorkerSettings, .. SearchModule.Settings, .. MediaSettings.Worker, .. PostsSettings.Worker, .. AntispamSettings.All, .. Platform.Modules.Notifications.Push.WebPushSettings.All, .. Platform.Modules.Notifications.Mails.NotificationMailSettings.Workers];
 
     public static HostApplicationBuilder CreateBuilder(string[] args, Action<IBusRegistrationConfigurator>? configureBus = null)
     {

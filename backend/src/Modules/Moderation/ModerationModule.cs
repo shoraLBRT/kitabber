@@ -76,6 +76,11 @@ public static class ModerationModule
         services.AddScoped<IHeldContent, HeldContent>();
         // The directory of the Posts module leaves out the posts blocked by law (#563, ADR-0191).
         services.AddScoped<ILegalBlocks, LegalBlocks>();
+        // A new post of a channel relayed by itself passes the bans and the antispam as any publication (ADR-0242).
+        services.AddScoped<IAccountRestrictions, AccountRestrictions>();
+        services.AddSingleton(AntispamSettings.ReadLimits(configuration));
+        services.AddScoped<AntispamLists>();
+        services.AddScoped<ISpamCheck, SpamCheck>();
         return services;
     }
 

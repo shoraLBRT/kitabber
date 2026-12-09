@@ -30,22 +30,43 @@ public sealed class TelegramHistoryConsumer(TelegramImports imports)
 public sealed class TelegramHistoryConsumerDefinition : ModuleConsumerDefinition<TelegramHistoryConsumer, PostsDbContext>;
 
 /// <summary>A copied file lets the page of an import that waited for it go on (ADR-0240, ADR-0241).</summary>
-public sealed class TelegramImportCopyConsumer(TelegramImports imports) : IConsumer<TelegramMediaCopyFinished>
+public sealed class TelegramImportCopyConsumer(TelegramImports imports, TelegramRelays relays) : IConsumer<TelegramMediaCopyFinished>
 {
-    public Task Consume(ConsumeContext<TelegramMediaCopyFinished> context)
+    public async Task Consume(ConsumeContext<TelegramMediaCopyFinished> context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return imports.CopiedAsync(context.Message.OwnerAccountId, context.CancellationToken);
+        await imports.CopiedAsync(context.Message.OwnerAccountId, context.CancellationToken);
+        // The new posts of the owner's channels wait for files the same way (ADR-0242).
+        await relays.CopiedAsync(context.Message.OwnerAccountId, context.CancellationToken);
     }
 }
 
 /// <summary>The inbox of the Posts schema for <see cref="TelegramImportCopyConsumer"/> (ADR-0005).</summary>
 public sealed class TelegramImportCopyConsumerDefinition : ModuleConsumerDefinition<TelegramImportCopyConsumer, PostsDbContext>;
 
+/// <summary>The new posts of linked channels and the nudges of the pass (E19-09, ADR-0242).</summary>
+public sealed class TelegramRelayConsumer(TelegramRelays relays) : IConsumer<TelegramMessageReceived>, IConsumer<TelegramRelayDue>
+{
+    public Task Consume(ConsumeContext<TelegramMessageReceived> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return relays.ReceiveAsync(context.Message, context.CancellationToken);
+    }
+
+    public Task Consume(ConsumeContext<TelegramRelayDue> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return relays.DueAsync(context.Message.RelayId, context.CancellationToken);
+    }
+}
+
+/// <summary>The inbox of the Posts schema for <see cref="TelegramRelayConsumer"/> (ADR-0005).</summary>
+public sealed class TelegramRelayConsumerDefinition : ModuleConsumerDefinition<TelegramRelayConsumer, PostsDbContext>;
+
 /// <summary>
 /// Passes over the running imports in the workers every <c>Posts:TelegramImport:SweepSeconds</c>
 /// (<see cref="TelegramImports.SweepAsync"/>): a started import gets its first page here, and an import that lost a
-/// message or a worker goes on.
+/// message or a worker goes on. The same pass nudges the relays of new posts whose time has come (ADR-0242).
 /// </summary>
 internal sealed partial class TelegramImportService(
     IServiceScopeFactory scopes, TimeProvider time, IConfiguration configuration, ILogger<TelegramImportService> log)
@@ -80,6 +101,11 @@ internal sealed partial class TelegramImportService(
         {
             await using var scope = scopes.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<TelegramImports>().SweepAsync(ct);
+            var bus = scope.ServiceProvider.GetRequiredService<IBus>();
+            foreach (var relay in await scope.ServiceProvider.GetRequiredService<TelegramRelays>().DueRelaysAsync(ct))
+            {
+                await bus.Publish(new TelegramRelayDue(relay), ct);
+            }
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
