@@ -44,7 +44,12 @@ export function fakeChannels(
       const seen = state.request?.seen
       if (!seen) return answer(409, { status: 409, code: 'channel_code_not_seen' })
       if (state.taken.has(seen.channel)) return answer(409, { status: 409, code: 'channel_taken' })
-      const linked = { channel: seen.channel, url: seen.url, linkedAt: new Date(now).toISOString() }
+      const linked = {
+        channel: seen.channel,
+        url: seen.url,
+        linkedAt: new Date(now).toISOString(),
+        relay: 'confirm',
+      }
       state.channels.push(linked)
       state.request = null
       return answer(200, linked)
@@ -103,4 +108,5 @@ export const linked = (channel = '-1001', url: string | null = 'https://t.me/zap
   channel,
   url,
   linkedAt: new Date(now).toISOString(),
+  relay: 'confirm',
 })

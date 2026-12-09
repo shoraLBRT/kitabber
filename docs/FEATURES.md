@@ -1349,6 +1349,15 @@
   `unlinked`) и продолжается. Ошибки привязки — `channel_taken`, `channel_code_expired`, `channel_code_not_seen` —
   словами. Браузер ходит через `/bff/telegram-channels*`. Тесты: `tests/telegram/ChannelWizard.spec.ts`,
   `ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts` (фейковый шлюз в `e2e/fake-api.mjs`, `/__telegram/seen`).
+- Ретрансляция новых постов канала Telegram (E19-09, #226, [ADR-0242](adr/0242-telegram-relay.md), FR-TG-4): режим канала
+  `BlogChannel.RelayMode` («по подтверждению» по умолчанию, «автоматически», «выключено»), `PUT
+  /api/v1/profiles/me/channels/{channel}/relay` с `{ "relay": "confirm" | "auto" | "off" }`, поле `relay` в списке каналов,
+  `IBlogChannels.RelayOfAsync`. Воркеры (`TelegramRelays`, `TelegramRelayConsumer`, таблица `posts.telegram_relays`)
+  принимают новый пост канала: альбом собирается 5 с, медиа копируются, затем «автоматически» — публикация через
+  `PostPublication` (ограничения, антиспам, премодерация, `PostPublished`), не прошедший проверки пост становится
+  предложением; «по подтверждению» — черновик с источником и событие `TelegramPostProposed` (уведомление — #227);
+  «выключено» — ничего. Правки, коды привязки, репосты, пустые и уже перенесённые посты не переносятся. Экрана выбора
+  режима нет (#231). Тесты: `TelegramRelayWorkersTests`, `ChannelLinkApiTests`.
 - Перенос медиа из Telegram в хранилище (E19-06, #223, [ADR-0240](adr/0240-telegram-media-copy.md), FR-TG-3): команда
   `CopyTelegramMedia` (`Media.Contracts`) ставит копии в `media.media_telegram_copies` (одна на владельца и
   `file_unique_id`) и шлёт шлюзу `ITelegramGateway.CopyFileAsync` с подписанным адресом `PUT` во `telegram-inbox/`

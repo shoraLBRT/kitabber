@@ -178,6 +178,34 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
     }
 
     [Fact]
+    public async Task TheAuthorChoosesWhatBecomesOfTheChannelsNewPosts()
+    {
+        var author = Guid.CreateVersion7();
+        var stranger = Guid.CreateVersion7();
+        await LinkAsync(author, -1014);
+        var fresh = Assert.Single((await ReadAsync(await SendAsync(HttpMethod.Get, author))).GetProperty("channels").EnumerateArray());
+
+        using var auto = await RelayAsync(author, "/-1014", "auto");
+        using var foreign = await RelayAsync(stranger, "/-1014", "off");
+        using var guest = await RelayAsync(null, "/-1014", "off");
+        using var unknown = await RelayAsync(author, "/-1014", "sometimes");
+        using var missing = await RelayAsync(author, "/-1099", "off");
+
+        // A freshly linked channel asks the author (FR-TG-4).
+        Assert.Equal("confirm", fresh.GetProperty("relay").GetString());
+        Assert.Equal(HttpStatusCode.OK, auto.StatusCode);
+        Assert.Equal("auto", (await ReadAsync(auto)).GetProperty("relay").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.True((await ReadAsync(unknown)).GetProperty("errors").TryGetProperty("relay", out _));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        await using var scope = api.Services.CreateAsyncScope();
+        var relay = await scope.ServiceProvider.GetRequiredService<IBlogChannels>().RelayOfAsync("-1014", Ct);
+        Assert.Equal(new ChannelRelay(await BlogOfAccountAsync(author), author, ChannelRelayMode.Auto), relay);
+    }
+
+    [Fact]
     public async Task TheAuthorDropsTheRequest()
     {
         var author = Guid.CreateVersion7();
@@ -246,6 +274,20 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
     {
         await using var scope = api.Services.CreateAsyncScope();
         return (await scope.ServiceProvider.GetRequiredService<PersonalBlogs>().FindAsync(account, Ct))!.Id;
+    }
+
+    private async Task<HttpResponseMessage> RelayAsync(Guid? account, string channel, string relay)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, _path + channel + "/relay")
+        {
+            Content = JsonContent.Create(new { relay }),
+        };
+        if (account is { } id)
+        {
+            request.As(id.ToString("D"));
+        }
+
+        return await _client.SendAsync(request, Ct);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Guid? account, string suffix = "")
