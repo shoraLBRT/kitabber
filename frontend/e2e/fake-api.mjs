@@ -4582,6 +4582,121 @@ async function blogIndexingRoute(request, response) {
   return send(response, 200, { noIndex: blogClosed(request) })
 }
 
+// The Telegram channels of the own blog (E19-20, ADR-0238, ADR-0241), kept per client address: GET
+// /api/v1/profiles/me/channels, POST and DELETE …/request, POST …/confirm, DELETE …/{channel}, GET and POST
+// …/{channel}/import. The fake gateway is driven by the test: POST /__telegram/seen?client= {channel, title, url} is the
+// bot seeing the code in a channel; channel -1009 is linked to another blog (409 channel_taken). An import moves on by a
+// quarter at every look; a channel posted with `unavailable: true` stops as the real gateway does until history can be
+// read (stopReason unavailable).
+const telegramBlogs = new Map() // client address -> { channels, request, imports, unavailable }
+const telegramOf = (client) => {
+  if (!telegramBlogs.has(client))
+    telegramBlogs.set(client, { channels: [], request: null, imports: new Map(), unavailable: new Set() })
+  return telegramBlogs.get(client)
+}
+
+function telegramImportStep(blog, channel) {
+  const run = blog.imports.get(channel)
+  if (!run || run.status !== 'running') return run
+  if (blog.unavailable.has(channel))
+    return Object.assign(run, { status: 'stopped', stopReason: 'unavailable', progress: null })
+  run.progress = Math.min(100, run.progress + 25)
+  run.imported = Math.round((run.progress / 100) * 12)
+  if (run.progress >= 50) run.skipped = 1
+  if (run.progress === 100)
+    Object.assign(run, {
+      status: 'finished',
+      skipped: 2,
+      failed: 1,
+      finishedAt: new Date().toISOString(),
+      problems: [
+        { message: 40, outcome: 'failed', reason: 'invalid', url: `https://t.me/c/${channel.slice(4)}/40` },
+        { message: 12, outcome: 'skipped', reason: 'repost', url: `https://t.me/c/${channel.slice(4)}/12` },
+        { message: 3, outcome: 'skipped', reason: 'link_code', url: null },
+      ],
+    })
+  return run
+}
+
+async function telegramChannelsRoute(request, response, url) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const blog = telegramOf(clientOf(request))
+  const path = url.pathname.slice('/api/v1/profiles/me/channels'.length)
+  if (path === '' && request.method === 'GET')
+    return send(response, 200, { channels: blog.channels, request: blog.request })
+  if (path === '/request' && request.method === 'POST') {
+    const part = () => randomBytes(4).toString('hex').toUpperCase().slice(0, 4)
+    blog.request = {
+      code: `${part()}-${part()}-${part()}`,
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      seen: null,
+    }
+    return send(response, 200, blog.request)
+  }
+  if (path === '/request' && request.method === 'DELETE') {
+    blog.request = null
+    return send(response, 204)
+  }
+  if (path === '/confirm' && request.method === 'POST') {
+    const seen = blog.request?.seen
+    if (!seen) return send(response, 409, { status: 409, code: 'channel_code_not_seen' })
+    if (seen.channel === '-1009') return send(response, 409, { status: 409, code: 'channel_taken' })
+    const linked = { channel: seen.channel, url: seen.url, linkedAt: new Date().toISOString() }
+    blog.channels = [...blog.channels.filter((c) => c.channel !== seen.channel), linked]
+    blog.request = null
+    return send(response, 200, linked)
+  }
+  const [, channel, tail] = /^\/(-?\d+)(\/import)?$/.exec(path) ?? []
+  const own = channel && blog.channels.some((c) => c.channel === channel)
+  if (channel && !tail && request.method === 'DELETE') {
+    if (!own) return send(response, 404, { status: 404, code: 'not_found' })
+    blog.channels = blog.channels.filter((c) => c.channel !== channel)
+    const run = blog.imports.get(channel)
+    if (run?.status === 'running') Object.assign(run, { status: 'stopped', stopReason: 'unlinked' })
+    return send(response, 204)
+  }
+  if (channel && tail && request.method === 'GET') {
+    const run = telegramImportStep(blog, channel)
+    return run ? send(response, 200, run) : send(response, 404, { status: 404, code: 'not_found' })
+  }
+  if (channel && tail && request.method === 'POST') {
+    if (!own) return send(response, 404, { status: 404, code: 'channel_not_linked' })
+    const run = blog.imports.get(channel)
+    if (run && run.status !== 'finished')
+      Object.assign(run, { status: 'running', stopReason: null, progress: 0 })
+    else
+      blog.imports.set(channel, {
+        id: randomUUID(),
+        channel,
+        status: 'running',
+        stopReason: null,
+        progress: 0,
+        imported: 0,
+        skipped: 0,
+        failed: 0,
+        startedAt: new Date().toISOString(),
+        finishedAt: null,
+        problems: [],
+      })
+    return send(response, 202, blog.imports.get(channel))
+  }
+  return send(response, 404, { status: 404, code: 'not_found' })
+}
+
+async function telegramSeen(request, response, url) {
+  const blog = telegramOf(url.searchParams.get('client') ?? '')
+  const input = JSON.parse((await readBody(request)) || '{}')
+  if (input.unavailable) blog.unavailable.add(input.channel)
+  if (blog.request)
+    blog.request.seen = {
+      channel: input.channel,
+      title: input.title ?? null,
+      url: input.url ?? null,
+      seenAt: new Date().toISOString(),
+    }
+  return send(response, blog.request ? 204 : 409)
+}
+
 // «Показывать, когда я онлайн» (E04-09, ADR-0231): GET and PUT /api/v1/profiles/me/presence, kept per client address. The
 // hub here answers a new `presence:<account>` with «not online» as the real one does; a test pushes the changes itself.
 const hiddenPresence = new Map() // client address -> boolean
@@ -5349,6 +5464,13 @@ createServer(async (request, response) => {
     return blogPresenceRoute(request, response)
   if (url.pathname === '/api/v1/profiles/me/indexing' && ['GET', 'PUT'].includes(request.method))
     return blogIndexingRoute(request, response)
+  if (
+    url.pathname === '/api/v1/profiles/me/channels' ||
+    url.pathname.startsWith('/api/v1/profiles/me/channels/')
+  )
+    return telegramChannelsRoute(request, response, url)
+  if (url.pathname === '/__telegram/seen' && request.method === 'POST')
+    return telegramSeen(request, response, url)
   if (url.pathname === '/api/v1/profiles/me/privacy' && ['GET', 'PUT'].includes(request.method))
     return privacyRoute(request, response)
   if (url.pathname === '/api/v1/profiles/me/comments' && ['GET', 'PUT'].includes(request.method))
