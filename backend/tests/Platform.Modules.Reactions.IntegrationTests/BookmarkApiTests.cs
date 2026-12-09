@@ -99,7 +99,8 @@ public sealed class BookmarkApiTests(ReactionsApi api) : IClassFixture<Reactions
     {
         var post = await SavePostAsync(publish: true);
         var guest = Comment.CreateGuest(
-            post.Id, parent: null, new GuestAuthor("Иван из Telegram", null), new CommentSource("-100123", "42"),
+            post.Id, parent: null, new GuestAuthor("Иван из Telegram", null),
+            new CommentSource("-100123", "42", null, api.Time.GetUtcNow()),
             "Привет из канала", api.Time.GetUtcNow());
         await api.SaveAsync<CommentsDbContext>(guest);
 

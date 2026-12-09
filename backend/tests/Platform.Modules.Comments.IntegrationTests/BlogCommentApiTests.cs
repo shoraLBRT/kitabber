@@ -76,7 +76,8 @@ public sealed class BlogCommentApiTests(CommentsApi api) : IClassFixture<Comment
         await CreateAsync(elsewhere.Id, "Не в теме", _other);
         var byOther = await CreateAsync(inTopic.Id, "От другого", _other);
         var guest = Comment.CreateGuest(
-            inTopic.Id, parent: null, new GuestAuthor("Иван из Telegram", null), new CommentSource("-100123", "42"),
+            inTopic.Id, parent: null, new GuestAuthor("Иван из Telegram", null),
+            new CommentSource("-100123", "42", null, api.Time.GetUtcNow()),
             "Гость из канала", api.Time.GetUtcNow());
         await api.SaveAsync<CommentsDbContext>(guest);
 

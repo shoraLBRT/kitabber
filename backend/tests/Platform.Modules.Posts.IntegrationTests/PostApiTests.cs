@@ -177,7 +177,8 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
     {
         var post = Post.CreateImported(
             _author, Guid.CreateVersion7(api.Time.GetUtcNow()), null, PostFactory.Body("Из канала."),
-            new PostSource("-1001234567890", "42", new Uri("https://t.me/channel/42")), api.Time.GetUtcNow());
+            new PostSource("-1001234567890", "42", new Uri("https://t.me/channel/42"), api.Time.GetUtcNow()),
+            api.Time.GetUtcNow());
         post.Publish(api.Time.GetUtcNow());
         await api.SaveAsync<PostsDbContext>(post);
 
@@ -195,7 +196,7 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
     [Fact]
     public async Task DatabaseKeepsOnePostPerExternalMessage()
     {
-        var source = new PostSource("channel", "1", Url: null);
+        var source = new PostSource("channel", "1", Url: null, api.Time.GetUtcNow());
         var blog = Guid.CreateVersion7(api.Time.GetUtcNow());
         await api.SaveAsync<PostsDbContext>(
             Post.CreateImported(_author, blog, null, PostFactory.Body("a"), source, api.Time.GetUtcNow()));
@@ -203,6 +204,20 @@ public sealed class PostApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsync
 
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => api.SaveAsync<PostsDbContext>(twin));
         Assert.Contains(PostsDbContext.SourceIndex, error.InnerException?.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DatabaseKeepsTheLinkAndTheDateOfTheOriginal()
+    {
+        var published = api.Time.GetUtcNow().AddYears(-2);
+        var source = new PostSource("-1001234567890", "42", new Uri("https://t.me/channel/42"), published);
+        var post = Post.CreateImported(
+            _author, Guid.CreateVersion7(api.Time.GetUtcNow()), null, PostFactory.Body("a"), source, api.Time.GetUtcNow());
+        await api.SaveAsync<PostsDbContext>(post);
+
+        await using var scope = api.Services.CreateAsyncScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Posts.SingleAsync(p => p.Id == post.Id, Ct);
+        Assert.Equal(source, stored.Source);
     }
 
     [Fact]

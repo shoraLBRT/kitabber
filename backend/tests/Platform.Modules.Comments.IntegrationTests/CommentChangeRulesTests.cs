@@ -43,7 +43,8 @@ public sealed class CommentChangeRulesTests
     {
         var comment = Comment.CreateNative(_author, _post, parent: null, "Текст", _now);
         var guest = Comment.CreateGuest(
-            _post, parent: null, new GuestAuthor("Иван", Url: null), new CommentSource("-100", "1"), "Текст", _now);
+            _post, parent: null, new GuestAuthor("Иван", Url: null),
+            new CommentSource("-100", "1", null, _now), "Текст", _now);
 
         Assert.Equal(CommentChange.NotAuthor, CommentRules.ChangeProblem(comment, _other, edit: true, _now, _window));
         Assert.Equal(CommentChange.NotAuthor, CommentRules.ChangeProblem(comment, _other, edit: false, _now, _window));

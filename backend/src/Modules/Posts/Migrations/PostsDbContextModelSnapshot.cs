@@ -443,6 +443,10 @@ namespace Platform.Modules.Posts.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("source_message");
 
+                    b.Property<DateTimeOffset?>("SourcePublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_published_at");
+
                     b.Property<string>("SourceUrl")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)")

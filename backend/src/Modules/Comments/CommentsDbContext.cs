@@ -29,6 +29,9 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
 
     public const int GuestUrlMaxLength = 2048;
 
+    /// <summary>The threads of the channel posts a platform post holds, for unlinking a channel (E19-18).</summary>
+    public const string GuestThreadPostIndex = "ix_guest_threads_post";
+
     public static string Schema => "comments";
 
     public DbSet<Comment> Comments => Set<Comment>();
@@ -38,6 +41,9 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
 
     /// <summary>The pictures and videos attached to comments (E09-10, ADR-0139); they go with their comment.</summary>
     public DbSet<CommentAttachment> Attachments => Set<CommentAttachment>();
+
+    /// <summary>The threads of channel posts in their discussion groups (ADR-0003, E19-04).</summary>
+    public DbSet<GuestThread> GuestThreads => Set<GuestThread>();
 
     /// <summary>
     /// Saves the change; <c>false</c> when a comment it touches was deleted or hidden since it was read (ADR-0225), and
@@ -86,6 +92,7 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
             comment.Property(c => c.GuestUrl).HasMaxLength(GuestUrlMaxLength);
             comment.Property(c => c.SourceChannel).HasMaxLength(SourceKeyMaxLength);
             comment.Property(c => c.SourceMessage).HasMaxLength(SourceKeyMaxLength);
+            comment.Property(c => c.SourceUrl).HasMaxLength(GuestUrlMaxLength);
             comment.Ignore(c => c.Guest);
             comment.HasIndex(c => new { c.PostId, c.Path }).IsUnique().HasDatabaseName(TreeIndex);
             comment.HasIndex(c => new { c.SourceChannel, c.SourceMessage }).IsUnique()
@@ -94,6 +101,17 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
             comment.HasIndex(c => new { c.AuthorAccountId, c.CreatedAt });
             comment.HasIndex(c => c.CreatedAt).HasDatabaseName(DayIndex)
                 .HasFilter("kind = 'Native' AND deleted_at IS NULL");
+        });
+        modelBuilder.Entity<GuestThread>(thread =>
+        {
+            thread.ToTable("guest_threads");
+            // A message number is unique within its group (ADR-0003, Ф5): the second copy of the same message is refused.
+            thread.HasKey(t => new { t.Group, t.CopyMessage });
+            thread.Property(t => t.Group).HasMaxLength(SourceKeyMaxLength);
+            thread.Property(t => t.CopyMessage).HasMaxLength(SourceKeyMaxLength);
+            thread.Property(t => t.Channel).HasMaxLength(SourceKeyMaxLength);
+            thread.Property(t => t.ChannelMessage).HasMaxLength(SourceKeyMaxLength);
+            thread.HasIndex(t => t.PostId).HasDatabaseName(GuestThreadPostIndex);
         });
         modelBuilder.Entity<CommentAttachment>(attachment =>
         {

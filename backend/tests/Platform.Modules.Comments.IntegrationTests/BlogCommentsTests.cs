@@ -49,7 +49,8 @@ public sealed class BlogCommentsTests
     public void ShownGivesTheGuestAuthor()
     {
         var guest = Comment.CreateGuest(
-            _post.Id, parent: null, new GuestAuthor("Иван", null), new CommentSource("-100", "7"), "Из канала", _now);
+            _post.Id, parent: null, new GuestAuthor("Иван", null),
+            new CommentSource("-100", "7", null, _now), "Из канала", _now);
 
         var shown = Assert.Single(BlogComments.Shown([guest], Published(_post), new HashSet<Guid>()));
 

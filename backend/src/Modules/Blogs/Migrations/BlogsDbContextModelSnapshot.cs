@@ -241,6 +241,45 @@ namespace Platform.Modules.Blogs.Migrations
                     b.ToTable("outbox_state", "blogs");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Blogs.Channels.BlogChannel", b =>
+                {
+                    b.Property<string>("Channel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("DiscussionGroup")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("discussion_group");
+
+                    b.Property<DateTimeOffset>("LinkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("linked_at");
+
+                    b.Property<Guid>("SubsiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subsite_id");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("url");
+
+                    b.HasKey("Channel")
+                        .HasName("pk_blog_channels");
+
+                    b.HasIndex("DiscussionGroup")
+                        .IsUnique()
+                        .HasDatabaseName("ux_blog_channels_discussion_group")
+                        .HasFilter("discussion_group IS NOT NULL");
+
+                    b.HasIndex("SubsiteId")
+                        .HasDatabaseName("ix_blog_channels_subsite_id");
+
+                    b.ToTable("blog_channels", "blogs");
+                });
+
             modelBuilder.Entity("Platform.Modules.Blogs.FormerNickname", b =>
                 {
                     b.Property<string>("Nickname")
@@ -477,6 +516,16 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasForeignKey("InboxMessageId", "InboxConsumerId")
                         .HasPrincipalKey("MessageId", "ConsumerId")
                         .HasConstraintName("fk_outbox_message_inbox_state_inbox_message_id_inbox_consumer_");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Blogs.Channels.BlogChannel", b =>
+                {
+                    b.HasOne("Platform.Modules.Blogs.Subsite", null)
+                        .WithMany()
+                        .HasForeignKey("SubsiteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_blog_channels_subsites_subsite_id");
                 });
 
             modelBuilder.Entity("Platform.Modules.Blogs.FormerNickname", b =>

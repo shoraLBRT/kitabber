@@ -152,7 +152,7 @@ public sealed class FeedBestCommentApiTests(FeedApi api) : IClassFixture<FeedApi
             bridged,
             parent: null,
             new GuestAuthor("Гость из Telegram", null),
-            new CommentSource("channel", "1"),
+            new CommentSource("channel", "1", null, api.Time.GetUtcNow()),
             "Гостевой",
             api.Time.GetUtcNow());
         await api.SaveAsync<CommentsDbContext>(guest);

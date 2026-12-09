@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Messaging;
+using Platform.Modules.Blogs.Channels;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Blogs.Subscriptions;
 using Platform.Modules.Blogs.Topics;
@@ -43,6 +44,12 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
 
     /// <summary>The offers to hand a topic to another account, waiting for its consent (E11-12, ADR-0121).</summary>
     public DbSet<TopicTransferOffer> TopicTransferOffers => Set<TopicTransferOffer>();
+
+    /// <summary>The outside channels linked to blogs (FR-TG-1, E19-04).</summary>
+    public DbSet<BlogChannel> Channels => Set<BlogChannel>();
+
+    /// <summary>A discussion group serves one channel.</summary>
+    public const string ChannelDiscussionGroupIndex = "ux_blog_channels_discussion_group";
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -98,6 +105,19 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
             offer.HasKey(o => o.SubsiteId);
             offer.HasIndex(o => o.ToAccountId);
             offer.HasOne<Subsite>().WithMany().HasForeignKey(o => o.SubsiteId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<BlogChannel>(channel =>
+        {
+            channel.ToTable("blog_channels");
+            // The channel is the key: one channel, one blog (FR-TG-1).
+            channel.HasKey(c => c.Channel);
+            channel.Property(c => c.Channel).HasMaxLength(BlogChannelRules.KeyMaxLength);
+            channel.Property(c => c.DiscussionGroup).HasMaxLength(BlogChannelRules.KeyMaxLength);
+            channel.Property(c => c.Url).HasMaxLength(BlogChannelRules.UrlMaxLength);
+            channel.HasIndex(c => c.DiscussionGroup).IsUnique().HasDatabaseName(ChannelDiscussionGroupIndex)
+                .HasFilter("discussion_group IS NOT NULL");
+            channel.HasIndex(c => c.SubsiteId);
+            channel.HasOne<Subsite>().WithMany().HasForeignKey(c => c.SubsiteId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

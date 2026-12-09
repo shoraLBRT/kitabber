@@ -51,7 +51,8 @@ public sealed class PopularCommentApiTests(CommentsApi api) : IClassFixture<Comm
         var best = await CreateAsync(post.Id, "Лучший комментарий", _otherAuthor);
         var unrated = await CreateAsync(post.Id, "Без реакций", _author);
         var guest = Comment.CreateGuest(
-            post.Id, parent: null, new GuestAuthor("Иван из Telegram", null), new CommentSource("-100123", "42"),
+            post.Id, parent: null, new GuestAuthor("Иван из Telegram", null),
+            new CommentSource("-100123", "42", null, api.Time.GetUtcNow()),
             "Гость из канала", api.Time.GetUtcNow());
         await api.SaveAsync<CommentsDbContext>(guest);
         // A guest comment takes no reactions through the API; a rating kept for it anyway still does not bring it in.
