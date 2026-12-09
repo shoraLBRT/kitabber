@@ -334,6 +334,15 @@ namespace Platform.Modules.Comments.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("source_message");
 
+                    b.Property<DateTimeOffset?>("SourcePublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_published_at");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("source_url");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(5000)
@@ -421,6 +430,47 @@ namespace Platform.Modules.Comments.Migrations
                         .HasName("pk_comment_visits");
 
                     b.ToTable("comment_visits", "comments");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Comments.GuestThread", b =>
+                {
+                    b.Property<string>("Group")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("group");
+
+                    b.Property<string>("CopyMessage")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("copy_message");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("ChannelMessage")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("channel_message");
+
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.HasKey("Group", "CopyMessage")
+                        .HasName("pk_guest_threads");
+
+                    b.HasIndex("PostId")
+                        .HasDatabaseName("ix_guest_threads_post");
+
+                    b.ToTable("guest_threads", "comments");
                 });
 
             modelBuilder.Entity("MassTransit.EntityFrameworkCoreIntegration.OutboxMessage", b =>

@@ -27,12 +27,13 @@ public enum PostOrigin
 
 /// <summary>
 /// The message a carried-over post came from (ADR-0003): the channel and the message in it are the unique key that
-/// makes the import idempotent; the link to the original is optional.
+/// makes the import idempotent (E19-04); the link to the original is optional, its date is not.
 /// </summary>
 /// <param name="Channel">The channel in the external service, for example the Telegram channel id.</param>
 /// <param name="Message">The message in that channel.</param>
 /// <param name="Url">The link to the original, when there is one.</param>
-public sealed record PostSource(string Channel, string Message, Uri? Url);
+/// <param name="PublishedAt">When the original appeared in the channel.</param>
+public sealed record PostSource(string Channel, string Message, Uri? Url, DateTimeOffset PublishedAt);
 
 /// <summary>
 /// A post (FR-POST, ADR-0029): a document of typed blocks (ADR-0023) by one author in one blog — the author's
@@ -79,6 +80,9 @@ public sealed class Post
 
     /// <summary>The link to the original; may be missing even for a carried-over post.</summary>
     public string? SourceUrl { get; init; }
+
+    /// <summary>When the original appeared in <see cref="SourceChannel"/>; <c>null</c> for a native post.</summary>
+    public DateTimeOffset? SourcePublishedAt { get; init; }
 
     /// <summary>
     /// The post this one reposts (E10-08, ADR-0117); <c>null</c> for an ordinary post. A repost is published at once in
@@ -198,8 +202,8 @@ public sealed class Post
     public bool IsUnpublished => Status == PostStatus.Draft && PublishedAt is not null;
 
     /// <summary>The source of a carried-over post; <c>null</c> for a native one.</summary>
-    public PostSource? Source => SourceChannel is not null && SourceMessage is not null
-        ? new PostSource(SourceChannel, SourceMessage, SourceUrl is null ? null : new Uri(SourceUrl))
+    public PostSource? Source => SourceChannel is not null && SourceMessage is not null && SourcePublishedAt is { } at
+        ? new PostSource(SourceChannel, SourceMessage, SourceUrl is null ? null : new Uri(SourceUrl), at)
         : null;
 
     /// <summary>A new native draft by <paramref name="authorAccountId"/> in <paramref name="blogId"/>.</summary>
@@ -580,6 +584,7 @@ public sealed class Post
             SourceChannel = source?.Channel,
             SourceMessage = source?.Message,
             SourceUrl = source?.Url?.AbsoluteUri,
+            SourcePublishedAt = source?.PublishedAt,
             RepostOfPostId = repostOf,
             RepostText = repostText,
             CreatedAt = now,

@@ -408,7 +408,9 @@ public sealed class CommentSanctionApiTests(ModerationApi api) : IClassFixture<M
     {
         var post = await PublishedAsync(null);
         var guest = Comment.CreateGuest(
-            post, null, new GuestAuthor("Гость", null), new CommentSource("channel", "1"), "Из Telegram", api.Time.GetUtcNow());
+            post, null, new GuestAuthor("Гость", null),
+            new CommentSource("channel", "1", null, api.Time.GetUtcNow()),
+            "Из Telegram", api.Time.GetUtcNow());
         await api.SaveAsync<CommentsDbContext>(guest);
 
         using (var put = await PutAsync(guest.Id, _deletion, _moderator, "spam"))

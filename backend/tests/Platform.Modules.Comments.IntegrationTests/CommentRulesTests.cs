@@ -71,9 +71,10 @@ public sealed class CommentRulesTests
     {
         var guest = Comment.CreateGuest(
             _post, parent: null, new GuestAuthor(" Иван ", new Uri("https://t.me/ivan")),
-            new CommentSource("-100123", "42"), "Из Telegram", _now);
+            new CommentSource("-100123", "42", null, _now), "Из Telegram", _now);
         var reply = Comment.CreateGuest(
-            _post, guest, new GuestAuthor("Пётр", Url: null), new CommentSource("-100123", "43"), "Ответ", _now);
+            _post, guest, new GuestAuthor("Пётр", Url: null),
+            new CommentSource("-100123", "43", null, _now), "Ответ", _now);
 
         Assert.Equal(CommentKind.Guest, guest.Kind);
         Assert.Null(guest.AuthorAccountId);
@@ -87,7 +88,8 @@ public sealed class CommentRulesTests
     public void NoOneRepliesToAGuestComment()
     {
         var guest = Comment.CreateGuest(
-            _post, parent: null, new GuestAuthor("Иван", Url: null), new CommentSource("-100123", "42"), "Текст", _now);
+            _post, parent: null, new GuestAuthor("Иван", Url: null),
+            new CommentSource("-100123", "42", null, _now), "Текст", _now);
 
         Assert.NotNull(CommentRules.ReplyProblem(guest, maxDepth: 8));
     }

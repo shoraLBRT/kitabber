@@ -18,10 +18,15 @@ public enum CommentKind
 /// <param name="Url">Where the name leads: the profile or the message in the outside service; may be missing.</param>
 public sealed record GuestAuthor(string Name, Uri? Url);
 
-/// <summary>The outside message a guest comment was carried over from: the pair makes the import idempotent.</summary>
+/// <summary>
+/// The outside message a guest comment was carried over from: the channel and the message make the import idempotent
+/// (E19-04); the link to the original is optional, its date is not.
+/// </summary>
 /// <param name="Channel">The channel or group in the outside service.</param>
 /// <param name="Message">The message in it.</param>
-public sealed record CommentSource(string Channel, string Message);
+/// <param name="Url">The link to the original message, when there is one.</param>
+/// <param name="PublishedAt">When the original message was written.</param>
+public sealed record CommentSource(string Channel, string Message, Uri? Url, DateTimeOffset PublishedAt);
 
 /// <summary>
 /// A comment under a post (FR-COMMENT, ADR-0048): a reply to the post or to another comment of the same post. Its
@@ -60,6 +65,12 @@ public sealed class Comment
 
     /// <summary>The message in <see cref="SourceChannel"/>.</summary>
     public string? SourceMessage { get; init; }
+
+    /// <summary>The link to the original message; may be missing even for a guest comment.</summary>
+    public string? SourceUrl { get; init; }
+
+    /// <summary>When the original message was written; <c>null</c> for a native comment.</summary>
+    public DateTimeOffset? SourcePublishedAt { get; init; }
 
     /// <summary>The text, trimmed (<see cref="CommentRules.CleanText"/>); empty once the comment is deleted.</summary>
     public string Text { get; private set; } = string.Empty;
@@ -176,6 +187,8 @@ public sealed class Comment
             GuestUrl = author.Url?.AbsoluteUri,
             SourceChannel = source.Channel,
             SourceMessage = source.Message,
+            SourceUrl = source.Url?.AbsoluteUri,
+            SourcePublishedAt = source.PublishedAt,
         });
     }
 
@@ -328,6 +341,8 @@ public sealed class Comment
             GuestUrl = fields.GuestUrl,
             SourceChannel = fields.SourceChannel,
             SourceMessage = fields.SourceMessage,
+            SourceUrl = fields.SourceUrl,
+            SourcePublishedAt = fields.SourcePublishedAt,
             Text = clean,
             CreatedAt = now,
         };
@@ -339,5 +354,7 @@ public sealed class Comment
         string? GuestName = null,
         string? GuestUrl = null,
         string? SourceChannel = null,
-        string? SourceMessage = null);
+        string? SourceMessage = null,
+        string? SourceUrl = null,
+        DateTimeOffset? SourcePublishedAt = null);
 }

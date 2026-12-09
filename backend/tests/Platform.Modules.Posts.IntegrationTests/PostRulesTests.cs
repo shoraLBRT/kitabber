@@ -72,7 +72,7 @@ public sealed class PostRulesTests
     [Fact]
     public void CarriedOverPostKeepsItsTelegramSource()
     {
-        var source = new PostSource("-1001234567890", "42", new Uri("https://t.me/channel/42"));
+        var source = new PostSource("-1001234567890", "42", new Uri("https://t.me/channel/42"), _now);
 
         var post = Post.CreateImported(_author, _blog, null, _body, source, _now);
 
@@ -83,11 +83,13 @@ public sealed class PostRulesTests
     [Fact]
     public void CarriedOverPostMayLackTheLinkButNotTheMessage()
     {
-        var post = Post.CreateImported(_author, _blog, null, _body, new PostSource("channel", "7", Url: null), _now);
+        var post = Post.CreateImported(
+            _author, _blog, null, _body, new PostSource("channel", "7", Url: null, _now.AddDays(-1)), _now);
 
         Assert.Null(post.Source!.Url);
+        Assert.Equal(_now.AddDays(-1), post.Source.PublishedAt);
         Assert.Throws<ArgumentException>(() =>
-            Post.CreateImported(_author, _blog, null, _body, new PostSource("channel", " ", null), _now));
+            Post.CreateImported(_author, _blog, null, _body, new PostSource("channel", " ", null, _now), _now));
     }
 
     [Fact]

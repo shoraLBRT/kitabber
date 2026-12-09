@@ -1325,6 +1325,12 @@
   половина которой секунду была на экране (пачкой раз в 3 с и при уходе), и время видимости страницы — только с
   согласием «Аналитические». Учёт за внутренним `IViewCounter`; уборка старых строк
   `post_views` — #645.
+- Связи с источником в Telegram (E19-04, #220, [ADR-0237](adr/0237-telegram-source-links.md), FR-TG): у `PostSource` и
+  `CommentSource` обязательна дата оригинала (`source_published_at`), ссылка (`source_url`) — по желанию; уникальный ключ
+  «канал + сообщение» не даёт дублей при повторной обработке. Канал ↔ блог — `BlogChannel` (`blogs.blog_channels`, ключ —
+  канал, группа обсуждения уникальна), копия поста в группе обсуждения — `GuestThread` (`comments.guest_threads`, ключ —
+  группа + номер копии, ведёт к посту платформы). API и пользователей у них пока нет (#221, #228, #229). Тесты:
+  `BlogChannelTests`, `CommentApiTests`, `PostApiTests`.
 - Шлюз Telegram (E19-02, #219, [ADR-0236](adr/0236-telegram-gateway-delivery.md), FR-TG): `backend/src/Telegram`. Сервис
   `Platform.Telegram.Gateway` длинным опросом получает события бота (`BotApiUpdateSource`), переводит их в договор
   `Platform.Telegram.Contracts` (`TelegramMessageReceived`, `TelegramAccessChanged`, `TelegramGatewayStatusReported`) и

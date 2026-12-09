@@ -394,7 +394,8 @@ public sealed class CommentApiTests(CommentsApi api) : IClassFixture<CommentsApi
         var post = await SavePostAsync(publish: true);
         var guest = Comment.CreateGuest(
             post.Id, parent: null, new GuestAuthor("Иван из Telegram", new Uri("https://t.me/c/123/42")),
-            new CommentSource("-100123", "42"), "Привет из канала", api.Time.GetUtcNow());
+            new CommentSource("-100123", "42", null, api.Time.GetUtcNow()),
+            "Привет из канала", api.Time.GetUtcNow());
         await api.SaveAsync<CommentsDbContext>(guest);
 
         using var tree = await SendAsync(HttpMethod.Get, $"/api/v1/posts/{post.Id}/comments", null, account: null);
@@ -414,12 +415,52 @@ public sealed class CommentApiTests(CommentsApi api) : IClassFixture<CommentsApi
     public async Task SameOutsideMessageIsCarriedOverOnce()
     {
         var post = await SavePostAsync(publish: true);
-        var source = new CommentSource("-100123", "42");
+        var source = new CommentSource("-100123", "42", null, api.Time.GetUtcNow());
         await api.SaveAsync<CommentsDbContext>(Comment.CreateGuest(
             post.Id, null, new GuestAuthor("Иван", null), source, "Раз", api.Time.GetUtcNow()));
 
         await Assert.ThrowsAsync<DbUpdateException>(() => api.SaveAsync<CommentsDbContext>(Comment.CreateGuest(
             post.Id, null, new GuestAuthor("Иван", null), source, "Два", api.Time.GetUtcNow())));
+    }
+
+    [Fact]
+    public async Task GuestCommentKeepsTheLinkAndTheDateOfTheOriginal()
+    {
+        var post = await SavePostAsync(publish: true);
+        var written = api.Time.GetUtcNow().AddDays(-3);
+        var guest = Comment.CreateGuest(
+            post.Id, null, new GuestAuthor("Иван", null),
+            new CommentSource("-100123", "42", new Uri("https://t.me/c/123/42"), written),
+            "Из канала", api.Time.GetUtcNow());
+        await api.SaveAsync<CommentsDbContext>(guest);
+
+        await using var scope = api.Services.CreateAsyncScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().Comments
+            .SingleAsync(c => c.Id == guest.Id, Ct);
+        Assert.Equal(("-100123", "42"), (stored.SourceChannel, stored.SourceMessage));
+        Assert.Equal("https://t.me/c/123/42", stored.SourceUrl);
+        Assert.Equal(written, stored.SourcePublishedAt);
+    }
+
+    [Fact]
+    public async Task ThreadOfAChannelPostInItsGroupIsRecordedOnce()
+    {
+        var post = await SavePostAsync(publish: true);
+        var at = api.Time.GetUtcNow();
+        await api.SaveAsync<CommentsDbContext>(GuestThread.Of("-1009", "77", "-1001", "42", post.Id, at));
+
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var thread = await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().GuestThreads
+                .SingleAsync(t => t.Group == "-1009" && t.CopyMessage == "77", Ct);
+            Assert.Equal(("-1001", "42", post.Id, at), (thread.Channel, thread.ChannelMessage, thread.PostId, thread.PublishedAt));
+        }
+
+        // The same copy read again (a repeated event, a reconciliation) is not a second thread.
+        await Assert.ThrowsAsync<DbUpdateException>(() => api.SaveAsync<CommentsDbContext>(
+            GuestThread.Of("-1009", "77", "-1001", "42", post.Id, at)));
+        // The number is unique within a group only: another group's message 77 is another thread.
+        await api.SaveAsync<CommentsDbContext>(GuestThread.Of("-1008", "77", "-1002", "42", post.Id, at));
     }
 
     [Fact]
