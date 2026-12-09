@@ -16,7 +16,7 @@ namespace Platform.Modules.Blogs.IntegrationTests;
 /// </summary>
 public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<ProfilesApi>, IAsyncLifetime
 {
-    private const string Path = "/api/v1/profiles/me/channels";
+    private const string _path = "/api/v1/profiles/me/channels";
     private static long _update;
     private HttpClient _client = null!;
 
@@ -250,7 +250,7 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Guid? account, string suffix = "")
     {
-        using var request = new HttpRequestMessage(method, Path + suffix);
+        using var request = new HttpRequestMessage(method, _path + suffix);
         if (account is { } id)
         {
             request.As(id.ToString("D"));

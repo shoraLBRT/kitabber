@@ -44,11 +44,13 @@ public sealed class ChannelEndpoints : IApiEndpoints
             .WithName("GetOwnChannels")
             .WithSummary("The Telegram channels of the signed-in account's blog and the open link request");
         channels.MapPost("/request", RequestAsync)
+            .RequiresUnrestrictedAccount()
             .Produces<ChannelLinkRequestView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("RequestChannelLink")
             .WithSummary("A fresh one-time code to publish in the channel; replaces the open request of the blog");
         channels.MapPost("/confirm", ConfirmAsync)
+            .RequiresUnrestrictedAccount()
             .Produces<LinkedChannelView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status409Conflict)
