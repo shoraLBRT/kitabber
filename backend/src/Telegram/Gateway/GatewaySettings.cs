@@ -22,6 +22,7 @@ public static partial class GatewaySettings
     public const string BotTokenKey = "Telegram:Gateway:BotToken";
     public const string ApiUrlKey = "Telegram:Gateway:ApiUrl";
     public const string ScenariosKey = "Telegram:Gateway:Scenarios";
+    public const string FilesFolderKey = "Telegram:Gateway:FilesFolder";
 
     public const string DefaultApiUrl = "https://api.telegram.org";
 
@@ -39,6 +40,7 @@ public static partial class GatewaySettings
         },
         new(ApiUrlKey, "address of the Bot API: Telegram's, or a Bot API server of our own") { Default = DefaultApiUrl },
         new(ScenariosKey, "scenarios the fake plays, separated by commas; all of them without it"),
+        new(FilesFolderKey, "folder the files of messages are downloaded to before the storage; a download goes on from there after a restart"),
     ];
 
     /// <summary>The provider; a wrong name is reported by the check of the settings, here it is the default.</summary>
@@ -69,6 +71,12 @@ public static partial class GatewaySettings
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return [.. (names.Length == 0 ? TelegramScenario.Names : names).Select(TelegramScenario.Load)];
     }
+
+    /// <summary>The folder of downloads: <c>Telegram:Gateway:FilesFolder</c>, or one in the system's temporary folder.</summary>
+    internal static string ReadFilesFolder(IConfiguration configuration) =>
+        configuration[FilesFolderKey] is { Length: > 0 } folder
+            ? Path.GetFullPath(folder)
+            : Path.Combine(Path.GetTempPath(), "platform-telegram-files");
 
     [GeneratedRegex("^[0-9]+:[A-Za-z0-9_-]+$")]
     private static partial Regex BotToken();

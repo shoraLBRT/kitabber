@@ -5,6 +5,7 @@ using Platform.Modules.Media.Gifs;
 using Platform.Modules.Media.LinkCards;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Loops;
+using Platform.Modules.Media.Telegram;
 using Platform.Modules.Media.Videos;
 using Platform.Persistence;
 
@@ -26,6 +27,9 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
     /// <summary>An account keeps a GIF among its favourites once (ADR-0162).</summary>
     public const string GifFavouriteIndex = "ux_media_gif_favourites_owner_gif";
 
+    /// <summary>One copy of a Telegram file per owner (ADR-0240).</summary>
+    public const string TelegramCopyIndex = "ux_media_telegram_copies_owner_file";
+
     public static string Schema => "media";
 
     public DbSet<MediaFile> Files => Set<MediaFile>();
@@ -41,6 +45,9 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
 
     /// <summary>The favourite GIFs of each account (E06-11, ADR-0162).</summary>
     public DbSet<GifFavourite> GifFavourites => Set<GifFavourite>();
+
+    /// <summary>The copies of Telegram files into the library (E19-06, ADR-0240).</summary>
+    public DbSet<TelegramFileCopy> TelegramCopies => Set<TelegramFileCopy>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -105,6 +112,23 @@ public sealed class MediaDbContext(DbContextOptions<MediaDbContext> options)
             favourite.Property(f => f.PreviewUrl).HasMaxLength(LinkUrls.MaxLength);
             favourite.Property(f => f.OriginalUrl).HasMaxLength(LinkUrls.MaxLength);
             favourite.HasIndex(f => new { f.OwnerAccountId, f.GifId }).IsUnique().HasDatabaseName(GifFavouriteIndex);
+        });
+
+        modelBuilder.Entity<TelegramFileCopy>(copy =>
+        {
+            copy.ToTable("media_telegram_copies");
+            copy.HasKey(c => c.Id);
+            copy.Property(c => c.Id).ValueGeneratedNever();
+            copy.Property(c => c.FileUniqueId).HasMaxLength(TelegramFileCopy.FileUniqueIdMaxLength);
+            copy.Property(c => c.FileId).HasMaxLength(TelegramFileCopy.FileIdMaxLength);
+            copy.Property(c => c.Kind).HasMaxLength(TelegramFileCopy.KindMaxLength);
+            copy.Property(c => c.FileName).HasMaxLength(MediaFile.FileNameMaxLength);
+            copy.Property(c => c.InboxKey).HasMaxLength(255);
+            copy.Property(c => c.Status).HasConversion<string>().HasMaxLength(16);
+            copy.Property(c => c.Failure).HasConversion<string>().HasMaxLength(16);
+            copy.Ignore(c => c.Finished);
+            copy.HasIndex(c => new { c.OwnerAccountId, c.FileUniqueId }).IsUnique().HasDatabaseName(TelegramCopyIndex);
+            copy.HasIndex(c => c.RequestId).IsUnique();
         });
 
         // The outbox of the transcoding jobs (ADR-0135): a job leaves only with the upload it is for.

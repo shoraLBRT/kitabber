@@ -32,4 +32,14 @@ public static class StorageKeys
     /// <summary>A new folder for the videos of a GIF: <c>loops/</c> and 32 lower-case hex digits, unrelated to its original.</summary>
     public static string NewLoop() =>
         LoopsPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(RandomBytes));
+
+    /// <summary>
+    /// The inbox of the Telegram gateway (ADR-0003, ADR-0240): a downloaded file waits here until the core takes it into
+    /// the library through the upload's checks; it is then removed.
+    /// </summary>
+    public const string TelegramInboxPrefix = "telegram-inbox/";
+
+    /// <summary>A new key in the Telegram inbox: <c>telegram-inbox/</c> and 32 lower-case hex digits.</summary>
+    public static string NewTelegramInbox() =>
+        TelegramInboxPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(RandomBytes));
 }

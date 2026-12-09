@@ -6,6 +6,7 @@ using Platform.Telegram.Bridge;
 using Platform.Telegram.Contracts;
 using Platform.Telegram.Gateway.BotApi;
 using Platform.Telegram.Gateway.Fake;
+using Platform.Telegram.Gateway.Files;
 
 namespace Platform.Telegram.Gateway;
 
@@ -30,6 +31,9 @@ public static class GatewayHost
         AddSource(builder.Services, builder.Configuration);
         builder.Services.AddSingleton<GatewayState>();
         builder.Services.AddSingleton<IEventSink, QueueEventSink>();
+        builder.Services.AddSingleton(new FileCopierOptions(GatewaySettings.ReadFilesFolder(builder.Configuration), TimeSpan.FromSeconds(1)));
+        builder.Services.AddSingleton<IFileUploads, HttpFileUploads>();
+        builder.Services.AddSingleton<FileCopier>();
         AddBus(builder.Services, builder.Configuration);
         // After the bus, so it stops before it.
         builder.Services.AddHostedService<UpdatePoller>();
@@ -43,10 +47,12 @@ public static class GatewayHost
             var scenarios = GatewaySettings.ReadScenarios(configuration);
             services.AddSingleton<IUpdateSource>(provider =>
                 new FakeUpdateSource(scenarios, provider.GetRequiredService<TimeProvider>()));
+            services.AddSingleton<ITelegramFiles, FakeTelegramFiles>();
             return;
         }
 
         var options = GatewaySettings.ReadBotApi(configuration);
+        services.AddSingleton<ITelegramFiles>(_ => new BotApiFiles(options));
         services.AddSingleton<IUpdateSource>(provider =>
             new BotApiUpdateSource(options, provider.GetRequiredService<TimeProvider>()));
     }
@@ -65,6 +71,7 @@ public static class GatewayHost
         services.AddMassTransit(bus =>
         {
             bus.AddConsumer<StatusCommandConsumer>();
+            bus.AddConsumer<CopyFileConsumer>();
             bus.UsingRabbitMq((context, cfg) =>
             {
                 cfg.Host(broker, tls);
@@ -75,6 +82,7 @@ public static class GatewayHost
                     endpoint.PublishFaults = false;
                     endpoint.UseMessageRetry(retry => retry.Intervals(100, 1000, 5000));
                     endpoint.ConfigureConsumer<StatusCommandConsumer>(context);
+                    endpoint.ConfigureConsumer<CopyFileConsumer>(context);
                 });
             });
         });

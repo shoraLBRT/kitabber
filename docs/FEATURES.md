@@ -1331,6 +1331,15 @@
   канал, группа обсуждения уникальна), копия поста в группе обсуждения — `GuestThread` (`comments.guest_threads`, ключ —
   группа + номер копии, ведёт к посту платформы). API и пользователей у них пока нет (#221, #228, #229). Тесты:
   `BlogChannelTests`, `CommentApiTests`, `PostApiTests`.
+- Перенос медиа из Telegram в хранилище (E19-06, #223, [ADR-0240](adr/0240-telegram-media-copy.md), FR-TG-3): команда
+  `CopyTelegramMedia` (`Media.Contracts`) ставит копии в `media.media_telegram_copies` (одна на владельца и
+  `file_unique_id`) и шлёт шлюзу `ITelegramGateway.CopyFileAsync` с подписанным адресом `PUT` во `telegram-inbox/`
+  (`IObjectStorage.GetUploadUrlAsync`). Шлюз (`Gateway/Files`: `FileCopier`, `BotApiFiles`, `HttpFileUploads`) качает файл в
+  `Telegram:Gateway:FilesFolder` с докачкой по `Range` и кладёт его по адресу; ответ — `telegram.file.copied.v1` или
+  `telegram.file.not-copied.v1`. Воркеры переносят файл в библиотеку через `MediaUploads` и публикуют
+  `TelegramMediaCopyFinished`; итог спрашивают через `ITelegramMediaCopies.FindAsync`. Файл больше предела вида не
+  копируется — конвертер называет его в пометке со ссылкой на оригинал. Пользователей пока нет (#224, #226). Тесты:
+  `FileCopierTests`, `TelegramCopyTests`, `S3ObjectStorageTests`.
 - Конвертер сообщения Telegram в пост (E19-05, #222, [ADR-0239](adr/0239-telegram-message-to-post.md), FR-TG-3): сборка
   `Platform.Telegram.Conversion` — `TelegramPostConverter.Convert(части, сохранённые файлы)` даёт заголовок и документ блоков
   (`tg-1`, `tg-2`, …), `MediaToStore` — файлы для копирования (#223), `TelegramLinks.Message` — ссылка на оригинал. Опрос

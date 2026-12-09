@@ -29,4 +29,7 @@ public static class TelegramMessageNames
     public const string AccessChanged = "telegram.access.changed.v1";
     public const string StatusReported = "telegram.gateway.status.reported.v1";
     public const string ReportStatus = "telegram.gateway.status.report.v1";
+    public const string CopyFile = "telegram.file.copy.v1";
+    public const string FileCopied = "telegram.file.copied.v1";
+    public const string FileNotCopied = "telegram.file.not-copied.v1";
 }

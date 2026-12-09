@@ -13,4 +13,11 @@ public interface ITelegramGateway
     /// <paramref name="requestId"/>. No answer means that the gateway does not run or has no way to the broker.
     /// </summary>
     Task RequestStatusAsync(Guid requestId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Asks the gateway to copy a file of a message into the platform's storage (ADR-0240): it downloads the file, resuming
+    /// where a broken download stopped, and puts it to <see cref="CopyTelegramFile.UploadUrl"/>. It answers with
+    /// <see cref="TelegramFileCopied"/> or <see cref="TelegramFileNotCopied"/> of the same <see cref="CopyTelegramFile.CopyId"/>.
+    /// </summary>
+    Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default);
 }
