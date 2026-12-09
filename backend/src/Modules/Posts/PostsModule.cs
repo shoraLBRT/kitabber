@@ -106,6 +106,8 @@ public static class PostsModule
         services.AddHostedService<BlogRatingService>();
         // The imports of channels' histories (E19-07, ADR-0241).
         services.AddScoped<Telegram.TelegramImports>();
+        // The relay of channels' new posts (E19-09, ADR-0242).
+        services.AddScoped<Telegram.TelegramRelays>();
         services.AddModuleConsumerOutbox<PostsDbContext>();
         services.AddHostedService<Telegram.TelegramImportService>();
         // The events of views the workers deliver to the analytics database (E16-18, ADR-0234).
@@ -124,6 +126,7 @@ public static class PostsModule
         bus.AddConsumer<PostsAccountDeletedConsumer, PostsAccountDeletedConsumerDefinition>();
         bus.AddConsumer<Telegram.TelegramHistoryConsumer, Telegram.TelegramHistoryConsumerDefinition>();
         bus.AddConsumer<Telegram.TelegramImportCopyConsumer, Telegram.TelegramImportCopyConsumerDefinition>();
+        bus.AddConsumer<Telegram.TelegramRelayConsumer, Telegram.TelegramRelayConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<PostsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

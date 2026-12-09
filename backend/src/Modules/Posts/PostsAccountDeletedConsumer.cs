@@ -27,6 +27,8 @@ public sealed class PostsAccountDeletedConsumer(PostsDbContext db, FeedPageCache
         await db.ViewedPosts.Where(v => v.AccountId == account).ExecuteDeleteAsync(ct);
         // The imports of the account's channels and their reports stop and go (ADR-0241); their items go with them.
         await db.TelegramImports.Where(i => i.AccountId == account).ExecuteDeleteAsync(ct);
+        // So do the new posts of its channels on their way (ADR-0242).
+        await db.TelegramRelays.Where(r => r.AccountId == account).ExecuteDeleteAsync(ct);
         // A co-authorship ends with the account, whatever becomes of its own posts: the post is its author's (ADR-0232).
         await db.CoAuthorInvitations
             .Where(i => i.AccountId == account

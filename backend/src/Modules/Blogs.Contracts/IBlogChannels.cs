@@ -8,4 +8,26 @@ public interface IBlogChannels
 {
     /// <summary>The blog <paramref name="channel"/> is linked to, or <c>null</c>.</summary>
     Task<Guid?> BlogOfAsync(string channel, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Where the new posts of <paramref name="channel"/> go and how (FR-TG-4, ADR-0242); <c>null</c> when the channel is
+    /// not linked or its blog has no owner.
+    /// </summary>
+    Task<ChannelRelay?> RelayOfAsync(string channel, CancellationToken cancellationToken);
 }
+
+/// <summary>What becomes of a new post of a linked channel (FR-TG-4, ADR-0242).</summary>
+public enum ChannelRelayMode
+{
+    /// <summary>The author is offered the post and publishes, edits or skips it (the default).</summary>
+    Confirm,
+
+    /// <summary>The post is published by itself, through the checks of any publication.</summary>
+    Auto,
+
+    /// <summary>Nothing happens.</summary>
+    Off,
+}
+
+/// <summary>The blog a channel is linked to, its owner — the author of the carried posts — and the mode of the relay.</summary>
+public sealed record ChannelRelay(Guid BlogId, Guid OwnerAccountId, ChannelRelayMode Mode);

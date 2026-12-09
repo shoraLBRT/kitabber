@@ -4641,7 +4641,12 @@ async function telegramChannelsRoute(request, response, url) {
     const seen = blog.request?.seen
     if (!seen) return send(response, 409, { status: 409, code: 'channel_code_not_seen' })
     if (seen.channel === '-1009') return send(response, 409, { status: 409, code: 'channel_taken' })
-    const linked = { channel: seen.channel, url: seen.url, linkedAt: new Date().toISOString() }
+    const linked = {
+      channel: seen.channel,
+      url: seen.url,
+      linkedAt: new Date().toISOString(),
+      relay: 'confirm',
+    }
     blog.channels = [...blog.channels.filter((c) => c.channel !== seen.channel), linked]
     blog.request = null
     return send(response, 200, linked)

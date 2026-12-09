@@ -117,6 +117,9 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
             channel.Property(c => c.Channel).HasMaxLength(BlogChannelRules.KeyMaxLength);
             channel.Property(c => c.DiscussionGroup).HasMaxLength(BlogChannelRules.KeyMaxLength);
             channel.Property(c => c.Url).HasMaxLength(BlogChannelRules.UrlMaxLength);
+            // A channel linked before the relay (E19-09) asks the author, as the spec's default is (FR-TG-4).
+            channel.Property(c => c.RelayMode).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(ChannelRelayMode.Confirm).HasSentinel(ChannelRelayMode.Confirm);
             channel.HasIndex(c => c.DiscussionGroup).IsUnique().HasDatabaseName(ChannelDiscussionGroupIndex)
                 .HasFilter("discussion_group IS NOT NULL");
             channel.HasIndex(c => c.SubsiteId);

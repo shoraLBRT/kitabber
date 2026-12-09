@@ -5566,6 +5566,77 @@
         }
       }
     },
+    "/api/v1/profiles/me/channels/{channel}/relay": {
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Chooses what becomes of the new posts of a channel of the signed-in account's blog",
+        "operationId": "ChangeChannelRelay",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelRelayInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedChannelView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts": {
       "post": {
         "tags": [
@@ -17561,6 +17632,20 @@
           }
         }
       },
+      "ChannelRelayInput": {
+        "required": [
+          "relay"
+        ],
+        "type": "object",
+        "properties": {
+          "relay": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CoAuthorInput": {
         "required": [
           "nickname"
@@ -19830,7 +19915,8 @@
         "required": [
           "channel",
           "url",
-          "linkedAt"
+          "linkedAt",
+          "relay"
         ],
         "type": "object",
         "properties": {
@@ -19846,6 +19932,9 @@
           "linkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "relay": {
+            "type": "string"
           }
         }
       },

@@ -373,10 +373,12 @@ openssl rand -base64 32                                                         
 | `RateLimiting:Policies:search.suggestions:WindowSeconds` | `RateLimiting__Policies__search.suggestions__WindowSeconds` | нет | нет | `60` | длина окна политики `search.suggestions` в секундах |
 | `RateLimiting:Policies:search.suggestions:Partition` | `RateLimiting__Policies__search.suggestions__Partition` | нет | нет | `Account` | кого считает один счётчик `search.suggestions`: `Account` (аккаунт; гостя — по IP) или `Ip` |
 
-### Антиспам: модуль Moderation в API
+### Антиспам: модуль Moderation в API и воркерах
 
 Повторы одного текста при публикации постов и комментариев — [ADR-0172](adr/0172-antispam.md). Списки стоп-слов,
-спам-доменов и сокращателей ссылок живут в базе и правятся в админ-панели, а не здесь.
+спам-доменов и сокращателей ссылок живут в базе и правятся в админ-панели, а не здесь. Воркеры читают те же настройки:
+новый пост канала Telegram в режиме «автоматически» проходит антиспам
+([ADR-0242](adr/0242-telegram-relay.md)).
 
 | Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
 | --- | --- | --- | --- | --- | --- |
