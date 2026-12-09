@@ -1,0 +1,261 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Platform.Modules.Blogs.Channels;
+using Platform.Modules.Blogs.Contracts;
+using Platform.Telegram.Contracts;
+using Platform.Testing.Api;
+
+namespace Platform.Modules.Blogs.IntegrationTests;
+
+/// <summary>
+/// E19-03 (FR-TG-1, ADR-0238): the author links a Telegram channel to the blog by publishing a one-time code in it and
+/// confirming the channel the code was seen in. Without the code in a channel's post nothing is linked, a channel goes to
+/// one blog, and an unlinked channel is no longer carried over.
+/// </summary>
+public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<ProfilesApi>, IAsyncLifetime
+{
+    private const string _path = "/api/v1/profiles/me/channels";
+    private static long _update;
+    private HttpClient _client = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await api.ResetAsync();
+        _client = api.CreateClient();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _client.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task TheCodeInTheChannelAndTheAuthorsConfirmationLinkIt()
+    {
+        var author = Guid.CreateVersion7();
+        using var empty = await SendAsync(HttpMethod.Get, author);
+        var code = await CodeAsync(author);
+
+        Assert.True(await SeeAsync(Channel(-1001, "Мой канал", "mine"), $"Привязываю блог: {code.ToLowerInvariant()}"));
+        var waiting = await ReadAsync(await SendAsync(HttpMethod.Get, author));
+        using var confirmed = await SendAsync(HttpMethod.Post, author, "/confirm");
+        var linked = await ReadAsync(await SendAsync(HttpMethod.Get, author));
+
+        Assert.Equal(0, (await ReadAsync(empty)).GetProperty("channels").GetArrayLength());
+        var seen = waiting.GetProperty("request").GetProperty("seen");
+        Assert.Equal("-1001", seen.GetProperty("channel").GetString());
+        Assert.Equal("Мой канал", seen.GetProperty("title").GetString());
+        Assert.Equal("https://t.me/mine", seen.GetProperty("url").GetString());
+        Assert.Equal(0, waiting.GetProperty("channels").GetArrayLength());
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        Assert.Equal("-1001", (await ReadAsync(confirmed)).GetProperty("channel").GetString());
+        var channel = Assert.Single(linked.GetProperty("channels").EnumerateArray());
+        Assert.Equal("-1001", channel.GetProperty("channel").GetString());
+        Assert.Equal("https://t.me/mine", channel.GetProperty("url").GetString());
+        Assert.Equal(JsonValueKind.Null, linked.GetProperty("request").ValueKind);
+        Assert.Equal(await BlogOfAccountAsync(author), await BlogOfChannelAsync("-1001"));
+    }
+
+    [Fact]
+    public async Task NothingIsLinkedWithoutTheCodeInAChannelsPost()
+    {
+        var author = Guid.CreateVersion7();
+        var code = await CodeAsync(author);
+
+        using var early = await SendAsync(HttpMethod.Post, author, "/confirm");
+        var group = await SeeAsync(new TelegramChat(-1002, TelegramChatKind.Group, "Группа", null), code);
+        var forwarded = await SeeAsync(Channel(-1003, "Пересылка", null), code, new TelegramForward(-1999, 5, false));
+        var unknown = await SeeAsync(Channel(-1004, "Чужой код", null), ChannelLinkRules.NewCode());
+        using var still = await SendAsync(HttpMethod.Post, author, "/confirm");
+        using var guest = await SendAsync(HttpMethod.Post, null, "/request");
+
+        await AssertProblemAsync(early, HttpStatusCode.Conflict, ChannelEndpoints.NotSeen);
+        Assert.False(group);
+        Assert.False(forwarded);
+        Assert.False(unknown);
+        await AssertProblemAsync(still, HttpStatusCode.Conflict, ChannelEndpoints.NotSeen);
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+        foreach (var chat in new[] { "-1002", "-1003", "-1004" })
+        {
+            Assert.Null(await BlogOfChannelAsync(chat));
+        }
+    }
+
+    [Fact]
+    public async Task AnOldCodeOrAReplacedOneIsNotTaken()
+    {
+        var author = Guid.CreateVersion7();
+        var first = await CodeAsync(author);
+        var second = await CodeAsync(author);
+
+        var replaced = await SeeAsync(Channel(-1005, "Старый код", null), first);
+        api.Time.Advance(ChannelLinkRules.CodeLifetime);
+        var expired = await SeeAsync(Channel(-1006, "Поздно", null), second);
+        var listed = await ReadAsync(await SendAsync(HttpMethod.Get, author));
+        using var confirm = await SendAsync(HttpMethod.Post, author, "/confirm");
+
+        Assert.NotEqual(first, second);
+        Assert.False(replaced);
+        Assert.False(expired);
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("request").ValueKind);
+        await AssertProblemAsync(confirm, HttpStatusCode.Conflict, ChannelEndpoints.NotSeen);
+    }
+
+    [Fact]
+    public async Task ACodeSeenButConfirmedTooLateIsRefused()
+    {
+        var author = Guid.CreateVersion7();
+        var code = await CodeAsync(author);
+        Assert.True(await SeeAsync(Channel(-1007, "Канал", null), code));
+
+        api.Time.Advance(ChannelLinkRules.CodeLifetime);
+        using var confirm = await SendAsync(HttpMethod.Post, author, "/confirm");
+
+        await AssertProblemAsync(confirm, HttpStatusCode.Conflict, ChannelEndpoints.Expired);
+        Assert.Null(await BlogOfChannelAsync("-1007"));
+    }
+
+    [Fact]
+    public async Task AChannelGoesToOneBlog()
+    {
+        var owner = Guid.CreateVersion7();
+        var other = Guid.CreateVersion7();
+        await LinkAsync(owner, -1008);
+
+        // The code of the second author copied into the first one's channel, where the bot is an administrator.
+        Assert.True(await SeeAsync(Channel(-1008, "Занятый", null), await CodeAsync(other)));
+        using var taken = await SendAsync(HttpMethod.Post, other, "/confirm");
+        // The owner confirms the same channel once more: it stays linked.
+        Assert.True(await SeeAsync(Channel(-1008, "Занятый", null), await CodeAsync(owner)));
+        using var again = await SendAsync(HttpMethod.Post, owner, "/confirm");
+
+        await AssertProblemAsync(taken, HttpStatusCode.Conflict, ChannelEndpoints.Taken);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(await BlogOfAccountAsync(owner), await BlogOfChannelAsync("-1008"));
+        Assert.Equal(0, (await ReadAsync(await SendAsync(HttpMethod.Get, other))).GetProperty("channels").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task AChannelCopiedAfterTheFirstOneDoesNotReplaceIt()
+    {
+        var author = Guid.CreateVersion7();
+        var code = await CodeAsync(author);
+
+        Assert.True(await SeeAsync(Channel(-1009, "Первый", null), code));
+        Assert.False(await SeeAsync(Channel(-1010, "Копия", null), code));
+        using var confirmed = await SendAsync(HttpMethod.Post, author, "/confirm");
+
+        Assert.Equal("-1009", (await ReadAsync(confirmed)).GetProperty("channel").GetString());
+        Assert.Null(await BlogOfChannelAsync("-1010"));
+    }
+
+    [Fact]
+    public async Task TheAuthorUnlinksTheChannelAndItIsNoLongerCarriedOver()
+    {
+        var author = Guid.CreateVersion7();
+        var stranger = Guid.CreateVersion7();
+        await LinkAsync(author, -1011);
+        await LinkAsync(author, -1012);
+
+        using var foreign = await SendAsync(HttpMethod.Delete, stranger, "/-1011");
+        using var guest = await SendAsync(HttpMethod.Delete, null, "/-1011");
+        using var unlinked = await SendAsync(HttpMethod.Delete, author, "/-1011");
+        using var twice = await SendAsync(HttpMethod.Delete, author, "/-1011");
+        var left = await ReadAsync(await SendAsync(HttpMethod.Get, author));
+
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, unlinked.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, twice.StatusCode);
+        Assert.Null(await BlogOfChannelAsync("-1011"));
+        Assert.Equal(await BlogOfAccountAsync(author), await BlogOfChannelAsync("-1012"));
+        Assert.Equal("-1012", Assert.Single(left.GetProperty("channels").EnumerateArray()).GetProperty("channel").GetString());
+    }
+
+    [Fact]
+    public async Task TheAuthorDropsTheRequest()
+    {
+        var author = Guid.CreateVersion7();
+        var code = await CodeAsync(author);
+
+        using var dropped = await SendAsync(HttpMethod.Delete, author, "/request");
+        var seen = await SeeAsync(Channel(-1013, "Канал", null), code);
+
+        Assert.Equal(HttpStatusCode.NoContent, dropped.StatusCode);
+        Assert.False(seen);
+    }
+
+    private static TelegramChat Channel(long id, string title, string? username) =>
+        new(id, TelegramChatKind.Channel, title, username);
+
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
+        await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+
+    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(code, (await ReadAsync(response)).GetProperty("code").GetString());
+    }
+
+    private async Task LinkAsync(Guid author, long channel)
+    {
+        Assert.True(await SeeAsync(Channel(channel, "Канал", null), await CodeAsync(author)));
+        using var confirmed = await SendAsync(HttpMethod.Post, author, "/confirm");
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+    }
+
+    private async Task<string> CodeAsync(Guid author)
+    {
+        using var response = await SendAsync(HttpMethod.Post, author, "/request");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var request = await ReadAsync(response);
+        Assert.Equal(JsonValueKind.Null, request.GetProperty("seen").ValueKind);
+        return request.GetProperty("code").GetString()!;
+    }
+
+    // What the consumer of the channels' posts does with an event of the gateway.
+    private async Task<bool> SeeAsync(TelegramChat chat, string text, TelegramForward? forward = null)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ChannelLinks>().SeeAsync(
+            new TelegramMessageReceived
+            {
+                UpdateId = Interlocked.Increment(ref _update),
+                ReceivedAt = api.Time.GetUtcNow(),
+                Chat = chat,
+                MessageId = 1,
+                SentAt = api.Time.GetUtcNow(),
+                Forward = forward,
+                Text = text,
+            },
+            Ct);
+    }
+
+    private async Task<Guid?> BlogOfChannelAsync(string channel)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IBlogChannels>().BlogOfAsync(channel, Ct);
+    }
+
+    private async Task<Guid> BlogOfAccountAsync(Guid account)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<PersonalBlogs>().FindAsync(account, Ct))!.Id;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Guid? account, string suffix = "")
+    {
+        using var request = new HttpRequestMessage(method, _path + suffix);
+        if (account is { } id)
+        {
+            request.As(id.ToString("D"));
+        }
+
+        return await _client.SendAsync(request, Ct);
+    }
+}

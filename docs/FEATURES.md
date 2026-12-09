@@ -1331,6 +1331,12 @@
   канал, группа обсуждения уникальна), копия поста в группе обсуждения — `GuestThread` (`comments.guest_threads`, ключ —
   группа + номер копии, ведёт к посту платформы). API и пользователей у них пока нет (#221, #228, #229). Тесты:
   `BlogChannelTests`, `CommentApiTests`, `PostApiTests`.
+- Привязка канала Telegram (E19-03, #221, [ADR-0238](adr/0238-telegram-channel-link.md), FR-TG-1): `/api/v1/profiles/me/channels` —
+  список каналов блога и открытый запрос, новый одноразовый код (`POST …/request`, 24 часа, один запрос на блог —
+  `blogs.channel_link_requests`), отмена, подтверждение (`POST …/confirm`; `channel_code_not_seen`, `channel_code_expired`,
+  `channel_taken`) и отвязка (`DELETE …/{channel}`). Потребитель `ChannelLinkCodeConsumer` в воркерах ищет код в постах
+  каналов (не в группах и не в пересылках) и отмечает первый канал; `IBlogChannels.BlogOfAsync` — блог канала для переноса.
+  Экрана нет (#225). Тесты: `ChannelLinkRulesTests`, `ChannelLinkApiTests`, `ChannelLinkWorkersTests`.
 - Шлюз Telegram (E19-02, #219, [ADR-0236](adr/0236-telegram-gateway-delivery.md), FR-TG): `backend/src/Telegram`. Сервис
   `Platform.Telegram.Gateway` длинным опросом получает события бота (`BotApiUpdateSource`), переводит их в договор
   `Platform.Telegram.Contracts` (`TelegramMessageReceived`, `TelegramAccessChanged`, `TelegramGatewayStatusReported`) и
