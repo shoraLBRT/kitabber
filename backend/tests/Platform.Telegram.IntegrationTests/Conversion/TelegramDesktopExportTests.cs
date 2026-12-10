@@ -101,7 +101,10 @@ public sealed class TelegramDesktopExportTests
         Assert.Equal(
             new TelegramMedia("photo", "photos/photo_1@01-03-2024.jpg", "tdx:-1001000000077:11")
             {
-                Size = 1234, Width = 800, Height = 600, FileName = "photo_1@01-03-2024.jpg",
+                Size = 1234,
+                Width = 800,
+                Height = 600,
+                FileName = "photo_1@01-03-2024.jpg",
             },
             album[0].Media);
         var video = album[2].Media!;

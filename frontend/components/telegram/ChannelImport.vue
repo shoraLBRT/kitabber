@@ -7,13 +7,18 @@
 // for it every `pollMs` while the import runs. A stopped import says why in plain words and, unless the channel was
 // unlinked, offers to go on from where it stopped; «unavailable» is what the real gateway answers until history can be
 // read (ADR-0241, #647). Going on keeps the choices the import was started with; «Перенести заново» repeats them.
+// The fallback (E19-08, ADR-0253): the history can come from a Telegram Desktop export the author uploads — a ZIP with
+// result.json — which needs no access of the platform to Telegram; a stopped import offers it, and the API's refusals
+// (another channel, not an export, too large) are told in plain words.
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import type {
-  ChannelImport,
-  ChannelImportChoices,
-  ChannelImportProblem,
-  ChannelsOutcome,
-  TelegramChannelsApi,
+import {
+  channelArchiveMaxBytes,
+  problemCode,
+  type ChannelImport,
+  type ChannelImportChoices,
+  type ChannelImportProblem,
+  type ChannelsOutcome,
+  type TelegramChannelsApi,
 } from '../../api/telegram-channels'
 import UiButton from '../ui/UiButton.vue'
 import { formatNumber, t } from '../../i18n'
@@ -35,6 +40,9 @@ const sinceDate = ref('')
 const copyMedia = ref(true)
 const includeReposts = ref(false)
 const dateError = ref<string | null>(null)
+const source = ref<'telegram' | 'archive'>('telegram')
+const archive = ref<File | null>(null)
+const archiveError = ref<string | null>(null)
 const id = useId()
 let timer: ReturnType<typeof setTimeout> | undefined
 let alive = true
@@ -96,11 +104,65 @@ function chosen(): ChannelImportChoices | null {
 
 function begin() {
   const choices = chosen()
-  if (choices) void start(choices)
+  if (!choices) return
+  if (source.value === 'archive') void upload(choices)
+  else void start(choices)
+}
+
+function pick(event: Event) {
+  archive.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  archiveError.value = null
+}
+
+function archiveProblem(file: File | null): string | null {
+  if (!file) return t('telegram.import.archive.missing')
+  if (!file.name.toLowerCase().endsWith('.zip')) return t('telegram.import.archive.notZip')
+  if (file.size > channelArchiveMaxBytes) return t('telegram.import.archive.tooLarge')
+  return null
+}
+
+const archiveRefusals: Record<string, string> = {
+  archive_invalid: t('telegram.import.archive.invalid'),
+  archive_not_channel: t('telegram.import.archive.notChannel'),
+  archive_too_large: t('telegram.import.archive.tooLarge'),
+  import_running: t('telegram.import.archive.running'),
+  channel_not_linked: t('telegram.import.notLinked'),
+}
+
+async function upload(choices: ChannelImportChoices) {
+  archiveError.value = archiveProblem(archive.value)
+  if (archiveError.value || !archive.value) return
+  starting.value = true
+  failure.value = null
+  const result = await props.api.startArchiveImport(props.channel, archive.value, choices)
+  starting.value = false
+  if (!alive || !take(result)) return
+  if (result.status === 202 || result.status === 200) {
+    present(result.body as ChannelImport)
+    return
+  }
+  const code = problemCode(result.body)
+  archiveError.value =
+    code === 'archive_wrong_channel'
+      ? t('telegram.import.archive.wrongChannel', { name: props.name })
+      : ((code && archiveRefusals[code]) ??
+        (result.status === 413 ? t('telegram.import.archive.tooLarge') : null))
+  if (!archiveError.value) failure.value = t('telegram.import.startFailed')
+}
+
+// The history from a file instead: the choices screen with the export chosen.
+function fromFile() {
+  source.value = 'archive'
+  failure.value = null
+  show('choose')
 }
 
 function again() {
   const last = report.value
+  if (last?.source === 'archive') {
+    fromFile()
+    return
+  }
   void start(
     last ? { since: last.since, copyMedia: last.copyMedia, includeReposts: last.includeReposts } : undefined,
   )
@@ -180,6 +242,52 @@ const reasonOf = (problem: ChannelImportProblem) =>
     <div v-else-if="phase === 'choose'" class="import__body" data-testid="channel-import-choose">
       <h2 :id="`${id}-title`" class="import__title">{{ t('telegram.import.chooseTitle', { name }) }}</h2>
       <p class="import__text">{{ t('telegram.import.chooseLead') }}</p>
+      <fieldset class="import__group" data-testid="channel-import-source">
+        <legend class="import__subtitle">{{ t('telegram.import.sourceTitle') }}</legend>
+        <label class="import__option">
+          <input
+            v-model="source"
+            type="radio"
+            value="telegram"
+            class="import__control"
+            data-testid="channel-import-from-telegram"
+          />
+          <span>{{ t('telegram.import.source.telegram') }}</span>
+        </label>
+        <label class="import__option">
+          <input
+            v-model="source"
+            type="radio"
+            value="archive"
+            class="import__control"
+            data-testid="channel-import-from-archive"
+          />
+          <span>{{ t('telegram.import.source.archive') }}</span>
+        </label>
+        <div v-if="source === 'archive'" class="import__date">
+          <label :for="`${id}-archive`" class="import__label">{{ t('telegram.import.archive.label') }}</label>
+          <input
+            :id="`${id}-archive`"
+            type="file"
+            accept=".zip,application/zip"
+            class="import__input import__file"
+            :aria-invalid="archiveError ? 'true' : undefined"
+            :aria-describedby="archiveError ? `${id}-archive-hint ${id}-archive-error` : `${id}-archive-hint`"
+            data-testid="channel-import-archive"
+            @change="pick"
+          />
+          <p :id="`${id}-archive-hint`" class="import__text">{{ t('telegram.import.archive.hint') }}</p>
+          <p
+            v-if="archiveError"
+            :id="`${id}-archive-error`"
+            class="import__failure"
+            role="alert"
+            data-testid="channel-import-archive-error"
+          >
+            {{ archiveError }}
+          </p>
+        </div>
+      </fieldset>
       <fieldset class="import__group" data-testid="channel-import-period">
         <legend class="import__subtitle">{{ t('telegram.import.periodTitle') }}</legend>
         <label class="import__option">
@@ -359,6 +467,14 @@ const reasonOf = (problem: ChannelImportProblem) =>
           {{ t('telegram.import.resume') }}
         </UiButton>
         <UiButton
+          v-if="stopped && report.stopReason === 'unavailable'"
+          variant="secondary"
+          data-testid="channel-import-from-file"
+          @click="fromFile()"
+        >
+          {{ t('telegram.import.archive.fromFile') }}
+        </UiButton>
+        <UiButton
           v-else-if="!stopped"
           variant="secondary"
           :loading="starting"
@@ -457,6 +573,11 @@ const reasonOf = (problem: ChannelImportProblem) =>
 .import__label {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
+}
+
+.import__file {
+  width: 100%;
+  max-width: 100%;
 }
 
 .import__input {

@@ -242,3 +242,54 @@ test.describe('каналы Telegram: отказы', () => {
     expect(await axeProblems(page), 'axe').toEqual([])
   })
 })
+
+test.describe('каналы Telegram: файл экспорта', () => {
+  // The export of another channel is a 422 of the upload, which the browser logs.
+  test.use({ missingResources: ['/import/archive'] })
+
+  test('историю переносят из файла экспорта, когда платформа не читает Telegram (E19-08)', async ({
+    page,
+    request,
+  }) => {
+    const address = await asOwnAddress(page)
+    await signIn(page)
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+    const wizard = page.getByTestId('telegram-channels')
+    await linkChannel(page, request, address, {
+      channel: '-1005679',
+      title: 'Огород',
+      url: 'https://t.me/ogorod',
+      unavailable: true,
+    })
+    await press(wizard.getByRole('button', { name: 'Начать перенос' }))
+    await expect(wizard.getByTestId('channel-import-result')).toContainText('Перенос остановлен', {
+      timeout: 20_000,
+    })
+
+    // The stopped import offers the export; the file is chosen on the same «Что переносим».
+    await press(wizard.getByRole('button', { name: 'Перенести из файла экспорта' }))
+    const choose = wizard.getByTestId('channel-import-choose')
+    await expect(choose.getByLabel('Из файла экспорта Telegram Desktop')).toBeChecked()
+    const file = choose.getByLabel('Архив экспорта (ZIP)')
+    await file.setInputFiles({ name: 'other.zip', mimeType: 'application/zip', buffer: Buffer.from('PK') })
+    await press(choose.getByRole('button', { name: 'Начать перенос' }))
+    await expect(choose.getByTestId('channel-import-archive-error')).toContainText(
+      'Архив выгружен из другого канала',
+    )
+    await expectNoHorizontalScroll(page)
+    await noToasts(page)
+    expect(await axeProblems(page), 'axe').toEqual([])
+
+    await file.setInputFiles({
+      name: 'ChatExport.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from('PK'),
+    })
+    await press(choose.getByRole('button', { name: 'Начать перенос' }))
+    await expect(wizard.getByTestId('channel-import-result')).toContainText('Перенос закончен', {
+      timeout: 30_000,
+    })
+    await expect(wizard.getByTestId('channel-import-imported')).toHaveText('12')
+  })
+})

@@ -4856,6 +4856,34 @@ async function telegramChannelsRoute(request, response, url) {
     }
     return send(response, 200, found)
   }
+  // The export of a channel (E19-08): a file named «other.zip» is another channel's (422 archive_wrong_channel).
+  const [, archived] = /^\/(-?\d+)\/import\/archive$/.exec(path) ?? []
+  if (archived && request.method === 'POST') {
+    if (!blog.channels.some((c) => c.channel === archived))
+      return send(response, 404, { status: 404, code: 'channel_not_linked' })
+    const form = await readBody(request)
+    if (form.includes('filename="other.zip"'))
+      return send(response, 422, { status: 422, code: 'archive_wrong_channel' })
+    blog.unavailable.delete(archived)
+    blog.imports.set(archived, {
+      id: randomUUID(),
+      channel: archived,
+      status: 'running',
+      source: 'archive',
+      stopReason: null,
+      since: null,
+      copyMedia: true,
+      includeReposts: false,
+      progress: 0,
+      imported: 0,
+      skipped: 0,
+      failed: 0,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      problems: [],
+    })
+    return send(response, 202, blog.imports.get(archived))
+  }
   const [, channel, tail] = /^\/(-?\d+)(\/import)?$/.exec(path) ?? []
   const own = channel && blog.channels.some((c) => c.channel === channel)
   if (channel && !tail && request.method === 'DELETE') {
@@ -4880,6 +4908,7 @@ async function telegramChannelsRoute(request, response, url) {
         id: randomUUID(),
         channel,
         status: 'running',
+        source: 'gateway',
         stopReason: null,
         since: choices.since ?? null,
         copyMedia: choices.copyMedia ?? true,
