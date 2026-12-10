@@ -69,6 +69,44 @@ export function isCommentSort(value: unknown): value is CommentSort {
   return value === 'popular' || value === 'date'
 }
 
+/**
+ * Which comments the tree shows by where they were written (E19-14, ADR-0248): all of them together, only those written
+ * on the platform, or only the guest ones carried over from the channel's discussion group in Telegram. The choice is
+ * the reader's, on the page: the tree comes whole and is filtered here.
+ */
+export type CommentOrigin = 'all' | 'platform' | 'telegram'
+
+export const commentOrigins: readonly { id: CommentOrigin; label: string }[] = [
+  { id: 'all', label: t('comments.originAll') },
+  { id: 'platform', label: t('comments.originPlatform') },
+  { id: 'telegram', label: t('comments.originTelegram') },
+]
+
+/** Whether any comment of the tree came from Telegram: only then is there a choice to offer. */
+export function hasGuestComments(comments: readonly Comment[]): boolean {
+  return comments.some((comment) => comment.kind === 'guest')
+}
+
+/**
+ * The comments of the threads that came from `origin`, in the order given. A thread goes by its first comment: a guest
+ * comment takes no reply on the platform, and a guest reply comes only under a guest comment, so a thread is of one kind.
+ */
+export function commentsOfOrigin(comments: readonly Comment[], origin: CommentOrigin): readonly Comment[] {
+  if (origin === 'all') return comments
+  const byId = new Map(comments.map((comment) => [comment.id, comment]))
+  const rootOf = (comment: Comment): Comment => {
+    let current = comment
+    let parent = current.parentId ? byId.get(current.parentId) : undefined
+    while (parent) {
+      current = parent
+      parent = current.parentId ? byId.get(current.parentId) : undefined
+    }
+    return current
+  }
+  const wanted = origin === 'telegram'
+  return comments.filter((comment) => (rootOf(comment).kind === 'guest') === wanted)
+}
+
 /** The comments under a post, `levels` levels down, in the order `sort`. */
 export async function loadComments(
   client: ApiClient,

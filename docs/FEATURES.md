@@ -1368,6 +1368,12 @@
   `{ "taken": bool }`, поле `guestComments` в списке каналов, столбец `blog_channels.takes_guest_comments`
   (`IBlogChannels.TakesGuestCommentsAsync`). Тесты: `GuestCommentWorkersTests`, `GuestCommentRulesTests`,
   `ChannelLinkApiTests`.
+- Гостевые комментарии в интерфейсе (E19-14, #230, [ADR-0248](adr/0248-guest-comments-ui.md), FR-TG-6): у гостевого
+  комментария после имени — пометка `TelegramMark` («из Telegram» с иконкой), имя ведёт на `guest.url` (профиль или
+  сообщение в Telegram, новая вкладка), «Ответить» и реакций нет (сервер отклоняет ответ — `CommentApiTests`, реакцию —
+  `ReactionApiTests`). Над деревом под постом, если есть гостевые, — «Все | С платформы | Из Telegram»
+  (`commentOrigins`, `commentsOfOrigin` в `api/comments.ts`): фильтр прочитанного дерева по первому комментарию ветки;
+  пустой выбор — «Таких комментариев пока нет». Тесты: `tests/comments/CommentTree.spec.ts`, `e2e/guest-comments.spec.ts`.
 - Пометка «из Telegram» и фильтр по происхождению (E19-12, #228, [ADR-0244](adr/0244-telegram-origin-mark.md), FR-TG-5):
   `TelegramMark.vue` — значок и «из Telegram» после даты на карточке (`FeedCard.vue`), под заголовком поста
   (`PostView.vue`) и в результатах поиска; с `source.url` — ссылка на оригинал в новой вкладке. Флажок «Ссылка на оригинал
