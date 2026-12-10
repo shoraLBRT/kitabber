@@ -7,7 +7,8 @@
 // ADR-0107) copies the comment's permanent link (`link`) and says so in a toast. «В закладки» (E10-07) is passed on
 // (`bookmark`), and so are the post author's «Закрепить» / «Открепить» (`pin`, E09-12, ADR-0167). The post author's
 // «Удалить ветку» (E09-13, ADR-0184) asks first in its own dialog; `removeThread` deletes the comment with its replies. A moderator's
-// «Удалить как модератор» and «Скрыть ветку» (E15-04b, ADR-0225) are passed on (`moderate`): the page asks for a reason.
+// «Удалить как модератор» and «Скрыть ветку» (E15-04b, ADR-0225) are passed on (`moderate`): the page asks for a reason;
+// so is «Удалить по запросу автора» of a guest comment (E19-18, ADR-0256), for which it asks where the request came from.
 // A long tree draws hundreds of these at once (#449), so a closed menu is only its button: the sheet and each dialog are
 // made the first time they open and stay from then on, and the tree tells whether the screen is a phone's (`phone`).
 import { Ellipsis } from 'lucide-vue-next'
@@ -19,7 +20,7 @@ import UiMenu from '../ui/UiMenu.vue'
 import UiModal from '../ui/UiModal.vue'
 import UiSheet from '../ui/UiSheet.vue'
 import { useToast } from '../../composables/useToast'
-import type { CommentSanctionKind } from '../../api/comment-moderation'
+import type { CommentModerationKind } from '../../api/comment-moderation'
 import {
   bookmarkItem,
   copyCommentLink,
@@ -60,7 +61,7 @@ const emit = defineEmits<{
   blocked: []
   bookmark: []
   pin: [pinned: boolean]
-  moderate: [kind: CommentSanctionKind]
+  moderate: [kind: CommentModerationKind]
 }>()
 
 const label = t('comments.menu')
@@ -98,6 +99,7 @@ async function choose(id: string) {
   else if (action === 'block') blockOpen.value = true
   else if (action === 'moderate-delete') emit('moderate', 'comment_deletion')
   else if (action === 'moderate-hide') emit('moderate', 'comment_thread_hiding')
+  else if (action === 'moderate-erase') emit('moderate', 'guest_erasure')
   else emit('edit')
 }
 

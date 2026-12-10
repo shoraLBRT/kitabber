@@ -37,7 +37,15 @@ public sealed record CommentSanctionView(
 /// <summary>What the reader may do with the comments of a post as a moderator (E15-04b, ADR-0225).</summary>
 /// <param name="Allowed">The reader may delete the post's comments and hide their threads.</param>
 /// <param name="Sanctions">The sanctions that hold and that the reader may lift, newest first; none when not allowed.</param>
-public sealed record PostCommentSanctionsView(bool Allowed, IReadOnlyList<CommentSanctionView> Sanctions);
+/// <param name="ErasesGuests">
+/// The reader moderates the platform and may erase a guest comment on its author's request (E19-18, ADR-0256).
+/// </param>
+public sealed record PostCommentSanctionsView(
+    bool Allowed, IReadOnlyList<CommentSanctionView> Sanctions, bool ErasesGuests);
+
+/// <summary>A guest comment erased on its author's request (E19-18, ADR-0256).</summary>
+/// <param name="Note">Where the request came from and how the author was recognized; required, up to 1000 characters.</param>
+public sealed record GuestErasureRequest(string? Note);
 
 /// <summary>
 /// The moderation API of comments (E15-04b, ADR-0225):
@@ -50,6 +58,8 @@ public sealed class CommentSanctionEndpoints : IApiEndpoints
 {
     public const string CommentNotFoundCode = "moderation.comment_not_found";
     public const string CommentDeletedCode = "moderation.comment_deleted";
+    public const string NotGuestCode = "moderation.comment_not_guest";
+    public const string NotPlatformModeratorCode = "moderation.not_platform_moderator";
 
     public void MapV1(IEndpointRouteBuilder v1)
     {
@@ -83,6 +93,16 @@ public sealed class CommentSanctionEndpoints : IApiEndpoints
                 .WithSummary($"Lifts the sanction {kind} of a comment, undoes it and tells the author");
         }
 
+        moderation.MapPost("/comments/{commentId:guid}/guest-erasure", EraseGuestAsync)
+            .RequireAuthorization()
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("EraseGuestComment")
+            .WithSummary("Erases a guest comment from Telegram for good on its author's request; a moderator of the platform only");
         moderation.MapGet("/posts/{postId:guid}/comment-sanctions", OfPostAsync)
             .RequireAuthorization()
             .Produces<PostCommentSanctionsView>()
@@ -147,6 +167,48 @@ public sealed class CommentSanctionEndpoints : IApiEndpoints
             : Answer(await sanctions.LiftAsync(sanction, ModerationEndpoints.AccountOf(user), ct));
     }
 
+    private static async Task<IResult> EraseGuestAsync(
+        Guid commentId,
+        GuestErasureRequest request,
+        ClaimsPrincipal user,
+        CommentSanctions sanctions,
+        TopicAccess access,
+        CancellationToken ct)
+    {
+        if (await sanctions.FindAsync(commentId, ct) is not { } comment)
+        {
+            return Answer(CommentSanctionOutcome.NotFound);
+        }
+
+        // A request about personal data is the platform's to answer, not a topic's staff (ADR-0256).
+        var right = await access.OnCommentsAsync(user, await sanctions.TopicOfAsync(comment.PostId, ct), ct);
+        if (right != CommentRight.Platform)
+        {
+            return ApiProblems.Forbidden(
+                NotPlatformModeratorCode, "Only a moderator of the platform erases a comment on its author's request.");
+        }
+
+        var note = request?.Note?.Trim();
+        if (string.IsNullOrEmpty(note) || note.Length > ModerationDbContext.NoteMaxLength)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["note"] = [string.IsNullOrEmpty(note)
+                    ? "Напишите, откуда пришёл запрос и как узнали автора."
+                    : $"Не длиннее {ModerationDbContext.NoteMaxLength} символов."],
+            });
+        }
+
+        return await sanctions.EraseGuestAsync(commentId, comment.PostId, note, ModerationEndpoints.AccountOf(user), ct)
+            switch
+        {
+            GuestErasure.Erased or GuestErasure.AlreadyErased => TypedResults.NoContent(),
+            GuestErasure.NotGuest => ApiProblems.Conflict(
+                NotGuestCode, "Only a guest comment is erased on request; its author deletes a native one."),
+            _ => Answer(CommentSanctionOutcome.NotFound),
+        };
+    }
+
     private static async Task<IResult> OfPostAsync(
         Guid postId,
         ClaimsPrincipal user,
@@ -159,13 +221,14 @@ public sealed class CommentSanctionEndpoints : IApiEndpoints
         var topic = await sanctions.TopicOfAsync(postId, ct);
         var right = await access.OnCommentsAsync(user, topic, ct);
         return TypedResults.Ok(right == CommentRight.None
-            ? new PostCommentSanctionsView(false, [])
+            ? new PostCommentSanctionsView(false, [], false)
             : new PostCommentSanctionsView(
                 true,
                 [
                     .. (await sanctions.OfPostAsync(postId, right == CommentRight.Topic ? topic : null, ct))
                         .Select(s => View(s.Sanction, s.Comment)),
-                ]));
+                ],
+                right == CommentRight.Platform));
     }
 
     private static CommentSanctionView View(Sanction s, ModeratedComment comment) => new(

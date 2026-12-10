@@ -55,10 +55,10 @@ public sealed class Comment
     public Guid? AuthorAccountId { get; init; }
 
     /// <summary>The name of a guest author; <c>null</c> for a native comment.</summary>
-    public string? GuestName { get; init; }
+    public string? GuestName { get; private set; }
 
     /// <summary>Where the guest author's name leads; may be missing.</summary>
-    public string? GuestUrl { get; init; }
+    public string? GuestUrl { get; private set; }
 
     /// <summary>The outside channel a guest comment came from; <c>null</c> for a native comment.</summary>
     public string? SourceChannel { get; init; }
@@ -67,7 +67,7 @@ public sealed class Comment
     public string? SourceMessage { get; init; }
 
     /// <summary>The link to the original message; may be missing even for a guest comment.</summary>
-    public string? SourceUrl { get; init; }
+    public string? SourceUrl { get; private set; }
 
     /// <summary>When the original message was written; <c>null</c> for a native comment.</summary>
     public DateTimeOffset? SourcePublishedAt { get; init; }
@@ -227,6 +227,29 @@ public sealed class Comment
         // A stub holds the place of the replies only: it is not shown at the top (ADR-0167).
         PinnedAt = null;
     }
+
+    /// <summary>
+    /// Erases a guest comment for good (E19-18, ADR-0256): on its author's request or when its channel is unlinked. It is
+    /// deleted as by <see cref="Delete"/> and loses the name, the link to the profile and the link to the message: all
+    /// that was personal in it. The channel and the number of the message stay: they hold no one's data, and by them the
+    /// bridge knows the message and does not carry it over again. <c>false</c> for a native comment.
+    /// </summary>
+    public bool EraseGuest(DateTimeOffset now)
+    {
+        if (Kind != CommentKind.Guest)
+        {
+            return false;
+        }
+
+        Delete(now);
+        GuestName = string.Empty;
+        GuestUrl = null;
+        SourceUrl = null;
+        return true;
+    }
+
+    /// <summary>Whether a guest comment was erased (<see cref="EraseGuest"/>): deleted and without its author's name.</summary>
+    public bool IsErasedGuest => Kind == CommentKind.Guest && IsDeleted && string.IsNullOrEmpty(GuestName);
 
     /// <summary>
     /// Pins the comment at the top of its post's comments (E09-12, ADR-0167). Whether it may be pinned

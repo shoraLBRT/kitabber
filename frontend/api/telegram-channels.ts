@@ -44,12 +44,19 @@ export function channelArchiveForm(
   return form
 }
 
+/** What becomes of the posts carried over from a channel that is unlinked (FR-TG-1, E19-18, ADR-0256). */
+export type UnlinkedPosts = 'keep' | 'hide'
+
+/** The choice as the site's server takes it from the browser: anything else keeps the posts. */
+export const unlinkedPostsOf = (value: unknown): UnlinkedPosts => (value === 'hide' ? 'hide' : 'keep')
+
 export interface TelegramChannelsApi {
   load(): Promise<ChannelsOutcome>
   request(): Promise<ChannelsOutcome>
   cancel(): Promise<ChannelsOutcome>
   confirm(): Promise<ChannelsOutcome>
-  unlink(channel: string): Promise<ChannelsOutcome>
+  /** Unlinks the channel; `posts` is what becomes of the carried-over posts (E19-18): kept, or hidden to drafts. */
+  unlink(channel: string, posts?: UnlinkedPosts): Promise<ChannelsOutcome>
   loadImport(channel: string): Promise<ChannelsOutcome>
   startImport(channel: string, choices?: ChannelImportChoices): Promise<ChannelsOutcome>
   /** Starts the import from a Telegram Desktop export the author chose (E19-08, ADR-0253). */
@@ -69,7 +76,12 @@ export function ownTelegramChannels(client: ApiClient): TelegramChannelsApi {
     request: () => outcome(() => client.POST('/api/v1/profiles/me/channels/request')),
     cancel: () => outcome(() => client.DELETE('/api/v1/profiles/me/channels/request')),
     confirm: () => outcome(() => client.POST('/api/v1/profiles/me/channels/confirm')),
-    unlink: (channel) => outcome(() => client.DELETE('/api/v1/profiles/me/channels/{channel}', at(channel))),
+    unlink: (channel, posts = 'keep') =>
+      outcome(() =>
+        client.DELETE('/api/v1/profiles/me/channels/{channel}', {
+          params: { path: { channel }, query: { posts } },
+        }),
+      ),
     loadImport: (channel) =>
       outcome(() => client.GET('/api/v1/profiles/me/channels/{channel}/import', at(channel))),
     startImport: (channel, choices) =>
@@ -138,7 +150,7 @@ export function telegramChannelsApi(): TelegramChannelsApi {
     request: () => bff(`${base}/request`, 'POST'),
     cancel: () => bff(`${base}/request`, 'DELETE'),
     confirm: () => bff(`${base}/confirm`, 'POST'),
-    unlink: (channel) => bff(of(channel), 'DELETE'),
+    unlink: (channel, posts = 'keep') => bff(`${of(channel)}?posts=${posts}`, 'DELETE'),
     loadImport: (channel) => bff(`${of(channel)}/import`, 'GET'),
     startImport: (channel, choices) => bff(`${of(channel)}/import`, 'POST', { ...choices }),
     // The archive goes through the site's server as a stream, as a file to the media library does.

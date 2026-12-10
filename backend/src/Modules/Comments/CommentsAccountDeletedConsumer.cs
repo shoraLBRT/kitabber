@@ -77,6 +77,7 @@ public static class CommentsWorkers
         bus.AddConsumer<CommentsAccountDeletedConsumer, CommentsAccountDeletedConsumerDefinition>();
         bus.AddConsumer<GuestCommentConsumer, GuestCommentConsumerDefinition>();
         bus.AddConsumer<GuestCommentHistoryConsumer, GuestCommentHistoryConsumerDefinition>();
+        bus.AddConsumer<ChannelUnlinkedCommentsConsumer, ChannelUnlinkedCommentsConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<CommentsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

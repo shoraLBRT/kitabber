@@ -296,6 +296,20 @@ export function useComments(postId: () => string, branchId: () => string | null 
   }
 
   /**
+   * Erases a guest comment on its author's request (E19-18, ADR-0256); `false` when the server did not. It cannot be
+   * undone: the comment leaves the page as a deleted one, its replies stay.
+   */
+  async function erase(id: string, note: string): Promise<boolean> {
+    try {
+      await moderate({ action: 'erase', id, note })
+    } catch {
+      return false
+    }
+    update((comments) => withDeleted(comments, id))
+    return true
+  }
+
+  /**
    * Undoes a sanction; `false` when the server did not. One another moderator undid first is undone as well. The tree is
    * read again: only the server knows the place and the replies of what came back.
    */
@@ -478,6 +492,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
     removeThread,
     moderation,
     sanction,
+    erase,
     lift,
     sort,
     phone,

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Platform.Http;
 using Platform.Http.Problems;
+using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Blogs.Profiles;
 
@@ -112,8 +113,11 @@ public sealed class ChannelEndpoints : IApiEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem()
             .WithName("UnlinkChannel")
-            .WithSummary("Unlinks a channel of the signed-in account's blog: its posts are no longer carried over");
+            .WithSummary(
+                "Unlinks a channel of the signed-in account's blog: its posts are no longer carried over, its guest comments "
+                + "are erased, and with posts=hide the carried-over posts become drafts");
         channels.MapPut("/{channel}/relay", ChangeRelayAsync)
             .RequiresUnrestrictedAccount()
             .Produces<LinkedChannelView>()
@@ -222,17 +226,39 @@ public sealed class ChannelEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> UnlinkAsync(
-        string channel, ClaimsPrincipal user, PersonalBlogs blogs, ChannelLinks links, CancellationToken ct)
+        string channel,
+        string? posts,
+        ClaimsPrincipal user,
+        PersonalBlogs blogs,
+        ChannelLinks links,
+        IModuleOutbox<BlogsDbContext> outbox,
+        CancellationToken ct)
     {
         if (ProfileEndpoints.AccountOf(user) is not { } account)
         {
             return TypedResults.Unauthorized();
         }
 
-        return await blogs.FindAsync(account, ct) is { } blog && await links.UnlinkAsync(blog.Id, channel, ct)
+        // What becomes of the carried-over posts is the author's choice (FR-TG-1): kept as they are by default.
+        if (posts is not (null or KeepPosts or HidePosts))
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["posts"] = [$"Выберите «{KeepPosts}» или «{HidePosts}»."],
+            });
+        }
+
+        return await blogs.FindAsync(account, ct) is { } blog
+            && await links.UnlinkAsync(blog.Id, account, channel, posts == HidePosts, outbox, ct)
             ? TypedResults.NoContent()
             : ApiProblems.NotFound(detail: "У вашего блога нет такого канала.");
     }
+
+    /// <summary>Unlinking keeps the posts carried over from the channel (<c>?posts=keep</c>, the default).</summary>
+    internal const string KeepPosts = "keep";
+
+    /// <summary>Unlinking takes the posts carried over from the channel off to the author's drafts (<c>?posts=hide</c>).</summary>
+    internal const string HidePosts = "hide";
 
     /// <summary>The names of <see cref="ChannelRelayMode"/> in the API.</summary>
     internal static readonly IReadOnlyDictionary<ChannelRelayMode, string> RelayNames = new Dictionary<ChannelRelayMode, string>

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Blogs.Channels;
@@ -179,6 +180,51 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
         Assert.Null(await BlogOfChannelAsync("-1011"));
         Assert.Equal(await BlogOfAccountAsync(author), await BlogOfChannelAsync("-1012"));
         Assert.Equal("-1012", Assert.Single(left.GetProperty("channels").EnumerateArray()).GetProperty("channel").GetString());
+    }
+
+    [Fact]
+    public async Task UnlinkingAnnouncesTheAuthorsChoiceForTheCarriedOverPosts()
+    {
+        // E19-18 (FR-TG-1, ADR-0256): the author keeps the posts or hides them; the event carries the choice.
+        var events = new System.Collections.Concurrent.ConcurrentQueue<ChannelUnlinked>();
+        var endpoint = api.Services.GetRequiredService<IReceiveEndpointConnector>().ConnectReceiveEndpoint(
+            $"blogs-tests-channel-unlinked-{Guid.NewGuid():N}",
+            (_, e) => e.Handler<ChannelUnlinked>(c =>
+            {
+                events.Enqueue(c.Message);
+                return Task.CompletedTask;
+            }));
+        await endpoint.Ready;
+        try
+        {
+            var author = Guid.CreateVersion7();
+            await LinkAsync(author, -1015);
+            await LinkAsync(author, -1016);
+
+            using var unknown = await SendAsync(HttpMethod.Delete, author, "/-1015?posts=delete");
+            using var hidden = await SendAsync(HttpMethod.Delete, author, "/-1015?posts=hide");
+            using var kept = await SendAsync(HttpMethod.Delete, author, "/-1016");
+
+            Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, hidden.StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, kept.StatusCode);
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (events.Count(e => e.OwnerAccountId == author) < 2)
+            {
+                Assert.True(DateTime.UtcNow < deadline, "the unlinking was not published in 30s");
+                await Task.Delay(100, Ct);
+            }
+
+            var blog = await BlogOfAccountAsync(author);
+            Assert.Equal(
+                [("-1015", true), ("-1016", false)],
+                events.Where(e => e.OwnerAccountId == author && e.BlogId == blog)
+                    .Select(e => (e.Channel, e.HidePosts)).OrderBy(e => e.Channel));
+        }
+        finally
+        {
+            await endpoint.StopAsync(CancellationToken.None);
+        }
     }
 
     [Fact]

@@ -1483,6 +1483,16 @@
   переносятся дальше. Источник — `IHistorySource.ReadCommentsAsync`: фейк с записью `Fake/History/comments.json`,
   MTProto — после #647. Флажок в мастере — #677. Тесты: `HistoryTests`, `GuestCommentWorkersTests`,
   `TelegramImportWorkersTests`, `TelegramImportApiTests`, `BridgeFlowTests`.
+- Удаление гостевого комментария по запросу и отвязка канала (E19-18, #239,
+  [ADR-0256](adr/0256-telegram-guest-erasure-and-unlinking.md), FR-TG-1, FR-TG-6, предложено): модератор платформы в меню
+  гостевого комментария выбирает «Удалить по запросу автора» и пишет, откуда пришёл запрос
+  (`POST /api/v1/moderation/comments/{id}/guest-erasure`, строка журнала `guest_comment_erasure`); `Comment.EraseGuest`
+  стирает текст, имя и ссылки, номер сообщения остаётся, поэтому ни живая доставка, ни правка, ни импорт истории
+  комментарий не возвращают. Отвязка канала (`DELETE …/channels/{channel}?posts=keep|hide`) публикует `ChannelUnlinked`:
+  модуль Comments стирает гостевые комментарии постов канала всегда, Posts при «Скрыть» снимает посты канала с публикации
+  в черновики. В мастере каналов — выбор при отвязке. Регламент приёма запросов — #679 владельца. Тесты:
+  `CommentSanctionApiTests`, `GuestCommentWorkersTests`, `ChannelLinkApiTests`, `GuestErasure.spec.ts`,
+  `ChannelWizard.spec.ts`, `e2e/comment-sanctions.spec.ts`, `e2e/telegram-channels.spec.ts`.
 - Импорт из файла экспорта Telegram Desktop (E19-08, #236, [ADR-0253](adr/0253-telegram-desktop-export-import.md),
   FR-TG-2, предложено): запасной путь без доступа платформы к Telegram. `POST
   /api/v1/profiles/me/channels/{channel}/import/archive` (multipart: `archive` — ZIP папки экспорта, `since`,

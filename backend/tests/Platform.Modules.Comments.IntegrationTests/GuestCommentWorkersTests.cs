@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Platform.Configuration;
 using Platform.Modules.Blogs;
 using Platform.Modules.Blogs.Channels;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Moderation;
 using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts;
@@ -194,6 +195,61 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
     }
 
     [Fact]
+    public async Task ACommentErasedOnRequestComesBackNeitherLiveNorWithTheHistory()
+    {
+        // E19-18 (ADR-0256): the moderator erased it on its author's request; the bridge must not carry it over again.
+        await PostAsync(49);
+        var original = Comment(1001, "Удалите меня", replyTo: 1000);
+        await ConsumedAsync(await DeliverAsync(Copy(1000, 49)));
+        await ConsumedAsync(await DeliverAsync(original));
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CommentsDbContext>();
+            Assert.True((await db.Comments.SingleAsync(Ct)).EraseGuest(DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await ConsumedAsync(await DeliverAsync(original with { Text = "Правка", EditedAt = DateTimeOffset.UtcNow.AddMinutes(1) }));
+        await ConsumedAsync(await DeliverAsync(original));
+        await ConsumedAsync(await DeliverAsync(
+            new TelegramCommentsRead(Guid.CreateVersion7(), _channelId, 49, Copy(1000, 49), [original], null)));
+
+        var mark = Assert.Single(await CommentsAsync());
+        Assert.Equal(
+            ("1001", true, string.Empty, (string?)string.Empty, (string?)null),
+            (mark.SourceMessage, mark.IsDeleted, mark.Text, mark.GuestName, mark.GuestUrl));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnlinkingTheChannelErasesItsGuestCommentsAndHidesItsPostsWhenTheAuthorChoseTo(bool hidePosts)
+    {
+        // E19-18 (FR-TG-1, ADR-0256): the guest comments go whatever the author chose; the posts only when asked.
+        var post = await PostAsync(50);
+        var native = await NativePostAsync();
+        await ConsumedAsync(await DeliverAsync(Copy(1100, 50)));
+        await ConsumedAsync(await DeliverAsync(Comment(1101, "Хороший пост", replyTo: 1100)));
+        await ConsumedAsync(await DeliverAsync(Comment(1102, "Согласен", replyTo: 1101)));
+
+        var id = NewId.NextGuid();
+        await _host.Services.GetRequiredService<IBus>().Publish(
+            new ChannelUnlinked(_blog, _author, _channel, hidePosts, DateTimeOffset.UtcNow),
+            context => context.MessageId = id,
+            Ct);
+        await ConsumedAsync(id);
+        await ConsumedAsync<PostsDbContext>(id);
+
+        Assert.All(await CommentsAsync(), c => Assert.True(c.IsErasedGuest));
+        Assert.Equal(2, (await CommentsAsync()).Count);
+        await using var scope = _host.Services.CreateAsyncScope();
+        var posts = await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Posts.AsNoTracking()
+            .ToDictionaryAsync(p => p.Id, p => p.Status, Ct);
+        Assert.Equal(hidePosts ? PostStatus.Draft : PostStatus.Published, posts[post]);
+        Assert.Equal(PostStatus.Published, posts[native]);
+    }
+
+    [Fact]
     public async Task APostThatComesAfterItsThreadStillGetsItsComments()
     {
         // The copy reaches the group at once; the post comes when its files are copied (ADR-0242).
@@ -326,6 +382,18 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
         return post.Id;
     }
 
+    private async Task<Guid> NativePostAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var post = Post.CreateDraft(_author, _blog, "Свой пост", PostFactory.Body("Написан на платформе."), now);
+        post.Publish(now);
+        await using var scope = _host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        db.Posts.Add(post);
+        await db.SaveChangesAsync(Ct);
+        return post.Id;
+    }
+
     private async Task TakeCommentsAsync(bool taken)
     {
         await using var scope = _host.Services.CreateAsyncScope();
@@ -351,7 +419,11 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
     }
 
     // Waits until the Comments module has handled the message (its inbox, ADR-0005).
-    private async Task ConsumedAsync(Guid messageId)
+    private Task ConsumedAsync(Guid messageId) => ConsumedAsync<CommentsDbContext>(messageId);
+
+    // Waits until the module of the database has handled the message (its inbox, ADR-0005).
+    private async Task ConsumedAsync<TContext>(Guid messageId)
+        where TContext : DbContext
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         deadline.CancelAfter(_timeout);
@@ -359,7 +431,7 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
         {
             await using (var scope = _host.Services.CreateAsyncScope())
             {
-                if (await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().Set<InboxState>()
+                if (await scope.ServiceProvider.GetRequiredService<TContext>().Set<InboxState>()
                     .AnyAsync(i => i.MessageId == messageId && i.Consumed != null, Ct))
                 {
                     return;

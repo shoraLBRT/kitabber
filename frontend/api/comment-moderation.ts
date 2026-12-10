@@ -12,12 +12,19 @@ export type CommentSanctions = components['schemas']['PostCommentSanctionsView']
 export const commentSanctionKinds = ['comment_deletion', 'comment_thread_hiding'] as const
 export type CommentSanctionKind = (typeof commentSanctionKinds)[number]
 
-export const noCommentSanctions: CommentSanctions = { allowed: false, sanctions: [] }
+/** A sanction, or a guest comment erased on its author's request (E19-18, ADR-0256): what a comment's menu passes on. */
+export type CommentModerationKind = CommentSanctionKind | 'guest_erasure'
+
+export const noCommentSanctions: CommentSanctions = { allowed: false, sanctions: [], erasesGuests: false }
+
+/** The longest note of an erasure: where the request came from (as the API's journal note). */
+export const erasureNoteMaxLength = 1000
 
 /** What the browser asks the site's server for (server/routes/bff/comment-sanctions.post.ts). */
 export type CommentModerationAction =
   | { action: 'put'; id: string; kind: CommentSanctionKind; reason: string; note: string | null }
   | { action: 'lift'; id: string; kind: CommentSanctionKind }
+  | { action: 'erase'; id: string; note: string }
 
 const uuid = /^[0-9a-fA-F-]{36}$/
 
@@ -25,6 +32,13 @@ const uuid = /^[0-9a-fA-F-]{36}$/
 export function commentModerationActionOf(value: unknown): CommentModerationAction | null {
   if (!value || typeof value !== 'object') return null
   const body = value as Record<string, unknown>
+  if (body.action === 'erase') {
+    const note = typeof body.note === 'string' ? body.note.trim() : ''
+    const fits = note !== '' && note.length <= erasureNoteMaxLength
+    return typeof body.id === 'string' && uuid.test(body.id) && fits
+      ? { action: 'erase', id: body.id, note }
+      : null
+  }
   const kind = commentSanctionKinds.find((item) => item === body.kind)
   if (typeof body.id !== 'string' || !uuid.test(body.id) || !kind) return null
   if (body.action === 'lift') return { action: 'lift', id: body.id, kind }
@@ -36,6 +50,13 @@ export function commentModerationActionOf(value: unknown): CommentModerationActi
 /** Carries the action out with the person's token; the API's status: 201 or 204 when done. */
 export async function moderateComment(client: ApiClient, input: CommentModerationAction): Promise<number> {
   const params = { path: { commentId: input.id } }
+  if (input.action === 'erase') {
+    const { response } = await client.POST('/api/v1/moderation/comments/{commentId}/guest-erasure', {
+      params,
+      body: { note: input.note },
+    })
+    return response.status
+  }
   const deletion = '/api/v1/moderation/comments/{commentId}/sanctions/comment_deletion'
   const hiding = '/api/v1/moderation/comments/{commentId}/sanctions/comment_thread_hiding'
   if (input.action === 'put') {

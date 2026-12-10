@@ -423,6 +423,80 @@ public sealed class CommentSanctionApiTests(ModerationApi api) : IClassFixture<M
         Assert.Equal("Из Telegram", Assert.Single(await TreeAsync(post)).GetProperty("text").GetString());
     }
 
+    [Fact]
+    public async Task APlatformModeratorErasesAGuestCommentOnRequestForGood()
+    {
+        // E19-18 (ADR-0256): the comment's author asked; the text, the name and the links go, the replies stay.
+        var post = await PublishedAsync(_topic);
+        var now = api.Time.GetUtcNow();
+        var guest = Comment.CreateGuest(
+            post, null, new GuestAuthor("Иван Гость", new Uri("https://t.me/ivan_guest")),
+            new CommentSource("-100500", "11", new Uri("https://t.me/c/500/11"), now), "Удалите мой комментарий", now);
+        await api.SaveAsync<CommentsDbContext>(guest);
+        var reply = Comment.CreateGuest(
+            post, guest, new GuestAuthor("Другой гость", null), new CommentSource("-100500", "12", null, now), "Ответ", now);
+        await api.SaveAsync<CommentsDbContext>(reply);
+        var native = await CommentAsync(post, "Свой комментарий", null, _commenter);
+        const string note = "Письмо на адрес для запросов от 10.12, автор подтвердил аккаунт ответом боту";
+
+        Assert.True((await AccessAsync(post, _moderator)).GetProperty("erasesGuests").GetBoolean());
+        Assert.False((await AccessAsync(post, _owner)).GetProperty("erasesGuests").GetBoolean());
+        using (var anonymous = await EraseAsync(guest.Id, null, note))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        }
+
+        foreach (var by in new[] { _owner, _topicModerator, _commenter })
+        {
+            // A request about personal data is the platform's to answer, not a topic's staff.
+            using var refused = await EraseAsync(guest.Id, by, note);
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+
+        using (var bare = await EraseAsync(guest.Id, _moderator, "  "))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, bare.StatusCode);
+        }
+
+        using (var own = await EraseAsync(native, _moderator, note))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, own.StatusCode);
+            Assert.Equal(CommentSanctionEndpoints.NotGuestCode, await CodeOf(own));
+        }
+
+        using (var missing = await EraseAsync(Guid.NewGuid(), _moderator, note))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+
+        using (var erased = await EraseAsync(guest.Id, _moderator, note))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, erased.StatusCode);
+        }
+
+        using (var again = await EraseAsync(guest.Id, _moderator, note))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
+        }
+
+        var tree = await TreeAsync(post);
+        var stub = tree.Single(c => IdOf(c) == guest.Id);
+        Assert.True(stub.GetProperty("deleted").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, stub.GetProperty("guest").ValueKind);
+        Assert.Equal("Ответ", tree.Single(c => IdOf(c) == reply.Id).GetProperty("text").GetString());
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var stored = await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().Comments
+                .IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.Id == guest.Id, Ct);
+            Assert.Equal(
+                (string.Empty, (string?)string.Empty, (string?)null, (string?)null, "-100500", "11"),
+                (stored.Text, stored.GuestName, stored.GuestUrl, stored.SourceUrl, stored.SourceChannel, stored.SourceMessage));
+        }
+
+        var line = Assert.Single(await JournalAsync($"postId={post}"));
+        Assert.Equal(("guest_comment_erasure", note), (line.GetProperty("kind").GetString(), line.GetProperty("note").GetString()));
+    }
+
     [Theory]
     [InlineData(_deletion)]
     [InlineData(_hiding)]
@@ -531,6 +605,10 @@ public sealed class CommentSanctionApiTests(ModerationApi api) : IClassFixture<M
 
     private Task<HttpResponseMessage> PutAsync(Guid comment, string kind, Guid? by, string reason, string? note = null) =>
         SendAsync(HttpMethod.Post, PathOf(comment, kind), by, JsonSerializer.Serialize(new { reason, note }));
+
+    private Task<HttpResponseMessage> EraseAsync(Guid comment, Guid? by, string note) =>
+        SendAsync(
+            HttpMethod.Post, $"/api/v1/moderation/comments/{comment}/guest-erasure", by, JsonSerializer.Serialize(new { note }));
 
     private async Task LiftAsync(Guid comment, string kind, Guid by, HttpStatusCode expected)
     {

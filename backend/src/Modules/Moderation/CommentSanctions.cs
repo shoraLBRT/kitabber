@@ -43,6 +43,23 @@ public sealed class CommentSanctions(
             ? post.BlogId
             : null;
 
+    /// <summary>
+    /// Erases a guest comment on its author's request (E19-18, ADR-0256) and writes the line of the journal with
+    /// <paramref name="note"/>, where the request came from. A repeat changes nothing and writes no line.
+    /// </summary>
+    public async Task<GuestErasure> EraseGuestAsync(
+        Guid commentId, Guid postId, string note, Guid moderator, CancellationToken ct)
+    {
+        var outcome = await comments.EraseGuestAsync(commentId, ct);
+        if (outcome == GuestErasure.Erased)
+        {
+            db.Journal.Add(JournalEntry.OfGuestErasure(commentId, postId, note, moderator, time.GetUtcNow()));
+            await db.SaveChangesAsync(ct);
+        }
+
+        return outcome;
+    }
+
     /// <summary>The comment as a moderator sees it; <c>null</c> when it is gone.</summary>
     public async Task<ModeratedComment?> FindAsync(Guid commentId, CancellationToken ct) =>
         (await comments.ReadAsync([commentId], ct)).GetValueOrDefault(commentId);

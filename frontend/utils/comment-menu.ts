@@ -17,6 +17,7 @@ import {
   PinOff,
   ShieldX,
   Trash2,
+  UserX,
 } from 'lucide-vue-next'
 import type { BookmarkState } from '../api/bookmarks'
 import { canEdit, type Comment } from '../api/comments'
@@ -35,6 +36,7 @@ export type CommentMenuAction =
   | 'block'
   | 'moderate-delete'
   | 'moderate-hide'
+  | 'moderate-erase'
 
 export interface CommentMenuItem extends MenuItem {
   id: CommentMenuAction
@@ -48,7 +50,8 @@ export interface CommentMenuItem extends MenuItem {
  * one still being sent. The post's author (`postAuthor`) has «Закрепить», or «Открепить» for the pinned one, on any
  * comment under the post itself (E09-12, ADR-0167), after the bookmark; and «Удалить ветку» last (E09-13, ADR-0184) on
  * any comment under the post that is someone else's or has replies — the own one without replies has «Удалить». Who moderates the comments (`moderator`,
- * E15-04b) has «Удалить как модератор» on someone else's, and «Скрыть ветку» when it has replies.
+ * E15-04b) has «Удалить как модератор» on someone else's, and «Скрыть ветку» when it has replies; a moderator of the
+ * platform (`erasesGuests`, E19-18, ADR-0256) has «Удалить по запросу автора» on a guest comment too.
  */
 export function commentMenuItems(
   comment: Comment,
@@ -59,6 +62,7 @@ export function commentMenuItems(
   bookmark: BookmarkState | null = null,
   postAuthor = false,
   moderator = false,
+  erasesGuests = false,
 ): CommentMenuItem[] {
   if (comment.deleted) return []
   const items: CommentMenuItem[] = linked
@@ -83,6 +87,8 @@ export function commentMenuItems(
       items.push({ id: 'moderate-delete', label, icon: ShieldX, danger: true })
       if (comment.replies > 0)
         items.push({ id: 'moderate-hide', label: t('comments.moderation.hide'), icon: EyeOff, danger: true })
+      if (erasesGuests && comment.kind === 'guest')
+        items.push({ id: 'moderate-erase', label: t('comments.moderation.erase'), icon: UserX, danger: true })
     }
     return [...items, ...thread]
   }

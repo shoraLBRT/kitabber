@@ -16,6 +16,7 @@ import {
   type LinkedChannel,
   type OwnChannels,
   type TelegramChannelsApi,
+  type UnlinkedPosts,
 } from '../../api/telegram-channels'
 import { useToast } from '../../composables/useToast'
 import UiButton from '../ui/UiButton.vue'
@@ -48,6 +49,8 @@ const importPhase = ref<ImportPhase>('loading')
 const busy = ref<'request' | 'cancel' | 'confirm' | 'unlink' | null>(null)
 const failure = ref<string | null>(null)
 const unlinking = ref<string | null>(null)
+// What becomes of the carried-over posts of the channel being unlinked (FR-TG-1, E19-18): kept unless the author hides them.
+const unlinkedPosts = ref<UnlinkedPosts>('keep')
 const toast = useToast()
 const id = useId()
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -157,9 +160,14 @@ async function confirm() {
   }
 }
 
+function startUnlinking(channel: LinkedChannel) {
+  unlinkedPosts.value = 'keep'
+  unlinking.value = channel.channel
+}
+
 async function unlink(channel: LinkedChannel) {
   busy.value = 'unlink'
-  const result = await props.api.unlink(channel.channel)
+  const result = await props.api.unlink(channel.channel, unlinkedPosts.value)
   busy.value = null
   unlinking.value = null
   if (!alive || !take(result)) return
@@ -413,6 +421,18 @@ const date = (value: string) => formatDate(value, { day: 'numeric', month: 'long
             data-testid="telegram-unlink-confirm"
           >
             <p class="wizard__text" role="alert">{{ t('telegram.unlinkWarning') }}</p>
+            <fieldset class="wizard__unlink-choice" data-testid="telegram-unlink-posts">
+              <legend class="wizard__unlink-legend">{{ t('telegram.unlinkPosts') }}</legend>
+              <label class="wizard__unlink-option">
+                <input v-model="unlinkedPosts" type="radio" :name="`${id}-unlink-posts`" value="keep" />
+                {{ t('telegram.unlinkKeepPosts') }}
+              </label>
+              <label class="wizard__unlink-option">
+                <input v-model="unlinkedPosts" type="radio" :name="`${id}-unlink-posts`" value="hide" />
+                {{ t('telegram.unlinkHidePosts') }}
+              </label>
+            </fieldset>
+            <p class="wizard__text">{{ t('telegram.unlinkGuestComments') }}</p>
             <div class="wizard__actions">
               <UiButton
                 variant="danger"
@@ -436,7 +456,7 @@ const date = (value: string) => formatDate(value, { day: 'numeric', month: 'long
               variant="ghost"
               size="sm"
               data-testid="telegram-unlink"
-              @click="unlinking = channel.channel"
+              @click="startUnlinking(channel)"
             >
               {{ t('telegram.unlink') }}
             </UiButton>
@@ -637,6 +657,30 @@ const date = (value: string) => formatDate(value, { day: 'numeric', month: 'long
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.wizard__unlink-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.wizard__unlink-legend {
+  padding: 0;
+  font-weight: var(--font-weight-medium);
+}
+
+/* At 320 px a choice wraps under its button instead of widening the page. */
+.wizard__unlink-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: var(--size-touch);
+  overflow-wrap: anywhere;
 }
 
 .wizard__skeleton {

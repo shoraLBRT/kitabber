@@ -10,6 +10,7 @@
 // tree, and lists above the tree what may be given back.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import TopicRemoveDialog from '../post/TopicRemoveDialog.vue'
+import GuestErasureDialog from './GuestErasureDialog.vue'
 import CommentSanctions from './CommentSanctions.vue'
 import CommentTree from './CommentTree.vue'
 import type { FormTarget } from './context'
@@ -27,7 +28,11 @@ import {
   type CommentPlace,
   type CommentVisit,
 } from '../../api/comments'
-import type { CommentSanction, CommentSanctionKind } from '../../api/comment-moderation'
+import type {
+  CommentModerationKind,
+  CommentSanction,
+  CommentSanctionKind,
+} from '../../api/comment-moderation'
 import type { SanctionReason } from '../../api/topic-moderation'
 import { t } from '../../i18n'
 import { keepFocus } from '../../utils/focus'
@@ -61,6 +66,7 @@ const {
   removeThread,
   moderation,
   sanction,
+  erase,
   lift,
   sort,
   phone,
@@ -227,10 +233,21 @@ const loadReasons = () => $fetch<SanctionReason[]>('/bff/moderation-reasons').ca
 const tools = ref<HTMLElement>()
 const focusList = () => keepFocus(tools.value, 'summary')
 
-function moderate(id: string, kind: CommentSanctionKind) {
+function moderate(id: string, kind: CommentModerationKind) {
+  if (kind === 'guest_erasure') {
+    // A request about personal data (E19-18, ADR-0256): no reason from the list, but where the request came from.
+    erasing.value = id
+    erasureOpen.value = true
+    return
+  }
   sanctioning.value = { id, kind }
   sanctionOpen.value = true
 }
+
+// The guest comment a moderator of the platform erases on its author's request (E19-18, ADR-0256).
+const erasing = ref<string>()
+const erasureOpen = ref(false)
+const eraseChosen = (note: string) => (erasing.value ? erase(erasing.value, note) : Promise.resolve(false))
 
 async function putSanction(reason: string, note: string | null): Promise<boolean> {
   const chosen = sanctioning.value
@@ -239,8 +256,8 @@ async function putSanction(reason: string, note: string | null): Promise<boolean
 
 // The comment goes with the menu the dialog was opened from: the focus goes to the list where it can be given back. A
 // cancelled dialog has given it back to the menu by then.
-watch(sanctionOpen, async (open) => {
-  if (open) return
+watch([sanctionOpen, erasureOpen], async ([open, erasingOpen]) => {
+  if (open || erasingOpen) return
   await nextTick()
   await focusList()
 })
@@ -284,6 +301,7 @@ onMounted(() => {
     :pin="pin"
     :remove-thread="removeThread"
     :moderator="moderation.allowed"
+    :erases-guests="moderation.erasesGuests"
     :branch-link="branchLink"
     :branch="branchId !== null"
     :likes="likes"
@@ -313,6 +331,7 @@ onMounted(() => {
           :remove="putSanction"
           :texts="sanctionTexts"
         />
+        <GuestErasureDialog v-model:open="erasureOpen" :erase="eraseChosen" />
       </div>
     </template>
   </CommentTree>

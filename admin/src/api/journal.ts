@@ -57,6 +57,7 @@ export const journalKinds: { code: string; title: string }[] = [
   { code: 'topic_merge', title: 'Темы объединены' },
   { code: 'topic_owner', title: 'Смена владельца темы' },
   { code: 'comment_thread_delete', title: 'Ветка удалена автором поста' },
+  { code: 'guest_comment_erasure', title: 'Гостевой комментарий удалён по запросу автора' },
   { code: 'dictionary_entry', title: 'Справочник' },
 ]
 

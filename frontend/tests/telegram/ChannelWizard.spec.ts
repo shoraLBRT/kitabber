@@ -149,15 +149,21 @@ describe('ChannelWizard', () => {
     expect(testId('telegram-empty').exists()).toBe(true)
   })
 
-  it('unlinks a channel after a warning', async () => {
+  it('unlinks a channel after a warning, keeping its posts unless the author hides them (E19-18)', async () => {
     const fake = fakeChannels({ channels: [linked()] })
     open(fake)
     await flushPromises()
     await testId('telegram-unlink').trigger('click')
-    expect(testId('telegram-unlink-confirm').text()).toContain('Уже перенесённые посты останутся в блоге')
+    const confirm = testId('telegram-unlink-confirm')
+    expect(confirm.text()).toContain('Что сделать с уже перенесёнными постами')
+    expect(confirm.text()).toContain('Комментарии из Telegram под постами канала удаляются в любом случае')
+    const choice = (value: string) =>
+      confirm.get(`input[type="radio"][value="${value}"]`).element as HTMLInputElement
+    expect(choice('keep').checked).toBe(true)
+    await confirm.get('input[value="hide"]').setValue(true)
     await testId('telegram-unlink-yes').trigger('click')
     await flushPromises()
-    expect(fake.api.unlink).toHaveBeenCalledWith('-1001')
+    expect(fake.api.unlink).toHaveBeenCalledWith('-1001', 'hide')
     expect(messages()).toContain('Канал отвязан')
     expect(testId('telegram-empty').exists()).toBe(true)
   })

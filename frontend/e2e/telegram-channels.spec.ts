@@ -293,3 +293,43 @@ test.describe('каналы Telegram: файл экспорта', () => {
     await expect(wizard.getByTestId('channel-import-imported')).toHaveText('12')
   })
 })
+
+test.describe('каналы Telegram: отвязка', () => {
+  test('автор отвязывает канал и выбирает скрыть перенесённые посты (E19-18)', async ({ page, request }) => {
+    const address = await asOwnAddress(page)
+    await signIn(page)
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+    await linkChannel(page, request, address, {
+      channel: '-1002290',
+      title: 'Огород',
+      url: 'https://t.me/ogorod',
+    })
+    await expect(page.getByTestId('channel-import-choose')).toBeVisible()
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+
+    const channel = page.getByTestId('telegram-channel')
+    await press(channel.getByTestId('telegram-unlink'))
+    const confirm = channel.getByTestId('telegram-unlink-confirm')
+    const keep = confirm.getByRole('radio', { name: 'Оставить в блоге' })
+    const hide = confirm.getByRole('radio', { name: /Скрыть — вернуть в черновики/ })
+    await expect(keep).toBeChecked()
+    await expect(confirm).toContainText('Комментарии из Telegram под постами канала удаляются в любом случае')
+    await expectNoHorizontalScroll(page)
+    expect(await axeProblems(page), 'axe').toEqual([])
+
+    await press(hide)
+    await expect(hide).toBeChecked()
+    const unlinked = page.waitForRequest(
+      (sent) =>
+        sent.method() === 'DELETE' && sent.url().includes('/bff/telegram-channels/-1002290?posts=hide'),
+    )
+    await press(confirm.getByTestId('telegram-unlink-yes'))
+    await unlinked
+    await expect(page.getByTestId('toasts-polite')).toContainText('Канал отвязан')
+    await expect(page.getByTestId('telegram-channel')).toHaveCount(0)
+    await noToasts(page)
+    expect(await axeProblems(page), 'axe').toEqual([])
+  })
+})
