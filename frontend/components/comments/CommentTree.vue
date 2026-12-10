@@ -441,9 +441,14 @@ const sortable = computed(() => props.state.status !== 'found' || roots.value.le
   background: var(--color-surface-subtle);
 }
 
+/* On a narrow phone the choices go to a second line rather than break their words. */
 .comments__origin {
+  flex-wrap: wrap;
   align-self: flex-start;
-  width: fit-content;
+}
+
+.comments__origin .comments__sort-option {
+  white-space: nowrap;
 }
 
 .comments__sort-option {

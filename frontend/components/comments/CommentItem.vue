@@ -243,7 +243,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         >{{ name }}</a
       >
       <span v-else :id="titleId" class="comment__author" data-testid="comment-author">{{ name }}</span>
-      <TelegramMark v-if="comment.kind === 'guest'" class="comment__time" />
+      <TelegramMark v-if="comment.kind === 'guest'" class="comment__telegram" />
       <span v-if="sending" class="comment__time" data-testid="comment-sending">{{
         t('comments.sending')
       }}</span>
@@ -443,6 +443,13 @@ a.comment__author:hover {
   flex: none;
   color: var(--color-muted);
   font-size: var(--font-size-sm);
+}
+
+/* The mark of a guest comment (E19-14) shrinks and wraps with the head on a narrow phone: it must not widen the page. */
+.comment__head .comment__telegram {
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  white-space: normal;
 }
 
 .comment__permalink {
