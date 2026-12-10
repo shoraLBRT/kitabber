@@ -162,6 +162,28 @@ describe('ChannelWizard', () => {
     expect(testId('telegram-empty').exists()).toBe(true)
   })
 
+  it('hides and shows the link to the original on the channel’s posts (E19-12, FR-TG-5)', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    open(fake)
+    await flushPromises()
+    const box = () => testId('telegram-original-link').element as HTMLInputElement
+    expect(box().checked).toBe(true)
+    expect(wrapper!.text()).toContain('Пометка «из Telegram» остаётся в любом случае')
+
+    await testId('telegram-original-link').setValue(false)
+    await flushPromises()
+    expect(fake.api.originalLink).toHaveBeenCalledWith('-1001', false)
+    expect(fake.state.channels[0]!.originalLink).toBe(false)
+    expect(messages()).toContain('Ссылка на оригинал скрыта')
+
+    fake.state.fail = 0
+    await testId('telegram-original-link').setValue(true)
+    await flushPromises()
+    // The connection failed: the box shows again what the server keeps.
+    expect(box().checked).toBe(false)
+    expect(messages()).toContain('Не получилось. Проверьте соединение и попробуйте ещё раз.')
+  })
+
   it('opens the import of a linked channel at its report', async () => {
     const fake = fakeChannels({ channels: [linked()] })
     open(fake)

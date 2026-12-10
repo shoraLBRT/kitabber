@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // The filters of the block «Посты» of the search results (E14-03, FR-SEARCH, ADR-0124): «Только заголовки», the period
-// and the order. Each change is reported at once; the page keeps the filters in the address.
+// and the order, and where the posts come from (E19-12, FR-TG-5, ADR-0244). Each change is reported at once; the page
+// keeps the filters in the address.
 import { useId } from 'vue'
 import {
   searchOrders,
+  searchOrigins,
   searchPeriods,
   type SearchFilters,
   type SearchOrder,
+  type SearchOrigin,
   type SearchPeriod,
 } from '../../api/search'
 import { t } from '../../i18n'
@@ -26,6 +29,10 @@ function choosePeriod(period: SearchPeriod) {
 
 function chooseOrder(order: SearchOrder) {
   if (order !== props.filters.order) set({ order })
+}
+
+function chooseOrigin(origin: SearchOrigin) {
+  if (origin !== props.filters.origin) set({ origin })
 }
 </script>
 
@@ -71,6 +78,23 @@ function chooseOrder(order: SearchOrder) {
           @click="chooseOrder(order)"
         >
           {{ t(`searchResults.orders.${order}`) }}
+        </button>
+      </div>
+    </div>
+
+    <div class="search-filters__group">
+      <span :id="`${id}-origin`" class="search-filters__label">{{ t('searchResults.origin') }}</span>
+      <div class="search-filters__options" role="group" :aria-labelledby="`${id}-origin`">
+        <button
+          v-for="origin in searchOrigins"
+          :key="origin"
+          type="button"
+          class="search-filters__option"
+          :aria-pressed="origin === filters.origin"
+          :data-origin="origin"
+          @click="chooseOrigin(origin)"
+        >
+          {{ t(`searchResults.origins.${origin}`) }}
         </button>
       </div>
     </div>

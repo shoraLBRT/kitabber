@@ -21,6 +21,7 @@ export default defineEventHandler(async (event): Promise<PostsLookup> => {
     titles: query.titlesOnly === 'true' ? '1' : undefined,
     period: query.period,
     order: query.order,
+    origin: query.origin,
   })
   return loadFoundPosts(client, query.q, filters, Number(query.offset) || 0)
 })

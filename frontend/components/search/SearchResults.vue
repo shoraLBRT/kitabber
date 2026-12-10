@@ -8,6 +8,7 @@
 import { computed, ref, useId } from 'vue'
 import SubscriptionList from '../blog/SubscriptionList.vue'
 import SearchPostFilters from './SearchPostFilters.vue'
+import TelegramMark from '../post/TelegramMark.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
@@ -185,6 +186,7 @@ const date = (at: string) => dateFormat.format(new Date(at))
               <span class="search-results__meta">
                 <template v-if="post.blog">{{ suggestedBlogName(post.blog) }} · </template>
                 <time :datetime="post.publishedAt">{{ date(post.publishedAt) }}</time>
+                <template v-if="post.origin === 'telegram'"> · <TelegramMark /> </template>
               </span>
             </li>
           </ul>

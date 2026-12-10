@@ -98,6 +98,39 @@ test.describe('каналы Telegram', () => {
   })
 })
 
+test.describe('каналы Telegram: ссылка на оригинал', () => {
+  test('автор скрывает ссылку на оригинал под постами канала (E19-12)', async ({ page, request }) => {
+    const address = await asOwnAddress(page)
+    await signIn(page)
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+    await linkChannel(page, request, address, {
+      channel: '-1002280',
+      title: 'Заметки',
+      url: 'https://t.me/zametki',
+    })
+    await expect(page.getByTestId('channel-import-choose')).toBeVisible()
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+
+    const channel = page.getByTestId('telegram-channel')
+    const box = channel.getByRole('checkbox', { name: 'Ссылка на оригинал под постами' })
+    await expect(box).toBeChecked()
+    await expect(channel).toContainText('Пометка «из Telegram» остаётся в любом случае.')
+    await press(box)
+    await expect(page.getByTestId('toasts-polite')).toContainText('Ссылка на оригинал скрыта')
+    await expect(box).not.toBeChecked()
+    await expectNoHorizontalScroll(page)
+    await noToasts(page)
+    expect(await axeProblems(page), 'axe').toEqual([])
+
+    // The choice is the server's: it stays after a reload.
+    await page.reload()
+    await waitForHydration(page)
+    await expect(page.getByTestId('telegram-channel').getByRole('checkbox')).not.toBeChecked()
+  })
+})
+
 test.describe('каналы Telegram: отказы', () => {
   // The channel of another blog is a 409 of the confirmation, which the browser logs.
   test.use({ missingResources: ['/bff/telegram-channels/confirm'] })

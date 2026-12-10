@@ -5,6 +5,8 @@
 // in a channel and then names it, and the author confirms it is theirs (a copied code must not link someone else's
 // channel unseen). The linked channels are listed with «Перенести историю» and «Отвязать»; the import steps are
 // ChannelImport. Every failure is told in plain words; 401 sends the person to sign in (the page does it).
+// Each channel has «Ссылка на оригинал под постами» (E19-12, FR-TG-5, ADR-0244): unticked, the carried posts keep the
+// mark «из Telegram» but no longer lead to the channel.
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import {
   channelName,
@@ -39,7 +41,7 @@ const channels = ref<LinkedChannel[]>([])
 const request = ref<ChannelLinkRequest | null>(null)
 const importing = ref<LinkedChannel | null>(null)
 const importPhase = ref<ImportPhase>('loading')
-const busy = ref<'request' | 'cancel' | 'confirm' | 'unlink' | null>(null)
+const busy = ref<'request' | 'cancel' | 'confirm' | 'unlink' | 'link' | null>(null)
 const failure = ref<string | null>(null)
 const unlinking = ref<string | null>(null)
 const toast = useToast()
@@ -161,6 +163,24 @@ async function unlink(channel: LinkedChannel) {
     channels.value = channels.value.filter((c) => c.channel !== channel.channel)
     toast.show(t('telegram.unlinked'), { tone: 'success' })
   } else toast.show(t('telegram.actionFailed'), { tone: 'error' })
+}
+
+async function changeOriginalLink(channel: LinkedChannel, box: HTMLInputElement) {
+  busy.value = 'link'
+  const result = await props.api.originalLink(channel.channel, box.checked)
+  busy.value = null
+  if (!alive || !take(result)) return
+  if (result.status === 200 && result.body) {
+    const changed = result.body as LinkedChannel
+    channels.value = channels.value.map((c) => (c.channel === changed.channel ? changed : c))
+    toast.show(t(changed.originalLink ? 'telegram.originalLinkShown' : 'telegram.originalLinkHidden'), {
+      tone: 'success',
+    })
+  } else {
+    // The box goes back to what the server keeps.
+    box.checked = channel.originalLink
+    toast.show(t('telegram.actionFailed'), { tone: 'error' })
+  }
 }
 
 function openImport(channel: LinkedChannel) {
@@ -390,6 +410,20 @@ const date = (value: string) => formatDate(value, { day: 'numeric', month: 'long
             <span v-else class="wizard__channel-name">{{ channelName(channel) }}</span>
             <span class="wizard__text">{{ t('telegram.linkedAt', { date: date(channel.linkedAt) }) }}</span>
           </div>
+          <label class="wizard__check">
+            <input
+              type="checkbox"
+              :checked="channel.originalLink"
+              :disabled="busy === 'link'"
+              :aria-describedby="`${id}-link-${channel.channel}`"
+              data-testid="telegram-original-link"
+              @change="changeOriginalLink(channel, $event.target as HTMLInputElement)"
+            />
+            {{ t('telegram.originalLink') }}
+          </label>
+          <p :id="`${id}-link-${channel.channel}`" class="wizard__text">
+            {{ t('telegram.originalLinkHint') }}
+          </p>
           <div
             v-if="unlinking === channel.channel"
             class="wizard__unlink"
@@ -601,6 +635,14 @@ const date = (value: string) => formatDate(value, { day: 'numeric', month: 'long
   padding: var(--space-4);
   border: var(--size-border) solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+.wizard__check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-touch);
+  cursor: pointer;
 }
 
 .wizard__channel-head {

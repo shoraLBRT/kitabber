@@ -710,6 +710,8 @@ export default {
     premoderatedNote:
       'Первые посты новых авторов выходят после проверки модератором. Пока его видите только вы; после одобрения пост появится в лентах с этой датой публикации.',
     readingTime: 'Время чтения',
+    fromTelegram: 'из Telegram',
+    fromTelegramOriginal: 'оригинал в Telegram',
     readingMinutes: '{count} мин',
     toc: 'Оглавление',
     edited: 'изменено',
@@ -1503,6 +1505,12 @@ export default {
       relevance: 'По релевантности',
       date: 'По дате',
     },
+    origin: 'Откуда',
+    origins: {
+      all: 'Все',
+      native: 'С платформы',
+      telegram: 'Из Telegram',
+    },
     loading: 'Ищем…',
     failed: 'Не удалось выполнить поиск.',
     nothingFound: 'По запросу «{query}» ничего не нашлось.',
@@ -1943,6 +1951,10 @@ export default {
     unlinkWarning:
       'Новые посты канала перестанут переноситься, идущий перенос остановится. Уже перенесённые посты останутся в блоге.',
     unlinked: 'Канал отвязан',
+    originalLink: 'Ссылка на оригинал под постами',
+    originalLinkHint: 'Пометка «из Telegram» остаётся в любом случае.',
+    originalLinkShown: 'Ссылка на оригинал включена',
+    originalLinkHidden: 'Ссылка на оригинал скрыта',
     link: {
       start: 'Привязать канал',
       lead: 'Чтобы доказать, что канал ваш, опубликуйте в нём одноразовый код.',

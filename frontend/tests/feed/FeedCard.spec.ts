@@ -181,6 +181,28 @@ describe('FeedCard', () => {
     expect(long.get('[data-testid="feed-card-reading-time"]').text()).toBe('Время чтения: 12 мин')
   })
 
+  it('marks a post from Telegram, leading to the original unless the author hid the link (E19-12, FR-TG-5)', () => {
+    const plain = mountCard(item(paragraphs(1)))
+    expect(plain.find('[data-testid="telegram-mark"]').exists()).toBe(false)
+
+    const base = item(paragraphs(1))
+    const source = { channel: '-1001', message: '42', url: 'https://t.me/zapiski/42' }
+    const linked = mountCard({ ...base, post: { ...base.post, origin: 'telegram', source } })
+    const mark = linked.get('[data-testid="telegram-mark"]')
+    expect(mark.element.tagName).toBe('A')
+    expect(mark.attributes('href')).toBe('https://t.me/zapiski/42')
+    expect(mark.attributes('rel')).toContain('noopener')
+    expect(mark.text()).toContain('из Telegram')
+
+    const hidden = mountCard({
+      ...base,
+      post: { ...base.post, origin: 'telegram', source: { ...source, url: null } },
+    })
+    const bare = hidden.get('[data-testid="telegram-mark"]')
+    expect(bare.element.tagName).toBe('SPAN')
+    expect(bare.text()).toBe('из Telegram')
+  })
+
   it('shows the topic of a post in a topic and leads to the post there', () => {
     const wrapper = mountCard(item(paragraphs(1), { topic: books }))
     expect(wrapper.get('[data-testid="feed-card-topic"]').text()).toBe('Книги')

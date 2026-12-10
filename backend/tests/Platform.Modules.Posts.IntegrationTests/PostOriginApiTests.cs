@@ -16,7 +16,7 @@ namespace Platform.Modules.Posts.IntegrationTests;
 /// </summary>
 public sealed class PostOriginApiTests(PostsApi api) : IClassFixture<PostsApi>, IAsyncLifetime
 {
-    private const string Channel = "-1002280000000";
+    private const string _channel = "-1002280000000";
 
     private HttpClient _client = null!;
     private Guid _author;
@@ -80,7 +80,7 @@ public sealed class PostOriginApiTests(PostsApi api) : IClassFixture<PostsApi>, 
     [Fact]
     public async Task HiddenLinkLeavesTheMarkButNotTheLinkOnThePostAndTheCard()
     {
-        var channel = BlogChannel.Link(_blog.Id, Channel, new Uri("https://t.me/origin_test"), api.Time.GetUtcNow());
+        var channel = BlogChannel.Link(_blog.Id, _channel, new Uri("https://t.me/origin_test"), api.Time.GetUtcNow());
         await api.SaveAsync<BlogsDbContext>(channel);
         var carried = await PublishAsync(fromTelegram: true);
 
@@ -91,7 +91,7 @@ public sealed class PostOriginApiTests(PostsApi api) : IClassFixture<PostsApi>, 
 
         Assert.Equal("https://t.me/origin_test/7", shown.GetProperty("source").GetProperty("url").GetString());
         Assert.Equal("telegram", hidden.GetProperty("origin").GetString());
-        Assert.Equal(Channel, hidden.GetProperty("source").GetProperty("channel").GetString());
+        Assert.Equal(_channel, hidden.GetProperty("source").GetProperty("channel").GetString());
         Assert.Equal(JsonValueKind.Null, hidden.GetProperty("source").GetProperty("url").ValueKind);
         Assert.Equal("telegram", card.GetProperty("origin").GetString());
         Assert.Equal(JsonValueKind.Null, card.GetProperty("source").GetProperty("url").ValueKind);
@@ -101,7 +101,7 @@ public sealed class PostOriginApiTests(PostsApi api) : IClassFixture<PostsApi>, 
     {
         await using var scope = api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
-        var channel = await db.Channels.SingleAsync(c => c.Channel == Channel, Ct);
+        var channel = await db.Channels.SingleAsync(c => c.Channel == _channel, Ct);
         channel.ChangeOriginalLink(false);
         await db.SaveChangesAsync(Ct);
     }
@@ -130,7 +130,7 @@ public sealed class PostOriginApiTests(PostsApi api) : IClassFixture<PostsApi>, 
         var post = fromTelegram
             ? Post.CreateImported(
                 _author, _blog.Id, "Из канала", PostFactory.Body("Текст из канала."),
-                new PostSource(Channel, "7", new Uri("https://t.me/origin_test/7"), now), now)
+                new PostSource(_channel, "7", new Uri("https://t.me/origin_test/7"), now), now)
             : Post.CreateDraft(_author, _blog.Id, "Отсюда", PostFactory.Body("Текст платформы."), now);
         post.Publish(now);
         await api.SaveAsync<PostsDbContext>(post);

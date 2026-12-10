@@ -1,6 +1,7 @@
 // The Telegram channels of the own blog (E19-20, FR-TG-1, FR-TG-2, ADR-0238, ADR-0241): the list and the open link
 // request, a one-time code, the author's confirmation of the channel the code was seen in, the unlinking, and the import
-// of a channel's history with its progress and report. The calls need the person's access token, which only the site's
+// of a channel's history with its progress and report, and whether the channel's posts show the link to their original
+// (E19-12, FR-TG-5, ADR-0244). The calls need the person's access token, which only the site's
 // server holds (ADR-0018), so the browser goes through /bff/telegram-channels (server/routes/bff/telegram-channels*).
 import type { ApiClient } from './client'
 import { outcome, type RegistrationOutcome } from './registration'
@@ -23,6 +24,7 @@ export interface TelegramChannelsApi {
   unlink(channel: string): Promise<ChannelsOutcome>
   loadImport(channel: string): Promise<ChannelsOutcome>
   startImport(channel: string): Promise<ChannelsOutcome>
+  originalLink(channel: string, shown: boolean): Promise<ChannelsOutcome>
 }
 
 /** The API calls with the person's token: the site's server makes them (server/routes/bff/telegram-channels*). */
@@ -38,12 +40,23 @@ export function ownTelegramChannels(client: ApiClient): TelegramChannelsApi {
       outcome(() => client.GET('/api/v1/profiles/me/channels/{channel}/import', at(channel))),
     startImport: (channel) =>
       outcome(() => client.POST('/api/v1/profiles/me/channels/{channel}/import', at(channel))),
+    originalLink: (channel, shown) =>
+      outcome(() =>
+        client.PUT('/api/v1/profiles/me/channels/{channel}/original-link', {
+          ...at(channel),
+          body: { shown },
+        }),
+      ),
   }
 }
 
-async function bff(path: string, method: 'GET' | 'POST' | 'DELETE'): Promise<ChannelsOutcome> {
+async function bff(
+  path: string,
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  body?: Record<string, unknown>,
+): Promise<ChannelsOutcome> {
   try {
-    const response = await $fetch.raw(path, { method, ignoreResponseError: true })
+    const response = await $fetch.raw(path, { method, body, ignoreResponseError: true })
     return { status: response.status, body: response._data }
   } catch {
     return { status: 0 }
@@ -62,6 +75,7 @@ export function telegramChannelsApi(): TelegramChannelsApi {
     unlink: (channel) => bff(of(channel), 'DELETE'),
     loadImport: (channel) => bff(`${of(channel)}/import`, 'GET'),
     startImport: (channel) => bff(`${of(channel)}/import`, 'POST'),
+    originalLink: (channel, shown) => bff(`${of(channel)}/original-link`, 'PUT', { shown }),
   }
 }
 
