@@ -1483,6 +1483,18 @@
   переносятся дальше. Источник — `IHistorySource.ReadCommentsAsync`: фейк с записью `Fake/History/comments.json`,
   MTProto — после #647. Флажок в мастере — #677. Тесты: `HistoryTests`, `GuestCommentWorkersTests`,
   `TelegramImportWorkersTests`, `TelegramImportApiTests`, `BridgeFlowTests`.
+- Анонс поста платформы в канале (E19-19, #240, [ADR-0257](adr/0257-telegram-post-announcements.md), FR-TG-7,
+  FR-TG-8, предложено): настройка канала «Анонсы постов в канале» (`PUT …/channels/{channel}/announcements`,
+  `announcements` в `LinkedChannelView`, по умолчанию выключена). У опубликованного поста, написанного на платформе
+  (не из канала, не репост, не на премодерации), автор видит «Анонсировать в Telegram» в меню «…», если анонсы включены
+  хотя бы в одном канале; окно показывает каналы и состояние, одно действие (`POST /api/v1/posts/{id}/telegram-announcement`)
+  ставит анонс во все каналы, где его ещё нет (`posts.telegram_announcements`, неудачный можно повторить). Воркеры
+  отдают шлюзу `SendTelegramAnnouncement` (заголовок, выдержка, `{сайт}/u/-/{id}`, «Читать полностью»; сайт —
+  `Posts:TelegramAnnouncements:SiteUrl`); шлюз шлёт `sendMessage` в HTML с крупным превью ссылки, на 429 ждёт
+  `retry_after`, отвечает `TelegramAnnouncementSent`/`NotSent`. Своё сообщение бота не возвращается: шлюз помнит
+  номера (`OwnMessages`, новый пост канала ждёт идущую отправку), ядро пропускает номера отправленных анонсов. Тесты:
+  `AnnouncementTests`, `TelegramAnnouncementApiTests`, `TelegramAnnouncementWorkersTests`, `ChannelLinkApiTests`,
+  `tests/post/telegram-announce.spec.ts`, `ChannelSettings.spec.ts`, `e2e/telegram-announce.spec.ts`.
 - Удаление гостевого комментария по запросу и отвязка канала (E19-18, #239,
   [ADR-0256](adr/0256-telegram-guest-erasure-and-unlinking.md), FR-TG-1, FR-TG-6, предложено): модератор платформы в меню
   гостевого комментария выбирает «Удалить по запросу автора» и пишет, откуда пришёл запрос

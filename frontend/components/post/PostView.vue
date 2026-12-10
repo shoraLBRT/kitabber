@@ -27,6 +27,12 @@ import CoAuthorDialog from './CoAuthorDialog.vue'
 import CoAuthorInvitation from './CoAuthorInvitation.vue'
 import ModerationWarning from './ModerationWarning.vue'
 import TelegramMark from './TelegramMark.vue'
+import TelegramAnnounceDialog from './TelegramAnnounceDialog.vue'
+import {
+  telegramAnnouncementApi,
+  type TelegramAnnouncement,
+  type TelegramAnnouncementApi,
+} from '../../api/telegram-announcement'
 import PostActions from './PostActions.vue'
 import PostBlocks from './PostBlocks.vue'
 import PostComments from '../comments/PostComments.vue'
@@ -102,6 +108,8 @@ const props = defineProps<{
    * comments, the reposts and the action panel; its polls are not votable (postPreviewKey).
    */
   preview?: boolean
+  /** The calls of «Анонсировать в Telegram» (E19-19); the site's server makes them by default. */
+  announcementApi?: TelegramAnnouncementApi
 }>()
 
 provide(postPreviewKey, Boolean(props.preview))
@@ -196,8 +204,39 @@ async function onInvitationAnswered(post: Post) {
 const withStats = computed(() =>
   Boolean(publishedId.value && !repostOf.value && (found.value?.own || found.value?.coAuthored)),
 )
+// «Анонсировать в Telegram» (E19-19, FR-TG-8, ADR-0257): the author's published post written here, once one of their
+// channels has announcements on. The browser asks after the page is shown; nothing is offered while it does not know.
+const announceCandidate = computed(() =>
+  Boolean(
+    publishedId.value &&
+    found.value?.own &&
+    !repostOf.value &&
+    found.value.post.origin !== 'telegram' &&
+    !props.preview,
+  ),
+)
+const announcement = ref<TelegramAnnouncement | null>(null)
+const announceOpen = ref(false)
+const withAnnounce = computed(
+  () =>
+    announceCandidate.value &&
+    Boolean(announcement.value?.announceable) &&
+    announcement.value!.channels.length > 0,
+)
+async function readAnnouncement() {
+  announcement.value = null
+  const id = publishedId.value
+  if (!announceCandidate.value || !id) return
+  const result = await (props.announcementApi ?? telegramAnnouncementApi()).load(id)
+  if (publishedId.value === id && result.status === 200 && result.body)
+    announcement.value = result.body as TelegramAnnouncement
+}
+onMounted(readAnnouncement)
+watch([announceCandidate, publishedId], readAnnouncement)
+
 function onMenuAction(action: string) {
   if (action === 'history') historyOpen.value = true
+  else if (action === 'announce') announceOpen.value = true
   else if (action === 'stats' && publishedId.value) emit('edit', statsPath(publishedId.value))
   else if (action === 'co-author') coAuthorOpen.value = true
   else if (action === 'reply' && publishedId.value) emit('edit', replyEditorPath(publishedId.value))
@@ -435,6 +474,7 @@ async function goFromSheet(id: string) {
         :edit="editable"
         :co-author="withCoAuthor"
         :stats="withStats"
+        :announce="withAnnounce"
         :reply="Boolean(publishedId && !repostOf)"
         :topic-pin-state="topicPinState"
         :topic-pin="topicPin"
@@ -448,6 +488,14 @@ async function goFromSheet(id: string) {
         :post-id="found.post.id"
         :revision="found.post.revision"
         @restored="emit('updated', $event)"
+      />
+      <TelegramAnnounceDialog
+        v-if="withAnnounce && publishedId"
+        v-model:open="announceOpen"
+        :post-id="publishedId"
+        :announcement="announcement"
+        :api="announcementApi"
+        @changed="announcement = $event"
       />
       <CoAuthorDialog
         v-if="withCoAuthor && !preview"

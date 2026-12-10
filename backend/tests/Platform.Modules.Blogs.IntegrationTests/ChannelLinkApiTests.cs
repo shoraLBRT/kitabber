@@ -411,6 +411,37 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
     }
 
     [Fact]
+    public async Task TheAuthorTurnsTheAnnouncementsOn()
+    {
+        var author = Guid.CreateVersion7();
+        var stranger = Guid.CreateVersion7();
+        await LinkAsync(author, -1017);
+        var fresh = Assert.Single((await ReadAsync(await SendAsync(HttpMethod.Get, author))).GetProperty("channels").EnumerateArray());
+        await using var scope = api.Services.CreateAsyncScope();
+        var channels = scope.ServiceProvider.GetRequiredService<IBlogChannels>();
+        var before = await channels.AnnouncingChannelsAsync(author, Ct);
+
+        using var on = await SettingAsync(author, "/-1017/announcements", new { announced = true });
+        using var foreign = await SettingAsync(stranger, "/-1017/announcements", new { announced = false });
+        using var guest = await SettingAsync(null, "/-1017/announcements", new { announced = false });
+        using var empty = await SettingAsync(author, "/-1017/announcements", new { });
+
+        // Off until the author turns them on: the bot posts in their channel (FR-TG-8, ADR-0257).
+        Assert.False(fresh.GetProperty("announcements").GetBoolean());
+        Assert.Empty(before);
+        Assert.Equal(HttpStatusCode.OK, on.StatusCode);
+        Assert.True((await ReadAsync(on)).GetProperty("announcements").GetBoolean());
+        Assert.Equal(["-1017"], (await channels.AnnouncingChannelsAsync(author, Ct)).Select(c => c.Channel));
+        Assert.Empty(await channels.AnnouncingChannelsAsync(stranger, Ct));
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.True((await ReadAsync(empty)).GetProperty("errors").TryGetProperty("announced", out _));
+        using var off = await SettingAsync(author, "/-1017/announcements", new { announced = false });
+        Assert.Empty(await channels.AnnouncingChannelsAsync(author, Ct));
+    }
+
+    [Fact]
     public async Task TheAuthorDropsTheRequest()
     {
         var author = Guid.CreateVersion7();

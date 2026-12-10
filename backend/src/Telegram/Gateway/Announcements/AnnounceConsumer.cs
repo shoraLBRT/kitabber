@@ -18,10 +18,13 @@ internal sealed class AnnounceConsumer(ITelegramAnnouncer announcer, OwnMessages
     /// <summary>The longest wait Telegram's answer is taken at its word for.</summary>
     public static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(5);
 
-    public async Task Consume(ConsumeContext<SendTelegramAnnouncement> context)
+    public Task Consume(ConsumeContext<SendTelegramAnnouncement> context) =>
+        AnswerAsync(context.Message, context.CancellationToken);
+
+    /// <summary>Publishes the announcement and delivers the answer.</summary>
+    public async Task AnswerAsync(SendTelegramAnnouncement command, CancellationToken ct)
     {
-        var command = context.Message;
-        var ct = context.CancellationToken;
+        ArgumentNullException.ThrowIfNull(command);
         object answer;
         for (var tries = 1; ; tries++)
         {

@@ -54,6 +54,7 @@ export function fakeChannels(
         relay: 'confirm',
         originalLink: true,
         guestComments: false,
+        announcements: false,
         topicId: null,
         filter: { hashtag: null, kinds: ['text', 'photo', 'video', 'poll', 'file'], minLength: 0 },
       }
@@ -77,6 +78,9 @@ export function fakeChannels(
     }),
     relay: vi.fn((channel: string, relay: ChannelRelayMode) => change(channel, { relay })),
     guestComments: vi.fn((channel: string, taken: boolean) => change(channel, { guestComments: taken })),
+    announcements: vi.fn((channel: string, announced: boolean) =>
+      change(channel, { announcements: announced }),
+    ),
     topic: vi.fn((channel: string, topicId: string | null) =>
       topicId === 'hidden-topic'
         ? answer(400, { status: 400, errors: { topicId: ['Такой темы нет или в неё больше не пишут.'] } })
@@ -171,6 +175,7 @@ export const linked = (channel = '-1001', url: string | null = 'https://t.me/zap
   relay: 'confirm',
   originalLink: true,
   guestComments: false,
+  announcements: false,
   topicId: null,
   filter: { hashtag: null, kinds: ['text', 'photo', 'video', 'poll', 'file'], minLength: 0 },
 })

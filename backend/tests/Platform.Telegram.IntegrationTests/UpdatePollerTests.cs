@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Platform.Telegram.Gateway;
+using Platform.Telegram.Gateway.Announcements;
 using Platform.Testing.Time;
 
 namespace Platform.Telegram.IntegrationTests;

@@ -1,7 +1,7 @@
 using System.Globalization;
 using MassTransit;
-using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Moderation.Contracts;

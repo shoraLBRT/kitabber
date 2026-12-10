@@ -45,6 +45,20 @@ describe('ChannelSettings', () => {
     expect((testId('telegram-filter-min-length').element as HTMLInputElement).value).toBe('0')
     expect(box('telegram-guest-comments').checked).toBe(false)
     expect(box('telegram-original-link').checked).toBe(true)
+    // The bot posts in the author's channel only once they turn the announcements on (E19-19, ADR-0257).
+    expect(box('telegram-announcements').checked).toBe(false)
+  })
+
+  it('turns the announcements of posts on (E19-19)', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    await open(fake)
+
+    await testId('telegram-announcements').setValue(true)
+    await flushPromises()
+
+    expect(fake.api.announcements).toHaveBeenCalledWith('-1001', true)
+    expect(fake.state.channels[0]!.announcements).toBe(true)
+    expect(messages()).toContain('Анонсы в канале включены')
   })
 
   it('saves the relay mode, the topic and the guest comments as they change', async () => {

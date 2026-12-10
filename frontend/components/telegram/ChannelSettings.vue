@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The settings of one linked channel (E19-16, FR-TG-7, ADR-0249) under its name in /settings/telegram: what becomes of
 // its new posts («По подтверждению» by default, ADR-0242), where they go (the blog or a topic), which of them are carried
-// (a hashtag, the kinds, the shortest text), the guest comments from its discussion group (off by default, ADR-0245) and
-// the link to the original (E19-12, ADR-0244). A select or a box is saved as soon as it changes and goes back to what the
+// (a hashtag, the kinds, the shortest text), the guest comments from its discussion group (off by default, ADR-0245),
+// the announcements of the platform's posts in the channel (off by default, E19-19, ADR-0257) and the link to the
+// original (E19-12, ADR-0244). A select or a box is saved as soon as it changes and goes back to what the
 // server keeps when the save fails; the filter is saved with «Сохранить фильтр» after the form's own checks. Each change
 // applies to the channel's next post.
 import { computed, ref, useId, watch } from 'vue'
@@ -101,6 +102,13 @@ async function changeGuestComments(box: HTMLInputElement) {
   const done = t(taken ? 'telegram.settings.guestCommentsOn' : 'telegram.settings.guestCommentsOff')
   const result = await save(() => props.api.guestComments(props.channel.channel, taken), done)
   if (result?.status !== 200) box.checked = props.channel.guestComments
+}
+
+async function changeAnnouncements(box: HTMLInputElement) {
+  const announced = box.checked
+  const done = t(announced ? 'telegram.settings.announcementsOn' : 'telegram.settings.announcementsOff')
+  const result = await save(() => props.api.announcements(props.channel.channel, announced), done)
+  if (result?.status !== 200) box.checked = props.channel.announcements
 }
 
 const hashtagForm = /^[\p{L}\p{N}_]*$/u
@@ -250,6 +258,23 @@ async function saveFilter() {
       </label>
       <p :id="`${id}-guests`" class="channel-settings__hint">
         {{ t('telegram.settings.guestCommentsHint') }}
+      </p>
+    </div>
+
+    <div class="channel-settings__row">
+      <label class="channel-settings__check">
+        <input
+          type="checkbox"
+          :checked="channel.announcements"
+          :disabled="busy"
+          :aria-describedby="`${id}-announcements`"
+          data-testid="telegram-announcements"
+          @change="changeAnnouncements($event.target as HTMLInputElement)"
+        />
+        {{ t('telegram.settings.announcements') }}
+      </label>
+      <p :id="`${id}-announcements`" class="channel-settings__hint">
+        {{ t('telegram.settings.announcementsHint') }}
       </p>
     </div>
 
