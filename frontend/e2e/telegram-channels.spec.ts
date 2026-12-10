@@ -6,7 +6,7 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 // blog settings lead to it; a one-time code, the channel the code was seen in appearing on its own, the confirmation,
 // «Что переносим» with its choices (#660: the period, the files, the reposts) reaching the API, the progress moving on
 // its own and the report; a stopped import (the real gateway's «unavailable»)
-// and a channel of another blog explained in plain words. What the API decides is tested there (ChannelLinkApiTests,
+// and a channel of another blog explained in plain words; the settings of a linked channel (#231) saved and kept. What the API decides is tested there (ChannelLinkApiTests,
 // TelegramImportApiTests).
 
 const api = 'http://127.0.0.1:3102'
@@ -142,7 +142,68 @@ test.describe('каналы Telegram: ссылка на оригинал', () =>
     // The choice is the server's: it stays after a reload.
     await page.reload()
     await waitForHydration(page)
-    await expect(page.getByTestId('telegram-channel').getByRole('checkbox')).not.toBeChecked()
+    await expect(
+      page.getByTestId('telegram-channel').getByRole('checkbox', { name: 'Ссылка на оригинал под постами' }),
+    ).not.toBeChecked()
+  })
+})
+
+test.describe('каналы Telegram: настройки', () => {
+  test('режим, тема, фильтр и гостевые комментарии канала (E19-16)', async ({ page, request }) => {
+    const address = await asOwnAddress(page)
+    await signIn(page)
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+    await linkChannel(page, request, address, {
+      channel: '-1002316',
+      title: 'Грядки',
+      url: 'https://t.me/gryadki',
+    })
+    await expect(page.getByTestId('channel-import-choose')).toBeVisible()
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+
+    const channel = page.getByTestId('telegram-channel')
+    const relay = channel.getByLabel('Новые посты канала')
+    const topic = channel.getByLabel('Куда переносить')
+    const guests = channel.getByRole('checkbox', { name: 'Комментарии из группы обсуждения' })
+    // The target model (FR-TG-7, ADR-0249): by confirmation, into the blog, every post, no guest comments.
+    await expect(relay).toHaveValue('confirm')
+    await expect(topic).toHaveValue('')
+    await expect(guests).not.toBeChecked()
+    for (const kind of ['Текст', 'Фото', 'Видео', 'Опросы', 'Файлы и аудио'])
+      await expect(channel.getByRole('checkbox', { name: kind, exact: true })).toBeChecked()
+
+    await relay.selectOption('auto')
+    await expect(channel).toContainText('Новый пост публикуется сам')
+    await topic.selectOption({ index: 1 })
+    await expect(page.getByTestId('toasts-polite')).toContainText('Настройка сохранена')
+    await press(guests)
+    await expect(page.getByTestId('toasts-polite')).toContainText('Комментарии из Telegram включены')
+
+    const filter = channel.getByTestId('telegram-filter')
+    await filter.getByLabel('Хэштег').fill('два слова')
+    await press(filter.getByRole('button', { name: 'Сохранить фильтр' }))
+    await expect(filter).toContainText('Хэштег — буквы, цифры и _')
+    await filter.getByLabel('Хэштег').fill('#сад')
+    await press(filter.getByRole('checkbox', { name: 'Видео' }))
+    await filter.getByLabel('Текст не короче, знаков').fill('100')
+    await press(filter.getByRole('button', { name: 'Сохранить фильтр' }))
+    await expect(page.getByTestId('toasts-polite')).toContainText('Фильтр сохранён')
+    await expectNoHorizontalScroll(page)
+    await noToasts(page)
+    expect(await axeProblems(page), 'axe').toEqual([])
+
+    // Every choice is the server's: it stays after a reload.
+    await page.reload()
+    await waitForHydration(page)
+    const again = page.getByTestId('telegram-channel')
+    await expect(again.getByLabel('Новые посты канала')).toHaveValue('auto')
+    await expect(again.getByLabel('Куда переносить')).not.toHaveValue('')
+    await expect(again.getByRole('checkbox', { name: 'Комментарии из группы обсуждения' })).toBeChecked()
+    await expect(again.getByLabel('Хэштег')).toHaveValue('#сад')
+    await expect(again.getByRole('checkbox', { name: 'Видео' })).not.toBeChecked()
+    await expect(again.getByLabel('Текст не короче, знаков')).toHaveValue('100')
   })
 })
 
