@@ -55,10 +55,19 @@ FROM view_events FINAL
 WHERE post_id = {post:UUID} AND hour >= {from:DateTime('UTC')} AND hour < {until:DateTime('UTC')}
 GROUP BY day, kind, source;
 
--- Открытия постов блога по дням (сутки по Москве)
-SELECT toDate(hour, 'Europe/Moscow') AS day, count() AS opens
+-- Статистика блога (E16-20, ADR-0252): показы, открытия и дочитывания постов блога по дням (сутки по Москве)
+SELECT toString(toDate(hour, 'Europe/Moscow')) AS day, toString(kind) AS kind, toUInt64(count()) AS n
 FROM view_events FINAL
-WHERE blog_id = {blog:UUID} AND kind = 'open' AND hour >= {from:DateTime('UTC')}
-GROUP BY day
-ORDER BY day;
+WHERE blog_id = {blog:UUID} AND hour >= {from:DateTime('UTC')} AND hour < {until:DateTime('UTC')}
+GROUP BY day, kind;
+
+-- Лучшие посты блога за период (E16-20): по открытиям, затем по показам
+SELECT toString(post_id) AS post, toUInt64(countIf(kind = 'open')) AS opens,
+    toUInt64(countIf(kind = 'impression')) AS impressions, toUInt64(countIf(kind = 'read')) AS reads
+FROM view_events FINAL
+WHERE blog_id = {blog:UUID} AND hour >= {from:DateTime('UTC')} AND hour < {until:DateTime('UTC')}
+GROUP BY post_id
+HAVING opens > 0
+ORDER BY opens DESC, impressions DESC, post
+LIMIT {limit:UInt32};
 ```

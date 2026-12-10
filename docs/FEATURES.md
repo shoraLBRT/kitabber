@@ -1463,6 +1463,16 @@
   Фейк: сценарии `Gateway/Fake/Scenarios/*.json`; в тесте модуля — `FakeTelegramGateway.PlayAsync("album")` (ссылка на проект
   шлюза только из тестов). Подписчиков на события ещё нет (#220–#229). Тесты: `Platform.Telegram.IntegrationTests`,
   `ModuleBoundaryTests`.
+- Статистика блога (E16-20, #235, [ADR-0252](adr/0252-blog-stats.md), FR-STATS, предложено):
+  `GET /api/v1/blogs/{id}/stats` (период — как у поста; только владелец личного блога или темы, иначе 403
+  `posts.not_blog_owner`) — показы, открытия и дочитывания постов блога по дням из `view_events FINAL` по `blog_id`,
+  до десяти лучших постов по открытиям (удалённые пропускаются), подписчики сейчас и новые по дням из
+  `IBlogSubscriptions.SubscriberGrowthAsync` (подписаны сейчас; отписки не хранятся); без базы аналитики —
+  `available: false`, подписчики есть. Сайт: страница `/stats/blog/<id>` (`components/stats/BlogStats.vue`: итоги,
+  график `StatsChart.vue`, лучшие посты, дни; загрузка, ошибка, пусто, недоступно, чужой блог), выбор периода —
+  общий `StatsPeriodPicker.vue`, выгрузка «по дням» и «лучшие посты» в CSV (`api/blog-stats.ts`, `;`, BOM, формулы
+  экранируются), `/bff/blog-stats`; кнопка «Статистика» в управлении своим блогом, раздел «Статистика темы» в управлении
+  темой.
 - Статистика поста (E16-19, #234, [ADR-0251](adr/0251-post-stats.md), FR-STATS, предложено): `GET /api/v1/posts/{id}/stats`
   (`from`/`to`, московские сутки, до 366 дней, по умолчанию 30; автор и соавтор, иначе 403) — показы, открытия,
   дочитывания по дням и источники открытий из `view_events FINAL` через `IAnalyticsReader` (`ClickHouseReader`, GET —
