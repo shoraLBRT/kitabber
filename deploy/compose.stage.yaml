@@ -390,6 +390,8 @@ services:
         target: /etc/grafana/dashboards/dotnet.json
       - source: dashboard-database
         target: /etc/grafana/dashboards/database.json
+      - source: dashboard-telegram
+        target: /etc/grafana/dashboards/telegram.json
     volumes:
       - grafana:/var/lib/grafana
     depends_on:
@@ -490,6 +492,28 @@ configs:
               annotations:
                 summary: Больше 5% ответов API — ошибки 5xx
                 description: 'Доля ответов 5xx за 5 минут: {{ $$value | humanizePercentage }}. Дашборд «API», логи и трассы — в Grafana.'
+        # The core asks the Telegram gateway how it is every 30 s through its queues (ADR-0258); the gateway may stand on
+        # another server, so only the workers' view tells. min(): one instance of the workers hearing it is enough.
+        # Without the bridge (no TELEGRAM_BRIDGE_URL) there is no such metric and no alert. Tested by
+        # deploy/prometheus-rules.test.yaml (scripts/deploy-test.ps1).
+        - name: telegram-gateway
+          rules:
+            - alert: TelegramGatewayDown
+              expr: min(telegram_bridge_gateway_silence_seconds{job="platform-workers"}) > 120
+              for: 3m
+              labels: { severity: critical }
+              annotations:
+                summary: Шлюз Telegram не отвечает ядру больше пяти минут
+                description: Посты каналов не приходят, команды ядра ждут в очереди. Проверьте контейнер telegram-gateway, его брокер и дашборд «Шлюз Telegram».
+            - alert: TelegramGatewayCannotReachTelegram
+              expr: |
+                max(telegram_bridge_gateway_connected{job="platform-workers"}) == 0
+                  and min(telegram_bridge_gateway_silence_seconds{job="platform-workers"}) <= 120
+              for: 10m
+              labels: { severity: warning }
+              annotations:
+                summary: Шлюз Telegram отвечает, но сам не достучится до Telegram десять минут
+                description: Причина — в поле problem ответа шлюза и в его логах (network, unauthorized, rate_limited). Дашборд «Шлюз Telegram».
 
   loki:
     content: |
@@ -673,6 +697,38 @@ configs:
 
   # Npgsql metrics: the names of Npgsql 8-9 (db.client.connections.*, db.client.commands.*) or of the OpenTelemetry
   # database conventions (db.client.connection.*, db.client.operation.*), whichever the driver sends.
+  dashboard-telegram:
+    content: |
+      {
+        "uid": "kitabber-telegram", "title": "Шлюз Telegram", "tags": ["kitabber"], "schemaVersion": 39, "refresh": "30s",
+        "time": { "from": "now-6h", "to": "now" },
+        "panels": [
+          { "type": "timeseries", "title": "Молчание шлюза (алерт после 120 с)", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+            "datasource": { "type": "prometheus", "uid": "prometheus" }, "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+            "targets": [
+              { "refId": "A", "legendFormat": "молчание", "expr": "min(telegram_bridge_gateway_silence_seconds{job=\"platform-workers\"})" },
+              { "refId": "B", "legendFormat": "Telegram отвечает шлюзу (1/0)", "expr": "max(telegram_bridge_gateway_connected{job=\"platform-workers\"})" } ] },
+          { "type": "timeseries", "title": "Задержка очередей, p95", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+            "datasource": { "type": "prometheus", "uid": "prometheus" }, "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+            "targets": [
+              { "refId": "A", "legendFormat": "события шлюз → ядро", "expr": "histogram_quantile(0.95, sum by (le) (rate(telegram_bridge_event_delay_seconds_bucket[$$__rate_interval])))" },
+              { "refId": "B", "legendFormat": "команды ядро → шлюз", "expr": "histogram_quantile(0.95, sum by (le) (rate(telegram_gateway_command_queue_time_seconds_bucket[$$__rate_interval])))" },
+              { "refId": "C", "legendFormat": "событие Telegram → ядро", "expr": "histogram_quantile(0.95, sum by (le) (rate(telegram_gateway_lag_seconds_bucket[$$__rate_interval])))" } ] },
+          { "type": "timeseries", "title": "Поток через мост, в секунду", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+            "datasource": { "type": "prometheus", "uid": "prometheus" }, "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+            "targets": [
+              { "refId": "A", "legendFormat": "события {{event}}", "expr": "sum by (event) (rate(telegram_bridge_events_total[$$__rate_interval]))" },
+              { "refId": "B", "legendFormat": "команды {{command}}", "expr": "sum by (command) (rate(telegram_bridge_commands_total[$$__rate_interval]))" } ] },
+          { "type": "timeseries", "title": "Команды в работе и ожидание лимитов", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+            "datasource": { "type": "prometheus", "uid": "prometheus" }, "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+            "targets": [
+              { "refId": "A", "legendFormat": "команды в работе", "expr": "sum(telegram_gateway_commands_active)" },
+              { "refId": "B", "legendFormat": "сообщения ждут лимитов", "expr": "sum(telegram_gateway_sends_waiting)" },
+              { "refId": "C", "legendFormat": "ответы 429 за 5 мин", "expr": "sum(increase(telegram_gateway_sends_rate_limited_total[5m]))" },
+              { "refId": "D", "legendFormat": "неудачные попытки команд за 5 мин", "expr": "sum(increase(telegram_gateway_commands_total{outcome=\"failed\"}[5m]))" } ] }
+        ]
+      }
+
   dashboard-database:
     content: |
       {

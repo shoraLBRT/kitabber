@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +63,35 @@ public sealed class BridgeTests(BridgeBroker broker, TlsBroker tls)
         var status = core.Statuses.Single(s => s.RequestId == second);
         Assert.Equal(("BotApi", false, "network"), (status.Source, status.Connected, status.Problem));
         Assert.Null(status.LastAnswerAt);
+        await gateway.StopAsync(ct);
+    }
+
+    [Fact]
+    public async Task TheCoreWatchesTheGatewayAndBothSidesMeasureTheQueues()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bridge = await broker.CreateBridgeAsync();
+        using var core = await Core.StartAsync(broker.Core, bridge.Core);
+        using var gateway = Gateway(bridge.Gateway, ("Telegram:Gateway:Provider", "Fake"));
+        using var gatewayMeters = new MeterReader(gateway.Services.GetRequiredService<IMeterFactory>());
+        using var coreMeters = new MeterReader(core.Services.GetRequiredService<IMeterFactory>());
+        var watch = core.Services.GetRequiredService<TelegramGatewayWatch>();
+        await gateway.StartAsync(ct);
+
+        // The core asks by itself (ADR-0258); the gateway's answer ends the silence.
+        await Wait.UntilAsync(() => watch.Connected, "the core hears the gateway");
+        Assert.True(watch.Silence < TelegramGatewayWatch.Interval);
+
+        var request = Guid.NewGuid();
+        await core.UseGatewayAsync(g => g.RequestStatusAsync(request, ct));
+        await Wait.UntilAsync(() => core.Statuses.Any(s => s.RequestId == request), "the answer arrives");
+        await Wait.UntilAsync(
+            () => coreMeters.Sum(TelegramGatewayWatch.EventsName, ("event", nameof(TelegramGatewayStatusReported))) >= 1,
+            "the bridge counts the answer");
+        Assert.True(coreMeters.Sum(TelegramGatewayWatch.CommandsName, ("command", nameof(ReportTelegramGatewayStatus))) >= 1);
+        Assert.True(coreMeters.Count(TelegramGatewayWatch.EventDelayName) >= 1);
+        Assert.True(gatewayMeters.Sum(GatewayState.CommandsName, ("outcome", "answered")) >= 2);
+        Assert.True(gatewayMeters.Count(GatewayState.CommandQueueTimeName) >= 2);
         await gateway.StopAsync(ct);
     }
 
@@ -289,6 +319,8 @@ internal sealed class Core : IDisposable
     public IReadOnlyList<int> Posts => [.. _received.Select(r => r.MessageId).OfType<int>()];
 
     public IReadOnlyList<TelegramGatewayStatusReported> Statuses => [.. _statuses];
+
+    public IServiceProvider Services => _host.Services;
 
     public static async Task<Core> StartAsync(string core, string bridge)
     {

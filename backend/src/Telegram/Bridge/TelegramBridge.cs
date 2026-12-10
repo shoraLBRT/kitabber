@@ -50,14 +50,17 @@ internal sealed partial class TelegramBridge : IHostedService, IDisposable
     private static readonly TimeSpan _retryPause = TimeSpan.FromSeconds(1);
 
     private readonly IBus _core;
+    private readonly TelegramGatewayWatch _watch;
     private readonly IBusControl _bus;
     private readonly ILogger<TelegramBridge> _log;
     private readonly CancellationTokenSource _stopping = new();
     private Task _started = Task.CompletedTask;
 
-    public TelegramBridge(IBus core, RabbitMqEndpoint broker, RabbitMqTls tls, ILogger<TelegramBridge> log)
+    public TelegramBridge(
+        IBus core, RabbitMqEndpoint broker, RabbitMqTls tls, TelegramGatewayWatch watch, ILogger<TelegramBridge> log)
     {
         _core = core;
+        _watch = watch;
         _log = log;
         _bus = Bus.Factory.CreateUsingRabbitMq(bus =>
         {
@@ -117,6 +120,15 @@ internal sealed partial class TelegramBridge : IHostedService, IDisposable
     {
         var endpoint = await _bus.GetSendEndpoint(TelegramQueues.CommandsAddress);
         await endpoint.Send(command.Message, context => context.MessageId = command.MessageId, command.CancellationToken);
+        _watch.CommandSent(typeof(T).Name);
+    }
+
+    /// <summary>Asks the gateway how it is, for <see cref="TelegramGatewayWatch"/>: straight to its queue.</summary>
+    public async Task RequestStatusAsync(CancellationToken ct)
+    {
+        var endpoint = await _bus.GetSendEndpoint(TelegramQueues.CommandsAddress);
+        await endpoint.Send(new ReportTelegramGatewayStatus(Guid.NewGuid()), ct);
+        _watch.CommandSent(nameof(ReportTelegramGatewayStatus));
     }
 
     private async Task StartBusAsync()
@@ -139,11 +151,19 @@ internal sealed partial class TelegramBridge : IHostedService, IDisposable
     private async Task PublishAsync<T>(ConsumeContext<T> received)
         where T : class
     {
+        if (received.Message is TelegramGatewayStatusReported status)
+        {
+            _watch.Reported(status);
+        }
+
         while (true)
         {
             try
             {
                 await _core.Publish(received.Message, context => context.MessageId = received.MessageId, _stopping.Token);
+                _watch.EventRelayed(
+                    typeof(T).Name,
+                    received.SentTime is { } sent ? new DateTimeOffset(DateTime.SpecifyKind(sent, DateTimeKind.Utc)) : null);
                 return;
             }
             catch (Exception error) when (!_stopping.IsCancellationRequested)

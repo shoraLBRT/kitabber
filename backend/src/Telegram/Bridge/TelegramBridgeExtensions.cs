@@ -36,9 +36,18 @@ public static class TelegramBridgeExtensions
 
         var tls = TelegramBridgeSettings.ReadTls(configuration);
         services.AddTelegramGateway();
+        services.AddMetrics();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<TelegramGatewayWatch>();
         services.AddSingleton(provider => new TelegramBridge(
-            provider.GetRequiredService<IBus>(), broker, tls, provider.GetRequiredService<ILogger<TelegramBridge>>()));
+            provider.GetRequiredService<IBus>(),
+            broker,
+            tls,
+            provider.GetRequiredService<TelegramGatewayWatch>(),
+            provider.GetRequiredService<ILogger<TelegramBridge>>()));
         services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<TelegramBridge>());
+        // After the bridge, so it stops before it (ADR-0258).
+        services.AddHostedService<TelegramGatewayProbe>();
         return services;
     }
 

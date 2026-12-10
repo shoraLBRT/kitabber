@@ -124,6 +124,12 @@ Prometheus). Prometheus ещё снимает `/metrics` API внутри сет
   сохраняются.
 - **Алерт** `ApiServerErrors`: больше 5% ответов API — 5xx пять минут подряд. Правило в Prometheus, Grafana
   показывает его в Alerting. Канала оповещений пока нет (см. «Что нужно от владельца»).
+- **Алерты шлюза Telegram** ([ADR-0258](adr/0258-telegram-gateway-limits-and-watch.md)), только при включённом мосте:
+  `TelegramGatewayDown` — шлюз не отвечает ядру больше пяти минут (воркеры спрашивают его каждые 30 секунд через
+  очередь команд), `TelegramGatewayCannotReachTelegram` — шлюз отвечает, но Telegram не отвечает ему десять минут.
+  Дашборд «Шлюз Telegram»: молчание, задержки очередей в обе стороны, поток через мост, ожидание лимитов Telegram.
+  Правила проверяет `promtool` (`deploy/prometheus-rules.test.yaml`). Шлюз на другом сервере шлёт свои метрики
+  `telegram.gateway.*` на стенд, только если ему задать `OTEL_EXPORTER_OTLP_ENDPOINT` стенда; алертам это не нужно.
 - **Пароль Grafana** Grafana берёт из `GRAFANA_ADMIN_PASSWORD` только при первом запуске, когда создаёт
   администратора. Сменить потом:
   `docker compose -f deploy/compose.stage.yaml --env-file stage.env exec grafana grafana cli admin reset-admin-password <новый>`
@@ -295,7 +301,7 @@ docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrat
 5. **GitHub → Settings → Variables → Repository**: `DEPLOY_STAGE` = `true` — включает автовыкладку на stage после
    слияния в `main`. До этого задание пропускается.
 6. Для `production` — то же окружение `production` со своими значениями и **Required reviewers**.
-7. Позже: **канал оповещений** для алерта `ApiServerErrors` (Telegram или почта) — его подключат отдельной
+7. Позже: **канал оповещений** для алертов `ApiServerErrors` и шлюза Telegram (Telegram или почта) — его подключат отдельной
    задачей, когда вы выберете канал. Выбор хранилища телеметрии для production (свой сервер или Grafana Cloud) —
    до открытой беты.
 8. По желанию: сделать пакеты GHCR публичными или оставить приватными (выкладка входит в GHCR с `GITHUB_TOKEN`
