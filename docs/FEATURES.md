@@ -1368,6 +1368,15 @@
   `{ "taken": bool }`, поле `guestComments` в списке каналов, столбец `blog_channels.takes_guest_comments`
   (`IBlogChannels.TakesGuestCommentsAsync`). Тесты: `GuestCommentWorkersTests`, `GuestCommentRulesTests`,
   `ChannelLinkApiTests`.
+- Настройки интеграции канала (E19-16, #231, [ADR-0249](adr/0249-telegram-channel-settings.md), FR-TG-7): у привязки
+  канала тема назначения и фильтр (`BlogChannel.TopicId`, `FilterHashtag`, `FilterKinds`, `FilterMinLength`;
+  `PUT /api/v1/profiles/me/channels/{channel}/filter` и `…/topic`, в `LinkedChannelView` — `topicId` и `filter`).
+  `IBlogChannels.RelayOfAsync` отдаёт тему (или блог, если тему скрыли) и фильтр; `TelegramRelays` пропускает
+  неподходящий пост с причиной `Filtered` до копий файлов (`TelegramRelayRules.Passes`, `KindOf`, `TextOf`). Экран:
+  `components/telegram/ChannelSettings.vue` под каждым каналом в `ChannelWizard.vue` — режим, тема, фильтр, гостевые
+  комментарии, ссылка на оригинал; BFF `relay`, `guest-comments`, `topic`, `filter`. Тесты: `ChannelLinkApiTests`,
+  `TelegramRelayFilterTests`, `TelegramRelayWorkersTests`, `tests/telegram/ChannelSettings.spec.ts`,
+  `e2e/telegram-channels.spec.ts`.
 - Гостевые комментарии в интерфейсе (E19-14, #230, [ADR-0248](adr/0248-guest-comments-ui.md), FR-TG-6): у гостевого
   комментария после имени — пометка `TelegramMark` («из Telegram» с иконкой), имя ведёт на `guest.url` (профиль или
   сообщение в Telegram, новая вкладка), «Ответить» и реакций нет (сервер отклоняет ответ — `CommentApiTests`, реакцию —
