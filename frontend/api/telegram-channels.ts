@@ -2,7 +2,8 @@
 // request, a one-time code, the author's confirmation of the channel the code was seen in, the unlinking, and the import
 // of a channel's history with its progress and report, and whether the channel's posts show the link to their original
 // (E19-12, FR-TG-5, ADR-0244), and the rest of the channel's settings (E19-16, FR-TG-7, ADR-0249): the relay mode, the
-// topic the new posts go to, which posts are carried and the guest comments. The calls need the person's access token, which only the site's
+// topic the new posts go to, which posts are carried and the guest comments, and the announcements of the platform's
+// posts in the channel (E19-19, FR-TG-8, ADR-0257). The calls need the person's access token, which only the site's
 // server holds (ADR-0018), so the browser goes through /bff/telegram-channels (server/routes/bff/telegram-channels*).
 import type { ApiClient } from './client'
 import { outcome, type RegistrationOutcome } from './registration'
@@ -64,6 +65,7 @@ export interface TelegramChannelsApi {
   originalLink(channel: string, shown: boolean): Promise<ChannelsOutcome>
   relay(channel: string, relay: ChannelRelayMode): Promise<ChannelsOutcome>
   guestComments(channel: string, taken: boolean): Promise<ChannelsOutcome>
+  announcements(channel: string, announced: boolean): Promise<ChannelsOutcome>
   topic(channel: string, topicId: string | null): Promise<ChannelsOutcome>
   filter(channel: string, filter: ChannelFilter): Promise<ChannelsOutcome>
 }
@@ -112,6 +114,13 @@ export function ownTelegramChannels(client: ApiClient): TelegramChannelsApi {
         client.PUT('/api/v1/profiles/me/channels/{channel}/guest-comments', {
           ...at(channel),
           body: { taken },
+        }),
+      ),
+    announcements: (channel, announced) =>
+      outcome(() =>
+        client.PUT('/api/v1/profiles/me/channels/{channel}/announcements', {
+          ...at(channel),
+          body: { announced },
         }),
       ),
     topic: (channel, topicId) =>
@@ -169,6 +178,7 @@ export function telegramChannelsApi(): TelegramChannelsApi {
     originalLink: (channel, shown) => bff(`${of(channel)}/original-link`, 'PUT', { shown }),
     relay: (channel, relay) => bff(`${of(channel)}/relay`, 'PUT', { relay }),
     guestComments: (channel, taken) => bff(`${of(channel)}/guest-comments`, 'PUT', { taken }),
+    announcements: (channel, announced) => bff(`${of(channel)}/announcements`, 'PUT', { announced }),
     topic: (channel, topicId) => bff(`${of(channel)}/topic`, 'PUT', { topicId }),
     filter: (channel, filter) => bff(`${of(channel)}/filter`, 'PUT', { ...filter }),
   }

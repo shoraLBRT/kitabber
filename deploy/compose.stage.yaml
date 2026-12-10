@@ -98,6 +98,8 @@ services:
       Mail__From__Address: ${MAIL_FROM:?set in the env file}
       # The notification mails and the weekly digest (ADR-0213): their links lead to the site.
       Notifications__Mail__SiteUrl: ${SITE_URL:?set in the env file}
+      # The announcements of posts in the authors' Telegram channels (ADR-0257) lead to the site too.
+      Posts__TelegramAnnouncements__SiteUrl: ${SITE_URL:?set in the env file}
       # Signs and checks the unsubscribe links of these mails (ADR-0214): the same in the API and in the workers.
       Notifications__Mail__UnsubscribeKey: ${MAIL_UNSUBSCRIBE_KEY:?set in the env file}
       Notifications__Mail__PreviousUnsubscribeKey: ${MAIL_UNSUBSCRIBE_PREVIOUS_KEY:-}

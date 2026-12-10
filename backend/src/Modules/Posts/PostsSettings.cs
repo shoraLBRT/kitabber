@@ -58,6 +58,12 @@ public static class PostsSettings
 
     public const int DefaultTelegramImportSweepSeconds = 10;
 
+    /// <summary>
+    /// The origin of the site the announcements of posts in Telegram channels lead to (ADR-0257); without it no
+    /// announcement is sent.
+    /// </summary>
+    public const string TelegramAnnouncementSiteUrlKey = "Posts:TelegramAnnouncements:SiteUrl";
+
     /// <summary>The settings of the module the workers read.</summary>
     public static IReadOnlyList<Setting> Worker { get; } =
     [
@@ -69,6 +75,7 @@ public static class PostsSettings
         {
             Default = DefaultTelegramImportSweepSeconds.ToString(CultureInfo.InvariantCulture),
         },
+        new(TelegramAnnouncementSiteUrlKey, "address of the site the announcements of posts in Telegram channels lead to, for example https://example.org; without it no announcement is sent"),
     ];
 
     public static IReadOnlyList<Setting> All { get; } =

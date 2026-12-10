@@ -683,6 +683,66 @@ namespace Platform.Modules.Posts.Migrations
                     b.ToTable("post_views", "posts");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramAnnouncement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("Failure")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("failure");
+
+                    b.Property<int?>("MessageId")
+                        .HasColumnType("integer")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_telegram_announcements");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_telegram_announcements_account_id");
+
+                    b.HasIndex("Channel", "MessageId")
+                        .HasDatabaseName("ix_telegram_announcements_channel_message_id")
+                        .HasFilter("message_id IS NOT NULL");
+
+                    b.HasIndex("PostId", "Channel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_telegram_announcements_post_id_channel");
+
+                    b.ToTable("telegram_announcements", "posts");
+                });
+
             modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramArchiveMessage", b =>
                 {
                     b.Property<Guid>("ImportId")
@@ -1096,6 +1156,16 @@ namespace Platform.Modules.Posts.Migrations
                         .HasForeignKey("InboxMessageId", "InboxConsumerId")
                         .HasPrincipalKey("MessageId", "ConsumerId")
                         .HasConstraintName("fk_outbox_message_inbox_state_inbox_message_id_inbox_consumer_");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramAnnouncement", b =>
+                {
+                    b.HasOne("Platform.Modules.Posts.Post", null)
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_telegram_announcements_posts_post_id");
                 });
 
             modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramArchiveMessage", b =>

@@ -4,6 +4,7 @@ using Platform.Messaging;
 using Platform.Observability;
 using Platform.Telegram.Bridge;
 using Platform.Telegram.Contracts;
+using Platform.Telegram.Gateway.Announcements;
 using Platform.Telegram.Gateway.BotApi;
 using Platform.Telegram.Gateway.Fake;
 using Platform.Telegram.Gateway.Files;
@@ -35,6 +36,7 @@ public static class GatewayHost
         builder.Services.AddSingleton(new FileCopierOptions(GatewaySettings.ReadFilesFolder(builder.Configuration), TimeSpan.FromSeconds(1)));
         builder.Services.AddSingleton<IFileUploads, HttpFileUploads>();
         builder.Services.AddSingleton<FileCopier>();
+        builder.Services.AddSingleton<OwnMessages>();
         AddBus(builder.Services, builder.Configuration);
         // After the bus, so it stops before it.
         builder.Services.AddHostedService<UpdatePoller>();
@@ -50,11 +52,13 @@ public static class GatewayHost
                 new FakeUpdateSource(scenarios, provider.GetRequiredService<TimeProvider>()));
             services.AddSingleton<ITelegramFiles, FakeTelegramFiles>();
             services.AddSingleton<IHistorySource, FakeHistorySource>();
+            services.AddSingleton<ITelegramAnnouncer, FakeAnnouncer>();
             return;
         }
 
         var options = GatewaySettings.ReadBotApi(configuration);
         services.AddSingleton<ITelegramFiles>(_ => new BotApiFiles(options));
+        services.AddSingleton<ITelegramAnnouncer>(_ => new BotApiAnnouncer(options));
         // MTProto is not set up yet (#647): an import is told that history cannot be read (ADR-0241).
         services.AddSingleton<IHistorySource, UnavailableHistorySource>();
         services.AddSingleton<IUpdateSource>(provider =>
@@ -77,6 +81,7 @@ public static class GatewayHost
             bus.AddConsumer<StatusCommandConsumer>();
             bus.AddConsumer<CopyFileConsumer>();
             bus.AddConsumer<ReadHistoryConsumer>();
+            bus.AddConsumer<AnnounceConsumer>();
             bus.UsingRabbitMq((context, cfg) =>
             {
                 cfg.Host(broker, tls);
@@ -89,6 +94,7 @@ public static class GatewayHost
                     endpoint.ConfigureConsumer<StatusCommandConsumer>(context);
                     endpoint.ConfigureConsumer<CopyFileConsumer>(context);
                     endpoint.ConfigureConsumer<ReadHistoryConsumer>(context);
+                    endpoint.ConfigureConsumer<AnnounceConsumer>(context);
                 });
             });
         });

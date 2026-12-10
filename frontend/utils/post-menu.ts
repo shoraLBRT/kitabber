@@ -18,6 +18,7 @@ import {
   Pin,
   PinOff,
   Reply,
+  Send,
   Trash2,
   Undo2,
   Users,
@@ -39,6 +40,7 @@ export type PostMenuAction =
   | 'reply'
   | 'history'
   | 'stats'
+  | 'announce'
   | 'co-author'
   | 'pin'
   | 'unpin'
@@ -78,7 +80,9 @@ export interface PostMenuItem extends MenuItem {
  * says the reader runs the topic (the post published in it). «Отписаться от треда» or its way back (E12-08, ADR-0214) is for
  * any signed-in reader of a published post, the author too: `threadMuted` is `null` for the others. «Соавтор» (E07-13,
  * ADR-0232) is for the author and for the co-author, who is otherwise a reader that may edit. «Статистика» (E16-19,
- * ADR-0251) is for the author and the co-author of a published post when `canViewStats` says so.
+ * ADR-0251) is for the author and the co-author of a published post when `canViewStats` says so. «Анонсировать в
+ * Telegram» (E19-19, ADR-0257) is for the author of a published post written here when `canAnnounce` says so: one of
+ * their channels has announcements on.
  */
 export function postMenuItems(
   own: boolean,
@@ -94,6 +98,7 @@ export function postMenuItems(
   threadMuted: boolean | null = null,
   canCoAuthor = false,
   canViewStats = false,
+  canAnnounce = false,
 ): PostMenuItem[] {
   const stats: PostMenuItem | false = canViewStats && {
     id: 'stats',
@@ -123,6 +128,7 @@ export function postMenuItems(
         pin === 'pinned' && { id: 'unpin', label: t('post.unpin'), icon: PinOff },
         canViewHistory && { id: 'history', label: t('versions.open'), icon: History },
         stats,
+        canAnnounce && { id: 'announce', label: t('telegram.announce.open'), icon: Send },
         coAuthor,
         canUnpublish && { id: 'unpublish', label: t('post.unpublish'), icon: Undo2 },
         thread,

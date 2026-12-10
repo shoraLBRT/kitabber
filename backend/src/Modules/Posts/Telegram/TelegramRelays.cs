@@ -54,6 +54,13 @@ public sealed class TelegramRelays(
         }
 
         var channel = message.Chat.Id.ToString(CultureInfo.InvariantCulture);
+
+        // The bot's own announcement of a platform's post (FR-TG-8, ADR-0257) never comes back as a new post.
+        if (await db.TelegramAnnouncements.AnyAsync(a => a.Channel == channel && a.MessageId == message.MessageId, ct))
+        {
+            return;
+        }
+
         var relay = await channels.RelayOfAsync(channel, ct);
         if (relay is null || relay.Mode == ChannelRelayMode.Off)
         {

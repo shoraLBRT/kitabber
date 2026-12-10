@@ -4150,6 +4150,41 @@ const edits = new Map() // client address -> { name, description, avatarId, avat
 const uploads = [] // { client, id, jpeg, size }
 const pixel = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64')
 
+// The announcements of the author's posts in their channels (E19-19, ADR-0257), kept per client address with the
+// channels: GET and POST /api/v1/posts/{id}/telegram-announcement. The fake gateway publishes at once: an announcement
+// asked for is «sending» in the answer and «sent» at the next look, as message 100000 of the channel.
+function telegramAnnouncementRoute(request, response, id) {
+  const found = posts.find((item) => item.id === id) ?? written.get(id)
+  if (!found) return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  if (found.authorAccountId !== subject(request))
+    return send(response, 403, { status: 403, code: 'forbidden' })
+  const blog = telegramOf(clientOf(request))
+  blog.announced ??= new Map() // `${post} ${channel}` -> status
+  const key = (channel) => `${id} ${channel.channel}`
+  const announcing = blog.channels.filter((c) => c.announcements)
+  const view = (fresh) => ({
+    announceable: found.status === 'published' && found.origin !== 'telegram' && !found.repostOfPostId,
+    channels: announcing.map((c) => {
+      const status = fresh.has(key(c)) ? 'sending' : (blog.announced.get(key(c)) ?? 'ready')
+      return {
+        channel: c.channel,
+        url: c.url,
+        status,
+        failure: null,
+        messageUrl: status === 'sent' && c.url ? `${c.url}/100000` : null,
+        sentAt: status === 'sent' ? new Date().toISOString() : null,
+      }
+    }),
+  })
+  if (request.method === 'GET') return send(response, 200, view(new Set()))
+  const shown = view(new Set())
+  if (!shown.announceable) return send(response, 409, { status: 409, code: 'post_not_announceable' })
+  const asked = announcing.filter((c) => !blog.announced.has(key(c))).map(key)
+  if (asked.length === 0) return send(response, 409, { status: 409, code: 'nothing_to_announce' })
+  for (const one of asked) blog.announced.set(one, 'sent')
+  return send(response, 202, view(new Set(asked)))
+}
+
 function clientOf(request) {
   return String(request.headers['x-forwarded-for'] ?? '')
 }
@@ -4830,6 +4865,7 @@ async function telegramChannelsRoute(request, response, url) {
       guestComments: false,
       topicId: null,
       filter: { hashtag: null, kinds: ['text', 'photo', 'video', 'poll', 'file'], minLength: 0 },
+      announcements: false,
     }
     blog.channels = [...blog.channels.filter((c) => c.channel !== seen.channel), linked]
     blog.request = null
@@ -4846,8 +4882,10 @@ async function telegramChannelsRoute(request, response, url) {
     found.originalLink = shown
     return send(response, 200, found)
   }
-  // The rest of the channel's settings (E19-16, ADR-0249): PUT …/{channel}/relay, guest-comments, topic, filter.
-  const [, settingOf, setting] = /^\/(-?\d+)\/(relay|guest-comments|topic|filter)$/.exec(path) ?? []
+  // The rest of the channel's settings (E19-16, ADR-0249): PUT …/{channel}/relay, guest-comments, topic, filter, and
+  // announcements (E19-19, ADR-0257).
+  const [, settingOf, setting] =
+    /^\/(-?\d+)\/(relay|guest-comments|topic|filter|announcements)$/.exec(path) ?? []
   if (settingOf && request.method === 'PUT') {
     const found = blog.channels.find((c) => c.channel === settingOf)
     if (!found) return send(response, 404, { status: 404, code: 'not_found' })
@@ -4860,6 +4898,9 @@ async function telegramChannelsRoute(request, response, url) {
     } else if (setting === 'guest-comments') {
       if (typeof body.taken !== 'boolean') return invalid('taken')
       found.guestComments = body.taken
+    } else if (setting === 'announcements') {
+      if (typeof body.announced !== 'boolean') return invalid('announced')
+      found.announcements = body.announced
     } else if (setting === 'topic') {
       if (body.topicId !== null && !topics().some((t) => t.id === body.topicId)) return invalid('topicId')
       found.topicId = body.topicId
@@ -5852,6 +5893,9 @@ createServer(async (request, response) => {
     (/^\/api\/v1\/posts\/[^/]+\/versions\/\d+\/restore$/.test(url.pathname) && request.method === 'POST')
   )
     return versionsOf(request, response, url)
+  const [, announcedOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/telegram-announcement$/) ?? []
+  if (announcedOf && ['GET', 'POST'].includes(request.method))
+    return telegramAnnouncementRoute(request, response, announcedOf)
   const [, statsOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/stats$/) ?? []
   if (statsOf && request.method === 'GET') return postStats(request, response, url, statsOf)
   const [, blogStatsOf] = url.pathname.match(/^\/api\/v1\/blogs\/([^/]+)\/stats$/) ?? []

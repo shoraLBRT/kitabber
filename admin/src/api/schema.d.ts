@@ -1640,6 +1640,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/me/channels/{channel}/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turns on or off the announcements of the platform's posts in a channel of the signed-in account's blog */
+        put: operations["ChangeChannelAnnouncements"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles/me/channels/{channel}/filter": {
         parameters: {
             query?: never;
@@ -1894,6 +1911,24 @@ export interface paths {
         put?: never;
         /** Applies the offered edit of the channel to the post as a new version */
         post: operations["ApplyTelegramPostEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/posts/{id}/telegram-announcement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The announcements of the author's post in their Telegram channels */
+        get: operations["GetTelegramAnnouncement"];
+        put?: never;
+        /** Announces the author's post in every Telegram channel with announcements on where it is not announced yet */
+        post: operations["AnnounceInTelegram"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4511,6 +4546,9 @@ export interface components {
             currentPassword: null | string;
             newPassword: null | string;
         };
+        ChannelAnnouncementsInput: {
+            announced: null | boolean;
+        };
         ChannelFilterInput: {
             hashtag: null | string;
             kinds: null | string[];
@@ -5103,6 +5141,7 @@ export interface components {
             /** Format: uuid */
             topicId: null | string;
             filter: components["schemas"]["ChannelFilterView"];
+            announcements: boolean;
         };
         LinkPreview: {
             url: string;
@@ -6005,6 +6044,19 @@ export interface components {
             name: string;
             /** Format: int32 */
             posts: number;
+        };
+        TelegramAnnouncementChannelView: {
+            channel: string;
+            url: null | string;
+            status: string;
+            failure: null | string;
+            messageUrl: null | string;
+            /** Format: date-time */
+            sentAt: null | string;
+        };
+        TelegramAnnouncementView: {
+            announceable: boolean;
+            channels: components["schemas"]["TelegramAnnouncementChannelView"][];
         };
         TelegramImportProblemView: {
             /** Format: int32 */
@@ -10860,6 +10912,59 @@ export interface operations {
             };
         };
     };
+    ChangeChannelAnnouncements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelAnnouncementsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedChannelView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ChangeChannelFilter: {
         parameters: {
             query?: never;
@@ -12019,6 +12124,113 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTelegramAnnouncement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramAnnouncementView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AnnounceInTelegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramAnnouncementView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

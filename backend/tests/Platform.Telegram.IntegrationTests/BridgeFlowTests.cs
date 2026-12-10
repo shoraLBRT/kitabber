@@ -303,6 +303,12 @@ public sealed class BridgeFlowTests(PostgresFixture postgres) : IAsyncLifetime
                 db => db.GetRequiredService<PostsDbContext>().TelegramImports.AnyAsync(i => i.RequestId == command.RequestId, stop),
                 () => fake.ReadHistoryAsync(command, stop));
 
+        // An announcement is sent once it is saved (ADR-0257): the request names it.
+        public Task AnnounceAsync(SendTelegramAnnouncement command, CancellationToken ct = default) =>
+            Later(
+                db => db.GetRequiredService<PostsDbContext>().TelegramAnnouncements.AnyAsync(a => a.Id == command.RequestId, stop),
+                () => fake.AnnounceAsync(command, stop));
+
         // The comments of an import are asked for once its page is saved (ADR-0255): the request names the import.
         public Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default) =>
             Later(

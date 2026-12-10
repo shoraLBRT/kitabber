@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Platform.Telegram.Gateway;
+using Platform.Telegram.Gateway.Announcements;
 using Platform.Testing.Time;
 
 namespace Platform.Telegram.IntegrationTests;
@@ -137,7 +138,7 @@ public sealed class UpdatePollerTests
             Source = new ScriptedSource(answers);
             Meters = _services.GetRequiredService<IMeterFactory>();
             State = new GatewayState(Source, Time, Meters);
-            _poller = new UpdatePoller(Source, Sink, State, Time, NullLogger<UpdatePoller>.Instance);
+            _poller = new UpdatePoller(Source, Sink, State, new OwnMessages(Time), Time, NullLogger<UpdatePoller>.Instance);
         }
 
         public FakeTimeProvider Time { get; } = TestClock.Create();

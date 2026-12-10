@@ -34,4 +34,11 @@ public interface ITelegramGateway
     /// <see cref="ReadTelegramComments.RequestId"/>.
     /// </summary>
     Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default);
+
+    /// <summary>
+    /// Asks the gateway to publish an announcement of a platform's post in a channel (FR-TG-8, E19-19, ADR-0257). It
+    /// answers with <see cref="TelegramAnnouncementSent"/> or <see cref="TelegramAnnouncementNotSent"/> of the same
+    /// <see cref="SendTelegramAnnouncement.RequestId"/>; while Telegram asks to wait (ADR-0003, Ф11) the command waits.
+    /// </summary>
+    Task AnnounceAsync(SendTelegramAnnouncement command, CancellationToken ct = default);
 }

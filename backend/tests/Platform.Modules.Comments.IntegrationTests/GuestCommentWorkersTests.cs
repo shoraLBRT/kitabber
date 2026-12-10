@@ -466,6 +466,8 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
 
         public Task ReadHistoryAsync(ReadTelegramHistory command, CancellationToken ct = default) => Task.CompletedTask;
 
+        public Task AnnounceAsync(SendTelegramAnnouncement command, CancellationToken ct = default) => Task.CompletedTask;
+
         public Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default)
         {
             CommentRequests.Enqueue(command);

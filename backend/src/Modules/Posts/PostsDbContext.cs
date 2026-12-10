@@ -81,6 +81,9 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
     /// <summary>The new posts of linked channels on their way to the platform (E19-09, ADR-0242).</summary>
     public DbSet<TelegramRelay> TelegramRelays => Set<TelegramRelay>();
 
+    /// <summary>The announcements of posts in the authors' channels (E19-19, ADR-0257).</summary>
+    public DbSet<TelegramAnnouncement> TelegramAnnouncements => Set<TelegramAnnouncement>();
+
     public DbSet<TelegramPostSync> TelegramPostSyncs => Set<TelegramPostSync>();
 
     /// <summary>One running import per channel.</summary>
@@ -207,6 +210,20 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             relay.HasIndex(r => new { r.Channel, r.AlbumId }).IsUnique().HasFilter("album_id IS NOT NULL");
             relay.HasIndex(r => new { r.Status, r.DueAt });
             relay.HasIndex(r => r.AccountId);
+        });
+        modelBuilder.Entity<TelegramAnnouncement>(announcement =>
+        {
+            announcement.ToTable("telegram_announcements");
+            announcement.HasKey(a => a.Id);
+            announcement.Property(a => a.Id).ValueGeneratedNever();
+            announcement.Property(a => a.Channel).HasMaxLength(SourceKeyMaxLength);
+            announcement.Property(a => a.Status).HasConversion<string>().HasMaxLength(16);
+            announcement.Property(a => a.Failure).HasConversion<string>().HasMaxLength(16);
+            // A post is announced in a channel once; the relay looks the bot's messages up by their number.
+            announcement.HasIndex(a => new { a.PostId, a.Channel }).IsUnique();
+            announcement.HasIndex(a => new { a.Channel, a.MessageId }).HasFilter("message_id IS NOT NULL");
+            announcement.HasIndex(a => a.AccountId);
+            announcement.HasOne<Post>().WithMany().HasForeignKey(a => a.PostId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<TelegramPostSync>(sync =>
         {

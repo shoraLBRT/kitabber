@@ -69,6 +69,8 @@ const props = withDefaults(
     coAuthor?: boolean
     /** Offers «Статистика» (E16-19, ADR-0251): passed on as the `stats` action. */
     stats?: boolean
+    /** Offers «Анонсировать в Telegram» (E19-19, ADR-0257): passed on as the `announce` action. */
+    announce?: boolean
     /** Offers «Ответить постом» (E07-10, ADR-0163): passed on as the `reply` action. */
     reply?: boolean
     /** Whether the reader runs the post's topic and it is pinned there (E11-09); `null` offers no topic tools. */
@@ -137,6 +139,7 @@ const items = computed(() =>
     props.threadPostId === null ? null : threadMuted.value,
     props.coAuthor,
     props.stats,
+    props.announce,
   ),
 )
 

@@ -248,6 +248,12 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("channel");
 
+                    b.Property<bool>("Announces")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("announces");
+
                     b.Property<string>("DiscussionGroup")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
