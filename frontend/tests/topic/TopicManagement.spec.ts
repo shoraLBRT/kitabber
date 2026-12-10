@@ -53,6 +53,16 @@ const saved = (management: Management) => async (): Promise<ManagementSave> => (
 })
 
 describe('TopicManagement', () => {
+  it('leads only the owner to the topic statistics (E16-20)', () => {
+    const owners = mountView(science, vi.fn(saved(science)))
+    expect(owners.get('[data-testid="manage-stats-link"]').attributes('href')).toBe(
+      `/stats/blog/${science.id}`,
+    )
+
+    const readers = mountView({ ...science, role: 'moderator' }, vi.fn(saved(science)))
+    expect(readers.find('[data-testid="manage-stats"]').exists()).toBe(false)
+  })
+
   it('lets the owner save the description and the rules', async () => {
     const change = vi.fn(saved({ ...science, rules: 'Новые правила' }))
     const wrapper = mountView(science, change)

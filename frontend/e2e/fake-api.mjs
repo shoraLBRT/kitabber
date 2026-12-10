@@ -3030,6 +3030,56 @@ function postStats(request, response, url, id) {
   })
 }
 
+// The statistics of a blog (E16-20, ADR-0252): GET /api/v1/blogs/{id}/stats of the signed-in owner's blog or topic,
+// someone else's is 403. Every day of the period has 10 impressions, 4 openings, 1 read-through and one new subscriber,
+// so the totals show which period was asked for; the top posts are three, the first one titled like a formula.
+function blogStats(request, response, url, id) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const blog = blogs.find((item) => item.id === id)
+  if (!blog) return send(response, 404, { status: 404, code: 'posts.blog_not_found' })
+  if (blog.owner !== account) return send(response, 403, { status: 403, code: 'posts.not_blog_owner' })
+  const shift = (day, by) =>
+    new Date(Date.parse(`${day}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10)
+  const to = url.searchParams.get('to') ?? new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)
+  const from = url.searchParams.get('from') ?? shift(to, -29)
+  const days = []
+  for (let day = from; day <= to && days.length < 366; day = shift(day, 1))
+    days.push({ day, impressions: 10, opens: 4, readThroughs: 1, newSubscribers: 1 })
+  const opens = days.length * 4
+  return send(response, 200, {
+    blogId: blog.id,
+    kind: blog.type,
+    from,
+    to,
+    available: true,
+    impressions: days.length * 10,
+    opens,
+    readThroughs: days.length,
+    subscribers: 250,
+    newSubscribers: days.length,
+    days,
+    topPosts: [
+      {
+        postId: '0195f3a0-0000-7000-8000-0000000000f1',
+        title: '=Про котов; и собак',
+        publishedAt: '2026-11-20T10:00:00Z',
+      },
+      {
+        postId: '0195f3a0-0000-7000-8000-0000000000f2',
+        title: 'Город зимой',
+        publishedAt: '2026-11-25T10:00:00Z',
+      },
+      { postId: '0195f3a0-0000-7000-8000-0000000000f3', title: null, publishedAt: null },
+    ].map((post, index) => ({
+      ...post,
+      opens: opens - index * days.length,
+      impressions: days.length * 5,
+      readThroughs: 0,
+    })),
+  })
+}
+
 async function versionsOf(request, response, url) {
   const account = subject(request)
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
@@ -5747,6 +5797,8 @@ createServer(async (request, response) => {
     return versionsOf(request, response, url)
   const [, statsOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/stats$/) ?? []
   if (statsOf && request.method === 'GET') return postStats(request, response, url, statsOf)
+  const [, blogStatsOf] = url.pathname.match(/^\/api\/v1\/blogs\/([^/]+)\/stats$/) ?? []
+  if (blogStatsOf && request.method === 'GET') return blogStats(request, response, url, blogStatsOf)
   if (url.pathname === '/api/v1/posts/drafts' && request.method === 'GET')
     return ownDrafts(request, response, url)
   if (url.pathname.startsWith('/api/v1/posts/') && request.method === 'GET')

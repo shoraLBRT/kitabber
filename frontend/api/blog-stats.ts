@@ -70,7 +70,7 @@ function cell(value: string | number): string {
 
 // Semicolons and a byte-order mark, as a spreadsheet with Russian settings opens a file without asking.
 function csv(rows: (string | number)[][]): string {
-  return `﻿${rows.map((row) => row.map(cell).join(';')).join('\r\n')}\r\n`
+  return `\uFEFF${rows.map((row) => row.map(cell).join(';')).join('\r\n')}\r\n`
 }
 
 /** The days of the period as CSV, oldest first; the headers are those of the page. */

@@ -181,13 +181,12 @@ describe('BlogView', () => {
       'Статистика',
       'Настройки',
     ])
-    // «Ред.» and «Настройки» open the blog settings (E04-03); statistics comes with its own issue and says so.
+    // «Ред.» and «Настройки» open the blog settings (E04-03), «Статистика» the blog's statistics (E16-20).
     expect(actions.findAll('a').map((link) => link.attributes('href'))).toEqual([
       '/settings/blog',
+      `/stats/blog/${anna.id}`,
       '/settings/blog',
     ])
-    expect(actions.get('button').attributes('disabled')).toBeDefined()
-    expect(wrapper.get('#blog-soon').text()).toContain('появится позже')
   })
 
   it('leaves out what a new blog does not have yet', () => {

@@ -70,7 +70,10 @@ test.describe('страница блога', () => {
     const actions = blog.getByRole('group', { name: 'Управление блогом' })
     for (const name of ['Ред.', 'Настройки'])
       await expect(actions.getByRole('link', { name, exact: true })).toHaveAttribute('href', '/settings/blog')
-    await expect(actions.getByRole('button', { name: 'Статистика', exact: true })).toBeDisabled()
+    await expect(actions.getByRole('link', { name: 'Статистика', exact: true })).toHaveAttribute(
+      'href',
+      '/stats/blog/0195f3a0-0000-7000-8000-0000000000b1',
+    )
     await expectNoHorizontalScroll(page)
 
     // The tab switch in the browser keeps the owner's view.
