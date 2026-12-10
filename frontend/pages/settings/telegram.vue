@@ -15,6 +15,7 @@ const account = useAccount()
 if (!account.value.signedIn) await navigateTo(signIn, { external: true })
 
 const api = telegramChannelsApi()
+const { data: topics } = useTopics()
 const bot = String(useRuntimeConfig().public.telegramBot ?? '')
 
 function onUnauthorized() {
@@ -31,7 +32,7 @@ function onUnauthorized() {
       <h1 id="settings-title" class="settings__title">{{ t('telegram.title') }}</h1>
     </header>
     <div class="settings__card">
-      <ChannelWizard :api="api" :bot="bot" @unauthorized="onUnauthorized" />
+      <ChannelWizard :api="api" :bot="bot" :topics="topics" @unauthorized="onUnauthorized" />
     </div>
   </section>
 </template>

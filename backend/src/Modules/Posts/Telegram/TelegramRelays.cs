@@ -154,6 +154,14 @@ public sealed class TelegramRelays(
             return;
         }
 
+        // The filter as the author has it now (FR-TG-7, ADR-0249): a change applies to the next post at once. A post left
+        // out by it asks for no files.
+        if (await channels.RelayOfAsync(row.Channel, ct) is { } current && !TelegramRelayRules.Passes(parts, current.Filters))
+        {
+            row.Skipped(TelegramRelayReason.Filtered, now);
+            return;
+        }
+
         if (TelegramImportRules.Files(parts).Count > 0)
         {
             await AskForFilesAsync(row, parts, now, ct);

@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Telegram.Contracts;
 
@@ -54,6 +56,9 @@ public enum TelegramRelayReason
     /// brings the post back.
     /// </summary>
     Declined,
+
+    /// <summary>The post does not pass the channel's filter: its hashtag, kind or length (FR-TG-7, ADR-0249).</summary>
+    Filtered,
 }
 
 /// <summary>
@@ -186,7 +191,7 @@ public sealed class TelegramRelay
 }
 
 /// <summary>The rules of the relay that need no database (ADR-0242).</summary>
-public static class TelegramRelayRules
+public static partial class TelegramRelayRules
 {
     /// <summary>
     /// How long an album waits for its next part: the parts come as separate updates a moment apart, and the post is made
@@ -218,6 +223,83 @@ public static class TelegramRelayRules
             TelegramImportReason.AlreadyThere => TelegramRelayReason.AlreadyThere,
             _ => TelegramRelayReason.Invalid,
         };
+
+    /// <summary>
+    /// Whether the post passes the channel's filter (FR-TG-7, ADR-0249): it has the hashtag, is of a kind the filter lets
+    /// through, and its text — the text and captions of its messages and the text of its block markup — is long enough.
+    /// </summary>
+    public static bool Passes(IReadOnlyList<TelegramMessageReceived> post, ChannelFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+        ArgumentNullException.ThrowIfNull(filter);
+        if (!filter.Kinds.HasFlag(KindOf(post)))
+        {
+            return false;
+        }
+
+        var text = TextOf(post);
+        return text.Length >= filter.MinLength
+            && (filter.Hashtag is not { } tag
+                || HashtagPattern().Matches(text).Any(m => string.Equals(m.Groups[1].Value, tag, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
+    /// The kind of the post for the filter: a poll, else a video if any part has one, else a photo, else a file, else text.
+    /// </summary>
+    public static ChannelContentKinds KindOf(IReadOnlyList<TelegramMessageReceived> post)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+        var media = post.Select(m => m.Media?.Kind).OfType<string>().ToList();
+        return post.Any(m => m.Poll is not null) ? ChannelContentKinds.Poll
+            : media.Any(k => k is "video" or "animation" or "video_note") ? ChannelContentKinds.Video
+            : media.Any(k => k == "photo") ? ChannelContentKinds.Photo
+            : media.Count > 0 ? ChannelContentKinds.File
+            : ChannelContentKinds.Text;
+    }
+
+    /// <summary>The visible text of the post, trimmed: what the filter's length and hashtag look at.</summary>
+    public static string TextOf(IReadOnlyList<TelegramMessageReceived> post)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+        var text = new StringBuilder();
+        foreach (var message in post)
+        {
+            Append(text, message.Text);
+            foreach (var block in message.RichMessage?.Blocks ?? [])
+            {
+                Append(text, block);
+            }
+        }
+
+        return text.ToString().Trim();
+    }
+
+    private static void Append(StringBuilder text, TelegramRichBlock block)
+    {
+        Append(text, block.Text?.Text);
+        Append(text, block.Caption?.Text);
+        foreach (var inner in block.Blocks.Concat(block.Items.SelectMany(i => i.Blocks)))
+        {
+            Append(text, inner);
+        }
+
+        foreach (var cell in block.Rows.SelectMany(r => r))
+        {
+            Append(text, cell.Text.Text);
+        }
+    }
+
+    private static void Append(StringBuilder text, string? part)
+    {
+        if (!string.IsNullOrWhiteSpace(part))
+        {
+            text.Append(text.Length > 0 ? "\n" : string.Empty).Append(part.Trim());
+        }
+    }
+
+    // A hashtag as Telegram marks it: # and letters, digits or _, not inside a word.
+    [GeneratedRegex(@"(?<![\p{L}\p{N}_])#([\p{L}\p{N}_]+)")]
+    private static partial Regex HashtagPattern();
 }
 
 /// <summary>

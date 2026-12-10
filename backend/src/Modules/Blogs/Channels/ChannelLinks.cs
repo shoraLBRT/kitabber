@@ -138,9 +138,33 @@ internal sealed class BlogChannels(BlogsDbContext db) : IBlogChannels
         ArgumentException.ThrowIfNullOrWhiteSpace(channel);
         var found = await db.Channels.AsNoTracking()
             .Where(c => c.Channel == channel)
-            .Join(db.Subsites, c => c.SubsiteId, s => s.Id, (c, s) => new { c.SubsiteId, s.OwnerAccountId, c.RelayMode })
+            .Join(db.Subsites, c => c.SubsiteId, s => s.Id, (c, s) => new
+            {
+                c.SubsiteId,
+                s.OwnerAccountId,
+                c.RelayMode,
+                c.TopicId,
+                c.FilterHashtag,
+                c.FilterKinds,
+                c.FilterMinLength,
+            })
             .SingleOrDefaultAsync(cancellationToken);
-        return found?.OwnerAccountId is { } owner ? new ChannelRelay(found.SubsiteId, owner, found.RelayMode) : null;
+        if (found?.OwnerAccountId is not { } owner)
+        {
+            return null;
+        }
+
+        // A topic hidden or merged since the author chose it takes no posts: they go to the blog (ADR-0249).
+        var topic = found.TopicId is { } chosen
+            && await db.Subsites.AnyAsync(
+                s => s.Id == chosen && s.Type == SubsiteType.Topic && !s.HiddenByAdmin && s.MergedIntoId == null, cancellationToken)
+                ? chosen
+                : (Guid?)null;
+        return new ChannelRelay(
+            topic ?? found.SubsiteId,
+            owner,
+            found.RelayMode,
+            new ChannelFilter(found.FilterHashtag, found.FilterKinds, found.FilterMinLength));
     }
 
     public async Task<bool> TakesGuestCommentsAsync(string channel, CancellationToken cancellationToken)

@@ -35,5 +35,50 @@ public enum ChannelRelayMode
     Off,
 }
 
-/// <summary>The blog a channel is linked to, its owner — the author of the carried posts — and the mode of the relay.</summary>
-public sealed record ChannelRelay(Guid BlogId, Guid OwnerAccountId, ChannelRelayMode Mode);
+/// <summary>
+/// Where a new post of a linked channel goes, its author — the owner of the linked blog — the mode of the relay and which
+/// posts are carried at all (FR-TG-7, ADR-0249). <paramref name="BlogId"/> is the topic the author chose, or the linked
+/// blog itself.
+/// </summary>
+public sealed record ChannelRelay(Guid BlogId, Guid OwnerAccountId, ChannelRelayMode Mode, ChannelFilter? Filter = null)
+{
+    /// <summary>The filter of the channel: <see cref="ChannelFilter.None"/> when none is set.</summary>
+    public ChannelFilter Filters => Filter ?? ChannelFilter.None;
+}
+
+/// <summary>The kinds of a channel's post a filter lets through (FR-TG-7, ADR-0249): a post is of one kind.</summary>
+[Flags]
+public enum ChannelContentKinds
+{
+    /// <summary>Nothing: not a valid filter.</summary>
+    None = 0,
+
+    /// <summary>Text only, block markup among it.</summary>
+    Text = 1,
+
+    /// <summary>Photos, with or without text.</summary>
+    Photo = 2,
+
+    /// <summary>Videos, animations and round videos.</summary>
+    Video = 4,
+
+    /// <summary>A poll.</summary>
+    Poll = 8,
+
+    /// <summary>Files, audio, voice messages and stickers.</summary>
+    File = 16,
+
+    /// <summary>Every kind: the default.</summary>
+    All = Text | Photo | Video | Poll | File,
+}
+
+/// <summary>
+/// Which new posts of a channel are carried over (FR-TG-7, ADR-0249): those with <paramref name="Hashtag"/> (without
+/// <c>#</c>, in lower case; <c>null</c> — any), of one of <paramref name="Kinds"/>, whose text is at least
+/// <paramref name="MinLength"/> characters long.
+/// </summary>
+public sealed record ChannelFilter(string? Hashtag, ChannelContentKinds Kinds, int MinLength)
+{
+    /// <summary>Every post passes: a freshly linked channel.</summary>
+    public static ChannelFilter None { get; } = new(null, ChannelContentKinds.All, 0);
+}

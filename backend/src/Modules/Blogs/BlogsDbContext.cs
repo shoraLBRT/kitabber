@@ -123,6 +123,10 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
             // A channel linked before the mark of origin (E19-12) shows the link, as the spec's default is (FR-TG-5).
             channel.Property(c => c.ShowsOriginalLink).HasDefaultValue(true).HasSentinel(true);
             channel.Property(c => c.TakesGuestComments).HasDefaultValue(false);
+            // A channel linked before the settings (E19-16) carries every post to its blog, as before (ADR-0249).
+            channel.Property(c => c.FilterHashtag).HasMaxLength(BlogChannelRules.HashtagMaxLength);
+            channel.Property(c => c.FilterKinds).HasDefaultValue(ChannelContentKinds.All);
+            channel.Property(c => c.FilterMinLength).HasDefaultValue(0);
             channel.HasIndex(c => c.DiscussionGroup).IsUnique().HasDatabaseName(ChannelDiscussionGroupIndex)
                 .HasFilter("discussion_group IS NOT NULL");
             channel.HasIndex(c => c.SubsiteId);

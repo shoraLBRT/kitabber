@@ -3,7 +3,9 @@
 // channel; `advance` moves an import on as the background workers would.
 import { vi } from 'vitest'
 import type {
+  ChannelFilter,
   ChannelImport,
+  ChannelRelayMode,
   ChannelImportChoices,
   ChannelLinkRequest,
   ChannelsOutcome,
@@ -52,6 +54,8 @@ export function fakeChannels(
         relay: 'confirm',
         originalLink: true,
         guestComments: false,
+        topicId: null,
+        filter: { hashtag: null, kinds: ['text', 'photo', 'video', 'poll', 'file'], minLength: 0 },
       }
       state.channels.push(linked)
       state.request = null
@@ -71,6 +75,16 @@ export function fakeChannels(
       found.originalLink = shown
       return answer(200, { ...found })
     }),
+    relay: vi.fn((channel: string, relay: ChannelRelayMode) => change(channel, { relay })),
+    guestComments: vi.fn((channel: string, taken: boolean) => change(channel, { guestComments: taken })),
+    topic: vi.fn((channel: string, topicId: string | null) =>
+      topicId === 'hidden-topic'
+        ? answer(400, { status: 400, errors: { topicId: ['Такой темы нет или в неё больше не пишут.'] } })
+        : change(channel, { topicId }),
+    ),
+    filter: vi.fn((channel: string, filter: ChannelFilter) =>
+      change(channel, { filter: { ...filter, hashtag: filter.hashtag?.toLowerCase() ?? null } }),
+    ),
     startImport: vi.fn((channel: string, choices?: ChannelImportChoices) => {
       if (!state.channels.some((c) => c.channel === channel))
         return answer(404, { status: 404, code: 'channel_not_linked' })
@@ -85,6 +99,14 @@ export function fakeChannels(
       return answer(202, structuredClone(running))
     }),
   } satisfies TelegramChannelsApi
+
+  function change(channel: string, setting: Partial<LinkedChannel>): Promise<ChannelsOutcome> {
+    const found = state.channels.find((c) => c.channel === channel)
+    if (!found) return answer(404, { status: 404, code: 'not_found' })
+    // A failed call changes nothing, as the API it did not reach.
+    if (state.fail === null) Object.assign(found, setting)
+    return answer(200, { ...found })
+  }
 
   function seeCode(
     channel = '-1001',
@@ -129,4 +151,6 @@ export const linked = (channel = '-1001', url: string | null = 'https://t.me/zap
   relay: 'confirm',
   originalLink: true,
   guestComments: false,
+  topicId: null,
+  filter: { hashtag: null, kinds: ['text', 'photo', 'video', 'poll', 'file'], minLength: 0 },
 })

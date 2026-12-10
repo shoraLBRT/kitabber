@@ -4719,6 +4719,8 @@ async function telegramChannelsRoute(request, response, url) {
       relay: 'confirm',
       originalLink: true,
       guestComments: false,
+      topicId: null,
+      filter: { hashtag: null, kinds: ['text', 'photo', 'video', 'poll', 'file'], minLength: 0 },
     }
     blog.channels = [...blog.channels.filter((c) => c.channel !== seen.channel), linked]
     blog.request = null
@@ -4733,6 +4735,35 @@ async function telegramChannelsRoute(request, response, url) {
     if (typeof shown !== 'boolean')
       return send(response, 400, { status: 400, errors: { shown: ['true или false'] } })
     found.originalLink = shown
+    return send(response, 200, found)
+  }
+  // The rest of the channel's settings (E19-16, ADR-0249): PUT …/{channel}/relay, guest-comments, topic, filter.
+  const [, settingOf, setting] = /^\/(-?\d+)\/(relay|guest-comments|topic|filter)$/.exec(path) ?? []
+  if (settingOf && request.method === 'PUT') {
+    const found = blog.channels.find((c) => c.channel === settingOf)
+    if (!found) return send(response, 404, { status: 404, code: 'not_found' })
+    const body = JSON.parse((await readBody(request)) || '{}')
+    const invalid = (field) =>
+      send(response, 400, { status: 400, errors: { [field]: ['Неверное значение.'] } })
+    if (setting === 'relay') {
+      if (!['confirm', 'auto', 'off'].includes(body.relay)) return invalid('relay')
+      found.relay = body.relay
+    } else if (setting === 'guest-comments') {
+      if (typeof body.taken !== 'boolean') return invalid('taken')
+      found.guestComments = body.taken
+    } else if (setting === 'topic') {
+      if (body.topicId !== null && !topics().some((t) => t.id === body.topicId)) return invalid('topicId')
+      found.topicId = body.topicId
+    } else {
+      const kinds = ['text', 'photo', 'video', 'poll', 'file'].filter((k) => body.kinds?.includes(k))
+      const hashtag = String(body.hashtag ?? '')
+        .trim()
+        .replace(/^#/, '')
+        .toLowerCase()
+      if (kinds.length === 0) return invalid('kinds')
+      if (!/^[\p{L}\p{N}_]*$/u.test(hashtag)) return invalid('hashtag')
+      found.filter = { hashtag: hashtag || null, kinds, minLength: body.minLength }
+    }
     return send(response, 200, found)
   }
   const [, channel, tail] = /^\/(-?\d+)(\/import)?$/.exec(path) ?? []

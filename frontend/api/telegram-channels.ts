@@ -1,7 +1,8 @@
 // The Telegram channels of the own blog (E19-20, FR-TG-1, FR-TG-2, ADR-0238, ADR-0241): the list and the open link
 // request, a one-time code, the author's confirmation of the channel the code was seen in, the unlinking, and the import
 // of a channel's history with its progress and report, and whether the channel's posts show the link to their original
-// (E19-12, FR-TG-5, ADR-0244). The calls need the person's access token, which only the site's
+// (E19-12, FR-TG-5, ADR-0244), and the rest of the channel's settings (E19-16, FR-TG-7, ADR-0249): the relay mode, the
+// topic the new posts go to, which posts are carried and the guest comments. The calls need the person's access token, which only the site's
 // server holds (ADR-0018), so the browser goes through /bff/telegram-channels (server/routes/bff/telegram-channels*).
 import type { ApiClient } from './client'
 import { outcome, type RegistrationOutcome } from './registration'
@@ -15,6 +16,14 @@ export type LinkedChannel = components['schemas']['LinkedChannelView']
 export type ChannelLinkRequest = components['schemas']['ChannelLinkRequestView']
 export type ChannelImport = components['schemas']['TelegramImportView']
 export type ChannelImportProblem = components['schemas']['TelegramImportProblemView']
+export type ChannelFilter = components['schemas']['ChannelFilterView']
+export type ChannelRelayMode = 'confirm' | 'auto' | 'off'
+/** The kinds of posts a filter lets through, in the order the settings show them (ADR-0249). */
+export const channelKinds = ['text', 'photo', 'video', 'poll', 'file'] as const
+export type ChannelKind = (typeof channelKinds)[number]
+/** The longest hashtag and the largest shortest length a filter takes (BlogChannelRules). */
+export const filterHashtagMaxLength = 64
+export const filterMinLengthMax = 4096
 /** What a new import carries (#660, ADR-0247); a stopped import goes on with the choices it was started with. */
 export type ChannelImportChoices = components['schemas']['TelegramImportRequest']
 
@@ -27,6 +36,10 @@ export interface TelegramChannelsApi {
   loadImport(channel: string): Promise<ChannelsOutcome>
   startImport(channel: string, choices?: ChannelImportChoices): Promise<ChannelsOutcome>
   originalLink(channel: string, shown: boolean): Promise<ChannelsOutcome>
+  relay(channel: string, relay: ChannelRelayMode): Promise<ChannelsOutcome>
+  guestComments(channel: string, taken: boolean): Promise<ChannelsOutcome>
+  topic(channel: string, topicId: string | null): Promise<ChannelsOutcome>
+  filter(channel: string, filter: ChannelFilter): Promise<ChannelsOutcome>
 }
 
 /** The API calls with the person's token: the site's server makes them (server/routes/bff/telegram-channels*). */
@@ -49,6 +62,28 @@ export function ownTelegramChannels(client: ApiClient): TelegramChannelsApi {
         client.PUT('/api/v1/profiles/me/channels/{channel}/original-link', {
           ...at(channel),
           body: { shown },
+        }),
+      ),
+    relay: (channel, relay) =>
+      outcome(() =>
+        client.PUT('/api/v1/profiles/me/channels/{channel}/relay', { ...at(channel), body: { relay } }),
+      ),
+    guestComments: (channel, taken) =>
+      outcome(() =>
+        client.PUT('/api/v1/profiles/me/channels/{channel}/guest-comments', {
+          ...at(channel),
+          body: { taken },
+        }),
+      ),
+    topic: (channel, topicId) =>
+      outcome(() =>
+        client.PUT('/api/v1/profiles/me/channels/{channel}/topic', { ...at(channel), body: { topicId } }),
+      ),
+    filter: (channel, filter) =>
+      outcome(() =>
+        client.PUT('/api/v1/profiles/me/channels/{channel}/filter', {
+          ...at(channel),
+          body: { hashtag: filter.hashtag, kinds: [...filter.kinds], minLength: filter.minLength },
         }),
       ),
   }
@@ -80,6 +115,10 @@ export function telegramChannelsApi(): TelegramChannelsApi {
     loadImport: (channel) => bff(`${of(channel)}/import`, 'GET'),
     startImport: (channel, choices) => bff(`${of(channel)}/import`, 'POST', { ...choices }),
     originalLink: (channel, shown) => bff(`${of(channel)}/original-link`, 'PUT', { shown }),
+    relay: (channel, relay) => bff(`${of(channel)}/relay`, 'PUT', { relay }),
+    guestComments: (channel, taken) => bff(`${of(channel)}/guest-comments`, 'PUT', { taken }),
+    topic: (channel, topicId) => bff(`${of(channel)}/topic`, 'PUT', { topicId }),
+    filter: (channel, filter) => bff(`${of(channel)}/filter`, 'PUT', { ...filter }),
   }
 }
 
