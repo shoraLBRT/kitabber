@@ -1472,6 +1472,13 @@
   `GET`, `POST …/apply` и `DELETE /api/v1/posts/{id}/telegram-edit`. Удаления не сделаны: их найдёт сверка через MTProto
   (#647). Тесты: `TelegramRelayWorkersTests`, `TelegramEditApiTests`, `NotificationGenerationTests`,
   `telegram-edit.spec.ts`.
+- Кнопки правки поста канала (E19-11b, #674, [ADR-0254](adr/0254-telegram-post-edits.md)): под строкой
+  `telegram_post_edit` — «Показать правку канала» (заголовок и текст версии канала, `GET …/telegram-edit`), «Применить»
+  (`POST …/telegram-edit/apply`, новая версия поста) и «Оставить свой текст» (`DELETE …/telegram-edit`). Ответ или
+  правка, которой уже нет (404), убирает строку с тостом; отказ антиспама (422), конфликт (409), ограничение и
+  неподтверждённая почта остаются под кнопками. Браузер ходит через `/bff/telegram-edits/{id}` (`api/telegram-edits.ts`,
+  `TelegramEditActions.vue`); фейк API — `POST /__telegram-edit`. Тесты: `tests/notifications/telegram-edit.spec.ts`,
+  `e2e/telegram-edit.spec.ts`.
 - Импорт истории комментариев (E19-15, #238, [ADR-0255](adr/0255-telegram-comment-history-import.md), FR-TG-2, FR-TG-6,
   предложено): импорт истории после переноса страницы просит у шлюза комментарии каждого её поста, который есть на
   платформе (`ITelegramGateway.ReadCommentsAsync` → `telegram.comments.read.v1` / `page.v1` / `not-read.v1`, страницы

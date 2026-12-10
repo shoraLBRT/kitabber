@@ -676,6 +676,107 @@ function dropTelegramProposal(postId) {
     if (at >= 0) list.splice(at, 1)
   }
 }
+// Control for the tests (E19-11b, ADR-0254, e2e/telegram-edit.spec.ts): POST /__telegram-edit with the client address
+// in `x-forwarded-for` makes a published post of the signed-in person's channel that they already edited here, offers
+// the channel's edit of it and puts the row `telegram_post_edit` from «Telegram» on top of that address's notifications,
+// as the relay and the workers host would. With { spam: true } the antispam refuses to apply it (422), and the post's id
+// ends in `a42200000422`, for the test to expect the refused request.
+// GET, POST …/apply and DELETE /api/v1/posts/{id}/telegram-edit read, apply and dismiss the offer; an answer takes the
+// row away, as TelegramPostEditSettled does.
+const telegramEdits = new Map() // post id -> { title, body, offeredAt, spam }
+
+function telegramEdit(request, input) {
+  const list = notificationsOf(request)
+  const own = blogs[0]
+  const id = input.spam === true ? `${randomUUID().slice(0, 24)}a42200000422` : randomUUID()
+  const now = new Date().toISOString()
+  written.set(id, {
+    ...arabicPost,
+    id,
+    blogId: own.id,
+    authorAccountId: own.owner,
+    title: 'Смородина',
+    body: {
+      version: 1,
+      blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Свой текст автора о смородине.' } }],
+    },
+    status: 'published',
+    createdAt: now,
+    updatedAt: now,
+    publishedAt: now,
+    revision: 2,
+  })
+  telegramEdits.set(id, {
+    title: 'Смородина из канала',
+    body: {
+      version: 1,
+      blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Канал: черенкуем в августе.' } }],
+    },
+    offeredAt: now,
+    spam: input.spam === true,
+  })
+  list.unshift({
+    id: randomUUID(),
+    type: 'telegram_post_edit',
+    actor: {
+      accountId: own.owner,
+      blogId: own.id,
+      name: own.name,
+      nickname: own.nickname,
+      avatarSources: [],
+    },
+    postId: id,
+    commentId: null,
+    reactionKind: null,
+    blogId: own.id,
+    createdAt: now,
+    read: false,
+    group: randomUUID(),
+    actorCount: 1,
+    moderation: null,
+    threadMuted: null,
+  })
+  tellNotificationsChanged(clientOf(request))
+  return { postId: id }
+}
+
+function settleTelegramEdit(postId) {
+  telegramEdits.delete(postId)
+  for (const list of ownNotifications.values()) {
+    const at = list.findIndex((n) => n.type === 'telegram_post_edit' && n.postId === postId)
+    if (at >= 0) list.splice(at, 1)
+  }
+}
+
+function telegramEditRoute(request, response, id, apply) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const own = written.get(id)
+  if (!own || own.authorAccountId !== account)
+    return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  const offer = telegramEdits.get(id)
+  if (!offer) return send(response, 404, { status: 404, code: 'telegram_edit_not_found' })
+  if (request.method === 'GET')
+    return send(response, 200, { title: offer.title, body: offer.body, offeredAt: offer.offeredAt })
+  if (apply) {
+    if (offer.spam)
+      return send(response, 422, {
+        status: 422,
+        code: 'moderation.spam_rejected',
+        detail: 'Пост похож на рекламу, опубликовать его нельзя.',
+      })
+    Object.assign(own, {
+      title: offer.title,
+      body: structuredClone(offer.body),
+      updatedAt: new Date().toISOString(),
+      revision: (own.revision ?? 1) + 1,
+    })
+    recordVersion(own, 'edited')
+  }
+  settleTelegramEdit(id)
+  return send(response, 204)
+}
+
 // «Отписаться от треда» (E12-08, ADR-0214): GET, PUT and DELETE /api/v1/notifications/me/muted-threads/{postId}, kept per
 // client address; the rows of the post's comments carry the state.
 const mutedThreads = new Map() // client address -> Set of post ids
@@ -5557,6 +5658,8 @@ createServer(async (request, response) => {
     return send(response, 200, state(client))
   }
 
+  if (url.pathname === '/__telegram-edit' && request.method === 'POST')
+    return send(response, 201, telegramEdit(request, JSON.parse((await readBody(request)) || '{}')))
   if (url.pathname === '/__telegram-proposal' && request.method === 'POST')
     return send(response, 201, telegramProposal(request))
   if (url.pathname === '/__notification-arrival' && request.method === 'POST')
@@ -5901,6 +6004,13 @@ createServer(async (request, response) => {
   const [, announcedOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/telegram-announcement$/) ?? []
   if (announcedOf && ['GET', 'POST'].includes(request.method))
     return telegramAnnouncementRoute(request, response, announcedOf)
+  const [, editOf, applyEdit] =
+    url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/telegram-edit(\/apply)?$/) ?? []
+  if (
+    editOf &&
+    ((!applyEdit && ['GET', 'DELETE'].includes(request.method)) || (applyEdit && request.method === 'POST'))
+  )
+    return telegramEditRoute(request, response, editOf, Boolean(applyEdit))
   const [, statsOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/stats$/) ?? []
   if (statsOf && request.method === 'GET') return postStats(request, response, url, statsOf)
   const [, blogStatsOf] = url.pathname.match(/^\/api\/v1\/blogs\/([^/]+)\/stats$/) ?? []
