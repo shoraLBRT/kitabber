@@ -86,6 +86,7 @@ const menuItems = computed(() =>
         bookmarks ? noBookmark : null,
         tree.postAuthor.value,
         tree.moderator.value,
+        tree.erasesGuests.value,
       ),
 )
 const bookmarkOf = bookmarks ? () => bookmarks.of('comment', comment.value.id) : null

@@ -2009,13 +2009,19 @@ function withBlocked(request, shown) {
 // /api/v1/moderation/posts/{id}/comment-sanctions. A test makes its own client a moderator of the platform (POST
 // /__comment-moderator?client=); the sanctions are kept per client address, so the trees of the other tests stay as they
 // are. The real rules are the backend's (CommentSanctionApiTests).
+// A guest comment erased on its author's request (E19-18, ADR-0256): POST
+// /api/v1/moderation/comments/{id}/guest-erasure with a note, kept per client address as well; it cannot be given back.
 const commentModerators = new Set() // client addresses
 const commentSanctions = new Map() // client address -> sanctions, newest first
+const erasedGuests = new Map() // client address -> erased comment ids
 
 function withSanctions(request, ordered) {
   const held = commentSanctions.get(clientOf(request)) ?? []
-  if (held.length === 0) return ordered
-  const on = (id, kind) => held.some((item) => item.commentId === id && item.kind === kind)
+  const erased = erasedGuests.get(clientOf(request)) ?? new Set()
+  if (held.length === 0 && erased.size === 0) return ordered
+  const on = (id, kind) =>
+    held.some((item) => item.commentId === id && item.kind === kind) ||
+    (kind === 'comment_deletion' && erased.has(id))
   const shown = []
   let hiddenBelow = Infinity
   for (const comment of ordered) {
@@ -2042,8 +2048,21 @@ async function commentSanctionRoute(request, response, url) {
     return send(response, 200, {
       allowed,
       sanctions: allowed ? held.filter((item) => item.postId === postId) : [],
+      erasesGuests: allowed,
     })
   if (!allowed) return send(response, 403, { status: 403, code: 'moderation.not_topic_staff' })
+  const [, erasing] = url.pathname.match(/\/comments\/([^/]+)\/guest-erasure$/) ?? []
+  if (erasing) {
+    const comment = findComment(erasing)
+    if (!comment) return send(response, 404, { status: 404, code: 'moderation.comment_not_found' })
+    if (comment.kind !== 'guest')
+      return send(response, 409, { status: 409, code: 'moderation.comment_not_guest' })
+    const input = JSON.parse((await readBody(request)) || '{}')
+    if (typeof input.note !== 'string' || input.note.trim() === '')
+      return send(response, 400, invalid({ note: ['Напишите, откуда пришёл запрос и как узнали автора.'] }))
+    erasedGuests.set(client, new Set([...(erasedGuests.get(client) ?? []), erasing]))
+    return send(response, 204)
+  }
   const [, id, kind] = url.pathname.match(/\/comments\/([^/]+)\/sanctions\/([a-z_]+)$/) ?? []
   const holding = held.find((item) => item.commentId === id && item.kind === kind)
   if (request.method === 'DELETE') {
@@ -4890,6 +4909,9 @@ async function telegramChannelsRoute(request, response, url) {
   const own = channel && blog.channels.some((c) => c.channel === channel)
   if (channel && !tail && request.method === 'DELETE') {
     if (!own) return send(response, 404, { status: 404, code: 'not_found' })
+    // What becomes of the carried-over posts (E19-18): kept or hidden; anything else is refused.
+    if (!['keep', 'hide', null].includes(url.searchParams.get('posts')))
+      return send(response, 400, { status: 400, errors: { posts: ['Выберите «keep» или «hide».'] } })
     blog.channels = blog.channels.filter((c) => c.channel !== channel)
     const run = blog.imports.get(channel)
     if (run?.status === 'running') Object.assign(run, { status: 'stopped', stopReason: 'unlinked' })
@@ -5668,7 +5690,9 @@ createServer(async (request, response) => {
     (/^\/api\/v1\/moderation\/comments\/[^/]+\/sanctions\/comment_(deletion|thread_hiding)$/.test(
       url.pathname,
     ) &&
-      ['POST', 'DELETE'].includes(request.method))
+      ['POST', 'DELETE'].includes(request.method)) ||
+    (/^\/api\/v1\/moderation\/comments\/[^/]+\/guest-erasure$/.test(url.pathname) &&
+      request.method === 'POST')
   )
     return commentSanctionRoute(request, response, url)
   if (url.pathname === '/api/v1/moderation/appeals/mine' && request.method === 'GET')

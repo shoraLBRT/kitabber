@@ -30,7 +30,7 @@ import {
   type CommentSort,
   type CommentsState,
 } from '../../api/comments'
-import type { CommentSanctionKind } from '../../api/comment-moderation'
+import type { CommentModerationKind } from '../../api/comment-moderation'
 import type { Profile } from '../../api/profiles'
 import type { Likes } from '../../composables/useLikes'
 import { useGradualTree } from '../../composables/useGradualTree'
@@ -67,6 +67,8 @@ const props = withDefaults(
     removeThread?: (id: string) => Promise<boolean>
     /** The reader moderates the comments (E15-04b): others' ones take the moderator's items. */
     moderator?: boolean
+    /** The reader moderates the platform (E19-18): a guest comment takes «Удалить по запросу автора». */
+    erasesGuests?: boolean
     /** Where a deep branch opens on its own screen (a phone, E09-06); `null` reads it in place. */
     branchLink?: ((commentId: string) => string) | null
     /** The tree is one branch on its own screen (E09-06): no heading, no order, no form under the post. */
@@ -104,6 +106,7 @@ const props = withDefaults(
     pin: async () => false,
     removeThread: async () => false,
     moderator: false,
+    erasesGuests: false,
     branchLink: null,
     branch: false,
     likes: null,
@@ -127,7 +130,7 @@ const emit = defineEmits<{
   dismiss: [target: FormTarget]
   'sign-in': [target: FormTarget]
   blocked: [accountId: string]
-  moderate: [id: string, kind: CommentSanctionKind]
+  moderate: [id: string, kind: CommentModerationKind]
   'next-new': []
   'show-arrived': []
 }>()
@@ -162,6 +165,7 @@ provide(commentTreeKey, {
   pin: (id, pinned) => props.pin(id, pinned),
   removeThread: (id) => props.removeThread(id),
   moderator: toRef(props, 'moderator'),
+  erasesGuests: toRef(props, 'erasesGuests'),
   moderate: (id, kind) => emit('moderate', id, kind),
   more: (commentId) => emit('more', commentId),
   send: (text, parentId, attachments) => emit('send', text, parentId, attachments),

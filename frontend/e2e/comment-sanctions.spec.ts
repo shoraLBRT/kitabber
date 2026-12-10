@@ -126,3 +126,43 @@ test('модератор удаляет комментарий и скрывае
   await expect(list).toHaveCount(0)
   await expect(tree.getByText('Второй уровень')).toBeVisible()
 })
+
+test('модератор платформы удаляет гостевой комментарий по запросу автора насовсем (E19-18)', async ({
+  page,
+  request,
+}) => {
+  const client = await signIn(page)
+  expect((await request.post(`${api}/__comment-moderator?client=${client}`)).status()).toBe(204)
+  await page.goto(titled)
+  await waitForHydration(page)
+  const comments = page.getByTestId('comments')
+  const guest = thread(comments, 'Комментарий из обсуждения канала')
+  await expect(guest).toBeVisible()
+  // A native comment has no such item: its author deletes it.
+  const native = await openMenu(page, thread(comments, 'Вторая ветка'))
+  await expect(native.first()).toBeVisible()
+  await expect(native.filter({ hasText: 'Удалить по запросу автора' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await press((await openMenu(page, guest)).filter({ hasText: 'Удалить по запросу автора' }))
+  const dialog = page.getByRole('dialog', { name: 'Удалить комментарий по запросу автора?' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('сотрутся насовсем')
+  await press(dialog.getByRole('button', { name: 'Удалить насовсем' }))
+  await expect(dialog.getByText('Напишите, откуда пришёл запрос.')).toBeVisible()
+  await expectNoHorizontalScroll(page)
+  expect(await problems(page), 'axe').toEqual([])
+  await dialog
+    .getByRole('textbox', { name: 'Откуда пришёл запрос' })
+    .fill('Письмо на адрес для запросов, автор подтвердил аккаунт')
+  await press(dialog.getByRole('button', { name: 'Удалить насовсем' }))
+  await expect(dialog).toBeHidden()
+  await expect(page.getByTestId('toasts-polite')).toContainText('Комментарий удалён по запросу автора')
+  await expect(comments.getByText('Комментарий из обсуждения канала')).toHaveCount(0)
+
+  // It does not come back after a reload, and nothing is offered to give it back.
+  await page.reload()
+  await waitForHydration(page)
+  await expect(comments.getByText('Комментарий из обсуждения канала')).toHaveCount(0)
+  await expect(page.getByTestId('comment-sanctions')).toHaveCount(0)
+})
