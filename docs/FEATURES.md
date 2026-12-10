@@ -1377,6 +1377,13 @@
   комментарии, ссылка на оригинал; BFF `relay`, `guest-comments`, `topic`, `filter`. Тесты: `ChannelLinkApiTests`,
   `TelegramRelayFilterTests`, `TelegramRelayWorkersTests`, `tests/telegram/ChannelSettings.spec.ts`,
   `e2e/telegram-channels.spec.ts`.
+- Модерация перенесённого из Telegram (E19-17, #232, частично, [ADR-0250](adr/0250-telegram-imported-content-moderation.md)):
+  `TelegramImports` проверяет каждый пост `ISpamCheck` с `ChecksRepeats = false` перед `PublishImported`; отклонённый —
+  ошибка `TelegramImportReason.Rejected` (`rejected` в отчёте, подпись в `ChannelImport.vue`), задержанный — скрыт и в
+  очереди проверки. Премодерация новых аккаунтов к импорту не применяется (вопрос владельцу). `DELETE …/comments/{id}/thread`
+  оставляет гостевые комментарии удалёнными метками; `GuestComments` не переносит ответ под такую метку,
+  `CommentModeration` не возвращает задержанный ответ под неё. Жалоба на гостевой комментарий ждёт #159. Тесты:
+  `TelegramImportWorkersTests`, `TelegramRelayWorkersTests`, `GuestCommentWorkersTests`, `CommentThreadApiTests`.
 - Гостевые комментарии в интерфейсе (E19-14, #230, [ADR-0248](adr/0248-guest-comments-ui.md), FR-TG-6): у гостевого
   комментария после имени — пометка `TelegramMark` («из Telegram» с иконкой), имя ведёт на `guest.url` (профиль или
   сообщение в Telegram, новая вкладка), «Ответить» и реакций нет (сервер отклоняет ответ — `CommentApiTests`, реакцию —
