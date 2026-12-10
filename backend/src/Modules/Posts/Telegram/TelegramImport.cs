@@ -142,19 +142,19 @@ public sealed class TelegramImport
 
     public static TelegramImport Start(
         Guid accountId, Guid blogId, string channel, TelegramImportChoices choices, DateTimeOffset now) => new()
-    {
-        // The database keeps moments in UTC.
-        Since = choices?.Since?.ToUniversalTime(),
-        CopyMedia = choices?.CopyMedia ?? true,
-        IncludeReposts = choices?.IncludeReposts ?? false,
-        Id = Guid.CreateVersion7(now),
-        AccountId = accountId,
-        BlogId = blogId,
-        Channel = channel,
-        Status = TelegramImportStatus.Running,
-        StartedAt = now,
-        UpdatedAt = now,
-    };
+        {
+            // The database keeps moments in UTC.
+            Since = choices?.Since?.ToUniversalTime(),
+            CopyMedia = choices?.CopyMedia ?? true,
+            IncludeReposts = choices?.IncludeReposts ?? false,
+            Id = Guid.CreateVersion7(now),
+            AccountId = accountId,
+            BlogId = blogId,
+            Channel = channel,
+            Status = TelegramImportStatus.Running,
+            StartedAt = now,
+            UpdatedAt = now,
+        };
 
     /// <summary>Goes on after a stop, from where it stopped.</summary>
     public void Resume(DateTimeOffset now)

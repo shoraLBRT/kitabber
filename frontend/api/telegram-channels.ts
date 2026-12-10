@@ -15,6 +15,8 @@ export type LinkedChannel = components['schemas']['LinkedChannelView']
 export type ChannelLinkRequest = components['schemas']['ChannelLinkRequestView']
 export type ChannelImport = components['schemas']['TelegramImportView']
 export type ChannelImportProblem = components['schemas']['TelegramImportProblemView']
+/** What a new import carries (#660, ADR-0247); a stopped import goes on with the choices it was started with. */
+export type ChannelImportChoices = components['schemas']['TelegramImportRequest']
 
 export interface TelegramChannelsApi {
   load(): Promise<ChannelsOutcome>
@@ -23,7 +25,7 @@ export interface TelegramChannelsApi {
   confirm(): Promise<ChannelsOutcome>
   unlink(channel: string): Promise<ChannelsOutcome>
   loadImport(channel: string): Promise<ChannelsOutcome>
-  startImport(channel: string): Promise<ChannelsOutcome>
+  startImport(channel: string, choices?: ChannelImportChoices): Promise<ChannelsOutcome>
   originalLink(channel: string, shown: boolean): Promise<ChannelsOutcome>
 }
 
@@ -38,8 +40,10 @@ export function ownTelegramChannels(client: ApiClient): TelegramChannelsApi {
     unlink: (channel) => outcome(() => client.DELETE('/api/v1/profiles/me/channels/{channel}', at(channel))),
     loadImport: (channel) =>
       outcome(() => client.GET('/api/v1/profiles/me/channels/{channel}/import', at(channel))),
-    startImport: (channel) =>
-      outcome(() => client.POST('/api/v1/profiles/me/channels/{channel}/import', at(channel))),
+    startImport: (channel, choices) =>
+      outcome(() =>
+        client.POST('/api/v1/profiles/me/channels/{channel}/import', { ...at(channel), body: choices ?? {} }),
+      ),
     originalLink: (channel, shown) =>
       outcome(() =>
         client.PUT('/api/v1/profiles/me/channels/{channel}/original-link', {
@@ -74,7 +78,7 @@ export function telegramChannelsApi(): TelegramChannelsApi {
     confirm: () => bff(`${base}/confirm`, 'POST'),
     unlink: (channel) => bff(of(channel), 'DELETE'),
     loadImport: (channel) => bff(`${of(channel)}/import`, 'GET'),
-    startImport: (channel) => bff(`${of(channel)}/import`, 'POST'),
+    startImport: (channel, choices) => bff(`${of(channel)}/import`, 'POST', { ...choices }),
     originalLink: (channel, shown) => bff(`${of(channel)}/original-link`, 'PUT', { shown }),
   }
 }

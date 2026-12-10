@@ -1,7 +1,8 @@
 // Acceptance of #225 (FR-TG-2, ADR-0241), the import steps of the channel wizard: «Что переносим» before the first run,
 // the progress while the import runs — asked again every `pollMs`, so it moves on its own — and the report at the end;
 // a stopped import is explained in plain words («unavailable» of the real gateway among them) and goes on from where it
-// stopped; loading and failure states.
+// stopped with its own choices; the choices of #660 (ADR-0247) — the period, the files, the reposts; loading and
+// failure states.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ChannelImport from '../../components/telegram/ChannelImport.vue'
@@ -37,9 +38,70 @@ describe('ChannelImport', () => {
     expect(choose.text()).toContain('Перенос истории канала t.me/zapiski')
     expect(choose.text()).toContain('с исходными датами')
     expect(choose.text()).toContain('не попадают в «Свежее»')
-    expect(choose.text()).toContain('Репосты из других каналов')
     expect(choose.text()).toContain('Пост с кодом привязки')
     expect(wrapper!.emitted('phase')!.at(-1)).toEqual(['choose'])
+  })
+
+  it('offers the period, the files and the reposts, the whole history with files and without reposts first', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    open(fake)
+    await flushPromises()
+    expect((testId('channel-import-all').element as HTMLInputElement).checked).toBe(true)
+    expect((testId('channel-import-media').element as HTMLInputElement).checked).toBe(true)
+    expect((testId('channel-import-reposts').element as HTMLInputElement).checked).toBe(false)
+    expect(testId('channel-import-since').exists()).toBe(false)
+
+    await testId('channel-import-start').trigger('click')
+    await flushPromises()
+    expect(fake.api.startImport).toHaveBeenCalledWith('-1001', {
+      since: null,
+      copyMedia: true,
+      includeReposts: false,
+    })
+  })
+
+  it('sends the chosen date as the local midnight, without files and with reposts', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    open(fake)
+    await flushPromises()
+    await testId('channel-import-from-date').setValue(true)
+    await testId('channel-import-media').setValue(false)
+    await testId('channel-import-reposts').setValue(true)
+
+    // No date yet: said next to the field, nothing is sent.
+    await testId('channel-import-start').trigger('click')
+    await flushPromises()
+    expect(testId('channel-import-since-error').text()).toContain('Укажите дату')
+    expect(testId('channel-import-since').attributes('aria-invalid')).toBe('true')
+    expect(fake.api.startImport).not.toHaveBeenCalled()
+
+    await testId('channel-import-since').setValue('2025-03-01')
+    await testId('channel-import-start').trigger('click')
+    await flushPromises()
+    expect(fake.api.startImport).toHaveBeenCalledWith('-1001', {
+      since: new Date(2025, 2, 1).toISOString(),
+      copyMedia: false,
+      includeReposts: true,
+    })
+    expect(testId('channel-import-progress').exists()).toBe(true)
+  })
+
+  it('repeats the choices of a finished import when it is carried again', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    const since = new Date(2025, 2, 1).toISOString()
+    fake.state.imports.set(
+      '-1001',
+      importOf('-1001', { status: 'finished', progress: 100, since, copyMedia: false, includeReposts: true }),
+    )
+    open(fake)
+    await flushPromises()
+    await testId('channel-import-again').trigger('click')
+    await flushPromises()
+    expect(fake.api.startImport).toHaveBeenCalledWith('-1001', {
+      since,
+      copyMedia: false,
+      includeReposts: true,
+    })
   })
 
   it('takes the empty answer of the site server for a channel never imported', async () => {
@@ -57,7 +119,11 @@ describe('ChannelImport', () => {
     await testId('channel-import-start').trigger('click')
     await flushPromises()
 
-    expect(fake.api.startImport).toHaveBeenCalledWith('-1001')
+    expect(fake.api.startImport).toHaveBeenCalledWith('-1001', {
+      since: null,
+      copyMedia: true,
+      includeReposts: false,
+    })
     expect(testId('channel-import-progress').text()).toContain('Переносим канал t.me/zapiski')
     expect(testId('channel-import-bar').attributes('aria-valuenow')).toBe('0')
 
