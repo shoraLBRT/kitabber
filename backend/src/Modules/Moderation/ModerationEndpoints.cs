@@ -62,7 +62,8 @@ public sealed record SanctionView(
 /// The sanction: one of the kinds of a sanction, <c>purge</c>, or a ban of an account — <c>ban_general</c> or
 /// <c>ban_messages</c>; or a decision of the review queue — <c>review_post</c> or <c>review_comment</c>; or an
 /// administrator's action on a topic — <c>topic_hide</c>, <c>topic_show</c>, <c>topic_rename</c>, <c>topic_merge</c>,
-/// <c>topic_owner</c> (ADR-0176).
+/// <c>topic_owner</c> (ADR-0176); or a mark of authenticity of a blog put or taken — <c>blog_verification</c>
+/// (ADR-0259).
 /// </param>
 /// <param name="PostId">The post; <c>null</c> for a ban.</param>
 /// <param name="AuthorAccountId">The post's author, or the banned account.</param>

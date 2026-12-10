@@ -41,6 +41,7 @@ public sealed class PermissionMatrixTests
         Permissions.TopicsManage,
         Permissions.DictionariesManage, Permissions.AchievementsManage, Permissions.SettingsManage,
         Permissions.AntispamManage, Permissions.AccountsPrivateView, Permissions.MetricsView,
+        Permissions.BlogsVerify,
     ];
 
     public static TheoryData<string, string[]> RoleRights => new()

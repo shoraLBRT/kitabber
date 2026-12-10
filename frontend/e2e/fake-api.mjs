@@ -1637,6 +1637,8 @@ const blogs = [
     nickname: 'boris',
     description: null,
     registeredAt: '2026-05-01T08:30:00Z',
+    // The administration verified Boris (E16-09, ADR-0259): the mark stands beside his name.
+    verified: true,
   },
   {
     id: '0195f3a0-0000-7000-8000-0000000000b3',
@@ -3808,7 +3810,15 @@ function popularFeed(request, response, url) {
 }
 
 // A feed item carries the author's personal blog and the post's topic (E08-02, ADR-0052).
-const feedBlog = ({ id, type, name, nickname }) => ({ id, type, name, nickname, avatarSources: [] })
+// The mark of authenticity (E16-09, ADR-0259) stands beside the name of a blog the administration verified.
+const feedBlog = ({ id, type, name, nickname, verified }) => ({
+  id,
+  type,
+  name,
+  nickname,
+  avatarSources: [],
+  verified: Boolean(verified),
+})
 
 function feedItem(post) {
   const author = blogs.find((blog) => blog.type === 'personal' && blog.owner === post.authorAccountId)

@@ -5397,6 +5397,98 @@
         }
       }
     },
+    "/api/v1/admin/blogs/{blogId}/verification": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Puts or takes the free mark of authenticity of a personal blog; the change is journaled",
+        "operationId": "SetBlogVerification",
+        "parameters": [
+          {
+            "name": "blogId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlogVerificationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlogVerificationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/me/channels": {
       "get": {
         "tags": [
@@ -17698,6 +17790,10 @@
             "items": {
               "$ref": "#/components/schemas/ImageSource"
             }
+          },
+          "verified": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -18695,6 +18791,47 @@
             "items": {
               "$ref": "#/components/schemas/BlogStatsPost"
             }
+          }
+        }
+      },
+      "BlogVerificationInput": {
+        "required": [
+          "verified"
+        ],
+        "type": "object",
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "BlogVerificationView": {
+        "required": [
+          "blogId",
+          "verified",
+          "verifiedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "blogId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "verifiedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -20367,6 +20504,10 @@
             "items": {
               "$ref": "#/components/schemas/ImageSource"
             }
+          },
+          "verified": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -23470,6 +23611,10 @@
             "format": "uri"
           },
           "noIndex": {
+            "type": "boolean",
+            "default": false
+          },
+          "verified": {
             "type": "boolean",
             "default": false
           }

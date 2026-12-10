@@ -348,6 +348,27 @@ public sealed class JournalEntry
         };
     }
 
+    /// <summary>
+    /// The line of a mark of authenticity put (<see cref="JournalAction.Applied"/>) or taken
+    /// (<see cref="JournalAction.Lifted"/>) by an administrator (E16-09, ADR-0259): the author is the blog's owner, the note
+    /// the administrator's grounds.
+    /// </summary>
+    public static JournalEntry OfBlogVerification(Blogs.Contracts.BlogVerificationChanged change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        return new()
+        {
+            At = change.OccurredAt,
+            ActorAccountId = change.ActorAccountId,
+            Action = change.Verified ? JournalAction.Applied : JournalAction.Lifted,
+            Kind = Blogs.Contracts.BlogVerificationChanged.JournalKind,
+            AuthorAccountId = change.OwnerAccountId,
+            Note = change.Note is { Length: > ModerationDbContext.NoteMaxLength } note
+                ? note[..ModerationDbContext.NoteMaxLength]
+                : change.Note,
+        };
+    }
+
     /// <summary>The kind of a thread of comments the post's author deleted under their post (E09-13, ADR-0184).</summary>
     public const string CommentThreadKind = "comment_thread_delete";
 
