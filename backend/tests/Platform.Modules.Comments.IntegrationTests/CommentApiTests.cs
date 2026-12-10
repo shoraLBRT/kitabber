@@ -453,7 +453,7 @@ public sealed class CommentApiTests(CommentsApi api) : IClassFixture<CommentsApi
         {
             var thread = await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().GuestThreads
                 .SingleAsync(t => t.Group == "-1009" && t.CopyMessage == "77", Ct);
-            Assert.Equal(("-1001", "42", post.Id, at), (thread.Channel, thread.ChannelMessage, thread.PostId, thread.PublishedAt));
+            Assert.Equal(("-1001", "42", (Guid?)post.Id, at), (thread.Channel, thread.ChannelMessage, thread.PostId, thread.PublishedAt));
         }
 
         // The same copy read again (a repeated event, a reconciliation) is not a second thread.

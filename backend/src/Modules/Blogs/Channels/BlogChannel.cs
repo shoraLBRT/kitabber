@@ -36,6 +36,13 @@ public sealed class BlogChannel
     /// </summary>
     public bool ShowsOriginalLink { get; private set; } = true;
 
+    /// <summary>
+    /// Whether the comments of the channel's discussion group are carried over under its posts as guest comments
+    /// (FR-TG-6, ADR-0245): not until the author turns them on — they are texts of people who never came to the platform
+    /// (ADR-0003, question 5).
+    /// </summary>
+    public bool TakesGuestComments { get; private set; }
+
     /// <summary>A link of <paramref name="channel"/> to the blog <paramref name="subsiteId"/>.</summary>
     public static BlogChannel Link(Guid subsiteId, string channel, Uri? url, DateTimeOffset now)
     {
@@ -61,6 +68,9 @@ public sealed class BlogChannel
 
     /// <summary>The author shows or hides the link to the original on the channel's posts.</summary>
     public void ChangeOriginalLink(bool shown) => ShowsOriginalLink = shown;
+
+    /// <summary>The author turns the guest comments from the channel's discussion group on or off.</summary>
+    public void ChangeGuestComments(bool taken) => TakesGuestComments = taken;
 
     /// <summary>The discussion group of the channel; <c>null</c> once the channel has none.</summary>
     public void ChangeDiscussionGroup(string? group) =>

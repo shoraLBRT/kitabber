@@ -122,6 +122,7 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
                 .HasDefaultValue(ChannelRelayMode.Confirm).HasSentinel(ChannelRelayMode.Confirm);
             // A channel linked before the mark of origin (E19-12) shows the link, as the spec's default is (FR-TG-5).
             channel.Property(c => c.ShowsOriginalLink).HasDefaultValue(true).HasSentinel(true);
+            channel.Property(c => c.TakesGuestComments).HasDefaultValue(false);
             channel.HasIndex(c => c.DiscussionGroup).IsUnique().HasDatabaseName(ChannelDiscussionGroupIndex)
                 .HasFilter("discussion_group IS NOT NULL");
             channel.HasIndex(c => c.SubsiteId);

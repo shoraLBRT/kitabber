@@ -275,6 +275,12 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("subsite_id");
 
+                    b.Property<bool>("TakesGuestComments")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("takes_guest_comments");
+
                     b.Property<string>("Url")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)")

@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Messaging;
 using Platform.Modules.Identity.Contracts;
 using Platform.Persistence;
@@ -59,14 +60,21 @@ public static class CommentsWorkers
             configuration.GetConnectionString(CommentsModule.ConnectionStringName)!);
         services.AddScoped<Media.Contracts.IMediaReferences, CommentMediaReferences>();
         services.AddScoped<Comments.Contracts.IShownComments, ShownComments>();
+        // The guest comments from the discussion groups of linked channels (E19-13, ADR-0245).
+        services.TryAddSingleton(CommentsSettings.ReadLimits(configuration));
+        services.AddScoped<GuestComments>();
         return services;
     }
 
-    /// <summary>The module's consumers with the inbox in its schema (ADR-0005): the erasure of a deleted account.</summary>
+    /// <summary>
+    /// The module's consumers with the inbox in its schema (ADR-0005): the erasure of a deleted account and the guest
+    /// comments from Telegram.
+    /// </summary>
     public static IBusRegistrationConfigurator AddCommentsConsumers(this IBusRegistrationConfigurator bus)
     {
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<CommentsAccountDeletedConsumer, CommentsAccountDeletedConsumerDefinition>();
+        bus.AddConsumer<GuestCommentConsumer, GuestCommentConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<CommentsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

@@ -84,6 +84,14 @@ public interface IPostDirectory
     /// </summary>
     Task<IReadOnlyDictionary<Guid, Guid>> AuthorsAsync(
         IReadOnlyCollection<Guid> postIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The post carried over from the message <paramref name="message"/> of the Telegram channel <paramref name="channel"/>
+    /// (ADR-0237), in any state but deleted — a proposal is the author's draft until published (ADR-0242); <c>null</c>
+    /// when the message is not on the platform. Guest comments go under it (FR-TG-6, ADR-0245).
+    /// </summary>
+    Task<Guid?> FindTelegramPostAsync(string channel, string message, CancellationToken cancellationToken) =>
+        Task.FromResult<Guid?>(null);
 }
 
 /// <summary>What other modules' demo data may rely on (ADR-0009): the demo posts the Posts seeder writes.</summary>

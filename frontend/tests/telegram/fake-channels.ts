@@ -50,6 +50,7 @@ export function fakeChannels(
         linkedAt: new Date(now).toISOString(),
         relay: 'confirm',
         originalLink: true,
+        guestComments: false,
       }
       state.channels.push(linked)
       state.request = null
@@ -117,4 +118,5 @@ export const linked = (channel = '-1001', url: string | null = 'https://t.me/zap
   linkedAt: new Date(now).toISOString(),
   relay: 'confirm',
   originalLink: true,
+  guestComments: false,
 })
