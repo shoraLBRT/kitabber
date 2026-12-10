@@ -14,7 +14,7 @@ public sealed class NotificationViewRulesTests
                 "account_restricted", "account_restriction_lifted", "topic_merged", "topic_owner_assigned",
                 "topic_owner_removed", "comment_thread_deleted", "moderation_content_rejected",
                 "moderation_appeal_upheld", "moderation_appeal_overturned", "co_author_invitation",
-                "telegram_post_proposal"],
+                "telegram_post_proposal", "telegram_post_edit"],
             names);
     }
 
