@@ -69,3 +69,28 @@ export async function forwardUpload(upload: UploadForward): Promise<MediaUpload>
     return body.exceeded() ? { status: 'too-large' } : { status: 'error' }
   }
 }
+
+/** An upload streamed through to another API route than POST /media: its status and body, or `too-large`. */
+export async function forwardStream(
+  upload: UploadForward,
+): Promise<{ status: number; body: unknown } | { status: 'too-large' }> {
+  const body = limitedBody(upload.body, upload.maxBytes)
+  const headers: Record<string, string> = {
+    ...upload.headers,
+    accept: 'application/json',
+    'content-type': upload.contentType,
+  }
+  if (upload.contentLength) headers['content-length'] = upload.contentLength
+  try {
+    const response = await (upload.fetch ?? globalThis.fetch)(upload.url, {
+      method: 'POST',
+      headers,
+      body: body.stream,
+      duplex: 'half',
+    } as RequestInit)
+    if (body.exceeded()) return { status: 'too-large' }
+    return { status: response.status, body: await response.json().catch(() => null) }
+  } catch {
+    return body.exceeded() ? { status: 'too-large' } : { status: 0, body: null }
+  }
+}

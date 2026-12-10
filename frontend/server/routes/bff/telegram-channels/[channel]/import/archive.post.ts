@@ -4,44 +4,33 @@
 // on (422 for an archive that is not the linked channel's export, 409 while an import runs); the API unreachable: 502.
 import { channelArchiveMaxBytes } from '~/api/telegram-channels'
 import { childTraceparent, newTraceContext } from '~/api/trace'
-import { limitedBody } from '../../../../../utils/upload-stream'
+import { forwardStream } from '../../../../../utils/upload-stream'
 
 const maxBytes = channelArchiveMaxBytes + 64 * 1024
-const tooLarge = { status: 413, code: 'archive_too_large' }
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'cache-control', 'private, no-store')
-  const type = getRequestHeader(event, 'content-type')
-  if (!type?.toLowerCase().startsWith('multipart/form-data'))
+  const contentType = getRequestHeader(event, 'content-type')
+  if (!contentType?.toLowerCase().startsWith('multipart/form-data'))
     throw createError({ statusCode: 400, message: 'The archive is missing' })
   const contentLength = getRequestHeader(event, 'content-length')
-  if (Number(contentLength ?? 0) > maxBytes) return refuse()
   const channel = encodeURIComponent(getRouterParam(event, 'channel') ?? '')
-  const body = limitedBody(event.node.req, maxBytes)
-  const headers: Record<string, string> = {
-    ...ownApiHeaders(event),
-    traceparent: childTraceparent(newTraceContext()),
-    accept: 'application/json',
-    'content-type': type,
-  }
-  if (contentLength) headers['content-length'] = contentLength
-  try {
-    const response = await fetch(
-      `${useRuntimeConfig().apiBase}/api/v1/profiles/me/channels/${channel}/import/archive`,
-      { method: 'POST', headers, body: body.stream, duplex: 'half' } as RequestInit,
-    )
-    if (body.exceeded()) return refuse()
-    setResponseStatus(event, response.status)
-    return await response.json().catch(() => null)
-  } catch {
-    if (body.exceeded()) return refuse()
-    setResponseStatus(event, 502)
-    return null
-  }
-
-  function refuse() {
+  const outcome =
+    Number(contentLength ?? 0) > maxBytes
+      ? ({ status: 'too-large' } as const)
+      : await forwardStream({
+          url: `${useRuntimeConfig().apiBase}/api/v1/profiles/me/channels/${channel}/import/archive`,
+          headers: { ...ownApiHeaders(event), traceparent: childTraceparent(newTraceContext()) },
+          contentType,
+          contentLength,
+          body: event.node.req,
+          maxBytes,
+        })
+  if (outcome.status === 'too-large') {
     setResponseHeader(event, 'connection', 'close')
     setResponseStatus(event, 413)
-    return tooLarge
+    return { status: 413, code: 'archive_too_large' }
   }
+  setResponseStatus(event, outcome.status === 0 ? 502 : outcome.status)
+  return outcome.body
 })
