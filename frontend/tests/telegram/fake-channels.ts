@@ -49,6 +49,7 @@ export function fakeChannels(
         url: seen.url,
         linkedAt: new Date(now).toISOString(),
         relay: 'confirm',
+        originalLink: true,
       }
       state.channels.push(linked)
       state.request = null
@@ -61,6 +62,12 @@ export function fakeChannels(
     loadImport: vi.fn((channel: string) => {
       const found = state.imports.get(channel)
       return found ? answer(200, structuredClone(found)) : answer(404, { status: 404, code: 'not_found' })
+    }),
+    originalLink: vi.fn((channel: string, shown: boolean) => {
+      const found = state.channels.find((c) => c.channel === channel)
+      if (!found) return answer(404, { status: 404, code: 'not_found' })
+      found.originalLink = shown
+      return answer(200, { ...found })
     }),
     startImport: vi.fn((channel: string) => {
       if (!state.channels.some((c) => c.channel === channel))
@@ -109,4 +116,5 @@ export const linked = (channel = '-1001', url: string | null = 'https://t.me/zap
   url,
   linkedAt: new Date(now).toISOString(),
   relay: 'confirm',
+  originalLink: true,
 })

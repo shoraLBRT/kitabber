@@ -26,6 +26,7 @@ import SubscribeButton from '../blog/SubscribeButton.vue'
 import CoAuthorDialog from './CoAuthorDialog.vue'
 import CoAuthorInvitation from './CoAuthorInvitation.vue'
 import ModerationWarning from './ModerationWarning.vue'
+import TelegramMark from './TelegramMark.vue'
 import PostActions from './PostActions.vue'
 import PostBlocks from './PostBlocks.vue'
 import PostComments from '../comments/PostComments.vue'
@@ -399,6 +400,11 @@ async function goFromSheet(id: string) {
             ><span class="visually-hidden">{{ t('post.readingTime') }}: </span
             >{{ t('post.readingMinutes', { count: readingMinutes }) }}</span
           >
+        </template>
+        <!-- Carried over from Telegram (E19-12, FR-TG-5, ADR-0244): the mark, and the original unless the author hid it. -->
+        <template v-if="found.post.origin === 'telegram'">
+          <span aria-hidden="true"> · </span>
+          <TelegramMark :url="found.post.source?.url" />
         </template>
       </p>
       <SubscribeButton

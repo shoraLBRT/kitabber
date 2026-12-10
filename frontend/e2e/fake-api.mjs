@@ -2380,6 +2380,20 @@ function postParticipants(request, response, url, postId) {
 // feed (tests run in parallel against this one fake), are found by GET /api/v1/posts/{id} and have no slug.
 const written = new Map() // id -> post
 written.set(arabicPost.id, arabicPost)
+// A post carried over from a Telegram channel (E19-12, FR-TG-5, ADR-0244): the mark «из Telegram» leads to the original.
+// Out of the feed, found by its id.
+const telegramPostId = '0195f3a0-0000-7000-8000-0000000000e8'
+written.set(telegramPostId, {
+  ...arabicPost,
+  id: telegramPostId,
+  title: 'Заметка из канала',
+  body: {
+    version: 1,
+    blocks: [{ id: 't1', type: 'paragraph', data: { text: 'Пост, перенесённый из канала.' } }],
+  },
+  origin: 'telegram',
+  source: { channel: '-1001', message: '42', url: 'https://t.me/zapiski/42' },
+})
 // A long read with a table of contents (E07-15, ADR-0154): three H2 and one H3, paragraphs enough to scroll between
 // them, and the reading time the server would count. Out of the feed, found by its id.
 const longReadId = '0195f3a0-0000-7000-8000-0000000000e9'
@@ -4702,10 +4716,22 @@ async function telegramChannelsRoute(request, response, url) {
       url: seen.url,
       linkedAt: new Date().toISOString(),
       relay: 'confirm',
+      originalLink: true,
     }
     blog.channels = [...blog.channels.filter((c) => c.channel !== seen.channel), linked]
     blog.request = null
     return send(response, 200, linked)
+  }
+  // The link to the original on the channel's posts (E19-12, ADR-0244): PUT …/{channel}/original-link.
+  const [, linkOf] = /^\/(-?\d+)\/original-link$/.exec(path) ?? []
+  if (linkOf && request.method === 'PUT') {
+    const found = blog.channels.find((c) => c.channel === linkOf)
+    if (!found) return send(response, 404, { status: 404, code: 'not_found' })
+    const { shown } = JSON.parse((await readBody(request)) || '{}')
+    if (typeof shown !== 'boolean')
+      return send(response, 400, { status: 400, errors: { shown: ['true или false'] } })
+    found.originalLink = shown
+    return send(response, 200, found)
   }
   const [, channel, tail] = /^\/(-?\d+)(\/import)?$/.exec(path) ?? []
   const own = channel && blog.channels.some((c) => c.channel === channel)

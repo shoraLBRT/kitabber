@@ -83,18 +83,27 @@ export type FoundPostsPage = components['schemas']['FoundPostsPage']
 export type SearchBlogKind = 'personal' | 'topic'
 export type SearchPeriod = 'all' | 'day' | 'week' | 'month' | 'year'
 export type SearchOrder = 'relevance' | 'date'
+/** Where the posts come from (E19-12, FR-TG-5): any, written here, or carried over from Telegram. */
+export type SearchOrigin = 'all' | 'native' | 'telegram'
 
 export const searchPeriods: readonly SearchPeriod[] = ['all', 'day', 'week', 'month', 'year']
 export const searchOrders: readonly SearchOrder[] = ['relevance', 'date']
+export const searchOrigins: readonly SearchOrigin[] = ['all', 'native', 'telegram']
 
 /** The filters of the block «Посты». */
 export interface SearchFilters {
   titlesOnly: boolean
   period: SearchPeriod
   order: SearchOrder
+  origin: SearchOrigin
 }
 
-export const defaultSearchFilters: SearchFilters = { titlesOnly: false, period: 'all', order: 'relevance' }
+export const defaultSearchFilters: SearchFilters = {
+  titlesOnly: false,
+  period: 'all',
+  order: 'relevance',
+  origin: 'all',
+}
 
 /** Where the results of `query` are: in the section «Рейтинг», the query in the address. */
 export function searchResultsPath(query: string): string {
@@ -103,11 +112,12 @@ export function searchResultsPath(query: string): string {
 
 /** The filters an address carries; an unknown value is the default. */
 export function filtersOf(query: Record<string, unknown>): SearchFilters {
-  const { period, order } = query
+  const { period, order, origin } = query
   return {
     titlesOnly: query.titles === '1',
     period: searchPeriods.find((p) => p === period) ?? 'all',
     order: searchOrders.find((o) => o === order) ?? 'relevance',
+    origin: searchOrigins.find((o) => o === origin) ?? 'all',
   }
 }
 
@@ -118,12 +128,18 @@ export function resultsQuery(q: string, filters: SearchFilters): Record<string, 
     ...(filters.titlesOnly ? { titles: '1' } : {}),
     ...(filters.period !== 'all' ? { period: filters.period } : {}),
     ...(filters.order !== 'relevance' ? { order: filters.order } : {}),
+    ...(filters.origin !== 'all' ? { origin: filters.origin } : {}),
   }
 }
 
 /** Whether any filter differs from the default. */
 export function filtered(filters: SearchFilters): boolean {
-  return filters.titlesOnly || filters.period !== 'all' || filters.order !== 'relevance'
+  return (
+    filters.titlesOnly ||
+    filters.period !== 'all' ||
+    filters.order !== 'relevance' ||
+    filters.origin !== 'all'
+  )
 }
 
 export type BlogsLookup = { status: 'found'; page: FoundBlogsPage } | { status: 'error' }
@@ -151,9 +167,10 @@ export async function loadFoundPosts(
   filters: SearchFilters,
   offset: number,
 ): Promise<PostsLookup> {
-  const result = await outcome(() =>
-    client.GET('/api/v1/search/posts', { params: { query: { q, offset, ...filters } } }),
-  )
+  // «Все» is no filter: the API is not asked for an origin then.
+  const { origin, ...rest } = filters
+  const query = { q, offset, ...rest, ...(origin !== 'all' ? { origin } : {}) }
+  const result = await outcome(() => client.GET('/api/v1/search/posts', { params: { query } }))
   return result.status === 200 && result.body
     ? { status: 'found', page: result.body as FoundPostsPage }
     : { status: 'error' }

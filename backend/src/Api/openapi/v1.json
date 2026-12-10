@@ -5637,6 +5637,77 @@
         }
       }
     },
+    "/api/v1/profiles/me/channels/{channel}/original-link": {
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Shows or hides the link to the original on the posts of a channel of the signed-in account's blog",
+        "operationId": "ChangeChannelOriginalLink",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelOriginalLinkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedChannelView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts": {
       "post": {
         "tags": [
@@ -6670,7 +6741,7 @@
           "Feeds"
         ],
         "summary": "Published posts, newest first, page by page with a cursor",
-        "description": "`minRating` keeps only the posts rated at least that much: `-10`, `5` or `10`; without it, every post.",
+        "description": "`minRating` keeps only the posts rated at least that much: `-10`, `5` or `10`; without it, every post. `origin` keeps only the posts carried over from Telegram (`telegram`) or written here (`native`).",
         "operationId": "GetFreshFeed",
         "parameters": [
           {
@@ -6694,6 +6765,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -6769,6 +6847,7 @@
           "Feeds"
         ],
         "summary": "The published posts of one blog or topic, newest first, page by page with a cursor",
+        "description": "`origin` keeps only the posts carried over from Telegram (`telegram`) or written here (`native`).",
         "operationId": "GetBlogFeed",
         "parameters": [
           {
@@ -6793,6 +6872,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -11795,6 +11881,7 @@
           "Search"
         ],
         "summary": "A page of the posts a query finds: in the titles only, for a period, by relevance or date",
+        "description": "`origin` keeps only the posts carried over from Telegram (`telegram`) or written here (`native`).",
         "operationId": "SearchPosts",
         "parameters": [
           {
@@ -11831,6 +11918,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -17632,6 +17726,20 @@
           }
         }
       },
+      "ChannelOriginalLinkInput": {
+        "required": [
+          "shown"
+        ],
+        "type": "object",
+        "properties": {
+          "shown": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
       "ChannelRelayInput": {
         "required": [
           "relay"
@@ -19274,6 +19382,10 @@
                 "$ref": "#/components/schemas/SuggestedBlogView"
               }
             ]
+          },
+          "origin": {
+            "type": "string",
+            "default": "native"
           }
         }
       },
@@ -19916,7 +20028,8 @@
           "channel",
           "url",
           "linkedAt",
-          "relay"
+          "relay",
+          "originalLink"
         ],
         "type": "object",
         "properties": {
@@ -19935,6 +20048,9 @@
           },
           "relay": {
             "type": "string"
+          },
+          "originalLink": {
+            "type": "boolean"
           }
         }
       },

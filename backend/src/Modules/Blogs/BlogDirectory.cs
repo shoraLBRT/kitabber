@@ -17,6 +17,22 @@ internal sealed class BlogDirectory(
             ? Summary(blog)
             : null;
 
+    public async Task<IReadOnlySet<string>> ChannelsHidingOriginalLinkAsync(
+        IReadOnlyCollection<string> channels, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(channels);
+        if (channels.Count == 0)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        var hidden = await db.Channels.AsNoTracking()
+            .Where(c => channels.Contains(c.Channel) && !c.ShowsOriginalLink)
+            .Select(c => c.Channel)
+            .ToListAsync(cancellationToken);
+        return hidden.ToHashSet(StringComparer.Ordinal);
+    }
+
     public async Task<BlogSummary> EnsurePersonalBlogAsync(Guid accountId, CancellationToken cancellationToken) =>
         Summary(await personal.EnsureAsync(accountId, cancellationToken));
 

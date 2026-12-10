@@ -29,7 +29,8 @@ public sealed record FreshFeedCursor(DateTimeOffset PublishedAt, Guid Id);
 /// repeated nor does it push another post past a page boundary. Drafts and deleted posts are never in the feed. A page
 /// read once is given from the cache until a post in the feed changes, for <see cref="FeedPageCache.Lifetime"/> at
 /// most (E08-09, ADR-0080). <c>minRating</c> keeps only the posts rated at least that much (E08-07, ADR-0106): the
-/// rating the hotness pass stored (ADR-0086), 0 for a post the pass has not read yet.
+/// rating the hotness pass stored (ADR-0086), 0 for a post the pass has not read yet. <c>origin</c> keeps only the posts
+/// carried over from Telegram or only those written here (FR-TG-5, ADR-0244).
 /// </summary>
 public sealed class FreshFeedEndpoints : IApiEndpoints
 {
@@ -42,7 +43,8 @@ public sealed class FreshFeedEndpoints : IApiEndpoints
             .WithName("GetFreshFeed")
             .WithSummary("Published posts, newest first, page by page with a cursor")
             .WithDescription(
-                "`minRating` keeps only the posts rated at least that much: `-10`, `5` or `10`; without it, every post.");
+                "`minRating` keeps only the posts rated at least that much: `-10`, `5` or `10`; without it, every post. "
+                + "`origin` keeps only the posts carried over from Telegram (`telegram`) or written here (`native`).");
     }
 
     /// <summary>The name of the fresh feed with a threshold in the cache: each threshold is a feed of its own.</summary>
@@ -53,6 +55,7 @@ public sealed class FreshFeedEndpoints : IApiEndpoints
     private static async Task<Ok<CursorPage<FeedPostView>>> GetAsync(
         [AsParameters] PageQuery query,
         int? minRating,
+        string? origin,
         PostsDbContext db,
         IMediaLibrary media,
         IBlogDirectory blogs,
@@ -74,12 +77,13 @@ public sealed class FreshFeedEndpoints : IApiEndpoints
             throw problem;
         }
 
+        var kept = PostOrigins.Parse(origin);
         var page = query.ToRequest<FreshFeedCursor>();
         // The fresh feed always exists, so the read is never null.
         var result = await cache.GetOrReadAsync(
-            CacheName(minRating),
+            PostOrigins.CacheName(CacheName(minRating), kept),
             page,
-            async token => await ReadAsync(page, minRating, db, media, blogs, comments, token),
+            async token => await ReadAsync(page, minRating, kept, db, media, blogs, comments, token),
             ct);
         // The reader's exclusions after the shared cache (ADR-0091).
         // Then the posts the reader opened, when they hide them (E08-10, ADR-0195).
@@ -90,6 +94,7 @@ public sealed class FreshFeedEndpoints : IApiEndpoints
     private static async Task<CursorPage<FeedPostView>> ReadAsync(
         PageRequest<FreshFeedCursor> page,
         int? minRating,
+        PostOrigin? origin,
         PostsDbContext db,
         IMediaLibrary media,
         IBlogDirectory blogs,
@@ -97,9 +102,17 @@ public sealed class FreshFeedEndpoints : IApiEndpoints
         CancellationToken ct)
     {
         // Reposts stay in the blogs and in «Моя лента» (ADR-0117).
-        var posts = db.Posts.AsNoTracking().Where(p => p.Status == PostStatus.Published && p.PublishedAt != null && p.RepostOfPostId == null);
+        var posts = db.Posts.AsNoTracking()
+            .Where(p => p.Status == PostStatus.Published && p.PublishedAt != null && p.RepostOfPostId == null)
+            .OfOrigin(origin);
         // The post pinned by the editorial staff (E07-14, ADR-0194) leads the first page, whatever the threshold.
         var pinned = await HomePins.FindAsync(db, ct);
+        // The pinned post leads only a feed it belongs to.
+        if (pinned is not null && origin is { } kept && pinned.Origin != kept)
+        {
+            pinned = null;
+        }
+
         if (pinned is not null)
         {
             posts = posts.Where(p => p.Id != pinned.Id);

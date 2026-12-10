@@ -14,7 +14,12 @@ namespace Platform.Modules.Blogs.Channels;
 /// <param name="Channel">The channel's identifier in Telegram.</param>
 /// <param name="Url">The public link to the channel; <c>null</c> for a private one.</param>
 /// <param name="Relay">What becomes of the channel's new posts: <c>confirm</c>, <c>auto</c> or <c>off</c> (FR-TG-4).</param>
-public sealed record LinkedChannelView(string Channel, string? Url, DateTimeOffset LinkedAt, string Relay);
+/// <param name="OriginalLink">Whether the channel's posts on the platform show the link to their original (FR-TG-5).</param>
+public sealed record LinkedChannelView(string Channel, string? Url, DateTimeOffset LinkedAt, string Relay, bool OriginalLink);
+
+/// <summary>The author's choice to show or hide the link to the original on the channel's posts (FR-TG-5).</summary>
+/// <param name="Shown"><c>true</c> — the posts lead to their original in the channel, <c>false</c> — they do not.</param>
+public sealed record ChannelOriginalLinkInput(bool? Shown);
 
 /// <summary>The author's choice of what becomes of the channel's new posts.</summary>
 /// <param name="Relay"><c>confirm</c> — offer each post, <c>auto</c> — publish it, <c>off</c> — do nothing.</param>
@@ -83,6 +88,14 @@ public sealed class ChannelEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("ChangeChannelRelay")
             .WithSummary("Chooses what becomes of the new posts of a channel of the signed-in account's blog");
+        channels.MapPut("/{channel}/original-link", ChangeOriginalLinkAsync)
+            .RequiresUnrestrictedAccount()
+            .Produces<LinkedChannelView>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("ChangeChannelOriginalLink")
+            .WithSummary("Shows or hides the link to the original on the posts of a channel of the signed-in account's blog");
     }
 
     private static async Task<IResult> ListAsync(
@@ -204,8 +217,42 @@ public sealed class ChannelEndpoints : IApiEndpoints
         return TypedResults.Ok(View(linked));
     }
 
+    private static async Task<IResult> ChangeOriginalLinkAsync(
+        string channel,
+        ChannelOriginalLinkInput input,
+        ClaimsPrincipal user,
+        PersonalBlogs blogs,
+        BlogsDbContext db,
+        CancellationToken ct)
+    {
+        if (ProfileEndpoints.AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (input?.Shown is not { } shown)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["shown"] = ["Показывать ли ссылку на оригинал — true или false."],
+            });
+        }
+
+        var linked = await blogs.FindAsync(account, ct) is { } blog
+            ? await db.Channels.SingleOrDefaultAsync(c => c.SubsiteId == blog.Id && c.Channel == channel, ct)
+            : null;
+        if (linked is null)
+        {
+            return ApiProblems.NotFound(detail: "У вашего блога нет такого канала.");
+        }
+
+        linked.ChangeOriginalLink(shown);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(View(linked));
+    }
+
     private static LinkedChannelView View(BlogChannel channel) =>
-        new(channel.Channel, channel.Url, channel.LinkedAt, RelayNames[channel.RelayMode]);
+        new(channel.Channel, channel.Url, channel.LinkedAt, RelayNames[channel.RelayMode], channel.ShowsOriginalLink);
 
     private static ChannelLinkRequestView View(ChannelLinkRequest request) => new(
         request.Code,

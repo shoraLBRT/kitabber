@@ -130,6 +130,15 @@ public interface IBlogDirectory
         Task.FromResult<IReadOnlyCollection<Guid>>([]);
 
     /// <summary>
+    /// Those of <paramref name="channels"/> — outside channels linked to blogs (FR-TG-1) — whose authors hid the link to
+    /// the original on the carried posts (FR-TG-5, ADR-0244), read at once for a whole page of posts. A channel no longer
+    /// linked is not among them: its posts show the link again.
+    /// </summary>
+    Task<IReadOnlySet<string>> ChannelsHidingOriginalLinkAsync(
+        IReadOnlyCollection<string> channels, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<string>>(new HashSet<string>(StringComparer.Ordinal));
+
+    /// <summary>
     /// The account of the person whose personal blog has <paramref name="nickname"/>, with or without <c>@</c> and in any
     /// case (E07-13, ADR-0232); <c>null</c> when there is none, or the account is frozen or erased.
     /// </summary>

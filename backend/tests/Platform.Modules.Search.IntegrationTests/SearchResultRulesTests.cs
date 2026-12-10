@@ -136,6 +136,19 @@ public sealed class SearchResultRulesTests
     }
 
     [Fact]
+    public void OpenSearchRequestFiltersTheOriginAndCountsAPostWithoutOneAsNative()
+    {
+        // ADR-0244: a post indexed before the field of origin is a native one, so «native» is «not telegram».
+        var telegram = OpenSearchIndex.FindRequest(SearchIndexKind.Posts, new SearchQuery("кофе", 0, 11, Origin: "telegram"));
+        var native = OpenSearchIndex.FindRequest(SearchIndexKind.Posts, new SearchQuery("кофе", 0, 11, Origin: "native"));
+
+        Assert.Equal("telegram", telegram["query"]!["bool"]!["filter"]![0]!["term"]!["origin"]!.GetValue<string>());
+        Assert.Empty(telegram["query"]!["bool"]!["must_not"]!.AsArray());
+        Assert.Empty(native["query"]!["bool"]!["filter"]!.AsArray());
+        Assert.Equal("telegram", native["query"]!["bool"]!["must_not"]![0]!["term"]!["origin"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void OpenSearchRequestOfBlogsFiltersTheKindAndLeavesOutOnlyPersonalBlogsOfTheBlocked()
     {
         var request = OpenSearchIndex.FindRequest(

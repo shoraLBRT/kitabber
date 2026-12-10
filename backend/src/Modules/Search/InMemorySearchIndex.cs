@@ -72,7 +72,8 @@ public sealed class InMemorySearchIndex : ISearchIndex
             .Where(d => d switch
             {
                 IndexedPost post => !excluded.Contains(post.AuthorAccountId) && !excludedPosts.Contains(post.Id)
-                    && (query.PublishedSince is not { } since || post.PublishedAt >= since),
+                    && (query.PublishedSince is not { } since || post.PublishedAt >= since)
+                    && (query.Origin is null || post.Origin == query.Origin),
                 IndexedBlog blog => (query.BlogKind is null || blog.Kind == query.BlogKind)
                     && (blog.Kind == IndexedBlog.TopicKind || blog.OwnerAccountId is not { } owner
                         || !excluded.Contains(owner)),

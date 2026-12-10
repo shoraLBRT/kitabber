@@ -10,6 +10,7 @@ using Platform.Http.RateLimiting;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Moderation.Contracts;
+using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Preferences.Contracts;
 
 namespace Platform.Modules.Search;
@@ -38,8 +39,15 @@ public sealed record FoundBlogView(
 /// <param name="Excerpt">The beginning of its text on one line, at most <see cref="SearchEndpoints.ExcerptLength"/> characters.</param>
 /// <param name="PublishedAt">When it was published.</param>
 /// <param name="Blog">Its blog or topic as it is now; <c>null</c> when it is gone.</param>
+/// <param name="Origin"><c>native</c> or <c>telegram</c>: a post carried over from Telegram is marked (FR-TG-5).</param>
 public sealed record FoundPostView(
-    Guid Id, Guid BlogId, string? Title, string Excerpt, DateTimeOffset PublishedAt, SuggestedBlogView? Blog);
+    Guid Id,
+    Guid BlogId,
+    string? Title,
+    string Excerpt,
+    DateTimeOffset PublishedAt,
+    SuggestedBlogView? Blog,
+    string Origin = PostSearchDocument.NativeOrigin);
 
 /// <summary>A page of the block «Блоги» or «Темы».</summary>
 /// <param name="Items">The blogs, most relevant first.</param>
@@ -106,7 +114,9 @@ public sealed partial class SearchResultEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithName("SearchPosts")
-            .WithSummary("A page of the posts a query finds: in the titles only, for a period, by relevance or date");
+            .WithSummary("A page of the posts a query finds: in the titles only, for a period, by relevance or date")
+            .WithDescription(
+                "`origin` keeps only the posts carried over from Telegram (`telegram`) or written here (`native`).");
     }
 
     /// <summary>The kind of blog of the block, <c>personal</c> or <c>topic</c>; <c>null</c> for anything else.</summary>
@@ -225,6 +235,7 @@ public sealed partial class SearchResultEndpoints : IApiEndpoints
         string? period,
         string? order,
         int? offset,
+        string? origin,
         ClaimsPrincipal user,
         ISearchIndex index,
         IBlogDirectory blogs,
@@ -255,6 +266,20 @@ public sealed partial class SearchResultEndpoints : IApiEndpoints
         }
 
         AddOffsetError(errors, offset);
+        var searchOrigin = origin?.Trim() switch
+        {
+            null or "" => null,
+            var o when string.Equals(o, PostSearchDocument.NativeOrigin, StringComparison.OrdinalIgnoreCase) =>
+                PostSearchDocument.NativeOrigin,
+            var o when string.Equals(o, PostSearchDocument.TelegramOrigin, StringComparison.OrdinalIgnoreCase) =>
+                PostSearchDocument.TelegramOrigin,
+            _ => string.Empty,
+        };
+        if (searchOrigin == string.Empty)
+        {
+            errors["origin"] = ["The origin is native or telegram."];
+        }
+
         if (errors.Count > 0)
         {
             return ApiProblems.Validation(errors);
@@ -278,7 +303,8 @@ public sealed partial class SearchResultEndpoints : IApiEndpoints
                     titlesOnly ?? false,
                     Since(searchPeriod!.Value, time.GetUtcNow()),
                     ExcludedAccounts: [.. hiddenAuthors],
-                    ExcludedPosts: await held.HeldPostsAsync(ct)),
+                    ExcludedPosts: await held.HeldPostsAsync(ct),
+                    Origin: searchOrigin),
                 ct);
         }
         catch (HttpRequestException exception)
@@ -306,7 +332,8 @@ public sealed partial class SearchResultEndpoints : IApiEndpoints
                         c.Name,
                         c.Nickname,
                         c.AvatarSources)
-                    : null)),
+                    : null,
+                p.Origin)),
         ];
         return TypedResults.Ok(new FoundPostsPage(items, found.Count > PostsPageSize));
     }

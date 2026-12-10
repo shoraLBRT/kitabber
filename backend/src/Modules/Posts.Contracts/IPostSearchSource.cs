@@ -7,8 +7,24 @@ namespace Platform.Modules.Posts.Contracts;
 /// <param name="Title">The title; <c>null</c> for a short post.</param>
 /// <param name="Text">The text of its blocks without markup, a block per line.</param>
 /// <param name="PublishedAt">When it was published.</param>
+/// <param name="Origin">
+/// Where it comes from (FR-TG-5, ADR-0244): <see cref="NativeOrigin"/> or <see cref="TelegramOrigin"/>.
+/// </param>
 public sealed record PostSearchDocument(
-    Guid Id, Guid BlogId, Guid AuthorAccountId, string? Title, string Text, DateTimeOffset PublishedAt);
+    Guid Id,
+    Guid BlogId,
+    Guid AuthorAccountId,
+    string? Title,
+    string Text,
+    DateTimeOffset PublishedAt,
+    string Origin = PostSearchDocument.NativeOrigin)
+{
+    /// <summary>A post written on the platform.</summary>
+    public const string NativeOrigin = "native";
+
+    /// <summary>A post carried over from a Telegram channel.</summary>
+    public const string TelegramOrigin = "telegram";
+}
 
 /// <summary>
 /// The posts the search index holds (ADR-0094): the Posts module implements it over its own tables. Only published

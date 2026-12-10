@@ -120,6 +120,8 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
             // A channel linked before the relay (E19-09) asks the author, as the spec's default is (FR-TG-4).
             channel.Property(c => c.RelayMode).HasConversion<string>().HasMaxLength(16)
                 .HasDefaultValue(ChannelRelayMode.Confirm).HasSentinel(ChannelRelayMode.Confirm);
+            // A channel linked before the mark of origin (E19-12) shows the link, as the spec's default is (FR-TG-5).
+            channel.Property(c => c.ShowsOriginalLink).HasDefaultValue(true).HasSentinel(true);
             channel.HasIndex(c => c.DiscussionGroup).IsUnique().HasDatabaseName(ChannelDiscussionGroupIndex)
                 .HasFilter("discussion_group IS NOT NULL");
             channel.HasIndex(c => c.SubsiteId);

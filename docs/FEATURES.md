@@ -1349,6 +1349,18 @@
   `unlinked`) и продолжается. Ошибки привязки — `channel_taken`, `channel_code_expired`, `channel_code_not_seen` —
   словами. Браузер ходит через `/bff/telegram-channels*`. Тесты: `tests/telegram/ChannelWizard.spec.ts`,
   `ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts` (фейковый шлюз в `e2e/fake-api.mjs`, `/__telegram/seen`).
+- Пометка «из Telegram» и фильтр по происхождению (E19-12, #228, [ADR-0244](adr/0244-telegram-origin-mark.md), FR-TG-5):
+  `TelegramMark.vue` — значок и «из Telegram» после даты на карточке (`FeedCard.vue`), под заголовком поста
+  (`PostView.vue`) и в результатах поиска; с `source.url` — ссылка на оригинал в новой вкладке. Флажок «Ссылка на оригинал
+  под постами» у канала в `ChannelWizard.vue` (`PUT /api/v1/profiles/me/channels/{channel}/original-link` с
+  `{ "shown": bool }`, `/bff/telegram-channels/{channel}/original-link`, поле `originalLink` в списке каналов, столбец
+  `blog_channels.shows_original_link`); `PostEndpoints.ViewsAsync` убирает `source.url` у каналов из
+  `IBlogDirectory.ChannelsHidingOriginalLinkAsync`. Параметр `origin=native|telegram` (`PostOrigins`) у
+  `GET /api/v1/feeds/fresh`, `GET /api/v1/feeds/blogs/{id}` и `GET /api/v1/search/posts`, в поиске — фильтр «Откуда»;
+  `FoundPostView.origin`; поле `origin` в индексе постов, `OpenSearchIndex` добавляет его в отображение старого индекса.
+  Тесты: `PostOriginApiTests`, `ChannelLinkApiTests`, `SearchResultsApiTests`, `OpenSearchIndexTests`,
+  `SearchDocumentTests`, `SearchResultRulesTests`, `tests/feed/FeedCard.spec.ts`, `tests/search/SearchResults.spec.ts`,
+  `tests/telegram/ChannelWizard.spec.ts`, `e2e/telegram-origin.spec.ts`, `e2e/telegram-channels.spec.ts`.
 - Предложение переноса поста канала Telegram (E19-10, #227, [ADR-0243](adr/0243-telegram-post-proposal.md), FR-TG-4):
   уведомление `TelegramPostProposal` (`telegram_post_proposal`) по `TelegramPostProposed` — строка от «Telegram» ведёт в
   редактор черновика, под ней `TelegramProposalActions.vue`: «Опубликовать» (`POST /api/v1/posts/{id}/publish` через

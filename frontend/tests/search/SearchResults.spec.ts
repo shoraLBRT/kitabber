@@ -42,6 +42,7 @@ const post: FoundPost = {
   excerpt: 'Дочитал книги из отпуска.',
   publishedAt: '2026-11-20T10:00:00Z',
   blog: { id: anna.id, kind: 'personal', name: 'Анна', nickname: 'anna', avatarSources: [] },
+  origin: 'native',
 }
 
 function found<T>(items: T[], hasMore = false): FoundBlock<T> {
@@ -161,10 +162,37 @@ describe('SearchPostFilters', () => {
     await view.get('[data-testid="search-filter-titles"]').setValue(true)
 
     expect(view.emitted('change')).toEqual([
-      [{ titlesOnly: false, period: 'year', order: 'relevance' }],
-      [{ titlesOnly: false, period: 'week', order: 'date' }],
-      [{ titlesOnly: true, period: 'week', order: 'relevance' }],
+      [{ titlesOnly: false, period: 'year', order: 'relevance', origin: 'all' }],
+      [{ titlesOnly: false, period: 'week', order: 'date', origin: 'all' }],
+      [{ titlesOnly: true, period: 'week', order: 'relevance', origin: 'all' }],
     ])
+  })
+
+  it('reports where the posts come from (E19-12, FR-TG-5)', async () => {
+    const view = mount(SearchPostFilters, { props: { filters: defaultSearchFilters } })
+
+    expect(view.get('[data-origin="all"]').attributes('aria-pressed')).toBe('true')
+    expect(view.get('[data-origin="telegram"]').text()).toBe('Из Telegram')
+    await view.get('[data-origin="all"]').trigger('click')
+    await view.get('[data-origin="telegram"]').trigger('click')
+    await view.get('[data-origin="native"]').trigger('click')
+
+    expect(view.emitted('change')).toEqual([
+      [{ ...defaultSearchFilters, origin: 'telegram' }],
+      [{ ...defaultSearchFilters, origin: 'native' }],
+    ])
+  })
+})
+
+describe('the mark of a found post', () => {
+  it('marks a post carried over from Telegram, not one written here', () => {
+    const view = mountResults({
+      posts: found([{ ...post, id: '0195f3a0-0000-7000-8000-00000000a102', origin: 'telegram' }, post]),
+    })
+
+    const rows = view.findAll('[data-testid="search-result-post"]')
+    expect(rows[0]!.get('[data-testid="telegram-mark"]').text()).toBe('из Telegram')
+    expect(rows[1]!.find('[data-testid="telegram-mark"]').exists()).toBe(false)
   })
 })
 
@@ -174,22 +202,29 @@ describe('search results helpers', () => {
       '/rating?q=%D0%BA%D0%BE%D1%88%D0%BA%D0%B8%20%D0%B8%20%D1%81%D0%BE%D0%B1%D0%B0%D0%BA%D0%B8',
     )
     expect(resultsQuery('кот', defaultSearchFilters)).toEqual({ q: 'кот' })
-    expect(resultsQuery('кот', { titlesOnly: true, period: 'month', order: 'date' })).toEqual({
+    expect(
+      resultsQuery('кот', { titlesOnly: true, period: 'month', order: 'date', origin: 'telegram' }),
+    ).toEqual({
       q: 'кот',
       titles: '1',
       period: 'month',
       order: 'date',
+      origin: 'telegram',
     })
   })
 
   it('reads the filters from the address, an unknown value as the default', () => {
-    expect(filtersOf({ titles: '1', period: 'day', order: 'date' })).toEqual({
+    expect(filtersOf({ titles: '1', period: 'day', order: 'date', origin: 'native' })).toEqual({
       titlesOnly: true,
       period: 'day',
       order: 'date',
+      origin: 'native',
     })
-    expect(filtersOf({ titles: 'yes', period: 'century', order: ['date'] })).toEqual(defaultSearchFilters)
+    expect(filtersOf({ titles: 'yes', period: 'century', order: ['date'], origin: 'vk' })).toEqual(
+      defaultSearchFilters,
+    )
     expect(filtered(defaultSearchFilters)).toBe(false)
+    expect(filtered({ ...defaultSearchFilters, origin: 'telegram' })).toBe(true)
     expect(filtered({ ...defaultSearchFilters, period: 'year' })).toBe(true)
   })
 

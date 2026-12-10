@@ -14,6 +14,7 @@
 // After the date, the reading time «N мин» of a post that takes a minute or more (E07-15, ADR-0154).
 // After the author, the post's co-author once they accepted (E07-13, ADR-0232), leading to their blog.
 // «Подписаться» ends the line of the author (E11-03a, ADR-0227): to the post's topic, or to its author without one.
+// A post carried over from Telegram ends the line with the mark «из Telegram» leading to the original (E19-12, ADR-0244).
 import { computed, ref } from 'vue'
 import { Eye, Newspaper, Pin } from 'lucide-vue-next'
 import FeedBestComment from './FeedBestComment.vue'
@@ -24,6 +25,7 @@ import type { Bookmarks } from '../../composables/useBookmarks'
 import { useCardImpression } from '../../composables/useViews'
 import ModerationWarning from '../post/ModerationWarning.vue'
 import PostBlocks from '../post/PostBlocks.vue'
+import TelegramMark from '../post/TelegramMark.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiImage from '../ui/UiImage.vue'
 import { personName } from '../../api/co-author'
@@ -165,6 +167,10 @@ useCardImpression(card, () => shownPost.value.id)
               ><span class="visually-hidden">{{ t('post.readingTime') }}: </span
               >{{ t('post.readingMinutes', { count: shownPost.readingMinutes }) }}</span
             >
+          </template>
+          <template v-if="shownPost.origin === 'telegram'">
+            <span class="feed-card__muted" aria-hidden="true">·</span>
+            <TelegramMark :url="shownPost.source?.url" />
           </template>
         </header>
         <SubscribeButton

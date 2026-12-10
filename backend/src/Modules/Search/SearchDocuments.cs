@@ -26,8 +26,17 @@ public abstract record IndexedDocument([property: JsonIgnore] Guid Id)
 }
 
 /// <summary>A published post in the index <c>posts</c>.</summary>
+/// <param name="Origin">
+/// <c>native</c> or <c>telegram</c> (FR-TG-5, ADR-0244); a post indexed before the field was there counts as native.
+/// </param>
 public sealed record IndexedPost(
-    Guid Id, Guid BlogId, Guid AuthorAccountId, string? Title, string Text, DateTimeOffset PublishedAt)
+    Guid Id,
+    Guid BlogId,
+    Guid AuthorAccountId,
+    string? Title,
+    string Text,
+    DateTimeOffset PublishedAt,
+    string Origin = PostSearchDocument.NativeOrigin)
     : IndexedDocument(Id)
 {
     [JsonIgnore]
@@ -38,7 +47,7 @@ public sealed record IndexedPost(
     public static IndexedPost Of(PostSearchDocument post)
     {
         ArgumentNullException.ThrowIfNull(post);
-        return new(post.Id, post.BlogId, post.AuthorAccountId, post.Title, post.Text, post.PublishedAt);
+        return new(post.Id, post.BlogId, post.AuthorAccountId, post.Title, post.Text, post.PublishedAt, post.Origin);
     }
 }
 
