@@ -16,9 +16,9 @@ defineProps<{ url?: string | null }>()
     target="_blank"
     rel="noopener noreferrer nofollow"
     :title="t('post.fromTelegramOriginal')"
+    :aria-label="`${t('post.fromTelegram')}: ${t('post.fromTelegramOriginal')}`"
     data-testid="telegram-mark"
-    ><Send class="telegram-mark__icon" aria-hidden="true" />{{ t('post.fromTelegram')
-    }}<span class="visually-hidden">: {{ t('post.fromTelegramOriginal') }}</span></a
+    ><Send class="telegram-mark__icon" aria-hidden="true" />{{ t('post.fromTelegram') }}</a
   >
   <span v-else class="telegram-mark" data-testid="telegram-mark"
     ><Send class="telegram-mark__icon" aria-hidden="true" />{{ t('post.fromTelegram') }}</span
