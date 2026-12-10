@@ -1,0 +1,67 @@
+# Unit tests of the stand's alert rules (the inline config prometheus-rules of compose.stage.yaml), run by
+# scripts/deploy-test.ps1 with promtool of the stand's Prometheus image: the rules are written next to this file as
+# rules.yml. Samples come every 30 s, as the stand scrapes and evaluates.
+rule_files: [rules.yml]
+evaluation_interval: 30s
+tests:
+  # E19-21 (#241, ADR-0258): the gateway stops answering at 0 s; the workers' silence grows from there.
+  - interval: 30s
+    input_series:
+      - series: 'telegram_bridge_gateway_silence_seconds{job="platform-workers", instance="a"}'
+        values: '10+30x20'
+      - series: 'telegram_bridge_gateway_connected{job="platform-workers", instance="a"}'
+        values: '1 1 1 1 0x17'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: TelegramGatewayDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: TelegramGatewayDown
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: Шлюз Telegram не отвечает ядру больше пяти минут
+              description: Посты каналов не приходят, команды ядра ждут в очереди. Проверьте контейнер telegram-gateway, его брокер и дашборд «Шлюз Telegram».
+      # A silent gateway is one alert, not two.
+      - eval_time: 10m
+        alertname: TelegramGatewayCannotReachTelegram
+        exp_alerts: []
+
+  # One instance of the workers hears the gateway, the other has not been answered: the gateway is up.
+  - interval: 30s
+    input_series:
+      - series: 'telegram_bridge_gateway_silence_seconds{job="platform-workers", instance="a"}'
+        values: '5 20 5 20 5 20 5 20 5 20 5 20 5 20 5 20 5 20 5 20 5'
+      - series: 'telegram_bridge_gateway_silence_seconds{job="platform-workers", instance="b"}'
+        values: '300+30x20'
+      - series: 'telegram_bridge_gateway_connected{job="platform-workers", instance="a"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TelegramGatewayDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: TelegramGatewayCannotReachTelegram
+        exp_alerts: []
+
+  # The gateway answers the core, but Telegram does not answer it.
+  - interval: 30s
+    input_series:
+      - series: 'telegram_bridge_gateway_silence_seconds{job="platform-workers", instance="a"}'
+        values: '5x30'
+      - series: 'telegram_bridge_gateway_connected{job="platform-workers", instance="a"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: TelegramGatewayCannotReachTelegram
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: TelegramGatewayCannotReachTelegram
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: Шлюз Telegram отвечает, но сам не достучится до Telegram десять минут
+              description: Причина — в поле problem ответа шлюза и в его логах (network, unauthorized, rate_limited). Дашборд «Шлюз Telegram».
+      - eval_time: 11m
+        alertname: TelegramGatewayDown
+        exp_alerts: []

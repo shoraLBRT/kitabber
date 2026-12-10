@@ -9,6 +9,7 @@ using Platform.Telegram.Gateway.BotApi;
 using Platform.Telegram.Gateway.Fake;
 using Platform.Telegram.Gateway.Files;
 using Platform.Telegram.Gateway.History;
+using Platform.Telegram.Gateway.Limits;
 
 namespace Platform.Telegram.Gateway;
 
@@ -37,6 +38,7 @@ public static class GatewayHost
         builder.Services.AddSingleton<IFileUploads, HttpFileUploads>();
         builder.Services.AddSingleton<FileCopier>();
         builder.Services.AddSingleton<OwnMessages>();
+        builder.Services.AddSingleton<SendLimiter>();
         AddBus(builder.Services, builder.Configuration);
         // After the bus, so it stops before it.
         builder.Services.AddHostedService<UpdatePoller>();
@@ -91,6 +93,8 @@ public static class GatewayHost
                     endpoint.ConfigureConsumeTopology = false;
                     endpoint.PublishFaults = false;
                     endpoint.UseMessageRetry(retry => retry.Intervals(100, 1000, 5000));
+                    // Inside the retries: every attempt is counted with its outcome (ADR-0258).
+                    endpoint.UseConsumeFilter(typeof(CommandMetricsFilter<>), context);
                     endpoint.ConfigureConsumer<StatusCommandConsumer>(context);
                     endpoint.ConfigureConsumer<CopyFileConsumer>(context);
                     endpoint.ConfigureConsumer<ReadHistoryConsumer>(context);

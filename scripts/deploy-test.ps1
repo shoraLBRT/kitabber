@@ -134,12 +134,13 @@ if (-not $Smoke) {
     }
     $rules = Get-InlineConfig 'prometheus-rules'
     Assert ($rules -match '(?m)^\s+- alert: ApiServerErrors\s*$' -and $rules -match 'http_response_status_code=~"5\.\."') 'deploy/compose.stage.yaml: no alert ApiServerErrors on the share of 5xx'
+    Assert ($rules -match '(?m)^\s+- alert: TelegramGatewayDown\s*$' -and $rules -match 'telegram_bridge_gateway_silence_seconds') 'deploy/compose.stage.yaml: no alert TelegramGatewayDown on the silence of the Telegram gateway (ADR-0258)'
     $datasources = Get-InlineConfig 'grafana-datasources'
     $sources = @([regex]::Matches($datasources, '(?m)^\s+uid: (\S+)\s*$') | ForEach-Object { $_.Groups[1].Value })
     Assert ((@($sources | Sort-Object) -join ',') -eq 'loki,prometheus,tempo') "deploy/compose.stage.yaml: Grafana's data sources are '$($sources -join ', ')', not prometheus, loki and tempo"
     Assert ($datasources.Contains("url: '`$`${__value.raw}'")) 'deploy/compose.stage.yaml: the Loki data source must link a trace id to Tempo (Grafana reads $$ as a literal $)'
     $dashboards = @([regex]::Matches($text, '(?m)^  (dashboard-[a-z]+):\s*$') | ForEach-Object { $_.Groups[1].Value })
-    foreach ($name in 'dashboard-api', 'dashboard-dotnet', 'dashboard-database') { Assert ($dashboards -contains $name) "deploy/compose.stage.yaml: no $name" }
+    foreach ($name in 'dashboard-api', 'dashboard-dotnet', 'dashboard-database', 'dashboard-telegram') { Assert ($dashboards -contains $name) "deploy/compose.stage.yaml: no $name" }
     foreach ($name in $dashboards) {
         Assert ($grafana -match "(?m)^      - source: $name\s*\r?\n\s+target: /etc/grafana/dashboards/[a-z]+\.json\s*$") "deploy/compose.stage.yaml: Grafana does not mount $name"
         $json = Get-InlineConfig $name
@@ -152,6 +153,24 @@ if (-not $Smoke) {
     if (Get-Command docker -ErrorAction SilentlyContinue) {
         $out = & { $ErrorActionPreference = 'Continue'; docker compose -f $compose --env-file $template config --quiet 2>&1 | Out-String }
         Assert ($LASTEXITCODE -eq 0) "deploy/compose.stage.yaml: docker compose config failed: $out"
+        $global:LASTEXITCODE = 0
+        # The alert rules fire when they should: promtool of the stand's own Prometheus image runs
+        # deploy/prometheus-rules.test.yaml on them (E19-21). It needs the Docker daemon, which CI has.
+        $null = & { $ErrorActionPreference = 'Continue'; docker version --format '{{.Server.Version}}' 2>&1 }
+        if ($LASTEXITCODE -eq 0) {
+            $prometheusImage = [regex]::Match((Get-ComposeService 'prometheus'), '(?m)^    image: (\S+)\s*$').Groups[1].Value
+            $ruleDir = Join-Path ([IO.Path]::GetTempPath()) "kitabber-rules-$PID"
+            New-Item -ItemType Directory -Force -Path $ruleDir | Out-Null
+            try {
+                [IO.File]::WriteAllText((Join-Path $ruleDir 'rules.yml'), $rules)
+                Copy-Item -LiteralPath (Join-Path $root 'deploy/prometheus-rules.test.yaml') -Destination $ruleDir
+                $out = & { $ErrorActionPreference = 'Continue'; docker run --rm --quiet --entrypoint promtool -v "${ruleDir}:/rules:ro" -w /rules $prometheusImage test rules prometheus-rules.test.yaml 2>&1 | Out-String }
+                Assert ($LASTEXITCODE -eq 0) "deploy/prometheus-rules.test.yaml: promtool test rules failed: $out"
+            }
+            finally { Remove-Item -Recurse -Force -LiteralPath $ruleDir -ErrorAction SilentlyContinue }
+        }
+        elseif ($env:CI) { $problems.Add('CI must test the alert rules: the Docker daemon is not running') }
+        else { Write-Host '  (the Docker daemon is not running: promtool test of the alert rules skipped)' }
         $global:LASTEXITCODE = 0
     }
     elseif ($env:CI) { $problems.Add('CI must validate deploy/compose.stage.yaml: docker is not installed') }

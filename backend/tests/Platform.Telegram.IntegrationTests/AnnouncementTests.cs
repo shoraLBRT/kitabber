@@ -1,6 +1,9 @@
+using System.Diagnostics.Metrics;
+using Microsoft.Extensions.DependencyInjection;
 using Platform.Telegram.Contracts;
 using Platform.Telegram.Gateway;
 using Platform.Telegram.Gateway.Announcements;
+using Platform.Telegram.Gateway.Limits;
 
 namespace Platform.Telegram.IntegrationTests;
 
@@ -9,11 +12,15 @@ namespace Platform.Telegram.IntegrationTests;
 /// nothing of the post read as markup; Telegram's «wait» (429 and <c>retry_after</c>, ADR-0003, Ф11) is waited out; the
 /// bot's own message is never passed on as a new post, even when Telegram tells of it before the send has ended.
 /// </summary>
-public sealed class AnnouncementTests
+public sealed class AnnouncementTests : IDisposable
 {
     private const long _channel = -1001000000204;
 
+    private readonly ServiceProvider _services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _services.Dispose();
 
     [Fact]
     public void TheTextIsTitleExcerptAndLinkWithThePostsMarkupEscaped()
@@ -45,7 +52,7 @@ public sealed class AnnouncementTests
         var own = new OwnMessages(TimeProvider.System);
         var sink = new ListSink();
 
-        await new AnnounceConsumer(announcer, own, sink, TimeProvider.System).AnswerAsync(Command("Т", "В"), Ct);
+        await new AnnounceConsumer(announcer, own, Limiter(), sink, TimeProvider.System).AnswerAsync(Command("Т", "В"), Ct);
 
         Assert.Equal(2, announcer.Calls);
         var sent = Assert.IsType<TelegramAnnouncementSent>(Assert.Single(sink.Events).Message);
@@ -60,7 +67,7 @@ public sealed class AnnouncementTests
         var announcer = new ScriptedAnnouncer(new TelegramAnnouncementRefusedException(TelegramAnnouncementFailure.NoAccess));
         var sink = new ListSink();
 
-        await new AnnounceConsumer(announcer, new OwnMessages(TimeProvider.System), sink, TimeProvider.System)
+        await new AnnounceConsumer(announcer, new OwnMessages(TimeProvider.System), Limiter(), sink, TimeProvider.System)
             .AnswerAsync(Command("Т", "В"), Ct);
 
         var notSent = Assert.IsType<TelegramAnnouncementNotSent>(Assert.Single(sink.Events).Message);
@@ -83,6 +90,11 @@ public sealed class AnnouncementTests
         Assert.False(other);
         Assert.False(await own.IsOwnAsync(_channel, 91, Ct));
     }
+
+    private SendLimiter Limiter() => new(
+        new GatewayState(
+            new GatewayLimitsTests.FakeUpdateSourceStub(), TimeProvider.System, _services.GetRequiredService<IMeterFactory>()),
+        TimeProvider.System);
 
     private static SendTelegramAnnouncement Command(string title, string excerpt) =>
         new(Guid.NewGuid(), _channel, title, excerpt, new Uri("https://example.org/u/-/1"), "Читать полностью");

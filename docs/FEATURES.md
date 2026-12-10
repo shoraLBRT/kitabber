@@ -1497,6 +1497,16 @@
   `commentsFailure` показывает «Комментарии не прочитаны: …» словами (`no_access`, `unavailable`, иное — без причины).
   Фейковый API завершает импорт с `commentsFailure: unavailable`, если импорт берёт комментарии и у канала включены
   гостевые комментарии. Тесты: `tests/telegram/ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts`.
+- Наблюдаемость и лимиты шлюза Telegram (E19-21, #241, [ADR-0258](adr/0258-telegram-gateway-limits-and-watch.md),
+  предложено): все отправки шлюза в Telegram берут очередь у `SendLimiter` — секунда между сообщениями в чат, не больше
+  30 в секунду всего; 429 закрывает чат на `retry_after` (до 5 минут за раз), анонс ждёт сколько нужно и не теряется.
+  Метрики шлюза: `telegram.gateway.commands` (исход попыток), `.command.queue_time`, `.commands.active`,
+  `.sends.waiting`, `.send.wait`, `.sends.rate_limited` (фильтр `CommandMetricsFilter`); моста в воркерах:
+  `telegram.bridge.gateway.silence`, `.gateway.connected`, `.events`, `.event.delay`, `.commands`.
+  `TelegramGatewayProbe` спрашивает шлюз каждые 30 с прямо через очередь команд. Правила Prometheus стенда
+  `TelegramGatewayDown` (молчит больше 5 минут) и `TelegramGatewayCannotReachTelegram` (10 минут без Telegram),
+  юнит-тесты `promtool` в `deploy/prometheus-rules.test.yaml` (шаг `deploy config`), дашборд «Шлюз Telegram». Канала
+  оповещений нет — как и для `ApiServerErrors`. Тесты: `GatewayLimitsTests`, `BridgeTests`, `AnnouncementTests`.
 - Анонс поста платформы в канале (E19-19, #240, [ADR-0257](adr/0257-telegram-post-announcements.md), FR-TG-7,
   FR-TG-8, предложено): настройка канала «Анонсы постов в канале» (`PUT …/channels/{channel}/announcements`,
   `announcements` в `LinkedChannelView`, по умолчанию выключена). У опубликованного поста, написанного на платформе
