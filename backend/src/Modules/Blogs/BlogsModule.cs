@@ -60,6 +60,7 @@ public static class BlogsModule
         builder.Services.AddApiEndpoints<SubscriptionListEndpoints>();
         builder.Services.AddApiEndpoints<OwnSubscriptionEndpoints>();
         builder.Services.AddApiEndpoints<Topics.AdminTopicEndpoints>();
+        builder.Services.AddApiEndpoints<AdminBlogVerificationEndpoints>();
         builder.Services.AddApiEndpoints<ChannelEndpoints>();
         return builder;
     }

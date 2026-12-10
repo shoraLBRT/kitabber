@@ -1520,6 +1520,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/blogs/{blogId}/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Puts or takes the free mark of authenticity of a personal blog; the change is journaled */
+        put: operations["SetBlogVerification"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles/me/channels": {
         parameters: {
             query?: never;
@@ -4232,6 +4249,8 @@ export interface components {
             name: null | string;
             nickname: null | string;
             avatarSources: components["schemas"]["ImageSource"][];
+            /** @default false */
+            verified: boolean;
         };
         AccountRestriction: {
             kind: string;
@@ -4494,6 +4513,17 @@ export interface components {
             newSubscribers: number;
             days: components["schemas"]["BlogStatsDay"][];
             topPosts: components["schemas"]["BlogStatsPost"][];
+        };
+        BlogVerificationInput: {
+            verified: boolean;
+            note?: null | string;
+        };
+        BlogVerificationView: {
+            /** Format: uuid */
+            blogId: string;
+            verified: boolean;
+            /** Format: date-time */
+            verifiedAt: null | string;
         };
         BookmarkedCommentView: {
             /** Format: uuid */
@@ -4896,6 +4926,8 @@ export interface components {
             name: null | string;
             nickname: null | string;
             avatarSources: components["schemas"]["ImageSource"][];
+            /** @default false */
+            verified: boolean;
         };
         FeedBookmarksView: {
             posts: components["schemas"]["BookmarkMarkView"][];
@@ -5684,6 +5716,8 @@ export interface components {
             openGraphImage?: null | string;
             /** @default false */
             noIndex: boolean;
+            /** @default false */
+            verified: boolean;
         };
         ProfileCover: {
             /** Format: uuid */
@@ -10532,6 +10566,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminTopicView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SetBlogVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blogId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlogVerificationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogVerificationView"];
                 };
             };
             /** @description Bad Request */

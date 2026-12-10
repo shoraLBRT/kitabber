@@ -30,6 +30,7 @@ const anna: Profile = {
   avatarId: null,
   avatarUrl: null,
   avatarSources: [],
+  verified: false,
   subscriberCount: 0,
   subscribed: false,
   blocked: false,
@@ -533,7 +534,14 @@ describe('PostView', () => {
 
   // E07-13, ADR-0232.
   it('names the co-author in the header and shows the invitation to the invited person alone', () => {
-    const boris = { id: 'b2', type: 'personal', name: 'Борис', nickname: 'boris', avatarSources: [] }
+    const boris = {
+      id: 'b2',
+      type: 'personal',
+      name: 'Борис',
+      nickname: 'boris',
+      avatarSources: [],
+      verified: false,
+    }
     const shown = (extra: Partial<Post>, own = false) =>
       mountView({
         status: 'found',

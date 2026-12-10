@@ -20,6 +20,7 @@ const anna = {
   name: 'Анна',
   nickname: 'anna',
   avatarSources: [],
+  verified: false,
 }
 
 function card(id: string, title: string): ReplyCard {

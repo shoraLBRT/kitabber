@@ -70,3 +70,50 @@ test('администратор выдаёт роль и открывает п�
   })
   expect(errors).toEqual([])
 })
+
+// The mark of authenticity of the blog (#242, ADR-0259): an admin puts it with the grounds, the platform journals it;
+// a moderator sees the mark but no control.
+test('администратор ставит и снимает отметку подлинности с основанием', async ({ page }) => {
+  const errors = await signInAs(page, 'admin')
+
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('link', { name: 'Пользователи' }).click()
+  await page
+    .getByTestId('users-list')
+    .getByRole('button', { name: /Алиса Ромашкина/ })
+    .click()
+  const card = page.getByTestId('user-card')
+  await expect(card.getByTestId('card-verification')).toHaveText('Отметки нет.')
+
+  const grounds = `Сайт издательства ${test.info().project.name}`
+  await card.getByLabel('Основание (запишется в журнал)').fill(grounds)
+  await card.getByRole('button', { name: 'Поставить отметку' }).click()
+  await expect(card.getByRole('status')).toHaveText('Отметка подлинности поставлена.')
+  await expect(card.getByTestId('card-verification')).toHaveText('Блог отмечен как подлинный.')
+  await card.getByRole('button', { name: 'Снять отметку' }).click()
+  await expect(card.getByRole('status')).toHaveText('Отметка подлинности снята.')
+  await expect(card.getByRole('button', { name: 'Поставить отметку' })).toBeVisible()
+  await noSideScroll(page)
+
+  const log = await (await page.request.get(`${platform}/__log`)).json()
+  expect(log.verifications).toContainEqual({
+    by: '0195f3a0-0000-7000-8000-0000000000a3',
+    blog: '0195f3a0-0000-7000-8000-0000000000a1',
+    verified: true,
+    note: grounds,
+  })
+  expect(errors).toEqual([])
+})
+
+test('модератор не видит управления отметкой подлинности', async ({ page }) => {
+  const errors = await signInAs(page, 'moderator')
+
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('link', { name: 'Пользователи' }).click()
+  await page
+    .getByTestId('users-list')
+    .getByRole('button', { name: /Алиса Ромашкина/ })
+    .click()
+  const card = page.getByTestId('user-card')
+  await expect(card.getByTestId('card-verification')).toHaveText('Отметки нет.')
+  await expect(card.getByRole('button', { name: 'Поставить отметку' })).toHaveCount(0)
+  expect(errors).toEqual([])
+})

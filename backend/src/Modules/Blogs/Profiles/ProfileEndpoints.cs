@@ -78,6 +78,10 @@ namespace Platform.Modules.Blogs.Profiles;
 /// The owner asks search engines not to index the blog and the posts in it (ADR-0228), so their pages are marked
 /// <c>noindex</c>. Nothing is kept from readers. Always <c>false</c> for a topic.
 /// </param>
+/// <param name="Verified">
+/// The administration marked the personal blog as authentic (E16-09, ADR-0259): the page shows the mark beside the name.
+/// Free and never asked for by the blog itself; always <c>false</c> for a topic.
+/// </param>
 public sealed record Profile(
     Guid Id,
     string Type,
@@ -101,7 +105,8 @@ public sealed record Profile(
     bool Hidden = false,
     string? Rules = null,
     Uri? OpenGraphImage = null,
-    bool NoIndex = false);
+    bool NoIndex = false,
+    bool Verified = false);
 
 /// <summary>The privacy of the own personal blog (E04-10, FR-PROFILE, ADR-0128).</summary>
 /// <param name="HiddenProfile">
@@ -787,7 +792,8 @@ public sealed class ProfileEndpoints : IApiEndpoints
             Hidden: blog.HiddenProfile,
             Rules: blog.Type == SubsiteType.Topic ? blog.Rules : null,
             OpenGraphImage: await AvatarUrlAsync(blog.AvatarMediaId, _openGraph, media, ct),
-            NoIndex: blog.NoIndex);
+            NoIndex: blog.NoIndex,
+            Verified: blog.VerifiedAt is not null);
     }
 
     // A file that is no longer an image of the media library shows no cover rather than a broken picture.

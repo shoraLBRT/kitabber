@@ -11,12 +11,16 @@ namespace Platform.Modules.Posts;
 /// <param name="Name">The blog's name; <c>null</c> until the owner sets it.</param>
 /// <param name="Nickname">The short address without <c>@</c>; <c>null</c> until the owner sets it.</param>
 /// <param name="AvatarSources">The avatar for every screen density, narrowest first; empty without an avatar.</param>
+/// <param name="Verified">
+/// The administration marked the personal blog as authentic (E16-09, ADR-0259): the card shows the mark beside the name.
+/// </param>
 public sealed record FeedBlogView(
     Guid Id,
     string Type,
     string? Name,
     string? Nickname,
-    IReadOnlyList<ImageSource> AvatarSources);
+    IReadOnlyList<ImageSource> AvatarSources,
+    bool Verified = false);
 
 /// <summary>The best comment under a post's card in a feed (E08-15, FR-FEED, ADR-0062).</summary>
 /// <param name="Id">The comment's identifier: the card leads to it on the post's page.</param>
@@ -168,5 +172,6 @@ internal static class FeedPostViews
         card.Kind == BlogKind.Personal ? "personal" : "topic",
         card.Name,
         card.Nickname,
-        card.AvatarSources);
+        card.AvatarSources,
+        card.Verified);
 }

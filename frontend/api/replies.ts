@@ -60,6 +60,7 @@ export function replyCardOf(id: string, lookup: PostLookup): ReplyCard | null | 
         name: profile.name ?? null,
         nickname: profile.nickname ?? null,
         avatarSources: profile.avatarSources ?? [],
+        verified: profile.verified ?? false,
       })
       return {
         id,

@@ -87,6 +87,7 @@ describe('PostView with a table of contents', () => {
     avatarId: null,
     avatarUrl: null,
     avatarSources: [],
+    verified: false,
     subscriberCount: 0,
     subscribed: false,
     blocked: false,
