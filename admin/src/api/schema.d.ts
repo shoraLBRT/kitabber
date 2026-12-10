@@ -1640,6 +1640,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/me/channels/{channel}/filter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Chooses which new posts of a channel of the signed-in account's blog are carried over */
+        put: operations["ChangeChannelFilter"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/me/channels/{channel}/topic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sends the new posts of a channel of the signed-in account's blog to a topic or back to the blog */
+        put: operations["ChangeChannelTopic"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts": {
         parameters: {
             query?: never;
@@ -4310,6 +4344,18 @@ export interface components {
             currentPassword: null | string;
             newPassword: null | string;
         };
+        ChannelFilterInput: {
+            hashtag: null | string;
+            kinds: null | string[];
+            /** Format: int32 */
+            minLength: null | number;
+        };
+        ChannelFilterView: {
+            hashtag: null | string;
+            kinds: string[];
+            /** Format: int32 */
+            minLength: number;
+        };
         ChannelGuestCommentsInput: {
             taken: null | boolean;
         };
@@ -4324,6 +4370,10 @@ export interface components {
         };
         ChannelRelayInput: {
             relay: null | string;
+        };
+        ChannelTopicInput: {
+            /** Format: uuid */
+            topicId: null | string;
         };
         CoAuthorInput: {
             nickname: null | string;
@@ -4880,6 +4930,9 @@ export interface components {
             relay: string;
             originalLink: boolean;
             guestComments: boolean;
+            /** Format: uuid */
+            topicId: null | string;
+            filter: components["schemas"]["ChannelFilterView"];
         };
         LinkPreview: {
             url: string;
@@ -10536,6 +10589,112 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChannelGuestCommentsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedChannelView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ChangeChannelFilter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelFilterInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedChannelView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ChangeChannelTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelTopicInput"];
             };
         };
         responses: {

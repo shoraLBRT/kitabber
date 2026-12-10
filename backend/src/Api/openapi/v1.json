@@ -5779,6 +5779,148 @@
         }
       }
     },
+    "/api/v1/profiles/me/channels/{channel}/filter": {
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Chooses which new posts of a channel of the signed-in account's blog are carried over",
+        "operationId": "ChangeChannelFilter",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelFilterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedChannelView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/me/channels/{channel}/topic": {
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Sends the new posts of a channel of the signed-in account's blog to a topic or back to the blog",
+        "operationId": "ChangeChannelTopic",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelTopicInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedChannelView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts": {
       "post": {
         "tags": [
@@ -17786,6 +17928,64 @@
           }
         }
       },
+      "ChannelFilterInput": {
+        "required": [
+          "hashtag",
+          "kinds",
+          "minLength"
+        ],
+        "type": "object",
+        "properties": {
+          "hashtag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kinds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "minLength": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ChannelFilterView": {
+        "required": [
+          "hashtag",
+          "kinds",
+          "minLength"
+        ],
+        "type": "object",
+        "properties": {
+          "hashtag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minLength": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ChannelGuestCommentsInput": {
         "required": [
           "taken"
@@ -17852,6 +18052,21 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ChannelTopicInput": {
+        "required": [
+          "topicId"
+        ],
+        "type": "object",
+        "properties": {
+          "topicId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -20131,7 +20346,9 @@
           "linkedAt",
           "relay",
           "originalLink",
-          "guestComments"
+          "guestComments",
+          "topicId",
+          "filter"
         ],
         "type": "object",
         "properties": {
@@ -20156,6 +20373,16 @@
           },
           "guestComments": {
             "type": "boolean"
+          },
+          "topicId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/ChannelFilterView"
           }
         }
       },

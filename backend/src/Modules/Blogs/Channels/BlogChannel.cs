@@ -43,6 +43,24 @@ public sealed class BlogChannel
     /// </summary>
     public bool TakesGuestComments { get; private set; }
 
+    /// <summary>
+    /// The topic the channel's new posts go to instead of the blog (FR-TG-7, ADR-0249); <c>null</c> — the blog itself. A
+    /// topic hidden or merged since is passed over: the posts go to the blog.
+    /// </summary>
+    public Guid? TopicId { get; private set; }
+
+    /// <summary>Only the posts with this hashtag are carried (ADR-0249): without <c>#</c>, in lower case; <c>null</c> — any.</summary>
+    public string? FilterHashtag { get; private set; }
+
+    /// <summary>The kinds of posts carried (ADR-0249): every kind until the author narrows them.</summary>
+    public ChannelContentKinds FilterKinds { get; private set; } = ChannelContentKinds.All;
+
+    /// <summary>The shortest text of a carried post, in characters (ADR-0249); 0 — any.</summary>
+    public int FilterMinLength { get; private set; }
+
+    /// <summary>The filter as the relay applies it.</summary>
+    public ChannelFilter CurrentFilter() => new(FilterHashtag, FilterKinds, FilterMinLength);
+
     /// <summary>A link of <paramref name="channel"/> to the blog <paramref name="subsiteId"/>.</summary>
     public static BlogChannel Link(Guid subsiteId, string channel, Uri? url, DateTimeOffset now)
     {
@@ -72,6 +90,23 @@ public sealed class BlogChannel
     /// <summary>The author turns the guest comments from the channel's discussion group on or off.</summary>
     public void ChangeGuestComments(bool taken) => TakesGuestComments = taken;
 
+    /// <summary>The author sends the channel's new posts to a topic, or back to the blog with <c>null</c>.</summary>
+    public void ChangeTopic(Guid? topicId) => TopicId = topicId == Guid.Empty ? null : topicId;
+
+    /// <summary>The author narrows which new posts are carried; the filter is checked by <see cref="BlogChannelRules"/> first.</summary>
+    public void ChangeFilter(ChannelFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        if (filter.Kinds == ChannelContentKinds.None || (filter.Kinds & ~ChannelContentKinds.All) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(filter), filter.Kinds, "A filter lets at least one known kind through.");
+        }
+
+        FilterHashtag = filter.Hashtag;
+        FilterKinds = filter.Kinds;
+        FilterMinLength = filter.MinLength;
+    }
+
     /// <summary>The discussion group of the channel; <c>null</c> once the channel has none.</summary>
     public void ChangeDiscussionGroup(string? group) =>
         DiscussionGroup = string.IsNullOrWhiteSpace(group) ? null : group.Trim();
@@ -85,4 +120,59 @@ public static class BlogChannelRules
 
     /// <summary>The longest link to a channel.</summary>
     public const int UrlMaxLength = 2048;
+
+    /// <summary>The longest hashtag of a filter, as Telegram's own limit on a hashtag's length is near it.</summary>
+    public const int HashtagMaxLength = 64;
+
+    /// <summary>The largest shortest length of a filter: a Telegram post is at most 4096 characters.</summary>
+    public const int MinLengthMax = 4096;
+
+    /// <summary>The names of <see cref="ChannelContentKinds"/> in the API, in the order the settings show them.</summary>
+    public static readonly IReadOnlyList<(ChannelContentKinds Kind, string Name)> KindNames =
+    [
+        (ChannelContentKinds.Text, "text"),
+        (ChannelContentKinds.Photo, "photo"),
+        (ChannelContentKinds.Video, "video"),
+        (ChannelContentKinds.Poll, "poll"),
+        (ChannelContentKinds.File, "file"),
+    ];
+
+    /// <summary>
+    /// A hashtag as the filter keeps it: trimmed, without the leading <c>#</c>, in lower case; <c>null</c> for an empty one.
+    /// <paramref name="valid"/> is <c>false</c> when it holds anything but letters, digits and <c>_</c> or is too long.
+    /// </summary>
+    public static string? NormalizeHashtag(string? hashtag, out bool valid)
+    {
+        var tag = hashtag?.Trim().TrimStart('#').ToLowerInvariant();
+        if (string.IsNullOrEmpty(tag))
+        {
+            valid = true;
+            return null;
+        }
+
+        valid = tag.Length <= HashtagMaxLength && tag.All(c => char.IsLetterOrDigit(c) || c == '_');
+        return valid ? tag : null;
+    }
+
+    /// <summary>The kinds named in the API; <c>null</c> when a name is unknown or none is given.</summary>
+    public static ChannelContentKinds? ParseKinds(IEnumerable<string>? names)
+    {
+        var kinds = ChannelContentKinds.None;
+        foreach (var name in names ?? [])
+        {
+            var known = KindNames.FirstOrDefault(k => string.Equals(k.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (known.Name is null)
+            {
+                return null;
+            }
+
+            kinds |= known.Kind;
+        }
+
+        return kinds == ChannelContentKinds.None ? null : kinds;
+    }
+
+    /// <summary>The names of <paramref name="kinds"/> in the API.</summary>
+    public static IReadOnlyList<string> KindsOf(ChannelContentKinds kinds) =>
+        [.. KindNames.Where(k => kinds.HasFlag(k.Kind)).Select(k => k.Name)];
 }

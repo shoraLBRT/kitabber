@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Blogs.Channels;
 using Platform.Modules.Blogs.Contracts;
@@ -17,6 +18,9 @@ namespace Platform.Modules.Blogs.IntegrationTests;
 public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<ProfilesApi>, IAsyncLifetime
 {
     private const string _path = "/api/v1/profiles/me/channels";
+    private static readonly string[] _textAndPhoto = ["text", "photo"];
+    private static readonly string[] _textOnly = ["text"];
+    private static readonly string[] _unknownKind = ["music"];
     private static long _update;
     private HttpClient _client = null!;
 
@@ -202,7 +206,99 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         await using var scope = api.Services.CreateAsyncScope();
         var relay = await scope.ServiceProvider.GetRequiredService<IBlogChannels>().RelayOfAsync("-1014", Ct);
-        Assert.Equal(new ChannelRelay(await BlogOfAccountAsync(author), author, ChannelRelayMode.Auto), relay);
+        Assert.Equal(
+            new ChannelRelay(await BlogOfAccountAsync(author), author, ChannelRelayMode.Auto, ChannelFilter.None), relay);
+    }
+
+    [Fact]
+    public async Task TheAuthorChoosesWhichNewPostsAreCarried()
+    {
+        var author = Guid.CreateVersion7();
+        var stranger = Guid.CreateVersion7();
+        await LinkAsync(author, -1017);
+        var fresh = Assert.Single((await ReadAsync(await SendAsync(HttpMethod.Get, author))).GetProperty("channels").EnumerateArray());
+
+        using var narrowed = await SettingAsync(
+            author, "/-1017/filter", new { hashtag = " #Сад_2026 ", kinds = _textAndPhoto, minLength = 100 });
+        using var foreign = await SettingAsync(stranger, "/-1017/filter", new { kinds = _textOnly, minLength = 0 });
+        using var guest = await SettingAsync(null, "/-1017/filter", new { kinds = _textOnly, minLength = 0 });
+        using var wrong = await SettingAsync(
+            author, "/-1017/filter", new { hashtag = "два слова", kinds = _unknownKind, minLength = 5000 });
+        using var nothing = await SettingAsync(author, "/-1017/filter", new { kinds = Array.Empty<string>() });
+        using var missing = await SettingAsync(author, "/-1099/filter", new { kinds = _textOnly, minLength = 0 });
+
+        // A freshly linked channel carries every post (FR-TG-7, ADR-0249).
+        var before = fresh.GetProperty("filter");
+        Assert.Equal(JsonValueKind.Null, before.GetProperty("hashtag").ValueKind);
+        Assert.Equal(["text", "photo", "video", "poll", "file"], before.GetProperty("kinds").EnumerateArray().Select(k => k.GetString()));
+        Assert.Equal(0, before.GetProperty("minLength").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, narrowed.StatusCode);
+        var after = (await ReadAsync(narrowed)).GetProperty("filter");
+        Assert.Equal("сад_2026", after.GetProperty("hashtag").GetString());
+        Assert.Equal(["text", "photo"], after.GetProperty("kinds").EnumerateArray().Select(k => k.GetString()));
+        Assert.Equal(100, after.GetProperty("minLength").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        var errors = (await ReadAsync(wrong)).GetProperty("errors");
+        Assert.True(errors.TryGetProperty("hashtag", out _) && errors.TryGetProperty("kinds", out _) && errors.TryGetProperty("minLength", out _));
+        Assert.Equal(HttpStatusCode.BadRequest, nothing.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        var relay = await RelayOfAsync("-1017");
+        Assert.Equal(new ChannelFilter("сад_2026", ChannelContentKinds.Text | ChannelContentKinds.Photo, 100), relay!.Filter);
+    }
+
+    [Fact]
+    public async Task TheAuthorSendsTheNewPostsToATopic()
+    {
+        var author = Guid.CreateVersion7();
+        await LinkAsync(author, -1018);
+        var blog = await BlogOfAccountAsync(author);
+        Guid topic, hidden;
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+            var open = Subsite.CreateTopic("Сад", "garden_" + author.ToString("N")[..8], Guid.CreateVersion7(), api.Time.GetUtcNow());
+            var closed = Subsite.CreateTopic("Огород", "veg_" + author.ToString("N")[..8], Guid.CreateVersion7(), api.Time.GetUtcNow());
+            closed.SetHiddenByAdmin(true);
+            db.Subsites.AddRange(open, closed);
+            await db.SaveChangesAsync(Ct);
+            (topic, hidden) = (open.Id, closed.Id);
+        }
+
+        var fresh = Assert.Single((await ReadAsync(await SendAsync(HttpMethod.Get, author))).GetProperty("channels").EnumerateArray());
+        using var chosen = await SettingAsync(author, "/-1018/topic", new { topicId = topic });
+        var relayToTopic = await RelayOfAsync("-1018");
+        using var refused = await SettingAsync(author, "/-1018/topic", new { topicId = hidden });
+        using var personal = await SettingAsync(author, "/-1018/topic", new { topicId = blog });
+        using var unknown = await SettingAsync(author, "/-1018/topic", new { topicId = Guid.CreateVersion7() });
+        using var stranger = await SettingAsync(Guid.CreateVersion7(), "/-1018/topic", new { topicId = topic });
+        using var guest = await SettingAsync(null, "/-1018/topic", new { topicId = topic });
+
+        // The blog itself until the author chooses a topic (ADR-0249).
+        Assert.Equal(JsonValueKind.Null, fresh.GetProperty("topicId").ValueKind);
+        Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
+        Assert.Equal(topic, (await ReadAsync(chosen)).GetProperty("topicId").GetGuid());
+        Assert.Equal((topic, author), (relayToTopic!.BlogId, relayToTopic.OwnerAccountId));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, personal.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.True((await ReadAsync(unknown)).GetProperty("errors").TryGetProperty("topicId", out _));
+        Assert.Equal(HttpStatusCode.NotFound, stranger.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+
+        // A topic hidden after the choice takes no posts: they go to the blog.
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+            (await db.Subsites.SingleAsync(s => s.Id == topic, Ct)).SetHiddenByAdmin(true);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        Assert.Equal(blog, (await RelayOfAsync("-1018"))!.BlogId);
+        using var back = await SettingAsync(author, "/-1018/topic", new { topicId = (Guid?)null });
+        Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await ReadAsync(back)).GetProperty("topicId").ValueKind);
     }
 
     [Fact]
@@ -331,6 +427,12 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
     {
         await using var scope = api.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IBlogChannels>().BlogOfAsync(channel, Ct);
+    }
+
+    private async Task<ChannelRelay?> RelayOfAsync(string channel)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IBlogChannels>().RelayOfAsync(channel, Ct);
     }
 
     private async Task<Guid> BlogOfAccountAsync(Guid account)

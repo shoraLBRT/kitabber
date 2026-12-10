@@ -167,6 +167,39 @@ public sealed class TelegramRelayWorkersTests(PostgresFixture postgres) : IAsync
             relays.Select(r => (r.Message, r.Status, r.Reason)));
     }
 
+    [Fact]
+    public async Task TheFilterAndTheTopicApplyToTheNextPostAtOnce()
+    {
+        await ModeAsync(ChannelRelayMode.Auto);
+        Guid topic;
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var blogs = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+            var garden = Subsite.CreateTopic("Сад", "garden_relay", Guid.CreateVersion7(), DateTimeOffset.UtcNow);
+            blogs.Subsites.Add(garden);
+            var channel = await blogs.Channels.SingleAsync(c => c.Channel == _channel, Ct);
+            channel.ChangeFilter(new ChannelFilter("сад", ChannelContentKinds.Text, 10));
+            channel.ChangeTopic(garden.Id);
+            await blogs.SaveChangesAsync(Ct);
+            topic = garden.Id;
+        }
+
+        await DeliverAsync(Message(70, "Про огород, без тега.", DateTimeOffset.UtcNow));
+        await DeliverAsync(Message(71, "#сад", DateTimeOffset.UtcNow));
+        await DeliverAsync(Photo(72, "Фото #сад с подписью", "p3") with { AlbumId = null });
+        await DeliverAsync(Message(73, "Обрезка яблонь весной #сад", DateTimeOffset.UtcNow));
+        var carried = await SettledAsync(73);
+
+        Assert.Equal(TelegramRelayStatus.Published, carried.Status);
+        var post = await PostAsync(carried.PostId!.Value);
+        Assert.Equal((topic, _author), (post.BlogId, post.AuthorAccountId));
+        foreach (var message in new[] { 70, 71, 72 })
+        {
+            var left = await SettledAsync(message);
+            Assert.Equal((TelegramRelayStatus.Skipped, TelegramRelayReason.Filtered), (left.Status, left.Reason));
+        }
+    }
+
     private static TelegramMessageReceived Message(int id, string text, DateTimeOffset sentAt) => new()
     {
         UpdateId = 0,

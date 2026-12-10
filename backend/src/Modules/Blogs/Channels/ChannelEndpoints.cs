@@ -19,8 +19,33 @@ namespace Platform.Modules.Blogs.Channels;
 /// Whether the comments of the channel's discussion group are carried over under its posts (FR-TG-6); off until the
 /// author turns them on.
 /// </param>
+/// <param name="TopicId">The topic the channel's new posts go to; <c>null</c> — the blog itself (FR-TG-7).</param>
+/// <param name="Filter">Which new posts of the channel are carried over (FR-TG-7).</param>
 public sealed record LinkedChannelView(
-    string Channel, string? Url, DateTimeOffset LinkedAt, string Relay, bool OriginalLink, bool GuestComments);
+    string Channel,
+    string? Url,
+    DateTimeOffset LinkedAt,
+    string Relay,
+    bool OriginalLink,
+    bool GuestComments,
+    Guid? TopicId,
+    ChannelFilterView Filter);
+
+/// <summary>Which new posts of a channel are carried over (FR-TG-7, ADR-0249); a fresh channel carries every post.</summary>
+/// <param name="Hashtag">Only the posts with this hashtag, without <c>#</c>; <c>null</c> — any post.</param>
+/// <param name="Kinds">The kinds carried: <c>text</c>, <c>photo</c>, <c>video</c>, <c>poll</c>, <c>file</c>.</param>
+/// <param name="MinLength">The shortest text of a carried post, in characters; 0 — any.</param>
+public sealed record ChannelFilterView(string? Hashtag, IReadOnlyList<string> Kinds, int MinLength);
+
+/// <summary>The author's filter of the channel's new posts (FR-TG-7, ADR-0249).</summary>
+/// <param name="Hashtag">Only the posts with this hashtag; empty or <c>null</c> — any post.</param>
+/// <param name="Kinds">At least one of <c>text</c>, <c>photo</c>, <c>video</c>, <c>poll</c>, <c>file</c>.</param>
+/// <param name="MinLength">The shortest text, from 0 to 4096 characters.</param>
+public sealed record ChannelFilterInput(string? Hashtag, IReadOnlyList<string>? Kinds, int? MinLength);
+
+/// <summary>Where the channel's new posts go (FR-TG-7, ADR-0249).</summary>
+/// <param name="TopicId">A topic open for posts; <c>null</c> — the author's blog.</param>
+public sealed record ChannelTopicInput(Guid? TopicId);
 
 /// <summary>The author's choice to carry the comments of the channel's discussion group over (FR-TG-6).</summary>
 /// <param name="Taken"><c>true</c> — new comments of the group appear under the posts as guest ones, <c>false</c> — they do not.</param>
@@ -113,6 +138,22 @@ public sealed class ChannelEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("ChangeChannelGuestComments")
             .WithSummary("Turns on or off the guest comments from the discussion group of a channel of the signed-in account's blog");
+        channels.MapPut("/{channel}/filter", ChangeFilterAsync)
+            .RequiresUnrestrictedAccount()
+            .Produces<LinkedChannelView>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("ChangeChannelFilter")
+            .WithSummary("Chooses which new posts of a channel of the signed-in account's blog are carried over");
+        channels.MapPut("/{channel}/topic", ChangeTopicAsync)
+            .RequiresUnrestrictedAccount()
+            .Produces<LinkedChannelView>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("ChangeChannelTopic")
+            .WithSummary("Sends the new posts of a channel of the signed-in account's blog to a topic or back to the blog");
     }
 
     private static async Task<IResult> ListAsync(
@@ -302,13 +343,103 @@ public sealed class ChannelEndpoints : IApiEndpoints
         return TypedResults.Ok(View(linked));
     }
 
+    private static async Task<IResult> ChangeFilterAsync(
+        string channel,
+        ChannelFilterInput input,
+        ClaimsPrincipal user,
+        PersonalBlogs blogs,
+        BlogsDbContext db,
+        CancellationToken ct)
+    {
+        if (ProfileEndpoints.AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var hashtag = BlogChannelRules.NormalizeHashtag(input?.Hashtag, out var hashtagValid);
+        if (!hashtagValid)
+        {
+            errors["hashtag"] = [$"Хэштег — буквы, цифры и _, не длиннее {BlogChannelRules.HashtagMaxLength} знаков."];
+        }
+
+        var kinds = BlogChannelRules.ParseKinds(input?.Kinds);
+        if (kinds is null)
+        {
+            errors["kinds"] = ["Хотя бы один вид постов: text, photo, video, poll или file."];
+        }
+
+        if (input?.MinLength is not { } minLength || minLength < 0 || minLength > BlogChannelRules.MinLengthMax)
+        {
+            errors["minLength"] = [$"Наименьшая длина текста — от 0 до {BlogChannelRules.MinLengthMax} знаков."];
+            minLength = 0;
+        }
+
+        if (errors.Count > 0)
+        {
+            return ApiProblems.Validation(errors);
+        }
+
+        if (await OwnChannelAsync(channel, account, blogs, db, ct) is not { } linked)
+        {
+            return ApiProblems.NotFound(detail: "У вашего блога нет такого канала.");
+        }
+
+        linked.ChangeFilter(new ChannelFilter(hashtag, kinds!.Value, minLength));
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(View(linked));
+    }
+
+    private static async Task<IResult> ChangeTopicAsync(
+        string channel,
+        ChannelTopicInput input,
+        ClaimsPrincipal user,
+        PersonalBlogs blogs,
+        BlogsDbContext db,
+        CancellationToken ct)
+    {
+        if (ProfileEndpoints.AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        // Any signed-in account posts in a topic the administration has not hidden (PostRules.MayPostIn).
+        if (input?.TopicId is { } topicId
+            && !await db.Subsites.AnyAsync(
+                s => s.Id == topicId && s.Type == SubsiteType.Topic && !s.HiddenByAdmin && s.MergedIntoId == null, ct))
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["topicId"] = ["Такой темы нет или в неё больше не пишут."],
+            });
+        }
+
+        if (await OwnChannelAsync(channel, account, blogs, db, ct) is not { } linked)
+        {
+            return ApiProblems.NotFound(detail: "У вашего блога нет такого канала.");
+        }
+
+        linked.ChangeTopic(input?.TopicId);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(View(linked));
+    }
+
+    private static async Task<BlogChannel?> OwnChannelAsync(
+        string channel, Guid account, PersonalBlogs blogs, BlogsDbContext db, CancellationToken ct) =>
+        await blogs.FindAsync(account, ct) is { } blog
+            ? await db.Channels.SingleOrDefaultAsync(c => c.SubsiteId == blog.Id && c.Channel == channel, ct)
+            : null;
+
     private static LinkedChannelView View(BlogChannel channel) => new(
         channel.Channel,
         channel.Url,
         channel.LinkedAt,
         RelayNames[channel.RelayMode],
         channel.ShowsOriginalLink,
-        channel.TakesGuestComments);
+        channel.TakesGuestComments,
+        channel.TopicId,
+        new ChannelFilterView(
+            channel.FilterHashtag, BlogChannelRules.KindsOf(channel.FilterKinds), channel.FilterMinLength));
 
     private static ChannelLinkRequestView View(ChannelLinkRequest request) => new(
         request.Code,

@@ -253,6 +253,23 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("discussion_group");
 
+                    b.Property<string>("FilterHashtag")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("filter_hashtag");
+
+                    b.Property<int>("FilterKinds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(31)
+                        .HasColumnName("filter_kinds");
+
+                    b.Property<int>("FilterMinLength")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("filter_min_length");
+
                     b.Property<DateTimeOffset>("LinkedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("linked_at");
@@ -280,6 +297,10 @@ namespace Platform.Modules.Blogs.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("takes_guest_comments");
+
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("topic_id");
 
                     b.Property<string>("Url")
                         .HasMaxLength(2048)
