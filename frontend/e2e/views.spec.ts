@@ -56,7 +56,8 @@ test.describe('просмотры', () => {
     const opened = waitForReport(page, 'open')
     await openFromFeed(page)
 
-    expect(await opened).toEqual({ kind: 'open', postId: titled })
+    // Opened from the feed: the source goes with it (E16-19, ADR-0251).
+    expect(await opened).toEqual({ kind: 'open', postId: titled, source: 'feed' })
     await page.waitForTimeout(1500)
     await page.goBack()
     await expect(page).toHaveURL(/\/new$/)

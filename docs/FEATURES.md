@@ -1463,6 +1463,16 @@
   Фейк: сценарии `Gateway/Fake/Scenarios/*.json`; в тесте модуля — `FakeTelegramGateway.PlayAsync("album")` (ссылка на проект
   шлюза только из тестов). Подписчиков на события ещё нет (#220–#229). Тесты: `Platform.Telegram.IntegrationTests`,
   `ModuleBoundaryTests`.
+- Статистика поста (E16-19, #234, [ADR-0251](adr/0251-post-stats.md), FR-STATS, предложено): `GET /api/v1/posts/{id}/stats`
+  (`from`/`to`, московские сутки, до 366 дней, по умолчанию 30; автор и соавтор, иначе 403) — показы, открытия,
+  дочитывания по дням и источники открытий из `view_events FINAL` через `IAnalyticsReader` (`ClickHouseReader`, GET —
+  только чтение; без базы или при сбое — `available: false`), `viewCount` — точный из PostgreSQL, `origin` помечает пост
+  из Telegram. Учёт: `ViewKind.ReadThrough` (`POST /posts/{id}/read-through`, раз в сутки, `kind = read`) и
+  `view_events.source` у открытия (`POST …/open?source=`: feed, blog, search, post, site, telegram, external, direct).
+  Сайт: источник — `utils/view-source.ts` (прошлая страница приложения или хост referrer), дочитывание — отметка
+  `[data-post-end]` после текста на экране, с согласием «Аналитические» (`usePostViews`); страница `/stats/<id>`
+  (`components/stats/PostStats.vue`: 7/30/90 дней или свой период, итоги, источники, дни; загрузка, ошибка, пусто,
+  недоступно, чужой пост), пункт «Статистика» в меню поста, `/bff/post-stats`. Адрес `stats` занят для тем.
 - События просмотров в аналитической базе (E16-18, #217, [ADR-0234](adr/0234-view-events-in-clickhouse.md), FR-STATS,
   предложено): `ViewFlusher` превращает каждый засчитанный показ и открытие в строку `view_events` (`event_id`,
   `kind`, `post_id`, `blog_id`, `hour` — без читателя) и кладёт в буфер Redis (`IAnalyticsEvents`,

@@ -45,6 +45,20 @@ async function reports(): Promise<ViewReport[]> {
 describe('parseViewReport', () => {
   it('takes the reports the API takes', () => {
     expect(parseViewReport({ kind: 'open', postId: id(1) })).toEqual({ kind: 'open', postId: id(1) })
+    expect(parseViewReport({ kind: 'open', postId: id(1), source: 'telegram' })).toEqual({
+      kind: 'open',
+      postId: id(1),
+      source: 'telegram',
+    })
+    // A source the API does not know is dropped, not the opening (E16-19).
+    expect(parseViewReport({ kind: 'open', postId: id(1), source: 'https://example.org' })).toEqual({
+      kind: 'open',
+      postId: id(1),
+    })
+    expect(parseViewReport({ kind: 'read-through', postId: id(1) })).toEqual({
+      kind: 'read-through',
+      postId: id(1),
+    })
     expect(parseViewReport({ kind: 'impressions', postIds: [id(1), id(2)] })).toEqual({
       kind: 'impressions',
       postIds: [id(1), id(2)],
@@ -111,7 +125,7 @@ describe('usePostViews', () => {
     const page = mount(Page, { props: { postId: id(7) } })
     await nextTick()
 
-    expect(await reports()).toEqual([{ kind: 'open', postId: id(7) }])
+    expect(await reports()).toEqual([{ kind: 'open', postId: id(7), source: 'direct' }])
     page.unmount()
   })
 
@@ -146,10 +160,60 @@ describe('usePostViews', () => {
     await nextTick()
 
     expect(await reports()).toEqual([
-      { kind: 'open', postId: id(1) },
+      { kind: 'open', postId: id(1), source: 'direct' },
       { kind: 'reading', postId: id(1), seconds: 5 },
-      { kind: 'open', postId: id(2) },
+      { kind: 'open', postId: id(2), source: 'direct' },
     ])
     page.unmount()
+  })
+})
+
+describe('read-through (E16-19)', () => {
+  let observed: ((entries: { isIntersecting: boolean }[]) => void)[] = []
+
+  beforeEach(() => {
+    observed = []
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          observed.push(callback)
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+  })
+
+  const Page = defineComponent({
+    props: { postId: { type: String, required: true } },
+    setup(props) {
+      const end = ref<HTMLElement | null>(null)
+      usePostViews(
+        () => props.postId,
+        () => end.value,
+      )
+      return () => h('div', [h('p', 'текст'), h('div', { ref: end })])
+    },
+  })
+
+  it('reports the end of the text once, and only with the analytics consent', async () => {
+    const refused = mount(Page, { props: { postId: id(3) } })
+    await nextTick()
+    observed.at(-1)?.([{ isIntersecting: true }])
+    refused.unmount()
+    expect((await reports()).filter((r) => r.kind === 'read-through')).toEqual([])
+
+    setCookieConsent(acceptAll)
+    const allowed = mount(Page, { props: { postId: id(4) } })
+    await nextTick()
+    observed.at(-1)?.([{ isIntersecting: false }])
+    observed.at(-1)?.([{ isIntersecting: true }])
+    observed.at(-1)?.([{ isIntersecting: true }])
+    allowed.unmount()
+
+    expect((await reports()).filter((r) => r.kind === 'read-through')).toEqual([
+      { kind: 'read-through', postId: id(4) },
+    ])
   })
 })

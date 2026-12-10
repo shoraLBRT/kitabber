@@ -96,6 +96,8 @@ public static class TopicCreationRules
         "appeals",
         // The page of the unsubscribe links of the mails (E12-08, ADR-0214).
         "unsubscribe",
+        // The statistics of a post (E16-19, ADR-0251): /stats/<post>.
+        "stats",
         // The static pages (E15-15, ADR-0178): /about, /rules and /privacy are below.
         "recommendations",
         // Service prefixes of the site and the API.

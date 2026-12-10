@@ -65,6 +65,7 @@ const closed: Record<string, string[]> = {
   'settings/notifications.vue': ['/settings/notifications'],
   'settings/privacy.vue': ['/settings/privacy'],
   'settings/telegram.vue': ['/settings/telegram'],
+  'stats/[post].vue': ['/stats/0195f3a0-0000-7000-8000-0000000000c1'],
   'subscriptions.vue': ['/subscriptions'],
   'tokens.vue': ['/tokens'],
   'topics/new.vue': ['/topics/new'],

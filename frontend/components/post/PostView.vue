@@ -40,6 +40,7 @@ import PostToc from './PostToc.vue'
 import PostVersions from './PostVersions.vue'
 import UiSheet from '../ui/UiSheet.vue'
 import { hasHistory } from '../../api/post-versions'
+import { statsPath } from '../../api/post-stats'
 import { personName } from '../../api/co-author'
 import { draftEditorPath } from '../../api/drafts'
 import { postEditorPath } from '../../api/post-edit'
@@ -191,8 +192,13 @@ async function onInvitationAnswered(post: Post) {
   await nextTick()
   article.value?.focus({ preventScroll: true })
 }
+// The statistics of a published post (E16-19, ADR-0251): the author's and the co-author's, on a page of their own.
+const withStats = computed(() =>
+  Boolean(publishedId.value && !repostOf.value && (found.value?.own || found.value?.coAuthored)),
+)
 function onMenuAction(action: string) {
   if (action === 'history') historyOpen.value = true
+  else if (action === 'stats' && publishedId.value) emit('edit', statsPath(publishedId.value))
   else if (action === 'co-author') coAuthorOpen.value = true
   else if (action === 'reply' && publishedId.value) emit('edit', replyEditorPath(publishedId.value))
   else if (action === 'edit' && found.value)
@@ -428,6 +434,7 @@ async function goFromSheet(id: string) {
         :history="withHistory"
         :edit="editable"
         :co-author="withCoAuthor"
+        :stats="withStats"
         :reply="Boolean(publishedId && !repostOf)"
         :topic-pin-state="topicPinState"
         :topic-pin="topicPin"
@@ -483,6 +490,8 @@ async function goFromSheet(id: string) {
       :mentions="found.post.mentions"
       :embedded-posts="found.post.embeddedPosts"
     />
+    <!-- The end of the text: once it is on screen, the reader read the post through (E16-19, ADR-0251). -->
+    <div class="post__end" data-post-end aria-hidden="true" />
     <!-- Drawn last (it sticks to the bottom of the window), but before the comments for Tab and a screen reader: a post
       with a thousand comments would put its «Нравится» behind all of them. -->
     <PostActions

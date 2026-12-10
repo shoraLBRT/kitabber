@@ -429,7 +429,7 @@ describe('PostView', () => {
   // «Ответить постом» of a published post (E07-10, ADR-0163).
   it('puts the menu of the author or of a reader into the header', async () => {
     for (const [own, item] of [
-      [true, 'Редактировать Закрепить в блоге История версий Соавтор Удалить'],
+      [true, 'Редактировать Закрепить в блоге История версий Статистика Соавтор Удалить'],
       [false, 'Ответить постом Скопировать ссылку'],
     ] as const) {
       const wrapper = mountView({
@@ -483,12 +483,14 @@ describe('PostView', () => {
     }
     const own = { status: 'found', blog: anna, author: anna, path: postPath(anna, post), own: true } as const
     expect(await menu({ ...own, post: { ...post, pinnedAt: '2026-11-21T10:00:00Z' } })).toBe(
-      'Редактировать Открепить История версий Соавтор Удалить',
+      'Редактировать Открепить История версий Статистика Соавтор Удалить',
     )
     expect(await menu({ ...own, post: { ...post, status: 'draft' } })).toBe(
       'Редактировать История версий Удалить',
     )
-    expect(await menu({ ...own, post, blog: books })).toBe('Редактировать История версий Соавтор Удалить')
+    expect(await menu({ ...own, post, blog: books })).toBe(
+      'Редактировать История версий Статистика Соавтор Удалить',
+    )
   })
 
   it('opens the author’s post in the editor: a published one to edit, a draft as a draft (E07-16)', async () => {

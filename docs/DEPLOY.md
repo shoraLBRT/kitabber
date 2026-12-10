@@ -280,7 +280,7 @@ docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrat
    | `GRAFANA_ADDRESS` | переменная | домен Grafana стенда, например `grafana.stage.example.org` (ADR-0069) |
    | `GRAFANA_ADMIN_PASSWORD` | секрет | пароль пользователя `admin` в Grafana (длинный случайный); действует с первого запуска, смена — командой из раздела «Телеметрия стенда» |
    | `ANALYTICS_PROVIDER` | переменная, необязательная | `ClickHouse` включает сбор показов и открытий (ADR-0234); без неё сбор выключен |
-   | `CLICKHOUSE_PASSWORD` | секрет, нужен с `ANALYTICS_PROVIDER` | пароль пользователя `platform` в ClickHouse (длинный случайный) |
+   | `CLICKHOUSE_PASSWORD` | секрет, нужен с `ANALYTICS_PROVIDER` | пароль пользователя `platform` в ClickHouse (длинный случайный); его получают воркеры и API — API читает базу для статистики поста только запросами GET ([ADR-0251](adr/0251-post-stats.md)) |
    | `CLICKHOUSE_URL` | переменная, необязательная | адрес внешнего ClickHouse (HTTP-интерфейс; база и пользователь `platform`); без неё выкладка запускает ClickHouse на стенде — ему нужно ещё около 1 ГБ памяти |
    | `TELEGRAM_BRIDGE_URL` | секрет, необязательный | брокер моста с Telegram для воркеров (ниже, «Шлюз Telegram»); без него мост выключен |
    | `TELEGRAM_BOT_TOKEN` | секрет, необязательный | токен бота моста; с ним выкладка запускает шлюз на самом стенде. Если шлюз на другом сервере — не задавать |

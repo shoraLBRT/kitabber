@@ -11,8 +11,11 @@ x-backend: &backend
     driver: json-file
     options: { max-size: 20m, max-file: '5' }
   environment: &backend-env
-    # The events for the analytics database (ADR-0234): off while the variable is empty. The API only buffers them.
+    # The events for the analytics database (ADR-0234): off while the variable is empty. The API buffers them and reads
+    # the statistics of posts (ADR-0251); the workers deliver them: the service below, or another ClickHouse.
     Analytics__Provider: ${ANALYTICS_PROVIDER:-}
+    Analytics__ClickHouse__Url: ${CLICKHOUSE_URL:-http://clickhouse:8123}
+    Analytics__ClickHouse__Password: ${CLICKHOUSE_PASSWORD:-}
     ASPNETCORE_ENVIRONMENT: Staging
     DOTNET_ENVIRONMENT: Staging
     ConnectionStrings__Platform: Host=postgres;Port=5432;Database=platform;Username=platform;Password=${POSTGRES_PASSWORD:?set in the env file}
@@ -106,9 +109,6 @@ services:
       Media__Storage__SecretKey: ${MEDIA_STORAGE_SECRET_KEY:?set in the env file}
       # The search indexes (ADR-0094); `docker compose run --rm workers search-reindex` rebuilds them.
       Search__OpenSearch__Url: http://opensearch:9200
-      # Where the workers deliver the events when ANALYTICS_PROVIDER is ClickHouse: the service below, or another one.
-      Analytics__ClickHouse__Url: ${CLICKHOUSE_URL:-http://clickhouse:8123}
-      Analytics__ClickHouse__Password: ${CLICKHOUSE_PASSWORD:-}
       # The broker between the core and the Telegram gateway (ADR-0236): the bridge is off while it is empty.
       ConnectionStrings__TelegramRabbitMq: ${TELEGRAM_BRIDGE_URL:-}
       # The antivirus of uploads (ADR-0182): clamd in the network; a check it cannot take leaves the file unchecked.

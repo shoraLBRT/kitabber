@@ -24,6 +24,7 @@ const closedSections = new Set([
   'reactions',
   'register',
   'settings',
+  'stats',
   'subscriptions',
   'tokens',
   'ui',

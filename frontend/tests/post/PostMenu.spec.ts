@@ -45,6 +45,29 @@ afterEach(() => {
 })
 
 describe('postMenuItems', () => {
+  it('offers «Статистика» to the author and the co-author of a published post (E16-19)', () => {
+    const ids = (own: boolean, coAuthor: boolean, stats: boolean) =>
+      postMenuItems(
+        own,
+        noPostMenuFeatures,
+        false,
+        false,
+        null,
+        false,
+        false,
+        false,
+        false,
+        null,
+        null,
+        coAuthor,
+        stats,
+      ).map((item) => item.id)
+    expect(ids(true, false, true)).toContain('stats')
+    expect(ids(false, true, true)).toContain('stats')
+    expect(ids(false, false, true)).not.toContain('stats')
+    expect(ids(true, false, false)).not.toContain('stats')
+  })
+
   it('gives the author edit and delete, a reader report, hide and the link', () => {
     expect(postMenuItems(true, allOn, true, true, null, false, false, true).map((item) => item.id)).toEqual([
       'edit',
