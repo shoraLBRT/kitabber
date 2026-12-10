@@ -52,6 +52,17 @@ internal sealed class BlogSubscriptions(BlogsDbContext db) : IBlogSubscriptions
             .Distinct()
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<SubscriberGrowth> SubscriberGrowthAsync(
+        Guid blogId, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        var total = await db.Subscriptions.CountAsync(s => s.SubsiteId == blogId, cancellationToken);
+        var joined = await db.Subscriptions.AsNoTracking()
+            .Where(s => s.SubsiteId == blogId && s.CreatedAt >= since && s.CreatedAt < until)
+            .Select(s => s.CreatedAt)
+            .ToListAsync(cancellationToken);
+        return new SubscriberGrowth(total, joined);
+    }
 }
 
 /// <summary>The subscriber numbers of a blog as its profile shows them (ADR-0085).</summary>

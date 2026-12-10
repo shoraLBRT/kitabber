@@ -28,4 +28,17 @@ public interface IBlogSubscriptions
     /// <paramref name="authorAccountId"/>, each once, without the author. Empty when no one turned notifications on.
     /// </summary>
     Task<IReadOnlyList<Guid>> NewPostRecipientsAsync(Guid blogId, Guid authorAccountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The subscribers of the blog <paramref name="blogId"/> for its statistics (E16-20, ADR-0252): how many follow it
+    /// now and when each of those who still follow it subscribed within <paramref name="since"/>…<paramref name="until"/>
+    /// (the end excluded). An unsubscription leaves no trace, so those who left are in neither number.
+    /// </summary>
+    Task<SubscriberGrowth> SubscriberGrowthAsync(
+        Guid blogId, DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken);
 }
+
+/// <summary>The subscribers of a blog for its statistics (E16-20, ADR-0252).</summary>
+/// <param name="Total">How many accounts follow the blog now.</param>
+/// <param name="Joined">When each current subscriber who subscribed within the period did so.</param>
+public sealed record SubscriberGrowth(int Total, IReadOnlyList<DateTimeOffset> Joined);

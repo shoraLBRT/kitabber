@@ -116,8 +116,7 @@ public sealed partial class PostStatsEndpoints : IApiEndpoints
             return ApiProblems.Forbidden(PostEndpoints.NotAuthorCode, "Only the author sees the statistics of a post.");
         }
 
-        var today = DateOnly.FromDateTime(time.GetUtcNow().ToOffset(_moscow).DateTime);
-        if (Period(from, to, today) is not ({ } first, { } last))
+        if (Period(from, to, Today(time)) is not ({ } first, { } last))
         {
             return ApiProblems.Validation(new Dictionary<string, string[]>
             {
@@ -205,10 +204,18 @@ public sealed partial class PostStatsEndpoints : IApiEndpoints
         return DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day);
     }
 
-    // The start of a Moscow day as ClickHouse reads a DateTime('UTC') parameter.
-    private static string Moment(DateOnly day) =>
-        new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), _moscow).UtcDateTime
-            .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+    /// <summary>Today by Moscow time, the day the statistics count in.</summary>
+    internal static DateOnly Today(TimeProvider time) => DayOf(time.GetUtcNow());
+
+    /// <summary>The start of a Moscow day.</summary>
+    internal static DateTimeOffset StartOf(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), _moscow);
+
+    /// <summary>The Moscow day of a moment.</summary>
+    internal static DateOnly DayOf(DateTimeOffset moment) => DateOnly.FromDateTime(moment.ToOffset(_moscow).DateTime);
+
+    /// <summary>The start of a Moscow day as ClickHouse reads a DateTime('UTC') parameter.</summary>
+    internal static string Moment(DateOnly day) =>
+        StartOf(day).UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
     private static void Add(JsonElement row, Dictionary<DateOnly, long[]> days, Dictionary<string, long> sources)
     {
