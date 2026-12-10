@@ -128,13 +128,15 @@ public sealed partial class ViewFlusher(
         var rows = new List<ViewEventRow>(views.Length);
         foreach (var view in views)
         {
-            var kind = view.Kind == ViewEntry.Open ? ViewKind.Open : ViewKind.Impression;
+            var kind = view.ViewKind;
             if (posts.TryGetValue(view.PostId, out var post)
                 && post.AuthorAccountId != view.Account
                 && counted.Add((view.PostId, kind, view.Viewer, view.Period)))
             {
-                rows.Add(ViewEventRow.Create(
-                    kind == ViewKind.Open ? ViewEvents.Open : ViewEvents.Impression, post.Id, post.BlogId, view.At));
+                rows.Add(ViewEventRow.Create(ViewEvents.KindOf(kind), post.Id, post.BlogId, view.At) with
+                {
+                    Source = kind == ViewKind.Open ? view.Source : string.Empty,
+                });
             }
         }
 
@@ -143,8 +145,8 @@ public sealed partial class ViewFlusher(
 
     private static Task<int> ApplyViewsAsync(PostsDbContext db, ViewEntry[] views, CancellationToken ct)
     {
-        var kinds = views.Select(v => v.Kind == ViewEntry.Open ? nameof(ViewKind.Open) : nameof(ViewKind.Impression))
-            .ToArray();
+        // A read-through is a row like the others, so it too counts once a day; the counters of the post skip it.
+        var kinds = views.Select(v => v.ViewKind.ToString()).ToArray();
         var posts = views.Select(v => v.PostId).ToArray();
         var accounts = views.Select(v => v.Account).ToArray();
         var viewers = views.Select(v => v.Viewer).ToArray();

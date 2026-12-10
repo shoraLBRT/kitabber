@@ -35,6 +35,27 @@ public static class AnalyticsServiceCollectionExtensions
     }
 
     /// <summary>
+    /// <see cref="IAnalyticsReader"/> for a host that shows numbers from the analytics database (ADR-0251): ClickHouse
+    /// when <c>Analytics:Provider</c> is ClickHouse and its address is given, otherwise nothing is read. A second call
+    /// changes nothing.
+    /// </summary>
+    public static IServiceCollection AddAnalyticsReader(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (AnalyticsSettings.ReadReading(configuration) is { } options)
+        {
+            services.TryAddSingleton<IAnalyticsReader>(_ => new ClickHouseReader(options));
+        }
+        else
+        {
+            services.TryAddSingleton<IAnalyticsReader, NoAnalyticsReader>();
+        }
+
+        return services;
+    }
+
+    /// <summary>
     /// The delivery of every registered <see cref="AnalyticsStreamDefinition"/> to the database of <c>Analytics:Provider</c>, in the
     /// workers host; nothing when it is off. The host starts and works while the database does not answer, so there is
     /// no readiness check for it.

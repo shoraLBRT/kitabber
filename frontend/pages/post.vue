@@ -84,11 +84,14 @@ const subscriptions = useSubscriptionMarks(() =>
   state.value.status === 'found' && state.value.post.status === 'published' ? [state.value.blog.id] : [],
 )
 
-// The view counter (E07-06, ADR-0071): the opening of a reader's published post and, with consent, its reading time.
-usePostViews(() =>
-  state.value.status === 'found' && state.value.post.status === 'published' && !state.value.own
-    ? state.value.post.id
-    : null,
+// The view counter (E07-06, ADR-0071): the opening of a reader's published post with where the reader came from and,
+// with consent, its reading time and its read-through (E16-19, ADR-0251): the mark after the text came on screen.
+usePostViews(
+  () =>
+    state.value.status === 'found' && state.value.post.status === 'published' && !state.value.own
+      ? state.value.post.id
+      : null,
+  () => document.querySelector<HTMLElement>('[data-post-end]'),
 )
 
 const features = useFeatureFlags()

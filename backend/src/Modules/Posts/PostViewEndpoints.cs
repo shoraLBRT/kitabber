@@ -33,6 +33,11 @@ public sealed class PostViewEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("RecordPostOpen")
             .WithSummary("Counts the opening of a published post's page, once a day per reader");
+        posts.MapPost("/{id:guid}/read-through", ReadThroughAsync)
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("RecordPostReadThrough")
+            .WithSummary("Counts that the reader saw the end of a published post's text, once a day per reader");
         posts.MapPost("/impressions", ImpressionsAsync)
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()
@@ -46,8 +51,13 @@ public sealed class PostViewEndpoints : IApiEndpoints
             .WithSummary("Keeps how long the reader read a post's page they opened today");
     }
 
+    /// <param name="source">
+    /// Where the reader came from: feed, blog, search, post, site, telegram, external or direct (E16-19, ADR-0251); an
+    /// unknown value is dropped.
+    /// </param>
     private static async Task<IResult> OpenAsync(
         Guid id,
+        string? source,
         HttpContext context,
         PostsDbContext db,
         IViewCounter counter,
@@ -62,12 +72,29 @@ public sealed class PostViewEndpoints : IApiEndpoints
 
         if (await ViewerAsync(context, counter, time, ct) is { } viewer)
         {
-            await counter.CountOpenAsync(id, viewer.Key, viewer.Account, time.GetUtcNow(), ct);
+            await counter.CountOpenAsync(id, viewer.Key, viewer.Account, ViewRules.SourceOf(source), time.GetUtcNow(), ct);
             // The person's own history of opened posts (E08-10, ADR-0195): every opening, not once a day.
             if (viewer.Account is { } account)
             {
                 await history.RecordAsync(account, id, ct);
             }
+        }
+
+        return TypedResults.NoContent();
+    }
+
+    // The site sends it only with the consent "Analytics" (ADR-0066): it serves the author's statistics alone.
+    private static async Task<IResult> ReadThroughAsync(
+        Guid id, HttpContext context, PostsDbContext db, IViewCounter counter, TimeProvider time, CancellationToken ct)
+    {
+        if (!await IsPublishedAsync(db, id, ct))
+        {
+            return ApiProblems.NotFound(PostEndpoints.PostNotFoundCode);
+        }
+
+        if (await ViewerAsync(context, counter, time, ct) is { } viewer)
+        {
+            await counter.CountReadThroughAsync(id, viewer.Key, viewer.Account, time.GetUtcNow(), ct);
         }
 
         return TypedResults.NoContent();

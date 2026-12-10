@@ -8,6 +8,7 @@ import {
   Ban,
   Bell,
   BellOff,
+  ChartColumn,
   EyeOff,
   Flag,
   FolderMinus,
@@ -37,6 +38,7 @@ export type PostMenuAction =
   | 'edit'
   | 'reply'
   | 'history'
+  | 'stats'
   | 'co-author'
   | 'pin'
   | 'unpin'
@@ -75,7 +77,8 @@ export interface PostMenuItem extends MenuItem {
  * pins it at the top of the topic or takes the pin off and removes it from the topic, whoever wrote it, when `topic`
  * says the reader runs the topic (the post published in it). «Отписаться от треда» or its way back (E12-08, ADR-0214) is for
  * any signed-in reader of a published post, the author too: `threadMuted` is `null` for the others. «Соавтор» (E07-13,
- * ADR-0232) is for the author and for the co-author, who is otherwise a reader that may edit.
+ * ADR-0232) is for the author and for the co-author, who is otherwise a reader that may edit. «Статистика» (E16-19,
+ * ADR-0251) is for the author and the co-author of a published post when `canViewStats` says so.
  */
 export function postMenuItems(
   own: boolean,
@@ -90,7 +93,13 @@ export function postMenuItems(
   topic: PostPinState = null,
   threadMuted: boolean | null = null,
   canCoAuthor = false,
+  canViewStats = false,
 ): PostMenuItem[] {
+  const stats: PostMenuItem | false = canViewStats && {
+    id: 'stats',
+    label: t('stats.open'),
+    icon: ChartColumn,
+  }
   const edit: PostMenuItem | false = canEdit && { id: 'edit', label: t('actions.edit'), icon: Pencil }
   const coAuthor: PostMenuItem | false = canCoAuthor && {
     id: 'co-author',
@@ -113,6 +122,7 @@ export function postMenuItems(
         pin === 'unpinned' && { id: 'pin', label: t('post.pin'), icon: Pin },
         pin === 'pinned' && { id: 'unpin', label: t('post.unpin'), icon: PinOff },
         canViewHistory && { id: 'history', label: t('versions.open'), icon: History },
+        stats,
         coAuthor,
         canUnpublish && { id: 'unpublish', label: t('post.unpublish'), icon: Undo2 },
         thread,
@@ -121,6 +131,7 @@ export function postMenuItems(
       ]
     : [
         canCoAuthor && edit,
+        canCoAuthor && stats,
         coAuthor,
         canReply && { id: 'reply', label: t('replies.write'), icon: Reply },
         features.postReport && { id: 'report', label: t('actions.report'), icon: Flag },

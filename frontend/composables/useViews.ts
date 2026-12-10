@@ -5,8 +5,11 @@
 //   sent together every few seconds and when the page is left;
 // - the reading time — the time the post's page was visible, sent when it is hidden or left, and only with the
 //   «Аналитические» consent (ADR-0066): it serves the author's statistics, not anything shown on the site.
+// - where the reader of an opening came from (E16-19, ADR-0251): a kind of page (utils/view-source.ts), sent with it;
+// - the read-through — once the end of the text was on screen, once per page shown, also only with that consent.
 // Nothing is stored in the browser and no cookie is set.
-import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
+import { currentViewSource } from '../utils/view-source'
 import { maxImpressions, maxReadSeconds, sendViewReport } from '../api/views'
 import { hasCookieConsent, loadCookieConsent } from './useCookieConsent'
 
@@ -88,10 +91,12 @@ export function useCardImpression(element: Ref<HTMLElement | null>, postId: () =
 
 /**
  * Reports the opening of the published post `postId` (null for a draft or while loading) and, with consent, how long
- * its page was visible.
+ * its page was visible and whether `end` — the element after its text, looked up once the post is drawn — came on screen.
  */
-export function usePostViews(postId: () => string | null): void {
+export function usePostViews(postId: () => string | null, end?: () => HTMLElement | null): void {
   let current: string | null = null
+  let readThrough = false
+  let endObserver: IntersectionObserver | null = null
   let visibleMs = 0
   let visibleSince: number | null = null
   let sentSeconds = 0
@@ -115,8 +120,26 @@ export function usePostViews(postId: () => string | null): void {
     current = id
     visibleMs = 0
     sentSeconds = 0
+    readThrough = false
     visibleSince = id && visible() ? Date.now() : null
-    if (id) sendViewReport({ kind: 'open', postId: id })
+    if (id) sendViewReport({ kind: 'open', postId: id, source: currentViewSource() })
+    void nextTick(() => watchEnd(id && end ? end() : null))
+  }
+  const reachEnd = () => {
+    if (!current || readThrough) return
+    loadCookieConsent()
+    if (!hasCookieConsent('analytics')) return
+    readThrough = true
+    sendViewReport({ kind: 'read-through', postId: current })
+  }
+  const watchEnd = (element: HTMLElement | null) => {
+    endObserver?.disconnect()
+    endObserver = null
+    if (!element || typeof IntersectionObserver === 'undefined') return
+    endObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) reachEnd()
+    })
+    endObserver.observe(element)
   }
   const onVisibility = () => {
     if (visible()) {
@@ -135,6 +158,7 @@ export function usePostViews(postId: () => string | null): void {
     if (typeof document === 'undefined') return
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pagehide', reportReading)
+    endObserver?.disconnect()
     reportReading()
   })
 }

@@ -1993,6 +1993,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{id}/read-through": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Counts that the reader saw the end of a published post's text, once a day per reader */
+        post: operations["RecordPostReadThrough"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts/impressions": {
         parameters: {
             query?: never;
@@ -2021,6 +2038,23 @@ export interface paths {
         put?: never;
         /** Keeps how long the reader read a post's page they opened today */
         post: operations["RecordPostReading"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/posts/{id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The statistics of the author's post for a period: impressions, openings, read-throughs, sources */
+        get: operations["GetPostStats"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5266,6 +5300,44 @@ export interface components {
             channel: string;
             message: string;
             url: null | string;
+        };
+        PostStatsDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            impressions: number;
+            /** Format: int64 */
+            opens: number;
+            /** Format: int64 */
+            readThroughs: number;
+        };
+        PostStatsSource: {
+            source: string;
+            /** Format: int64 */
+            opens: number;
+        };
+        PostStatsView: {
+            /** Format: uuid */
+            postId: string;
+            title: null | string;
+            origin: string;
+            /** Format: date-time */
+            publishedAt: null | string;
+            /** Format: int32 */
+            viewCount: number;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            available: boolean;
+            /** Format: int64 */
+            impressions: number;
+            /** Format: int64 */
+            opens: number;
+            /** Format: int64 */
+            readThroughs: number;
+            days: components["schemas"]["PostStatsDay"][];
+            sources: components["schemas"]["PostStatsSource"][];
         };
         PostVersionList: {
             items: components["schemas"]["PostVersionSummary"][];
@@ -11810,6 +11882,37 @@ export interface operations {
     };
     RecordPostOpen: {
         parameters: {
+            query?: {
+                source?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RecordPostReadThrough: {
+        parameters: {
             query?: never;
             header?: never;
             path: {
@@ -11897,6 +12000,67 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPostStats: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostStatsView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */

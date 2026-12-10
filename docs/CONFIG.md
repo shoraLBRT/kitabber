@@ -295,12 +295,18 @@ openssl rand -base64 32                                                         
 ### События для аналитики: API
 
 Засчитанные показы и открытия копятся в Redis для аналитической базы, доставляют их воркеры (ниже) —
-[ADR-0234](adr/0234-view-events-in-clickhouse.md), схема — [ANALYTICS.md](ANALYTICS.md). К самой базе API не обращается.
+[ADR-0234](adr/0234-view-events-in-clickhouse.md), схема — [ANALYTICS.md](ANALYTICS.md). Сама база API нужна только для
+статистики поста ([ADR-0251](adr/0251-post-stats.md)): API читает её запросами GET, которые ClickHouse исполняет как «только
+чтение». Без адреса статистика недоступна, сайт работает.
 
 | Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
 | --- | --- | --- | --- | --- | --- |
 | `Analytics:Provider` | `Analytics__Provider` | нет | нет | `Off` | аналитическая база: `ClickHouse`, `InMemory` (фейк для тестов) или `Off` — события не копятся; пустое значение — `Off`. Одинаково в API и воркерах; в Development — `ClickHouse` |
 | `Analytics:MaxPending` | `Analytics__MaxPending` | нет | нет | `100000` | сколько событий одного потока могут ждать доставки, от 1 до 1000000; новые сверх этого теряются (метрика `analytics.events.dropped`) |
+| `Analytics:ClickHouse:Url` | `Analytics__ClickHouse__Url` | нет | нет | — | HTTP-интерфейс ClickHouse для чтения статистики, как у воркеров; без него статистика недоступна; в Development — `http://localhost:8123` |
+| `Analytics:ClickHouse:Database` | `Analytics__ClickHouse__Database` | нет | нет | `platform` | база событий |
+| `Analytics:ClickHouse:User` | `Analytics__ClickHouse__User` | нет | нет | `platform` | пользователь; API только читает |
+| `Analytics:ClickHouse:Password` | `Analytics__ClickHouse__Password` | да | нет | — | пароль пользователя |
 
 ### Темы: модуль Blogs в API
 

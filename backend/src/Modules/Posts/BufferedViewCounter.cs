@@ -15,9 +15,14 @@ internal interface IViewCounter
     /// <summary>
     /// Counts one opening of a post by <paramref name="viewer"/> in the period of <paramref name="now"/>; <c>false</c>
     /// when this viewer was already counted in it. A post that is not published or is the viewer's own is left out
-    /// when the count reaches the database.
+    /// when the count reaches the database. <paramref name="source"/> — where the reader came from
+    /// (<see cref="ViewRules.Sources"/>) — goes only to the analytics database; the first counted opening keeps it.
     /// </summary>
-    Task<bool> CountOpenAsync(Guid postId, string viewer, Guid? account, DateTimeOffset now, CancellationToken ct);
+    Task<bool> CountOpenAsync(
+        Guid postId, string viewer, Guid? account, string? source, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Counts that the viewer read the post to its end, once a period, by the rules of an opening.</summary>
+    Task<bool> CountReadThroughAsync(Guid postId, string viewer, Guid? account, DateTimeOffset now, CancellationToken ct);
 
     /// <summary>Counts the cards of <paramref name="postIds"/> seen by the viewer, each once a period; how many counted.</summary>
     Task<int> CountImpressionsAsync(
@@ -41,8 +46,12 @@ internal sealed class BufferedViewCounter(IWriteBuffer buffer, PostsDbContext db
     private static readonly TimeSpan _markLifetime = TimeSpan.FromDays(2);
 
     public Task<bool> CountOpenAsync(
+        Guid postId, string viewer, Guid? account, string? source, DateTimeOffset now, CancellationToken ct) =>
+        CountAsync(ViewEntry.View(ViewKind.Open, postId, viewer, account, now) with { Source = source ?? string.Empty }, ct);
+
+    public Task<bool> CountReadThroughAsync(
         Guid postId, string viewer, Guid? account, DateTimeOffset now, CancellationToken ct) =>
-        CountAsync(ViewEntry.View(ViewKind.Open, postId, viewer, account, now), ct);
+        CountAsync(ViewEntry.View(ViewKind.ReadThrough, postId, viewer, account, now), ct);
 
     public async Task<int> CountImpressionsAsync(
         IReadOnlyCollection<Guid> postIds, string viewer, Guid? account, DateTimeOffset now, CancellationToken ct)
@@ -86,18 +95,31 @@ internal sealed class BufferedViewCounter(IWriteBuffer buffer, PostsDbContext db
 
 /// <summary>
 /// One entry of the view buffer: a counted view (<see cref="ViewKind"/>) or a reading time. Kept as a short line,
-/// <c>kind|post|account or seconds|period|time|viewer</c>, with the viewer last because only it is free text.
+/// <c>kind|post|account or seconds|period|time|viewer</c>, with the viewer last because only it is free text. An opening
+/// with a source (E16-19) keeps it after the account: <c>account.source</c>; a line without one reads as before.
 /// </summary>
 internal sealed record ViewEntry(
     char Kind, Guid PostId, Guid Account, int Seconds, DateTimeOffset Period, DateTimeOffset At, string Viewer)
 {
     public const char Open = 'O';
     public const char Impression = 'I';
+    public const char ReadThrough = 'F';
     public const char Read = 'R';
 
+    /// <summary>Where the reader came from, for an opening (<see cref="ViewRules.Sources"/>); empty when unknown.</summary>
+    public string Source { get; init; } = string.Empty;
+
+    /// <summary>The kind of the counted view; only for an entry that is not a reading time.</summary>
+    public ViewKind ViewKind => Kind switch
+    {
+        Open => ViewKind.Open,
+        ReadThrough => ViewKind.ReadThrough,
+        _ => ViewKind.Impression,
+    };
+
     public static ViewEntry View(ViewKind kind, Guid postId, string viewer, Guid? account, DateTimeOffset now) =>
-        new(kind == ViewKind.Open ? Open : Impression, postId, account ?? Guid.Empty, 0, ViewRules.PeriodOf(now),
-            now, viewer);
+        new(kind switch { ViewKind.Open => Open, ViewKind.ReadThrough => ReadThrough, _ => Impression }, postId,
+            account ?? Guid.Empty, 0, ViewRules.PeriodOf(now), now, viewer);
 
     public static ViewEntry Reading(Guid postId, string viewer, int seconds, DateTimeOffset now) =>
         new(Read, postId, Guid.Empty, seconds, ViewRules.PeriodOf(now), now, viewer);
@@ -109,6 +131,11 @@ internal sealed record ViewEntry(
     public string Format()
     {
         var middle = Kind == Read ? Seconds.ToString(CultureInfo.InvariantCulture) : Account.ToString("N");
+        if (Source.Length > 0)
+        {
+            middle += "." + Source;
+        }
+
         return string.Create(
             CultureInfo.InvariantCulture,
             $"{Kind}|{PostId:N}|{middle}|{Period.ToUnixTimeMilliseconds()}|{At.ToUnixTimeMilliseconds()}|{Viewer}");
@@ -119,12 +146,20 @@ internal sealed record ViewEntry(
     {
         var parts = line.Split('|', 6);
         if (parts is not [{ Length: 1 } kind, var post, var middle, var period, var at, { Length: > 0 } viewer]
-            || kind[0] is not (Open or Impression or Read)
+            || kind[0] is not (Open or Impression or ReadThrough or Read)
             || !Guid.TryParseExact(post, "N", out var postId)
             || !long.TryParse(period, NumberStyles.None, CultureInfo.InvariantCulture, out var periodMs)
             || !long.TryParse(at, NumberStyles.None, CultureInfo.InvariantCulture, out var atMs))
         {
             return null;
+        }
+
+        var source = string.Empty;
+        if (middle.IndexOf('.', StringComparison.Ordinal) is var dot and >= 0)
+        {
+            // A source this version does not know is dropped, not the view.
+            source = ViewRules.SourceOf(middle[(dot + 1)..]) ?? string.Empty;
+            middle = middle[..dot];
         }
 
         var account = Guid.Empty;
@@ -137,7 +172,10 @@ internal sealed record ViewEntry(
         }
 
         return new ViewEntry(kind[0], postId, account, seconds, DateTimeOffset.FromUnixTimeMilliseconds(periodMs),
-            DateTimeOffset.FromUnixTimeMilliseconds(atMs), viewer);
+            DateTimeOffset.FromUnixTimeMilliseconds(atMs), viewer)
+        {
+            Source = source,
+        };
     }
 }
 

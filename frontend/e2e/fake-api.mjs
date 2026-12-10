@@ -2990,6 +2990,46 @@ const blockTexts = (body) =>
       .join('\n'),
   }))
 
+// The statistics of a post (E16-19, ADR-0251): GET /api/v1/posts/{id}/stats of the signed-in author's post, someone
+// else's is 403. Every day of the period has 10 impressions, 3 openings and 1 read-through, so the totals show which
+// period was asked for; a post from Telegram has openings from Telegram.
+function postStats(request, response, url, id) {
+  const account = subject(request)
+  if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const post = written.get(id) ?? posts.find((item) => item.id === id)
+  if (!post) return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  if (post.authorAccountId !== account) return send(response, 403, { status: 403, code: 'posts.not_author' })
+  const shift = (day, by) =>
+    new Date(Date.parse(`${day}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10)
+  const to = url.searchParams.get('to') ?? new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)
+  const from = url.searchParams.get('from') ?? shift(to, -29)
+  const days = []
+  for (let day = from; day <= to && days.length < 366; day = shift(day, 1))
+    days.push({ day, impressions: 10, opens: 3, readThroughs: 1 })
+  const opens = days.length * 3
+  const telegram = post.origin === 'telegram'
+  return send(response, 200, {
+    postId: post.id,
+    title: post.title,
+    origin: post.origin ?? 'native',
+    publishedAt: post.publishedAt ?? null,
+    viewCount: 1234,
+    from,
+    to,
+    available: true,
+    impressions: days.length * 10,
+    opens,
+    readThroughs: days.length,
+    days,
+    sources: telegram
+      ? [
+          { source: 'telegram', opens: opens - days.length },
+          { source: 'feed', opens: days.length },
+        ]
+      : [{ source: 'feed', opens }],
+  })
+}
+
 async function versionsOf(request, response, url) {
   const account = subject(request)
   if (!account) return send(response, 401, { status: 401, code: 'unauthorized' })
@@ -5690,7 +5730,7 @@ createServer(async (request, response) => {
   const [, openedPost] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/open$/) ?? []
   if (openedPost && request.method === 'POST' && subject(request)) recordViewed(request, openedPost)
   if (
-    /^\/api\/v1\/posts\/([^/]+\/(open|reading)|impressions)$/.test(url.pathname) &&
+    /^\/api\/v1\/posts\/([^/]+\/(open|reading|read-through)|impressions)$/.test(url.pathname) &&
     request.method === 'POST'
   )
     return send(response, 204)
@@ -5705,6 +5745,8 @@ createServer(async (request, response) => {
     (/^\/api\/v1\/posts\/[^/]+\/versions\/\d+\/restore$/.test(url.pathname) && request.method === 'POST')
   )
     return versionsOf(request, response, url)
+  const [, statsOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/stats$/) ?? []
+  if (statsOf && request.method === 'GET') return postStats(request, response, url, statsOf)
   if (url.pathname === '/api/v1/posts/drafts' && request.method === 'GET')
     return ownDrafts(request, response, url)
   if (url.pathname.startsWith('/api/v1/posts/') && request.method === 'GET')
