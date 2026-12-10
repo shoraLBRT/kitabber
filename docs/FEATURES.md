@@ -1377,6 +1377,13 @@
   комментарии, ссылка на оригинал; BFF `relay`, `guest-comments`, `topic`, `filter`. Тесты: `ChannelLinkApiTests`,
   `TelegramRelayFilterTests`, `TelegramRelayWorkersTests`, `tests/telegram/ChannelSettings.spec.ts`,
   `e2e/telegram-channels.spec.ts`.
+- Сквозной тест моста на фейковом шлюзе (E19-22, #233): `Platform.Telegram.IntegrationTests/BridgeFlowTests` поднимает
+  настоящий хост воркеров (шина в памяти, база со всеми модулями) с `FakeTelegramGateway` и проигрывает записанные
+  сценарии канала (`Fake/Scenarios`) и историю (`Fake/History`): привязка по коду (Blogs), импорт истории с копиями фото
+  (Posts, Media), автоматическая ретрансляция альбома, предложение с уведомлением (Posts, Notifications), гостевые
+  комментарии под ретранслированным постом (Comments). Команды шлюза фейк отвечает после сохранения того, что их
+  называет (#223). Очередь между шлюзом и ядром — `BridgeTests`; что видит пользователь — сквозные Playwright
+  `telegram-channels`, `telegram-proposal`, `telegram-origin`, `guest-comments`. Проверка на настоящем Telegram — #647.
 - Модерация перенесённого из Telegram (E19-17, #232, частично, [ADR-0250](adr/0250-telegram-imported-content-moderation.md)):
   `TelegramImports` проверяет каждый пост `ISpamCheck` с `ChecksRepeats = false` перед `PublishImported`; отклонённый —
   ошибка `TelegramImportReason.Rejected` (`rejected` в отчёте, подпись в `ChannelImport.vue`), задержанный — скрыт и в

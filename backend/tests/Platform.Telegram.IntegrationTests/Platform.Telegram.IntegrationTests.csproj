@@ -33,6 +33,8 @@
         <ProjectReference Include="../../src/Telegram/Conversion/Platform.Telegram.Conversion.csproj" />
         <ProjectReference Include="../../src/Modules/Editor/Platform.Modules.Editor.csproj" />
         <ProjectReference Include="../../src/Telegram/Gateway/Platform.Telegram.Gateway.csproj" />
+        <!-- The whole core of the bridge's flow tests (#233): every module in the workers host. -->
+        <ProjectReference Include="../../src/Workers/Platform.Workers.csproj" />
         <ProjectReference Include="../Platform.Testing/Platform.Testing.csproj" />
     </ItemGroup>
 
