@@ -20,6 +20,7 @@ import {
   type TopicManagement,
   type TopicManagementApi,
 } from '../../api/topic-management'
+import { blogStatsPath } from '../../api/blog-stats'
 import { t } from '../../i18n'
 
 const props = defineProps<{
@@ -178,6 +179,14 @@ async function offer() {
           }}</UiButton>
         </div>
       </form>
+    </section>
+
+    <section v-if="owner" class="manage__card" aria-labelledby="manage-stats" data-testid="manage-stats">
+      <h2 id="manage-stats" class="manage__heading">{{ t('blogStats.topicTitle') }}</h2>
+      <p class="manage__muted">{{ t('topicManage.statsHint') }}</p>
+      <NuxtLink :to="blogStatsPath(management.id)" class="manage__link" data-testid="manage-stats-link">{{
+        t('topicManage.openStats')
+      }}</NuxtLink>
     </section>
 
     <section v-else class="manage__card" aria-labelledby="manage-rules" data-testid="manage-rules">
@@ -388,6 +397,12 @@ async function offer() {
 .manage__rules {
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+.manage__link {
+  align-self: flex-start;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
 }
 
 .manage__muted {

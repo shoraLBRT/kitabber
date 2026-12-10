@@ -2,8 +2,8 @@
 // The blog page (E04-02, FR-PROFILE, docs/ui/blog.md): the header of the blog and its tabs «Посты» and «Комментарии»,
 // each at its own address, so the tab content is the slot. States: loading (a skeleton of the header and the list),
 // not found, a failure with «Повторить», and the blog itself. The owner also sees the registration date and the
-// management buttons: «Ред.» and «Настройки» open the blog settings (E04-03, /settings/blog); statistics comes with
-// its own issue, so its button is there but disabled. The subscriber numbers and «Подписаться» are BlogSubscription.vue
+// management buttons: «Ред.» and «Настройки» open the blog settings (E04-03, /settings/blog), «Статистика» the
+// blog's statistics (E16-20, /stats/blog/<id>). The subscriber numbers and «Подписаться» are BlogSubscription.vue
 // (E11-03); the page passes their state. A signed-in visitor of someone else's personal blog blocks its owner with
 // «Заблокировать» (E11-06, BlogBlock.vue); everyone but the owner of a
 // personal blog has «Написать сообщение» (#610, ADR-0219), a guest through signing in; the report comes with FR-MOD.
@@ -17,6 +17,7 @@ import BlogCover, { type CoverActions } from './BlogCover.vue'
 import BlogSubscription from './BlogSubscription.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
+import { blogStatsPath } from '../../api/blog-stats'
 import { blogTitle, type Profile, type ProfileLookup } from '../../api/profiles'
 import { subscriptionOf, type SubscriptionView } from '../../api/subscriptions'
 import { locale, t } from '../../i18n'
@@ -203,12 +204,14 @@ const registered = computed(() => {
           </p>
           <div class="blog__actions" role="group" :aria-label="t('blog.manage')">
             <NuxtLink to="/settings/blog" class="blog__action">{{ t('blog.edit') }}</NuxtLink>
-            <UiButton variant="secondary" size="sm" disabled aria-describedby="blog-soon">{{
-              t('blog.stats')
-            }}</UiButton>
+            <NuxtLink
+              :to="blogStatsPath(found.profile.id)"
+              class="blog__action"
+              data-testid="blog-stats-link"
+              >{{ t('blog.stats') }}</NuxtLink
+            >
             <NuxtLink to="/settings/blog" class="blog__action">{{ t('blog.settings') }}</NuxtLink>
           </div>
-          <p id="blog-soon" class="blog__muted blog__note">{{ t('blog.statsSoon') }}</p>
         </template>
       </div>
     </header>
@@ -364,10 +367,6 @@ const registered = computed(() => {
     justify-content: center;
     white-space: nowrap;
   }
-}
-
-.blog__note {
-  font-size: var(--font-size-xs);
 }
 
 .blog__tabs {

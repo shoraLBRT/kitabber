@@ -5,15 +5,13 @@
 // and the openings by links from Telegram are a source of their own. The numbers come from the analytics database
 // with a delay of up to an hour; when it does not answer, the page says so instead of showing zeros. States: loading,
 // error (with a retry), only the author, not found, unavailable, nothing in the period.
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
+import StatsPeriodPicker from './StatsPeriodPicker.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
 import {
-  maxStatsDays,
   moscowToday,
-  presetPeriod,
-  statsPresets,
   type PostStats,
   type PostStatsApi,
   type StatsPeriod,
@@ -39,52 +37,21 @@ type State =
   | { status: 'found'; stats: PostStats }
 
 const state = ref<State>({ status: 'loading' })
-const preset = ref<string>('30')
 const today = computed(() => props.today ?? moscowToday())
-const customFrom = ref(presetPeriod(30, today.value).from)
-const customTo = ref(today.value)
-const invalid = ref(false)
+let current: StatsPeriod = {}
 let request = 0
 
 async function load(period: StatsPeriod) {
-  const current = ++request
+  current = period
+  const mine = ++request
   state.value = { status: 'loading' }
   const result = await props.api.get(props.postId, period)
-  if (current !== request) return
+  if (mine !== request) return
   if (result.status === 200 && result.body) state.value = { status: 'found', stats: result.body as PostStats }
   else if (result.status === 403) state.value = { status: 'forbidden' }
   else if (result.status === 404) state.value = { status: 'not-found' }
   else state.value = { status: 'error' }
 }
-
-function period(): StatsPeriod {
-  return preset.value === 'custom'
-    ? { from: customFrom.value, to: customTo.value }
-    : presetPeriod(Number(preset.value), today.value)
-}
-
-function choose(id: string) {
-  preset.value = id
-  invalid.value = false
-  if (id !== 'custom') void load(period())
-}
-
-function days(from: string, to: string): number {
-  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1
-}
-
-function applyCustom() {
-  const length = days(customFrom.value, customTo.value)
-  invalid.value = !customFrom.value || !customTo.value || !(length >= 1 && length <= maxStatsDays)
-  if (!invalid.value) void load(period())
-}
-
-onMounted(() => load(period()))
-
-const presets = computed(() => [
-  ...statsPresets.map((count) => ({ id: String(count), label: t('stats.presetDays', { count }) })),
-  { id: 'custom', label: t('stats.custom') },
-])
 
 const found = computed(() => (state.value.status === 'found' ? state.value.stats : null))
 const empty = computed(
@@ -103,41 +70,7 @@ const longDay = (day: string) =>
     <h1 id="post-stats-title" class="post-stats__title">{{ t('stats.title') }}</h1>
     <p v-if="found?.title" class="post-stats__post" dir="auto">{{ found.title }}</p>
 
-    <fieldset class="post-stats__period">
-      <legend class="post-stats__legend">{{ t('stats.period') }}</legend>
-      <div class="post-stats__presets">
-        <UiButton
-          v-for="item in presets"
-          :key="item.id"
-          size="sm"
-          :variant="preset === item.id ? 'primary' : 'secondary'"
-          :aria-pressed="preset === item.id"
-          :data-testid="`stats-preset-${item.id}`"
-          @click="choose(item.id)"
-        >
-          {{ item.label }}
-        </UiButton>
-      </div>
-      <form
-        v-if="preset === 'custom'"
-        class="post-stats__custom"
-        data-testid="stats-custom"
-        @submit.prevent="applyCustom"
-      >
-        <label class="post-stats__date">
-          <span>{{ t('stats.from') }}</span>
-          <input v-model="customFrom" type="date" :max="today" required data-testid="stats-from" />
-        </label>
-        <label class="post-stats__date">
-          <span>{{ t('stats.to') }}</span>
-          <input v-model="customTo" type="date" :max="today" required data-testid="stats-to" />
-        </label>
-        <UiButton type="submit" size="sm" data-testid="stats-apply">{{ t('stats.apply') }}</UiButton>
-        <p v-if="invalid" class="post-stats__invalid" role="alert" data-testid="stats-invalid">
-          {{ t('stats.invalidPeriod', { days: maxStatsDays }) }}
-        </p>
-      </form>
-    </fieldset>
+    <StatsPeriodPicker :today="today" @change="load" />
 
     <div
       v-if="state.status === 'loading'"
@@ -151,7 +84,7 @@ const longDay = (day: string) =>
     <UiState v-else-if="state.status === 'error'" tone="error" data-testid="stats-error">
       {{ t('stats.failed') }}
       <template #actions>
-        <UiButton @click="load(period())">{{ t('common.retry') }}</UiButton>
+        <UiButton @click="load(current)">{{ t('common.retry') }}</UiButton>
       </template>
     </UiState>
     <UiState v-else-if="state.status === 'forbidden'" tone="forbidden" data-testid="stats-forbidden">
@@ -262,54 +195,6 @@ const longDay = (day: string) =>
   color: var(--color-muted);
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
-}
-
-.post-stats__period {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.post-stats__legend {
-  margin-bottom: var(--space-2);
-  padding: 0;
-  font-weight: var(--font-weight-medium);
-}
-
-.post-stats__presets,
-.post-stats__custom {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2);
-}
-
-.post-stats__date {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--font-size-sm);
-}
-
-.post-stats__date input {
-  min-height: var(--size-touch);
-  padding: 0 var(--space-2);
-  border: var(--size-border) solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-}
-
-.post-stats__invalid {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--color-danger);
-  font-size: var(--font-size-sm);
 }
 
 .post-stats__loading {

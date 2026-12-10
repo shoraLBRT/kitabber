@@ -2061,6 +2061,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/blogs/{id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The statistics of the owner's blog or topic for a period: openings by day, subscribers, top posts */
+        get: operations["GetBlogStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feeds/viewed": {
         parameters: {
             query?: never;
@@ -4326,6 +4343,53 @@ export interface components {
         BlogSitemapView: {
             /** Format: int32 */
             parts: number;
+        };
+        BlogStatsDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            impressions: number;
+            /** Format: int64 */
+            opens: number;
+            /** Format: int64 */
+            readThroughs: number;
+            /** Format: int32 */
+            newSubscribers: number;
+        };
+        BlogStatsPost: {
+            /** Format: uuid */
+            postId: string;
+            title: null | string;
+            /** Format: date-time */
+            publishedAt: null | string;
+            /** Format: int64 */
+            impressions: number;
+            /** Format: int64 */
+            opens: number;
+            /** Format: int64 */
+            readThroughs: number;
+        };
+        BlogStatsView: {
+            /** Format: uuid */
+            blogId: string;
+            kind: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            available: boolean;
+            /** Format: int64 */
+            impressions: number;
+            /** Format: int64 */
+            opens: number;
+            /** Format: int64 */
+            readThroughs: number;
+            /** Format: int32 */
+            subscribers: number;
+            /** Format: int32 */
+            newSubscribers: number;
+            days: components["schemas"]["BlogStatsDay"][];
+            topPosts: components["schemas"]["BlogStatsPost"][];
         };
         BookmarkedCommentView: {
             /** Format: uuid */
@@ -12034,6 +12098,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostStatsView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetBlogStats: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlogStatsView"];
                 };
             };
             /** @description Bad Request */

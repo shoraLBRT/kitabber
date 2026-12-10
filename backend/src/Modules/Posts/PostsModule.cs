@@ -58,6 +58,7 @@ public static class PostsModule
         // The statistics of a post read the analytics database (E16-19, ADR-0251).
         builder.Services.AddAnalyticsReader(builder.Configuration);
         builder.Services.AddApiEndpoints<PostStatsEndpoints>();
+        builder.Services.AddApiEndpoints<BlogStatsEndpoints>();
         builder.Services.AddScoped<ViewedHistory>();
         builder.Services.AddHostedService<ViewedHistoryPurgeService>();
         builder.Services.AddApiEndpoints<ViewedFeedEndpoints>();
