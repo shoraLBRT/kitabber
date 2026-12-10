@@ -38,6 +38,20 @@ public sealed class FakeTelegramGateway(IPublishEndpoint publish, TimeProvider t
     /// <summary>The comment requests in the order they came.</summary>
     public List<ReadTelegramComments> CommentRequests { get; } = [];
 
+    /// <summary>The announcements in the order they came (FR-TG-8, ADR-0257).</summary>
+    public List<SendTelegramAnnouncement> Announcements { get; } = [];
+
+    /// <summary>When set, every announcement is answered with this failure.</summary>
+    public TelegramAnnouncementFailure? AnnouncementFailure { get; set; }
+
+    /// <summary>
+    /// Whether the channel tells the bot of its own announcement, as a new post of the same number (ADR-0003, В12): the
+    /// core must not carry it back.
+    /// </summary>
+    public bool EchoAnnouncements { get; set; } = true;
+
+    private int _nextAnnouncement = 100_000;
+
     /// <summary>Publishes everything that happens in a scenario (<see cref="TelegramScenario.Names"/>), in order.</summary>
     public async Task PlayAsync(string scenario, CancellationToken ct = default)
     {
@@ -105,6 +119,38 @@ public sealed class FakeTelegramGateway(IPublishEndpoint publish, TimeProvider t
             known, command.ChannelId, command.MessageId, command.AfterMessageId, command.Limit);
         await publish.Publish(
             new TelegramCommentsRead(command.RequestId, command.ChannelId, command.MessageId, copy, messages, next), ct);
+    }
+
+    public async Task AnnounceAsync(SendTelegramAnnouncement command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        lock (Announcements)
+        {
+            Announcements.Add(command);
+        }
+
+        if (AnnouncementFailure is { } failure)
+        {
+            await publish.Publish(new TelegramAnnouncementNotSent(command.RequestId, command.ChannelId, failure), ct);
+            return;
+        }
+
+        var message = Interlocked.Increment(ref _nextAnnouncement);
+        await publish.Publish(new TelegramAnnouncementSent(command.RequestId, command.ChannelId, message), ct);
+        if (EchoAnnouncements)
+        {
+            await publish.Publish(
+                new TelegramMessageReceived
+                {
+                    UpdateId = message,
+                    ReceivedAt = time.GetUtcNow(),
+                    Chat = new TelegramChat(command.ChannelId, TelegramChatKind.Channel, "Канал", null),
+                    MessageId = message,
+                    SentAt = time.GetUtcNow(),
+                    Text = $"{command.Title}\n\n{command.Excerpt}\n\n{command.LinkText}",
+                },
+                ct);
+        }
     }
 
     public async Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default)

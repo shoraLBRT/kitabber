@@ -137,7 +137,7 @@ public sealed class UpdatePollerTests
             Source = new ScriptedSource(answers);
             Meters = _services.GetRequiredService<IMeterFactory>();
             State = new GatewayState(Source, Time, Meters);
-            _poller = new UpdatePoller(Source, Sink, State, Time, NullLogger<UpdatePoller>.Instance);
+            _poller = new UpdatePoller(Source, Sink, State, new OwnMessages(Time), Time, NullLogger<UpdatePoller>.Instance);
         }
 
         public FakeTimeProvider Time { get; } = TestClock.Create();

@@ -20,7 +20,16 @@ public interface IBlogChannels
     /// <c>false</c> when the channel is not linked or its author has not turned them on.
     /// </summary>
     Task<bool> TakesGuestCommentsAsync(string channel, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The channels of the blogs of <paramref name="ownerAccountId"/> whose author turned the announcements of posts on
+    /// (FR-TG-8, ADR-0257), in the order they were linked; none when no channel is linked.
+    /// </summary>
+    Task<IReadOnlyList<AnnouncedChannel>> AnnouncingChannelsAsync(Guid ownerAccountId, CancellationToken cancellationToken);
 }
+
+/// <summary>A channel the author announces their posts in (FR-TG-8, ADR-0257) and its public link, when it has one.</summary>
+public sealed record AnnouncedChannel(string Channel, string? Url);
 
 /// <summary>What becomes of a new post of a linked channel (FR-TG-4, ADR-0242).</summary>
 public enum ChannelRelayMode

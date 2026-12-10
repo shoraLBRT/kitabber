@@ -38,4 +38,7 @@ public static class TelegramMessageNames
     public const string ReadComments = "telegram.comments.read.v1";
     public const string CommentsRead = "telegram.comments.page.v1";
     public const string CommentsNotRead = "telegram.comments.not-read.v1";
+    public const string SendAnnouncement = "telegram.announcement.send.v1";
+    public const string AnnouncementSent = "telegram.announcement.sent.v1";
+    public const string AnnouncementNotSent = "telegram.announcement.not-sent.v1";
 }

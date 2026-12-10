@@ -22,6 +22,9 @@ namespace Platform.Modules.Blogs.Channels;
 /// </param>
 /// <param name="TopicId">The topic the channel's new posts go to; <c>null</c> — the blog itself (FR-TG-7).</param>
 /// <param name="Filter">Which new posts of the channel are carried over (FR-TG-7).</param>
+/// <param name="Announcements">
+/// Whether the author may announce the posts of the platform in the channel (FR-TG-8); off until they turn it on.
+/// </param>
 public sealed record LinkedChannelView(
     string Channel,
     string? Url,
@@ -30,7 +33,8 @@ public sealed record LinkedChannelView(
     bool OriginalLink,
     bool GuestComments,
     Guid? TopicId,
-    ChannelFilterView Filter);
+    ChannelFilterView Filter,
+    bool Announcements);
 
 /// <summary>Which new posts of a channel are carried over (FR-TG-7, ADR-0249); a fresh channel carries every post.</summary>
 /// <param name="Hashtag">Only the posts with this hashtag, without <c>#</c>; <c>null</c> — any post.</param>
@@ -51,6 +55,10 @@ public sealed record ChannelTopicInput(Guid? TopicId);
 /// <summary>The author's choice to carry the comments of the channel's discussion group over (FR-TG-6).</summary>
 /// <param name="Taken"><c>true</c> — new comments of the group appear under the posts as guest ones, <c>false</c> — they do not.</param>
 public sealed record ChannelGuestCommentsInput(bool? Taken);
+
+/// <summary>The author's choice to announce the posts of the platform in the channel (FR-TG-8, ADR-0257).</summary>
+/// <param name="Announced"><c>true</c> — a post may be announced in the channel, <c>false</c> — it may not.</param>
+public sealed record ChannelAnnouncementsInput(bool? Announced);
 
 /// <summary>The author's choice to show or hide the link to the original on the channel's posts (FR-TG-5).</summary>
 /// <param name="Shown"><c>true</c> — the posts lead to their original in the channel, <c>false</c> — they do not.</param>
@@ -142,6 +150,14 @@ public sealed class ChannelEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("ChangeChannelGuestComments")
             .WithSummary("Turns on or off the guest comments from the discussion group of a channel of the signed-in account's blog");
+        channels.MapPut("/{channel}/announcements", ChangeAnnouncementsAsync)
+            .RequiresUnrestrictedAccount()
+            .Produces<LinkedChannelView>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("ChangeChannelAnnouncements")
+            .WithSummary("Turns on or off the announcements of the platform's posts in a channel of the signed-in account's blog");
         channels.MapPut("/{channel}/filter", ChangeFilterAsync)
             .RequiresUnrestrictedAccount()
             .Produces<LinkedChannelView>()
@@ -369,6 +385,37 @@ public sealed class ChannelEndpoints : IApiEndpoints
         return TypedResults.Ok(View(linked));
     }
 
+    private static async Task<IResult> ChangeAnnouncementsAsync(
+        string channel,
+        ChannelAnnouncementsInput input,
+        ClaimsPrincipal user,
+        PersonalBlogs blogs,
+        BlogsDbContext db,
+        CancellationToken ct)
+    {
+        if (ProfileEndpoints.AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (input?.Announced is not { } announced)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["announced"] = ["Анонсировать ли посты в канале — true или false."],
+            });
+        }
+
+        if (await OwnChannelAsync(channel, account, blogs, db, ct) is not { } linked)
+        {
+            return ApiProblems.NotFound(detail: "У вашего блога нет такого канала.");
+        }
+
+        linked.ChangeAnnouncements(announced);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(View(linked));
+    }
+
     private static async Task<IResult> ChangeFilterAsync(
         string channel,
         ChannelFilterInput input,
@@ -465,7 +512,8 @@ public sealed class ChannelEndpoints : IApiEndpoints
         channel.TakesGuestComments,
         channel.TopicId,
         new ChannelFilterView(
-            channel.FilterHashtag, BlogChannelRules.KindsOf(channel.FilterKinds), channel.FilterMinLength));
+            channel.FilterHashtag, BlogChannelRules.KindsOf(channel.FilterKinds), channel.FilterMinLength),
+        channel.Announces);
 
     private static ChannelLinkRequestView View(ChannelLinkRequest request) => new(
         request.Code,

@@ -1,3 +1,6 @@
+using Platform.Telegram.Contracts;
+using Platform.Telegram.Gateway.Announcements;
+
 namespace Platform.Telegram.Gateway;
 
 /// <summary>
@@ -7,7 +10,7 @@ namespace Platform.Telegram.Gateway;
 /// One gateway per bot: of two that ask at once Telegram answers one with a conflict.
 /// </summary>
 internal sealed partial class UpdatePoller(
-    IUpdateSource source, IEventSink sink, GatewayState state, TimeProvider time, ILogger<UpdatePoller> log)
+    IUpdateSource source, IEventSink sink, GatewayState state, OwnMessages own, TimeProvider time, ILogger<UpdatePoller> log)
     : BackgroundService
 {
     public static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(1);
@@ -91,7 +94,13 @@ internal sealed partial class UpdatePoller(
 
         foreach (var update in updates.OrderBy(u => u.Id))
         {
-            if (update.Event is { } gatewayEvent)
+            if (update.Event is { Message: TelegramMessageReceived { Chat.Kind: TelegramChatKind.Channel } message }
+                && await own.IsOwnAsync(message.Chat.Id, message.MessageId, ct))
+            {
+                // The bot's own announcement (ADR-0257): never a new post of the channel.
+                state.Skipped(UpdateOutcome.Ignored);
+            }
+            else if (update.Event is { } gatewayEvent)
             {
                 await sink.DeliverAsync(gatewayEvent, ct);
                 state.Delivered(gatewayEvent);

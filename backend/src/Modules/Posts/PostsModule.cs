@@ -42,6 +42,7 @@ public static class PostsModule
         // The edits of channels' posts offered to their authors (E19-11, ADR-0254).
         builder.Services.AddScoped<Telegram.TelegramEditOffers>();
         builder.Services.AddApiEndpoints<Telegram.TelegramEditEndpoints>();
+        builder.Services.AddApiEndpoints<Telegram.TelegramAnnouncementEndpoints>();
         // The fallback import from a Telegram Desktop export (E19-08, ADR-0253).
         builder.Services.TryAddSingleton(Telegram.TelegramArchiveLimits.Default);
         builder.Services.AddScoped<Telegram.TelegramArchives>();
@@ -122,6 +123,9 @@ public static class PostsModule
         // The edits of channels' posts (E19-11, ADR-0254).
         services.AddScoped<Telegram.TelegramEditOffers>();
         services.AddScoped<Telegram.TelegramEdits>();
+        // The announcements of posts in the authors' channels (E19-19, ADR-0257).
+        services.AddSingleton(Telegram.TelegramAnnouncementSite.Read(configuration));
+        services.AddScoped<Telegram.TelegramAnnouncements>();
         services.AddModuleConsumerOutbox<PostsDbContext>();
         services.AddHostedService<Telegram.TelegramImportService>();
         // The events of views the workers deliver to the analytics database (E16-18, ADR-0234).
@@ -142,6 +146,7 @@ public static class PostsModule
         bus.AddConsumer<Telegram.TelegramImportCopyConsumer, Telegram.TelegramImportCopyConsumerDefinition>();
         bus.AddConsumer<Telegram.TelegramRelayConsumer, Telegram.TelegramRelayConsumerDefinition>();
         bus.AddConsumer<Telegram.ChannelUnlinkedPostsConsumer, Telegram.ChannelUnlinkedPostsConsumerDefinition>();
+        bus.AddConsumer<Telegram.TelegramAnnouncementConsumer, Telegram.TelegramAnnouncementConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<PostsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

@@ -44,6 +44,12 @@ public sealed class BlogChannel
     public bool TakesGuestComments { get; private set; }
 
     /// <summary>
+    /// Whether the author may announce the posts of the platform in the channel (FR-TG-8, ADR-0257): not until they turn
+    /// it on — the bot posts in their channel.
+    /// </summary>
+    public bool Announces { get; private set; }
+
+    /// <summary>
     /// The topic the channel's new posts go to instead of the blog (FR-TG-7, ADR-0249); <c>null</c> — the blog itself. A
     /// topic hidden or merged since is passed over: the posts go to the blog.
     /// </summary>
@@ -89,6 +95,9 @@ public sealed class BlogChannel
 
     /// <summary>The author turns the guest comments from the channel's discussion group on or off.</summary>
     public void ChangeGuestComments(bool taken) => TakesGuestComments = taken;
+
+    /// <summary>The author turns the announcements of their posts in the channel on or off.</summary>
+    public void ChangeAnnouncements(bool announced) => Announces = announced;
 
     /// <summary>The author sends the channel's new posts to a topic, or back to the blog with <c>null</c>.</summary>
     public void ChangeTopic(Guid? topicId) => TopicId = topicId == Guid.Empty ? null : topicId;

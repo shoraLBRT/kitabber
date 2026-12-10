@@ -557,6 +557,8 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
             return Task.CompletedTask;
         }
 
+        public Task AnnounceAsync(SendTelegramAnnouncement command, CancellationToken ct = default) => Task.CompletedTask;
+
         public Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default)
         {
             CommentRequests.Add(command);

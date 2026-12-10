@@ -203,6 +203,14 @@ internal sealed class BlogChannels(BlogsDbContext db) : IBlogChannels
         ArgumentException.ThrowIfNullOrWhiteSpace(channel);
         return await db.Channels.AsNoTracking().AnyAsync(c => c.Channel == channel && c.TakesGuestComments, cancellationToken);
     }
+
+    public async Task<IReadOnlyList<AnnouncedChannel>> AnnouncingChannelsAsync(Guid ownerAccountId, CancellationToken cancellationToken) =>
+        await db.Channels.AsNoTracking()
+            .Where(c => c.Announces)
+            .Join(db.Subsites.Where(s => s.OwnerAccountId == ownerAccountId), c => c.SubsiteId, s => s.Id, (c, _) => c)
+            .OrderBy(c => c.LinkedAt)
+            .Select(c => new AnnouncedChannel(c.Channel, c.Url))
+            .ToListAsync(cancellationToken);
 }
 
 /// <summary>Looks for the link codes in the posts of channels (ADR-0238).</summary>
