@@ -104,6 +104,12 @@ public enum NotificationType
     /// proposal is answered.
     /// </summary>
     TelegramPostProposal = 23,
+
+    /// <summary>
+    /// A post of the recipient's channel was edited in Telegram after they had edited it on the platform (E19-11,
+    /// ADR-0254): the edit waits for them to apply or dismiss it. From «Telegram»; goes when the offer ends.
+    /// </summary>
+    TelegramPostEdit = 24,
 }
 
 /// <summary>

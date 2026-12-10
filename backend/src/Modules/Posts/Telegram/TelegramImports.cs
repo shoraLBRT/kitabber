@@ -440,6 +440,8 @@ public sealed class TelegramImports(
 
         post.PublishImported(now);
         db.Posts.Add(post);
+        // Its edits in the channel follow it (E19-11, ADR-0254).
+        db.TelegramPostSyncs.Add(TelegramPostSync.Track(post, import.Channel, parts, now));
         await PostVersions.RecordAsync(db, post, PostVersionKind.Published, now, ct: ct);
         // Search finds it (ADR-0094); no one is notified: the post is old news (FR-TG-2).
         await publish.Publish(new PostChanged(post.Id, post.UpdatedAt), ct);

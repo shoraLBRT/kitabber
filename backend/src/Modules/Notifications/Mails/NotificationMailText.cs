@@ -46,7 +46,7 @@ public static class NotificationMailText
         ArgumentNullException.ThrowIfNull(row);
         var n = row.Newest;
         var who = IsFromModeration(n.Type) ? "Модерация"
-            : n.Type == NotificationType.TelegramPostProposal ? "Telegram"
+            : n.Type is NotificationType.TelegramPostProposal or NotificationType.TelegramPostEdit ? "Telegram"
             : IsFromAdministration(n.Type) ? "Администрация"
             : OneLine(row.ActorTitle) ?? "Пользователь";
         var others = row.Actors > 1 ? $" и ещё {(row.Actors - 1).ToString(_culture)}" : string.Empty;
@@ -123,6 +123,7 @@ public static class NotificationMailText
         NotificationType.PostMention => "упомянул вас в посте",
         NotificationType.CoAuthorInvitation => "приглашает вас в соавторы поста",
         NotificationType.TelegramPostProposal => "в вашем канале новый пост: опубликуйте, поправьте или пропустите его",
+        NotificationType.TelegramPostEdit => "пост изменён в канале после вашей правки: примените правку или оставьте свой текст",
         NotificationType.PostReply => "ответил постом на ваш пост",
         NotificationType.ModerationSanction => n.Sanction switch
         {

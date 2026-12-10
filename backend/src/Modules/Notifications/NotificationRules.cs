@@ -322,6 +322,27 @@ public static class NotificationRules
     }
 
     /// <summary>
+    /// The notification of an edit of a channel's post offered instead of overwriting the author's own edit (E19-11,
+    /// ADR-0254): the author, about the post, from «Telegram». The key is the post and the moment, so each new edit of the
+    /// channel notifies again; the one it replaces is taken away.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForTelegramPostEdit(TelegramPostEditOffered offered)
+    {
+        ArgumentNullException.ThrowIfNull(offered);
+        return
+        [
+            new NotificationDraft(
+                offered.AuthorAccountId,
+                NotificationType.TelegramPostEdit,
+                offered.AuthorAccountId,
+                $"telegram-edit:{offered.PostId:N}:{offered.OccurredAt.ToUnixTimeMilliseconds()}",
+                offered.OccurredAt,
+                PostId: offered.PostId,
+                BlogId: offered.BlogId),
+        ];
+    }
+
+    /// <summary>
     /// The notification of an invitation to be a co-author (E07-13, ADR-0232): the invited person, about the post. The key is
     /// the post and the person, so inviting again after an answer or a withdrawal never notifies twice.
     /// </summary>

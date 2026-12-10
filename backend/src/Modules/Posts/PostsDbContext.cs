@@ -81,6 +81,8 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
     /// <summary>The new posts of linked channels on their way to the platform (E19-09, ADR-0242).</summary>
     public DbSet<TelegramRelay> TelegramRelays => Set<TelegramRelay>();
 
+    public DbSet<TelegramPostSync> TelegramPostSyncs => Set<TelegramPostSync>();
+
     /// <summary>One running import per channel.</summary>
     public const string RunningImportIndex = "ux_telegram_imports_running";
 
@@ -204,6 +206,24 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             relay.HasIndex(r => new { r.Channel, r.AlbumId }).IsUnique().HasFilter("album_id IS NOT NULL");
             relay.HasIndex(r => new { r.Status, r.DueAt });
             relay.HasIndex(r => r.AccountId);
+        });
+        modelBuilder.Entity<TelegramPostSync>(sync =>
+        {
+            sync.ToTable("telegram_post_syncs");
+            sync.HasKey(s => s.PostId);
+            sync.Property(s => s.PostId).ValueGeneratedNever();
+            sync.Property(s => s.Channel).HasMaxLength(SourceKeyMaxLength);
+            sync.Property(s => s.AlbumId).HasMaxLength(SourceKeyMaxLength);
+            sync.Property(s => s.Parts).HasColumnType("jsonb");
+            sync.Property(s => s.SyncedHash).HasMaxLength(64);
+            sync.Property(s => s.OfferedBody).HasColumnType("jsonb");
+            sync.Property(s => s.Revision).IsConcurrencyToken();
+            sync.Ignore(s => s.Messages);
+            sync.Ignore(s => s.HasOffer);
+            sync.HasIndex(s => new { s.Channel, s.Message }).IsUnique();
+            sync.HasIndex(s => new { s.Channel, s.AlbumId }).IsUnique().HasFilter("album_id IS NOT NULL");
+            sync.HasIndex(s => s.AccountId);
+            sync.HasOne<Post>().WithOne().HasForeignKey<TelegramPostSync>(s => s.PostId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<CoAuthorInvitation>(invitation =>
         {

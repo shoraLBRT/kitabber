@@ -98,6 +98,12 @@ const administrationTypes = new Set(['topic_merged', 'topic_owner_assigned', 'to
  */
 export const telegramProposalType = 'telegram_post_proposal'
 
+/**
+ * A post of the reader's Telegram channel was edited there after they had edited it here (E19-11, ADR-0254): from
+ * «Telegram»; the row leads to the post, the channel's edit waits for the author to apply or dismiss it.
+ */
+export const telegramEditType = 'telegram_post_edit'
+
 const restrictionKinds = ['general', 'messages'] as const
 
 const sanctions = [
@@ -127,7 +133,8 @@ export function actorName(
 ): string {
   if (isModeration(notification)) return t('notifications.moderation')
   if (administrationTypes.has(notification.type ?? '')) return t('notifications.administration')
-  if (notification.type === telegramProposalType) return t('notifications.telegram')
+  if (notification.type === telegramProposalType || notification.type === telegramEditType)
+    return t('notifications.telegram')
   const { name, nickname } = notification.actor
   return name ?? (nickname ? `@${nickname}` : t('notifications.someone'))
 }
@@ -204,6 +211,8 @@ export function actionText(
       return t('notifications.postMention')
     case telegramProposalType:
       return t('notifications.telegramPostProposal')
+    case telegramEditType:
+      return t('notifications.telegramPostEdit')
     case 'co_author_invitation':
       return t('notifications.coAuthorInvitation')
     case 'post_reply':

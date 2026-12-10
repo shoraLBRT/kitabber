@@ -31,6 +31,7 @@ public sealed class TelegramRelays(
     IAccountRestrictions restrictions,
     IModuleOutbox<PostsDbContext> publish,
     FeedPageCache feed,
+    TelegramEdits edits,
     TimeProvider time)
 {
     /// <summary>
@@ -41,6 +42,12 @@ public sealed class TelegramRelays(
     public async Task ReceiveAsync(TelegramMessageReceived message, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (message.Chat.Kind == TelegramChatKind.Channel && message.EditedAt is not null)
+        {
+            await ReviseAsync(message, ct);
+            return;
+        }
+
         if (!TelegramRelayRules.IsNewChannelPost(message))
         {
             return;
@@ -82,6 +89,41 @@ public sealed class TelegramRelays(
     }
 
     /// <summary>
+    /// An edit of a linked channel's post (E19-11, ADR-0254): a post still on its way takes the newer message; a post the
+    /// bridge made is made again from it. An edit of a post the bridge did not carry, or of an unlinked channel, changes
+    /// nothing.
+    /// </summary>
+    private async Task ReviseAsync(TelegramMessageReceived message, CancellationToken ct)
+    {
+        var channel = message.Chat.Id.ToString(CultureInfo.InvariantCulture);
+        if (await channels.RelayOfAsync(channel, ct) is null)
+        {
+            return;
+        }
+
+        var now = time.GetUtcNow();
+        var album = message.AlbumId;
+        var waiting = await db.TelegramRelays.FirstOrDefaultAsync(
+            r => r.Channel == channel && (r.Status == TelegramRelayStatus.Collecting || r.Status == TelegramRelayStatus.Copying)
+                && (r.Message == message.MessageId || (album != null && r.AlbumId == album)),
+            ct);
+        if (waiting is not null)
+        {
+            if (waiting.Revise(message, now))
+            {
+                await db.SaveChangesAsync(ct);
+            }
+
+            return;
+        }
+
+        if (await edits.ReviseAsync(message, ct))
+        {
+            await SaveAsync(ct);
+        }
+    }
+
+    /// <summary>
     /// The time of a relay has come: an album's window is over, so its post goes on; a post that waited too long for its
     /// files asks for them again. A relay that moved on is left as it is.
     /// </summary>
@@ -119,6 +161,8 @@ public sealed class TelegramRelays(
         {
             moved |= await CarryAsync(row, now, ct);
         }
+
+        moved |= await edits.CopiedAsync(ownerAccountId, ct);
 
         if (moved)
         {
@@ -247,6 +291,8 @@ public sealed class TelegramRelays(
             id, row.AccountId, row.BlogId, content.Title, document.ToJsonString(),
             new PostSource(row.Channel, Key(parts), url, first.SentAt), now);
         db.Posts.Add(post);
+        // Its edits in the channel follow it (E19-11, ADR-0254).
+        db.TelegramPostSyncs.Add(TelegramPostSync.Track(post, row.Channel, parts, now));
         if (row.Mode == ChannelRelayMode.Auto)
         {
             // A live publication, not an archive (unlike the import, ADR-0241): the author's restrictions, the antispam

@@ -1463,6 +1463,15 @@
   Фейк: сценарии `Gateway/Fake/Scenarios/*.json`; в тесте модуля — `FakeTelegramGateway.PlayAsync("album")` (ссылка на проект
   шлюза только из тестов). Подписчиков на события ещё нет (#220–#229). Тесты: `Platform.Telegram.IntegrationTests`,
   `ModuleBoundaryTests`.
+- Правки постов канала (E19-11, #237, частично, [ADR-0254](adr/0254-telegram-post-edits.md), FR-TG-4, предложено):
+  пост ретрансляции или импорта помнит сообщения канала (`posts.telegram_post_syncs`) и отпечаток текста, который мост
+  записал. Правка в канале (`TelegramMessageReceived.EditedAt`) пересобирает пост из всех частей (альбом тоже, старая
+  версия после новой ничего не меняет, правка ещё не созданного поста меняет его часть) и, если автор пост не правил,
+  пишется как его правка: версия `edited`, антиспам, поиск, упоминания. Пост, изменённый автором, не перезаписывается:
+  правка ждёт в строке синхронизации, автор получает уведомление `telegram_post_edit` от «Telegram» и решает через
+  `GET`, `POST …/apply` и `DELETE /api/v1/posts/{id}/telegram-edit`. Удаления не сделаны: их найдёт сверка через MTProto
+  (#647). Тесты: `TelegramRelayWorkersTests`, `TelegramEditApiTests`, `NotificationGenerationTests`,
+  `telegram-edit.spec.ts`.
 - Импорт из файла экспорта Telegram Desktop (E19-08, #236, [ADR-0253](adr/0253-telegram-desktop-export-import.md),
   FR-TG-2, предложено): запасной путь без доступа платформы к Telegram. `POST
   /api/v1/profiles/me/channels/{channel}/import/archive` (multipart: `archive` — ZIP папки экспорта, `since`,
