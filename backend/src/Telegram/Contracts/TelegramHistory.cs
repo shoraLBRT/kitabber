@@ -44,3 +44,49 @@ public enum TelegramHistoryFailure
 [MessageUrn(TelegramMessageNames.HistoryNotRead)]
 [EntityName(TelegramMessageNames.HistoryNotRead)]
 public sealed record TelegramHistoryNotRead(Guid RequestId, long ChannelId, TelegramHistoryFailure Failure);
+
+/// <summary>
+/// The command of <see cref="ITelegramGateway.ReadCommentsAsync"/> (E19-15, ADR-0255): a page of the comments under a past
+/// post of a channel — the replies in the thread of its copy in the discussion group — oldest first, so that a comment
+/// comes after the one it replies to.
+/// </summary>
+/// <param name="RequestId">What the answer names; the same command may come twice.</param>
+/// <param name="ChannelId">The channel as <see cref="TelegramChat.Id"/> names it.</param>
+/// <param name="MessageId">The post of the channel whose comments are read.</param>
+/// <param name="AfterMessageId">Only comments with a greater number (in the group); <c>null</c> starts from the first.</param>
+/// <param name="Limit">The most comments in the page.</param>
+[MessageUrn(TelegramMessageNames.ReadComments)]
+[EntityName(TelegramMessageNames.ReadComments)]
+public sealed record ReadTelegramComments(Guid RequestId, long ChannelId, int MessageId, int? AfterMessageId, int Limit);
+
+/// <summary>A page of <see cref="ReadTelegramComments"/>.</summary>
+/// <param name="RequestId">The request of the command.</param>
+/// <param name="ChannelId">The channel.</param>
+/// <param name="MessageId">The post of the channel.</param>
+/// <param name="Copy">
+/// The automatic copy of the post in the discussion group, as the group received it: it opens the post's thread.
+/// <c>null</c> when the post has no comments to read — the channel has no discussion group, or the post was sent before it.
+/// </param>
+/// <param name="Messages">
+/// The comments of the page, oldest first, each as <see cref="TelegramMessageReceived"/> of the group with its last edit,
+/// <see cref="TelegramMessageReceived.ThreadId"/> (the copy) and <see cref="TelegramMessageReceived.ReplyToMessageId"/>.
+/// </param>
+/// <param name="NextAfterMessageId">Where the next page starts; <c>null</c> when every comment is read.</param>
+[MessageUrn(TelegramMessageNames.CommentsRead)]
+[EntityName(TelegramMessageNames.CommentsRead)]
+public sealed record TelegramCommentsRead(
+    Guid RequestId,
+    long ChannelId,
+    int MessageId,
+    TelegramMessageReceived? Copy,
+    IReadOnlyList<TelegramMessageReceived> Messages,
+    int? NextAfterMessageId);
+
+/// <summary>The comments of <see cref="ReadTelegramComments"/> were not read.</summary>
+/// <param name="RequestId">The request of the command.</param>
+/// <param name="ChannelId">The channel.</param>
+/// <param name="MessageId">The post of the channel.</param>
+/// <param name="Failure">Why: the gateway cannot see the channel, or has no way to read history (the Bot API has none).</param>
+[MessageUrn(TelegramMessageNames.CommentsNotRead)]
+[EntityName(TelegramMessageNames.CommentsNotRead)]
+public sealed record TelegramCommentsNotRead(Guid RequestId, long ChannelId, int MessageId, TelegramHistoryFailure Failure);

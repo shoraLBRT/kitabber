@@ -5997,6 +5997,7 @@ export interface components {
             since?: null | string;
             copyMedia?: null | boolean;
             includeReposts?: null | boolean;
+            importComments?: null | boolean;
         };
         TelegramImportView: {
             /** Format: uuid */
@@ -6009,6 +6010,8 @@ export interface components {
             since: null | string;
             copyMedia: boolean;
             includeReposts: boolean;
+            importComments: boolean;
+            commentsFailure: null | string;
             /** Format: int32 */
             progress: null | number;
             /** Format: int32 */
@@ -11770,6 +11773,8 @@ export interface operations {
                     copyMedia?: boolean;
                 } & {
                     includeReposts?: boolean;
+                } & {
+                    importComments?: boolean;
                 };
             };
         };

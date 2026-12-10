@@ -23,6 +23,9 @@ public static class TelegramImportRules
     /// <summary>The messages asked for in one page.</summary>
     public const int PageSize = 50;
 
+    /// <summary>The comments asked for in one page (ADR-0255): the most the gateway gives at once.</summary>
+    public const int CommentsPageSize = 100;
+
     /// <summary>A page request without an answer for this long is sent again: the gateway may have lost it.</summary>
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(15);
 
@@ -139,6 +142,9 @@ public sealed class TelegramImports(
     // The imports whose next page is asked for once their change is saved: an answer must find the request.
     private readonly List<TelegramImport> _asking = [];
 
+    // The comments asked for once the change is saved: the posts of the channel they are under (ADR-0255).
+    private readonly List<ReadTelegramComments> _askingComments = [];
+
     // The archive imports finished in the change: their messages go once it is saved.
     private readonly List<Guid> _finishedArchives = [];
 
@@ -229,6 +235,23 @@ public sealed class TelegramImports(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// The gateway did not read the comments of a post (ADR-0255): the import notes why — with the Bot API it cannot read
+    /// any — and its posts go on without them.
+    /// </summary>
+    public async Task CommentsNotReadAsync(TelegramCommentsNotRead answer, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        var import = await db.TelegramImports.SingleOrDefaultAsync(i => i.Id == answer.RequestId, ct);
+        if (import is null || import.CommentsFailure == answer.Failure)
+        {
+            return;
+        }
+
+        import.CommentsNotRead(answer.Failure, time.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+    }
+
     /// <summary>A file of the owner is copied or refused: the pages of the owner that waited for it may go on.</summary>
     public async Task CopiedAsync(Guid ownerAccountId, CancellationToken ct)
     {
@@ -307,6 +330,12 @@ public sealed class TelegramImports(
         }
 
         _asking.Clear();
+        foreach (var command in _askingComments)
+        {
+            await gateway.ReadCommentsAsync(command, ct);
+        }
+
+        _askingComments.Clear();
         foreach (var finished in _finishedArchives)
         {
             await db.TelegramArchiveMessages.Where(m => m.ImportId == finished).ExecuteDeleteAsync(ct);
@@ -372,10 +401,14 @@ public sealed class TelegramImports(
             .Where(i => i.ImportId == import.Id && numbers.Contains(i.Message))
             .Select(i => i.Message)
             .ToListAsync(ct)).ToHashSet();
+        var items = new List<TelegramImportItem>();
         foreach (var post in posts.Where(p => !noted.Contains(p[0].MessageId)))
         {
-            db.TelegramImportItems.Add(await CarryPostAsync(import, post, carried.Contains(post), stored, now, ct));
+            items.Add(await CarryPostAsync(import, post, carried.Contains(post), stored, now, ct));
         }
+
+        db.TelegramImportItems.AddRange(items);
+        await AskCommentsAsync(import, items, ct);
 
         import.Advance(now);
         if (import.Status == TelegramImportStatus.Running)
@@ -389,6 +422,25 @@ public sealed class TelegramImports(
         }
 
         return true;
+    }
+
+    // The comments under the posts of the page that are on the platform — carried now or before, by an import or the
+    // relay (comments the relay dropped before the post came or before they were turned on come back so) — are read
+    // from the discussion group when the import takes them and the channel's author keeps the guest comments on
+    // (ADR-0245, ADR-0255). The Comments module reads the further pages and carries them; the request names the import.
+    private async Task AskCommentsAsync(TelegramImport import, IReadOnlyList<TelegramImportItem> items, CancellationToken ct)
+    {
+        var there = items
+            .Where(i => i.Outcome == TelegramImportOutcome.Imported || i.Reason == TelegramImportReason.AlreadyThere)
+            .Select(i => i.Message)
+            .ToList();
+        if (!import.ImportComments || there.Count == 0 || !await channels.TakesGuestCommentsAsync(import.Channel, ct))
+        {
+            return;
+        }
+
+        _askingComments.AddRange(there.Select(message =>
+            new ReadTelegramComments(import.Id, import.ChannelId, message, null, TelegramImportRules.CommentsPageSize)));
     }
 
     private async Task<TelegramImportItem> CarryPostAsync(

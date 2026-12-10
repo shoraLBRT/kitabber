@@ -29,6 +29,15 @@ public sealed class FakeTelegramGateway(IPublishEndpoint publish, TimeProvider t
     /// <summary>When <c>false</c>, history requests are only noted in <see cref="HistoryRequests"/>, not answered.</summary>
     public bool AnswerHistory { get; set; } = true;
 
+    /// <summary>
+    /// The past messages of each channel's discussion group: the copies of its posts and the comments in their threads
+    /// (E19-15); a channel not here answers comment requests with <see cref="TelegramHistoryFailure.NoAccess"/>.
+    /// </summary>
+    public Dictionary<long, List<TelegramMessageReceived>> GroupHistory { get; } = [];
+
+    /// <summary>The comment requests in the order they came.</summary>
+    public List<ReadTelegramComments> CommentRequests { get; } = [];
+
     /// <summary>Publishes everything that happens in a scenario (<see cref="TelegramScenario.Names"/>), in order.</summary>
     public async Task PlayAsync(string scenario, CancellationToken ct = default)
     {
@@ -73,6 +82,29 @@ public sealed class FakeTelegramGateway(IPublishEndpoint publish, TimeProvider t
 
         var (messages, next) = HistoryPages.Cut(known, command.BeforeMessageId, command.Limit);
         await publish.Publish(new TelegramHistoryRead(command.RequestId, command.ChannelId, messages, next), ct);
+    }
+
+    public async Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        lock (CommentRequests)
+        {
+            CommentRequests.Add(command);
+        }
+
+        if (HistoryFailure is { } failure || !GroupHistory.TryGetValue(command.ChannelId, out var known))
+        {
+            await publish.Publish(
+                new TelegramCommentsNotRead(
+                    command.RequestId, command.ChannelId, command.MessageId, HistoryFailure ?? TelegramHistoryFailure.NoAccess),
+                ct);
+            return;
+        }
+
+        var (copy, messages, next) = HistoryPages.CutComments(
+            known, command.ChannelId, command.MessageId, command.AfterMessageId, command.Limit);
+        await publish.Publish(
+            new TelegramCommentsRead(command.RequestId, command.ChannelId, command.MessageId, copy, messages, next), ct);
     }
 
     public async Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default)

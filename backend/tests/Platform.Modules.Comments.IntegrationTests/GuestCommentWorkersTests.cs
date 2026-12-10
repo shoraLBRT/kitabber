@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using MassTransit;
@@ -23,7 +24,9 @@ namespace Platform.Modules.Comments.IntegrationTests;
 /// E19-13 (FR-TG-6, ADR-0245): the real workers host (in-memory bus) carries the comments of a linked channel's discussion
 /// group over under the platform post of the channel's post. A comment appears within a minute, replies keep their tree,
 /// an edit changes the text, a post that comes after its thread still gets its comments; a channel whose author has not
-/// turned the comments on gives none, and the antispam rejects as for any comment. The test plays the gateway.
+/// turned the comments on gives none, and the antispam rejects as for any comment. E19-15 (ADR-0255): the comments read
+/// from the group's history for an import come with their own dates and tree, page after page, without doubles, and
+/// bring back those the live path dropped. The test plays the gateway.
 /// </summary>
 public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -35,6 +38,7 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
     private static readonly TelegramChat _chat = new(_groupId, TelegramChatKind.Group, "Записки садовника: чат", "sadovnik_chat");
 
     private readonly Guid _author = Guid.CreateVersion7();
+    private readonly RecordingGateway _gateway = new();
     private IHost _host = null!;
     private Guid _blog;
     private long _update;
@@ -48,6 +52,7 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
             ["--environment", PlatformEnvironments.Test, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory",
                 "--Media:Storage:Provider", "InMemory", "--Media:Video:Transcoder", "Fake", "--Media:Antivirus:Provider", "Fake",
                 "--Mail:Provider", "InMemory", $"--ConnectionStrings:Platform={database}"]);
+        builder.Services.AddSingleton<ITelegramGateway>(_gateway);
         _host = builder.Build();
         await HostStartGate.RunAsync(async () =>
         {
@@ -225,6 +230,60 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
         Assert.Equal("404", Assert.Single(await CommentsAsync()).SourceMessage);
     }
 
+    [Fact]
+    public async Task PastCommentsComeWithTheirDatesAndTreePageByPageWithoutDoubles()
+    {
+        var post = await PostAsync(47);
+        var request = Guid.CreateVersion7();
+        var old = DateTimeOffset.FromUnixTimeSeconds(1735700000);
+        var question = Comment(801, "Когда сажать чеснок?", replyTo: 800) with { SentAt = old };
+        var answer = Comment(802, "Под зиму.", replyTo: 801) with { SentAt = old.AddHours(1) };
+        var first = new TelegramCommentsRead(request, _channelId, 47, Copy(800, 47), [answer, question], NextAfterMessageId: 802);
+
+        await ConsumedAsync(await DeliverAsync(first));
+
+        // The page is carried oldest first, so the answer finds its question; the next page is asked for.
+        var comments = (await CommentsAsync()).ToDictionary(c => c.SourceMessage!);
+        Assert.Equal(["801", "802"], comments.Keys.Order());
+        Assert.Equal((post, old, old), (comments["801"].PostId, comments["801"].CreatedAt, comments["801"].SourcePublishedAt));
+        Assert.Equal((old.AddHours(1), (Guid?)comments["801"].Id), (comments["802"].CreatedAt, comments["802"].ParentId));
+        var next = Assert.Single(_gateway.CommentRequests);
+        Assert.Equal((request, _channelId, 47, (int?)802), (next.RequestId, next.ChannelId, next.MessageId, next.AfterMessageId));
+
+        // The last page: a reply to a comment of the first page keeps its place; nothing more is asked.
+        var late = Comment(803, "А весной?", replyTo: 801) with { SentAt = old.AddDays(1) };
+        await ConsumedAsync(await DeliverAsync(new TelegramCommentsRead(request, _channelId, 47, Copy(800, 47), [late], null)));
+        Assert.Equal(comments["801"].Id, (await CommentsAsync()).Single(c => c.SourceMessage == "803").ParentId);
+        Assert.Single(_gateway.CommentRequests);
+
+        // Read again by a second import, the comments are not doubled.
+        await ConsumedAsync(await DeliverAsync(first with { RequestId = Guid.CreateVersion7(), NextAfterMessageId = null }));
+        Assert.Equal(3, (await CommentsAsync()).Count);
+        Assert.Single(await ThreadsAsync());
+    }
+
+    [Fact]
+    public async Task TheHistoryBringsBackACommentTheLivePathDroppedButNotWhileTheCommentsAreOff()
+    {
+        // A comment that came before its post (ADR-0245) was dropped.
+        await ConsumedAsync(await DeliverAsync(Copy(900, 48)));
+        await ConsumedAsync(await DeliverAsync(Comment(901, "Раньше поста", replyTo: 900)));
+        var post = await PostAsync(48);
+        Assert.Empty(await CommentsAsync());
+        var page = new TelegramCommentsRead(
+            Guid.CreateVersion7(), _channelId, 48, Copy(900, 48), [Comment(901, "Раньше поста", replyTo: 900)], null);
+
+        // While the author keeps the comments off, the history brings nothing either.
+        await TakeCommentsAsync(false);
+        await ConsumedAsync(await DeliverAsync(page));
+        Assert.Empty(await CommentsAsync());
+
+        await TakeCommentsAsync(true);
+        await ConsumedAsync(await DeliverAsync(page with { RequestId = Guid.CreateVersion7() }));
+        var carried = Assert.Single(await CommentsAsync());
+        Assert.Equal((post, "901"), (carried.PostId, carried.SourceMessage));
+    }
+
     private static TelegramMessageReceived Copy(int id, int channelPost) => Message(id) with
     {
         Sender = new TelegramSender(TelegramSenderKind.Chat, _channelId, "Записки садовника", "sadovnik"),
@@ -284,6 +343,13 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
         return id;
     }
 
+    private async Task<Guid> DeliverAsync(TelegramCommentsRead page)
+    {
+        var id = NewId.NextGuid();
+        await _host.Services.GetRequiredService<IBus>().Publish(page, context => context.MessageId = id, Ct);
+        return id;
+    }
+
     // Waits until the Comments module has handled the message (its inbox, ADR-0005).
     private async Task ConsumedAsync(Guid messageId)
     {
@@ -315,5 +381,23 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
     {
         await using var scope = _host.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().GuestThreads.AsNoTracking().ToListAsync(Ct);
+    }
+
+    // The gateway of the test: the comment requests are noted; the test answers them itself.
+    private sealed class RecordingGateway : ITelegramGateway
+    {
+        public ConcurrentQueue<ReadTelegramComments> CommentRequests { get; } = new();
+
+        public Task RequestStatusAsync(Guid requestId, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task ReadHistoryAsync(ReadTelegramHistory command, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default)
+        {
+            CommentRequests.Enqueue(command);
+            return Task.CompletedTask;
+        }
     }
 }

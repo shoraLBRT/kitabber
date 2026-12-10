@@ -1472,6 +1472,17 @@
   `GET`, `POST …/apply` и `DELETE /api/v1/posts/{id}/telegram-edit`. Удаления не сделаны: их найдёт сверка через MTProto
   (#647). Тесты: `TelegramRelayWorkersTests`, `TelegramEditApiTests`, `NotificationGenerationTests`,
   `telegram-edit.spec.ts`.
+- Импорт истории комментариев (E19-15, #238, [ADR-0255](adr/0255-telegram-comment-history-import.md), FR-TG-2, FR-TG-6,
+  предложено): импорт истории после переноса страницы просит у шлюза комментарии каждого её поста, который есть на
+  платформе (`ITelegramGateway.ReadCommentsAsync` → `telegram.comments.read.v1` / `page.v1` / `not-read.v1`, страницы
+  от старых к новым с копией поста в группе), — если импорт их берёт (`importComments`, по умолчанию да,
+  `posts.telegram_imports.import_comments`) и у канала включены гостевые комментарии. Модуль Comments
+  (`GuestCommentHistory`) переносит страницу через тот же `GuestComments`: даты сообщений, дерево ответов, антиспам гостя
+  без счёта повторов, без дублей при повторе, удалённые не возвращаются; следующую страницу просит сам. Отказ шлюза
+  (`Provider=BotApi` — `unavailable`) записывается в `comments_failure` и виден в отчёте (`commentsFailure`), посты
+  переносятся дальше. Источник — `IHistorySource.ReadCommentsAsync`: фейк с записью `Fake/History/comments.json`,
+  MTProto — после #647. Флажок в мастере — #677. Тесты: `HistoryTests`, `GuestCommentWorkersTests`,
+  `TelegramImportWorkersTests`, `TelegramImportApiTests`, `BridgeFlowTests`.
 - Импорт из файла экспорта Telegram Desktop (E19-08, #236, [ADR-0253](adr/0253-telegram-desktop-export-import.md),
   FR-TG-2, предложено): запасной путь без доступа платформы к Telegram. `POST
   /api/v1/profiles/me/channels/{channel}/import/archive` (multipart: `archive` — ZIP папки экспорта, `since`,

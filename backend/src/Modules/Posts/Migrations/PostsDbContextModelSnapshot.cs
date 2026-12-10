@@ -724,6 +724,11 @@ namespace Platform.Modules.Posts.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("channel");
 
+                    b.Property<string>("CommentsFailure")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("comments_failure");
+
                     b.Property<bool>("CopyMedia")
                         .HasColumnType("boolean")
                         .HasColumnName("copy_media");
@@ -735,6 +740,10 @@ namespace Platform.Modules.Posts.Migrations
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
+
+                    b.Property<bool>("ImportComments")
+                        .HasColumnType("boolean")
+                        .HasColumnName("import_comments");
 
                     b.Property<bool>("IncludeReposts")
                         .HasColumnType("boolean")

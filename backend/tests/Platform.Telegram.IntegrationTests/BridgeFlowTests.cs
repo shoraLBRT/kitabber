@@ -31,7 +31,8 @@ namespace Platform.Telegram.IntegrationTests;
 /// history (<c>Fake/History</c>) of the one fake channel: the author links the channel by its code (Blogs), carries its
 /// history over with the photos (Posts, Media), the new posts are relayed automatically (Posts, Media), by confirmation a
 /// post becomes a proposal with its notification (Posts, Notifications), and the discussion group's comments come under
-/// the relayed post as guest comments (Comments). The queue between the gateway and the core is <see cref="BridgeTests"/>.
+/// the relayed post as guest comments (Comments); carried again with the comments on, the history brings the comments
+/// under its past posts from the discussion group with their dates (E19-15). The queue between the gateway and the core is <see cref="BridgeTests"/>.
 /// The test runs alone: the spans of its whole core would reach the telemetry the gateway's tests read.
 /// </summary>
 [Collection(nameof(BridgeFlowTests))]
@@ -113,6 +114,8 @@ public sealed class BridgeFlowTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.All(imported, p => Assert.Equal((PostStatus.Published, _author, _blog), (p.Status, p.AuthorAccountId, p.BlogId)));
         Assert.Equal("https://t.me/sadovnik_fixture/101", imported.Single(p => p.SourceMessage == "101").SourceUrl);
         AssertGallery(imported.Single(p => p.SourceMessage == "102"), photos: 2);
+        // The author keeps the guest comments off (ADR-0245): the import does not even ask for them.
+        Assert.Empty(_fake.CommentRequests);
 
         // 3. The author turns the relay to «автоматически» and the guest comments on: the album of the channel is published
         // with its copied photos; the photo under a spoiler is left in Telegram with a note.
@@ -158,6 +161,35 @@ public sealed class BridgeFlowTests(PostgresFixture postgres) : IAsyncLifetime
 
         // Nothing else became a post: the history, the album, the proposal and the discussed post.
         Assert.Equal(7, (await PostsAsync()).Count);
+
+        // 6. With the comments on, the history is carried again (E19-15, ADR-0255): no post is doubled, and the comments
+        // under the past posts come from the discussion group with their own dates, the reply under its comment.
+        _fake.GroupHistory[TelegramScenario.ChannelId] =
+            [.. TelegramScenario.LoadHistory("comments").Events(DateTimeOffset.UtcNow).Select(e => e.Message).OfType<TelegramMessageReceived>()];
+        var again = await StartImportAsync();
+        await EventuallyAsync(
+            async s => await s.GetRequiredService<PostsDbContext>().TelegramImports.AsNoTracking().SingleAsync(i => i.Id == again, Ct),
+            i => i.Status == TelegramImportStatus.Finished,
+            "the second import finishes");
+        Assert.Equal(7, (await PostsAsync()).Count);
+        var titled = imported.Single(p => p.SourceMessage == "101").Id;
+        var past = await EventuallyAsync(
+            async s => await s.GetRequiredService<CommentsDbContext>().Comments.AsNoTracking()
+                .Where(c => c.PostId == titled).OrderBy(c => c.SourceMessage).ToListAsync(Ct),
+            c => c.Count == 3,
+            "the comments come under the past post");
+        Assert.Equal(["302", "303", "304"], past.Select(c => c.SourceMessage));
+        Assert.All(past, c => Assert.Equal(CommentKind.Guest, c.Kind));
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1735703600), past[0].CreatedAt);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1735707200), past[1].CreatedAt);
+        Assert.Equal(("Ольга", "https://t.me/olga_fixture"), (past[0].GuestName, past[0].GuestUrl));
+        Assert.Equal((past[0].Id, 2), (past[1].ParentId, past[1].Depth));
+        Assert.Null(past[2].ParentId);
+        var shortPost = imported.Single(p => p.SourceMessage == "107").Id;
+        await EventuallyAsync(
+            async s => await s.GetRequiredService<CommentsDbContext>().Comments.AsNoTracking().CountAsync(c => c.PostId == shortPost, Ct),
+            count => count == 1,
+            "the comment comes under the short past post");
     }
 
     private async Task LinkAsync()
@@ -270,6 +302,12 @@ public sealed class BridgeFlowTests(PostgresFixture postgres) : IAsyncLifetime
             Later(
                 db => db.GetRequiredService<PostsDbContext>().TelegramImports.AnyAsync(i => i.RequestId == command.RequestId, stop),
                 () => fake.ReadHistoryAsync(command, stop));
+
+        // The comments of an import are asked for once its page is saved (ADR-0255): the request names the import.
+        public Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default) =>
+            Later(
+                db => db.GetRequiredService<PostsDbContext>().TelegramImports.AnyAsync(i => i.Id == command.RequestId, stop),
+                () => fake.ReadCommentsAsync(command, stop));
 
         public Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default) =>
             Later(

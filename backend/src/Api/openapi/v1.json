@@ -7019,6 +7019,14 @@
                         "type": "boolean"
                       }
                     }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "importComments": {
+                        "type": "boolean"
+                      }
+                    }
                   }
                 ]
               }
@@ -24552,6 +24560,12 @@
               "null",
               "boolean"
             ]
+          },
+          "importComments": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -24565,6 +24579,8 @@
           "since",
           "copyMedia",
           "includeReposts",
+          "importComments",
+          "commentsFailure",
           "progress",
           "imported",
           "skipped",
@@ -24606,6 +24622,15 @@
           },
           "includeReposts": {
             "type": "boolean"
+          },
+          "importComments": {
+            "type": "boolean"
+          },
+          "commentsFailure": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "progress": {
             "type": [

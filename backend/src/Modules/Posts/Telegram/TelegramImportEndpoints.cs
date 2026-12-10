@@ -26,7 +26,12 @@ public sealed record TelegramImportProblemView(int Message, string Outcome, stri
 /// <param name="Since">Only posts sent at or after this moment; left out — the whole history.</param>
 /// <param name="CopyMedia">Copy the photos, videos and files (the default); <c>false</c> — a note with a link instead.</param>
 /// <param name="IncludeReposts">Carry reposts of other channels too; left out — they are skipped.</param>
-public sealed record TelegramImportRequest(DateTimeOffset? Since = null, bool? CopyMedia = null, bool? IncludeReposts = null);
+/// <param name="ImportComments">
+/// Carry the comments of the discussion group under the posts (the default; ADR-0255) — while the channel takes guest
+/// comments; <c>false</c> — the posts only.
+/// </param>
+public sealed record TelegramImportRequest(
+    DateTimeOffset? Since = null, bool? CopyMedia = null, bool? IncludeReposts = null, bool? ImportComments = null);
 
 /// <summary>An import of a channel's history and its report.</summary>
 /// <param name="Status"><c>running</c>, <c>finished</c> or <c>stopped</c>.</param>
@@ -34,6 +39,10 @@ public sealed record TelegramImportRequest(DateTimeOffset? Since = null, bool? C
 /// <param name="Since">The chosen start of the period; <c>null</c> — the whole history.</param>
 /// <param name="CopyMedia">Whether the files are copied.</param>
 /// <param name="IncludeReposts">Whether reposts of other channels are carried.</param>
+/// <param name="ImportComments">Whether the comments under the posts are carried.</param>
+/// <param name="CommentsFailure">
+/// <c>no_access</c> or <c>unavailable</c> when the gateway could not read the comments of some post; <c>null</c> otherwise.
+/// </param>
 /// <param name="Progress">The share of the history read, 0–100; <c>null</c> before the first page.</param>
 /// <param name="Imported">Posts carried over.</param>
 /// <param name="Skipped">Posts left out: reposts, the code of the link, empty ones and those already there.</param>
@@ -48,6 +57,8 @@ public sealed record TelegramImportView(
     DateTimeOffset? Since,
     bool CopyMedia,
     bool IncludeReposts,
+    bool ImportComments,
+    string? CommentsFailure,
     int? Progress,
     int Imported,
     int Skipped,
@@ -142,7 +153,7 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
         if (import is null || import.Status == TelegramImportStatus.Finished || import.BlogId != blog.Id)
         {
             var choices = new TelegramImportChoices(
-                request?.Since, request?.CopyMedia ?? true, request?.IncludeReposts ?? false);
+                request?.Since, request?.CopyMedia ?? true, request?.IncludeReposts ?? false, request?.ImportComments ?? true);
             import = TelegramImport.Start(account, blog.Id, channel, choices, now);
             db.TelegramImports.Add(import);
         }
@@ -171,6 +182,7 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
         [FromForm] DateTimeOffset? since,
         [FromForm] bool? copyMedia,
         [FromForm] bool? includeReposts,
+        [FromForm] bool? importComments,
         ClaimsPrincipal user,
         PostsDbContext db,
         IBlogDirectory blogs,
@@ -196,7 +208,8 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
 
         await using var content = archive.OpenReadStream();
         var started = await archives.StartAsync(
-            account, blog.Id, channel, content, new TelegramImportChoices(since, copyMedia ?? true, includeReposts ?? false), ct);
+            account, blog.Id, channel, content, new TelegramImportChoices(since, copyMedia ?? true, includeReposts ?? false, importComments ?? true),
+            ct);
         return started switch
         {
             { Import: { } import } => TypedResults.Accepted(
@@ -252,6 +265,8 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
             import.Since,
             import.CopyMedia,
             import.IncludeReposts,
+            import.ImportComments,
+            import.CommentsFailure is { } notRead ? Name(notRead) : null,
             import.Progress,
             counts.GetValueOrDefault(TelegramImportOutcome.Imported),
             counts.GetValueOrDefault(TelegramImportOutcome.Skipped),

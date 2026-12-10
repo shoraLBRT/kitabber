@@ -7,6 +7,7 @@ using Platform.Modules.Blogs;
 using Platform.Modules.Blogs.Channels;
 using Platform.Modules.Identity;
 using Platform.Modules.Posts.Telegram;
+using Platform.Telegram.Contracts;
 using Platform.Testing.Api;
 
 namespace Platform.Modules.Posts.IntegrationTests;
@@ -145,6 +146,9 @@ public sealed class TelegramImportApiTests(PostsApi api) : IClassFixture<PostsAp
         Assert.Equal(JsonValueKind.Null, first.GetProperty("since").ValueKind);
         Assert.True(first.GetProperty("copyMedia").GetBoolean());
         Assert.False(first.GetProperty("includeReposts").GetBoolean());
+        // E19-15 (ADR-0255): the comments of the discussion group come too unless the author leaves them.
+        Assert.True(first.GetProperty("importComments").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("commentsFailure").ValueKind);
 
         await ChangeAsync(first.GetProperty("id").GetGuid(), (i, now) =>
         {
@@ -154,23 +158,32 @@ public sealed class TelegramImportApiTests(PostsApi api) : IClassFixture<PostsAp
         api.Time.Advance(TimeSpan.FromMinutes(1));
         var since = new DateTimeOffset(2025, 3, 1, 0, 0, 0, TimeSpan.FromHours(3));
         using var chosen = await SendAsync(
-            HttpMethod.Post, _author, body: new { since, copyMedia = false, includeReposts = true });
+            HttpMethod.Post, _author, body: new { since, copyMedia = false, includeReposts = true, importComments = false });
         Assert.Equal(HttpStatusCode.Accepted, chosen.StatusCode);
         var import = await chosen.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.Equal(since, import.GetProperty("since").GetDateTimeOffset());
         Assert.False(import.GetProperty("copyMedia").GetBoolean());
         Assert.True(import.GetProperty("includeReposts").GetBoolean());
+        Assert.False(import.GetProperty("importComments").GetBoolean());
 
         // The import stops; going on with other choices keeps the ones it was started with.
-        await ChangeAsync(import.GetProperty("id").GetGuid(), (i, now) => i.Stop(TelegramImportStopReason.Unavailable, now));
+        await ChangeAsync(import.GetProperty("id").GetGuid(), (i, now) =>
+        {
+            i.CommentsNotRead(TelegramHistoryFailure.Unavailable, now);
+            i.Stop(TelegramImportStopReason.Unavailable, now);
+        });
 
-        using var resumed = await SendAsync(HttpMethod.Post, _author, body: new { copyMedia = true, includeReposts = false });
+        using var resumed = await SendAsync(
+            HttpMethod.Post, _author, body: new { copyMedia = true, includeReposts = false, importComments = true });
         var after = await resumed.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.Equal(import.GetProperty("id").GetGuid(), after.GetProperty("id").GetGuid());
         Assert.Equal("running", after.GetProperty("status").GetString());
         Assert.Equal(since, after.GetProperty("since").GetDateTimeOffset());
         Assert.False(after.GetProperty("copyMedia").GetBoolean());
         Assert.True(after.GetProperty("includeReposts").GetBoolean());
+        Assert.False(after.GetProperty("importComments").GetBoolean());
+        // The gateway could not read the comments: the report says why.
+        Assert.Equal("unavailable", after.GetProperty("commentsFailure").GetString());
     }
 
     private async Task ChangeAsync(Guid id, Action<TelegramImport, DateTimeOffset> change)

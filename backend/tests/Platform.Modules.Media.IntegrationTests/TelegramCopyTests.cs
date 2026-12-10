@@ -235,6 +235,8 @@ public sealed class TelegramCopyTests(PostgresFixture postgres) : IAsyncLifetime
 
         public Task ReadHistoryAsync(ReadTelegramHistory command, CancellationToken ct = default) => Task.CompletedTask;
 
+        public Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default) => Task.CompletedTask;
+
         public Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default)
         {
             _commands.Enqueue(command);

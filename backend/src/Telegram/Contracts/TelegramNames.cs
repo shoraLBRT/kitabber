@@ -35,4 +35,7 @@ public static class TelegramMessageNames
     public const string ReadHistory = "telegram.history.read.v1";
     public const string HistoryRead = "telegram.history.page.v1";
     public const string HistoryNotRead = "telegram.history.not-read.v1";
+    public const string ReadComments = "telegram.comments.read.v1";
+    public const string CommentsRead = "telegram.comments.page.v1";
+    public const string CommentsNotRead = "telegram.comments.not-read.v1";
 }
