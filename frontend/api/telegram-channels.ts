@@ -42,6 +42,8 @@ export function channelArchiveForm(
   if (typeof choices?.copyMedia === 'boolean') form.append('copyMedia', String(choices.copyMedia))
   if (typeof choices?.includeReposts === 'boolean')
     form.append('includeReposts', String(choices.includeReposts))
+  if (typeof choices?.importComments === 'boolean')
+    form.append('importComments', String(choices.importComments))
   return form
 }
 

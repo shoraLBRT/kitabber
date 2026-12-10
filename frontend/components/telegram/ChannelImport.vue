@@ -6,7 +6,8 @@
 // and the skipped and failed posts with links to the originals. The API has no event for the progress, so the screen asks
 // for it every `pollMs` while the import runs. A stopped import says why in plain words and, unless the channel was
 // unlinked, offers to go on from where it stopped; «unavailable» is what the real gateway answers until history can be
-// read (ADR-0241, #647). Going on keeps the choices the import was started with; «Перенести заново» repeats them.
+// read (ADR-0241, #647). The comments of the channel's discussion group come too unless the author unticks them (#677,
+// ADR-0255); the report says in plain words when they could not be read. Going on keeps the choices the import was started with; «Перенести заново» repeats them.
 // The fallback (E19-08, ADR-0253): the history can come from a Telegram Desktop export the author uploads — a ZIP with
 // result.json — which needs no access of the platform to Telegram; a stopped import offers it, and the API's refusals
 // (another channel, not an export, too large) are told in plain words.
@@ -39,6 +40,7 @@ const period = ref<'all' | 'since'>('all')
 const sinceDate = ref('')
 const copyMedia = ref(true)
 const includeReposts = ref(false)
+const importComments = ref(true)
 const dateError = ref<string | null>(null)
 const source = ref<'telegram' | 'archive'>('telegram')
 const archive = ref<File | null>(null)
@@ -99,6 +101,7 @@ function chosen(): ChannelImportChoices | null {
     since: period.value === 'since' ? new Date(`${sinceDate.value}T00:00:00`).toISOString() : null,
     copyMedia: copyMedia.value,
     includeReposts: includeReposts.value,
+    importComments: importComments.value,
   }
 }
 
@@ -164,7 +167,14 @@ function again() {
     return
   }
   void start(
-    last ? { since: last.since, copyMedia: last.copyMedia, includeReposts: last.includeReposts } : undefined,
+    last
+      ? {
+          since: last.since,
+          copyMedia: last.copyMedia,
+          includeReposts: last.includeReposts,
+          importComments: last.importComments,
+        }
+      : undefined,
   )
 }
 
@@ -199,6 +209,14 @@ const stopText = computed(() => {
     default:
       return t('telegram.import.stop.unknown')
   }
+})
+const commentsFailures: Record<string, string> = {
+  no_access: t('telegram.import.commentsFailure.noAccess'),
+  unavailable: t('telegram.import.commentsFailure.unavailable'),
+}
+const commentsFailureText = computed(() => {
+  const code = report.value?.commentsFailure
+  return code ? (commentsFailures[code] ?? t('telegram.import.commentsFailure.unknown')) : null
 })
 const canGoOn = computed(() => stopped.value && report.value?.stopReason !== 'unlinked')
 
@@ -360,6 +378,19 @@ const reasonOf = (problem: ChannelImportProblem) =>
         <p :id="`${id}-reposts-hint`" class="import__text import__hint">
           {{ t('telegram.import.repostsHint') }}
         </p>
+        <label class="import__option">
+          <input
+            v-model="importComments"
+            type="checkbox"
+            class="import__control"
+            :aria-describedby="`${id}-comments-hint`"
+            data-testid="channel-import-comments"
+          />
+          <span>{{ t('telegram.import.comments') }}</span>
+        </label>
+        <p :id="`${id}-comments-hint`" class="import__text import__hint">
+          {{ t('telegram.import.commentsHint') }}
+        </p>
       </fieldset>
       <h3 class="import__subtitle">{{ t('telegram.import.carriedTitle') }}</h3>
       <ul class="import__list">
@@ -417,6 +448,10 @@ const reasonOf = (problem: ChannelImportProblem) =>
 
       <p v-if="stopped" class="import__failure" role="alert" data-testid="channel-import-stop">
         {{ stopText }}
+      </p>
+
+      <p v-if="commentsFailureText" class="import__failure" data-testid="channel-import-comments-failure">
+        {{ commentsFailureText }}
       </p>
 
       <dl class="import__counts" aria-live="polite" data-testid="channel-import-counts">

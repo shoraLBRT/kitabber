@@ -4,7 +4,7 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 
 // The channel wizard (E19-20, #225, FR-TG-1, FR-TG-2) in both profiles against the fake API and its fake gateway: the
 // blog settings lead to it; a one-time code, the channel the code was seen in appearing on its own, the confirmation,
-// «Что переносим» with its choices (#660: the period, the files, the reposts) reaching the API, the progress moving on
+// «Что переносим» with its choices (#660: the period, the files, the reposts; #677: the comments) reaching the API, the progress moving on
 // its own and the report; a stopped import (the real gateway's «unavailable»)
 // and a channel of another blog explained in plain words; the settings of a linked channel (#231) saved and kept. What the API decides is tested there (ChannelLinkApiTests,
 // TelegramImportApiTests).
@@ -75,10 +75,14 @@ test.describe('каналы Telegram', () => {
     await expect(choose.getByRole('radio', { name: 'Всю историю канала' })).toBeChecked()
     await expect(choose.getByRole('checkbox', { name: 'Фото, видео, аудио и файлы' })).toBeChecked()
     await expect(choose.getByRole('checkbox', { name: 'Репосты из других каналов' })).not.toBeChecked()
+    const comments = choose.getByRole('checkbox', { name: 'Комментарии из группы обсуждения' })
+    await expect(comments).toBeChecked()
+    await expect(comments).toHaveAccessibleDescription(/пока у канала включены гостевые комментарии/)
     await press(choose.getByRole('radio', { name: 'Начиная с даты' }))
     await choose.getByLabel('Дата, с которой переносить').fill('2025-03-01')
     await press(choose.getByRole('checkbox', { name: 'Фото, видео, аудио и файлы' }))
     await press(choose.getByRole('checkbox', { name: 'Репосты из других каналов' }))
+    await press(comments)
     await expectNoHorizontalScroll(page)
     await noToasts(page)
     expect(await axeProblems(page), 'axe').toEqual([])
@@ -89,7 +93,7 @@ test.describe('каналы Telegram', () => {
     await press(choose.getByRole('button', { name: 'Начать перенос' }))
     // The choices reach the API through the site's server and are kept on the import.
     const run = await (await started).json()
-    expect(run).toMatchObject({ copyMedia: false, includeReposts: true })
+    expect(run).toMatchObject({ copyMedia: false, includeReposts: true, importComments: false })
     expect(run.since).toBe(await page.evaluate(() => new Date(2025, 2, 1).toISOString()))
     await expect(wizard.getByTestId('channel-import-progress')).toContainText('Переносим канал t.me/zapiski')
     await expect(wizard.getByRole('progressbar')).toBeVisible()
@@ -204,6 +208,53 @@ test.describe('каналы Telegram: настройки', () => {
     await expect(again.getByLabel('Хэштег')).toHaveValue('#сад')
     await expect(again.getByRole('checkbox', { name: 'Видео' })).not.toBeChecked()
     await expect(again.getByLabel('Текст не короче, знаков')).toHaveValue('100')
+  })
+
+  test('комментарии из группы обсуждения переносятся с историей, а отказ объяснён (#677)', async ({
+    page,
+    request,
+  }) => {
+    const address = await asOwnAddress(page)
+    await signIn(page)
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+    await linkChannel(page, request, address, {
+      channel: '-1002317',
+      title: 'Беседка',
+      url: 'https://t.me/besedka',
+    })
+    await expect(page.getByTestId('channel-import-choose')).toBeVisible()
+    await page.goto('/settings/telegram')
+    await waitForHydration(page)
+
+    // Comments are taken only while the channel's guest comments are on.
+    const wizard = page.getByTestId('telegram-channels')
+    await press(
+      wizard
+        .getByTestId('telegram-channel')
+        .getByRole('checkbox', { name: 'Комментарии из группы обсуждения' }),
+    )
+    await expect(page.getByTestId('toasts-polite')).toContainText('Комментарии из Telegram включены')
+    await press(wizard.getByTestId('telegram-import'))
+    const choose = wizard.getByTestId('channel-import-choose')
+    await expect(choose.getByRole('checkbox', { name: 'Комментарии из группы обсуждения' })).toBeChecked()
+
+    const started = page.waitForResponse(
+      (r) => r.url().endsWith('/bff/telegram-channels/-1002317/import') && r.request().method() === 'POST',
+    )
+    await press(choose.getByRole('button', { name: 'Начать перенос' }))
+    expect(await (await started).json()).toMatchObject({ importComments: true })
+
+    // The real gateway cannot read the comments yet: the posts come, the report says so in plain words.
+    const result = wizard.getByTestId('channel-import-result')
+    await expect(result).toContainText('Перенос закончен', { timeout: 20_000 })
+    await expect(wizard.getByTestId('channel-import-comments-failure')).toHaveText(
+      'Комментарии не прочитаны: платформа пока не умеет читать историю комментариев в Telegram.',
+    )
+    await expect(wizard.getByTestId('channel-import-imported')).toHaveText('12')
+    await expectNoHorizontalScroll(page)
+    await noToasts(page)
+    expect(await axeProblems(page), 'axe').toEqual([])
   })
 })
 

@@ -1483,6 +1483,13 @@
   переносятся дальше. Источник — `IHistorySource.ReadCommentsAsync`: фейк с записью `Fake/History/comments.json`,
   MTProto — после #647. Флажок в мастере — #677. Тесты: `HistoryTests`, `GuestCommentWorkersTests`,
   `TelegramImportWorkersTests`, `TelegramImportApiTests`, `BridgeFlowTests`.
+- Выбор «Комментарии из группы обсуждения» в мастере импорта (E19-15b, #677, ADR-0255): на «Что переносим» — флажок
+  (по умолчанию отмечен) с подсказкой про гостевые комментарии канала; `importComments` уходит в
+  `POST /bff/telegram-channels/{channel}/import` (BFF проверяет, что это true или false) и полем формы в
+  `…/import/archive` (`channelArchiveForm`); «Перенести заново» берёт его из прошлого импорта. Отчёт при непустом
+  `commentsFailure` показывает «Комментарии не прочитаны: …» словами (`no_access`, `unavailable`, иное — без причины).
+  Фейковый API завершает импорт с `commentsFailure: unavailable`, если импорт берёт комментарии и у канала включены
+  гостевые комментарии. Тесты: `tests/telegram/ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts`.
 - Анонс поста платформы в канале (E19-19, #240, [ADR-0257](adr/0257-telegram-post-announcements.md), FR-TG-7,
   FR-TG-8, предложено): настройка канала «Анонсы постов в канале» (`PUT …/channels/{channel}/announcements`,
   `announcements` в `LinkedChannelView`, по умолчанию выключена). У опубликованного поста, написанного на платформе
