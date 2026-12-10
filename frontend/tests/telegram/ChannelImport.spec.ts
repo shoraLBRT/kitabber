@@ -1,10 +1,12 @@
 // Acceptance of #225 (FR-TG-2, ADR-0241), the import steps of the channel wizard: «Что переносим» before the first run,
 // the progress while the import runs — asked again every `pollMs`, so it moves on its own — and the report at the end;
 // a stopped import is explained in plain words («unavailable» of the real gateway among them) and goes on from where it
-// stopped with its own choices; the choices of #660 (ADR-0247) — the period, the files, the reposts; loading and
+// stopped with its own choices; the choices of #660 (ADR-0247) — the period, the files, the reposts — and of #677
+// (ADR-0255) — the comments of the discussion group, with the report's line when they could not be read; loading and
 // failure states.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { channelArchiveForm } from '../../api/telegram-channels'
 import ChannelImport from '../../components/telegram/ChannelImport.vue'
 import { fakeChannels, importOf, linked } from './fake-channels'
 
@@ -42,13 +44,15 @@ describe('ChannelImport', () => {
     expect(wrapper!.emitted('phase')!.at(-1)).toEqual(['choose'])
   })
 
-  it('offers the period, the files and the reposts, the whole history with files and without reposts first', async () => {
+  it('offers the period, the files, the reposts and the comments, the whole history with files and comments first', async () => {
     const fake = fakeChannels({ channels: [linked()] })
     open(fake)
     await flushPromises()
     expect((testId('channel-import-all').element as HTMLInputElement).checked).toBe(true)
     expect((testId('channel-import-media').element as HTMLInputElement).checked).toBe(true)
     expect((testId('channel-import-reposts').element as HTMLInputElement).checked).toBe(false)
+    expect((testId('channel-import-comments').element as HTMLInputElement).checked).toBe(true)
+    expect(testId('channel-import-choose').text()).toContain('пока у канала включены гостевые комментарии')
     expect(testId('channel-import-since').exists()).toBe(false)
 
     await testId('channel-import-start').trigger('click')
@@ -57,16 +61,18 @@ describe('ChannelImport', () => {
       since: null,
       copyMedia: true,
       includeReposts: false,
+      importComments: true,
     })
   })
 
-  it('sends the chosen date as the local midnight, without files and with reposts', async () => {
+  it('sends the chosen date as the local midnight, without files and comments and with reposts', async () => {
     const fake = fakeChannels({ channels: [linked()] })
     open(fake)
     await flushPromises()
     await testId('channel-import-from-date').setValue(true)
     await testId('channel-import-media').setValue(false)
     await testId('channel-import-reposts').setValue(true)
+    await testId('channel-import-comments').setValue(false)
 
     // No date yet: said next to the field, nothing is sent.
     await testId('channel-import-start').trigger('click')
@@ -82,6 +88,7 @@ describe('ChannelImport', () => {
       since: new Date(2025, 2, 1).toISOString(),
       copyMedia: false,
       includeReposts: true,
+      importComments: false,
     })
     expect(testId('channel-import-progress').exists()).toBe(true)
   })
@@ -91,7 +98,14 @@ describe('ChannelImport', () => {
     const since = new Date(2025, 2, 1).toISOString()
     fake.state.imports.set(
       '-1001',
-      importOf('-1001', { status: 'finished', progress: 100, since, copyMedia: false, includeReposts: true }),
+      importOf('-1001', {
+        status: 'finished',
+        progress: 100,
+        since,
+        copyMedia: false,
+        includeReposts: true,
+        importComments: false,
+      }),
     )
     open(fake)
     await flushPromises()
@@ -101,7 +115,43 @@ describe('ChannelImport', () => {
       since,
       copyMedia: false,
       includeReposts: true,
+      importComments: false,
     })
+  })
+
+  it('says in plain words when the comments could not be read, and nothing when they were', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    fake.state.imports.set(
+      '-1001',
+      importOf('-1001', { status: 'finished', progress: 100, commentsFailure: 'unavailable' }),
+    )
+    open(fake)
+    await flushPromises()
+    expect(testId('channel-import-comments-failure').text()).toBe(
+      'Комментарии не прочитаны: платформа пока не умеет читать историю комментариев в Telegram.',
+    )
+    wrapper!.unmount()
+
+    fake.state.imports.set(
+      '-1001',
+      importOf('-1001', { status: 'finished', progress: 100, commentsFailure: 'no_access' }),
+    )
+    open(fake)
+    await flushPromises()
+    expect(testId('channel-import-comments-failure').text()).toContain('бот не видит группу обсуждения')
+    wrapper!.unmount()
+
+    fake.state.imports.set('-1001', importOf('-1001', { status: 'finished', progress: 100 }))
+    open(fake)
+    await flushPromises()
+    expect(testId('channel-import-result').exists()).toBe(true)
+    expect(testId('channel-import-comments-failure').exists()).toBe(false)
+  })
+
+  it('puts the comments choice into the form of an export upload', () => {
+    const form = channelArchiveForm(new File(['PK'], 'ChatExport.zip'), { importComments: false })
+    expect(form.get('importComments')).toBe('false')
+    expect(channelArchiveForm(new File(['PK'], 'ChatExport.zip')).has('importComments')).toBe(false)
   })
 
   it('takes the empty answer of the site server for a channel never imported', async () => {
@@ -123,6 +173,7 @@ describe('ChannelImport', () => {
       since: null,
       copyMedia: true,
       includeReposts: false,
+      importComments: true,
     })
     expect(testId('channel-import-progress').text()).toContain('Переносим канал t.me/zapiski')
     expect(testId('channel-import-bar').attributes('aria-valuenow')).toBe('0')
@@ -266,6 +317,7 @@ describe('ChannelImport', () => {
       since: null,
       copyMedia: false,
       includeReposts: false,
+      importComments: true,
     })
     expect(fake.api.startImport).not.toHaveBeenCalled()
     expect(testId('channel-import-progress').exists()).toBe(true)

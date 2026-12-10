@@ -98,6 +98,7 @@ export function fakeChannels(
         since: choices?.since ?? null,
         copyMedia: choices?.copyMedia ?? true,
         includeReposts: choices?.includeReposts ?? false,
+        importComments: choices?.importComments ?? true,
       })
       state.imports.set(channel, running)
       return answer(202, structuredClone(running))
@@ -115,6 +116,7 @@ export function fakeChannels(
         since: choices?.since ?? null,
         copyMedia: choices?.copyMedia ?? true,
         includeReposts: choices?.includeReposts ?? false,
+        importComments: choices?.importComments ?? true,
       })
       state.imports.set(channel, running)
       return answer(202, structuredClone(running))

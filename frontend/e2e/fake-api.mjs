@@ -4801,8 +4801,9 @@ async function blogIndexingRoute(request, response) {
 // …/{channel}/import. The fake gateway is driven by the test: POST /__telegram/seen?client= {channel, title, url} is the
 // bot seeing the code in a channel; channel -1009 is linked to another blog (409 channel_taken). An import moves on by a
 // quarter at every look; a channel posted with `unavailable: true` stops as the real gateway does until history can be
-// read (stopReason unavailable). The choices of the body (since, copyMedia, includeReposts, #660) are kept on a new
-// import; a stopped one goes on with its own.
+// read (stopReason unavailable). The choices of the body (since, copyMedia, includeReposts, #660; importComments,
+// #677) are kept on a new import; a stopped one goes on with its own. An import that takes the comments of a channel
+// with guest comments switched on ends with commentsFailure unavailable, as with the real gateway (ADR-0255).
 const telegramBlogs = new Map() // client address -> { channels, request, imports, unavailable }
 const telegramOf = (client) => {
   if (!telegramBlogs.has(client))
@@ -4824,6 +4825,10 @@ function telegramImportStep(blog, channel) {
       skipped: 2,
       failed: 1,
       finishedAt: new Date().toISOString(),
+      commentsFailure:
+        run.importComments && blog.channels.find((c) => c.channel === channel)?.guestComments
+          ? 'unavailable'
+          : null,
       problems: [
         { message: 40, outcome: 'failed', reason: 'invalid', url: `https://t.me/c/${channel.slice(4)}/40` },
         { message: 12, outcome: 'skipped', reason: 'repost', url: `https://t.me/c/${channel.slice(4)}/12` },
@@ -4934,7 +4939,7 @@ async function telegramChannelsRoute(request, response, url) {
       since: null,
       copyMedia: true,
       includeReposts: false,
-      importComments: true,
+      importComments: !/name="importComments"\s+false/.test(form),
       commentsFailure: null,
       progress: 0,
       imported: 0,
@@ -4978,7 +4983,7 @@ async function telegramChannelsRoute(request, response, url) {
         since: choices.since ?? null,
         copyMedia: choices.copyMedia ?? true,
         includeReposts: choices.includeReposts ?? false,
-        importComments: true,
+        importComments: choices.importComments ?? true,
         commentsFailure: null,
         progress: 0,
         imported: 0,
