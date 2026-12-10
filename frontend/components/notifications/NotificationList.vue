@@ -18,6 +18,7 @@ import UiButton from '../ui/UiButton.vue'
 import UiMenu from '../ui/UiMenu.vue'
 import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
+import TelegramEditActions from './TelegramEditActions.vue'
 import TelegramProposalActions from './TelegramProposalActions.vue'
 import {
   actionText,
@@ -27,6 +28,7 @@ import {
   notificationLink,
   reasonText,
   othersText,
+  telegramEditType,
   telegramProposalType,
   unreadOf,
   type Notification,
@@ -34,6 +36,7 @@ import {
   type NotificationsApi,
 } from '../../api/notifications'
 import { mutedOf, mutedThreadsApi, type MutedThreadsApi } from '../../api/muted-threads'
+import type { TelegramEditsApi } from '../../api/telegram-edits'
 import type { TelegramProposalsApi } from '../../api/telegram-proposals'
 import { useToast } from '../../composables/useToast'
 import { locale, t } from '../../i18n'
@@ -43,11 +46,13 @@ const props = withDefaults(
     api: NotificationsApi
     threads?: MutedThreadsApi
     proposals?: TelegramProposalsApi
+    edits?: TelegramEditsApi
     compact?: boolean
   }>(),
   {
     threads: undefined,
     proposals: undefined,
+    edits: undefined,
     compact: false,
   },
 )
@@ -258,6 +263,12 @@ const link = resolveComponent('NuxtLink')
             :api="proposals"
             @answered="dropRow(item.id)"
             @open="emit('open')"
+          />
+          <TelegramEditActions
+            v-if="item.type === telegramEditType && item.postId"
+            :post-id="item.postId"
+            :api="edits"
+            @answered="dropRow(item.id)"
           />
         </li>
       </ul>
