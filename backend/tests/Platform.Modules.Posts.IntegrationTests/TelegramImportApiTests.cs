@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Blogs;
 using Platform.Modules.Blogs.Channels;
 using Platform.Modules.Identity;
@@ -86,7 +88,7 @@ public sealed class TelegramImportApiTests(PostsApi api) : IClassFixture<PostsAp
     public async Task TheReportCountsThePostsAndNamesTheSkippedAndFailedOnes()
     {
         var now = api.Time.GetUtcNow();
-        var import = TelegramImport.Start(_author, _blog, _channel, now);
+        var import = TelegramImport.Start(_author, _blog, _channel, TelegramImportChoices.Default, now);
         import.Hold("[]", 200, 101, now);
         import.Advance(now);
         import.Stop(TelegramImportStopReason.Unavailable, now);
@@ -122,7 +124,7 @@ public sealed class TelegramImportApiTests(PostsApi api) : IClassFixture<PostsAp
     public async Task AFinishedImportIsFollowedByANewOne()
     {
         var now = api.Time.GetUtcNow();
-        var import = TelegramImport.Start(_author, _blog, _channel, now);
+        var import = TelegramImport.Start(_author, _blog, _channel, TelegramImportChoices.Default, now);
         import.Hold("[]", 10, null, now);
         import.Advance(now);
         await api.SaveAsync<PostsDbContext>(import);
@@ -132,6 +134,51 @@ public sealed class TelegramImportApiTests(PostsApi api) : IClassFixture<PostsAp
         var next = await started.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.NotEqual(import.Id, next.GetProperty("id").GetGuid());
         Assert.Equal("running", next.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task TheChoicesAreRecordedOnTheImportAndAStoppedOneKeepsThem()
+    {
+        // #660 (ADR-0247): nothing chosen — the whole history with its files and without reposts.
+        using var plain = await SendAsync(HttpMethod.Post, _author);
+        var first = await plain.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("since").ValueKind);
+        Assert.True(first.GetProperty("copyMedia").GetBoolean());
+        Assert.False(first.GetProperty("includeReposts").GetBoolean());
+
+        await ChangeAsync(first.GetProperty("id").GetGuid(), (i, now) =>
+        {
+            i.Hold("[]", 10, null, now);
+            i.Advance(now);
+        });
+        api.Time.Advance(TimeSpan.FromMinutes(1));
+        var since = new DateTimeOffset(2025, 3, 1, 0, 0, 0, TimeSpan.FromHours(3));
+        using var chosen = await SendAsync(
+            HttpMethod.Post, _author, body: new { since, copyMedia = false, includeReposts = true });
+        Assert.Equal(HttpStatusCode.Accepted, chosen.StatusCode);
+        var import = await chosen.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(since, import.GetProperty("since").GetDateTimeOffset());
+        Assert.False(import.GetProperty("copyMedia").GetBoolean());
+        Assert.True(import.GetProperty("includeReposts").GetBoolean());
+
+        // The import stops; going on with other choices keeps the ones it was started with.
+        await ChangeAsync(import.GetProperty("id").GetGuid(), (i, now) => i.Stop(TelegramImportStopReason.Unavailable, now));
+
+        using var resumed = await SendAsync(HttpMethod.Post, _author, body: new { copyMedia = true, includeReposts = false });
+        var after = await resumed.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(import.GetProperty("id").GetGuid(), after.GetProperty("id").GetGuid());
+        Assert.Equal("running", after.GetProperty("status").GetString());
+        Assert.Equal(since, after.GetProperty("since").GetDateTimeOffset());
+        Assert.False(after.GetProperty("copyMedia").GetBoolean());
+        Assert.True(after.GetProperty("includeReposts").GetBoolean());
+    }
+
+    private async Task ChangeAsync(Guid id, Action<TelegramImport, DateTimeOffset> change)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        change(await db.TelegramImports.SingleAsync(i => i.Id == id, Ct), api.Time.GetUtcNow());
+        await db.SaveChangesAsync(Ct);
     }
 
     private async Task<Guid> SaveConfirmedAccountAsync(int number, string email)
@@ -146,9 +193,14 @@ public sealed class TelegramImportApiTests(PostsApi api) : IClassFixture<PostsAp
         return account.Id;
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Guid? account, string? path = null)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Guid? account, string? path = null, object? body = null)
     {
         using var request = new HttpRequestMessage(method, path ?? Path);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
         if (account is { } id)
         {
             request.As(id.ToString("D"));

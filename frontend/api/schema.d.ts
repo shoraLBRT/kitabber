@@ -5751,12 +5751,22 @@ export interface components {
             reason: string;
             url: null | string;
         };
+        TelegramImportRequest: {
+            /** Format: date-time */
+            since?: null | string;
+            copyMedia?: null | boolean;
+            includeReposts?: null | boolean;
+        };
         TelegramImportView: {
             /** Format: uuid */
             id: string;
             channel: string;
             status: string;
             stopReason: null | string;
+            /** Format: date-time */
+            since: null | string;
+            copyMedia: boolean;
+            includeReposts: boolean;
             /** Format: int32 */
             progress: null | number;
             /** Format: int32 */
@@ -11351,7 +11361,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["TelegramImportRequest"];
+            };
+        };
         responses: {
             /** @description Accepted */
             202: {

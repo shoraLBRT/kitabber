@@ -125,6 +125,33 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
     }
 
     [Fact]
+    public async Task TheChoicesOfTheAuthorDecideThePeriodTheFilesAndTheReposts()
+    {
+        // #660 (ADR-0247): from the album on, without the files, with the reposts.
+        _gateway.History.AddRange(History());
+
+        var import = await StartAsync(new TelegramImportChoices(_start.AddHours(1), CopyMedia: false, IncludeReposts: true));
+        await FinishedAsync(import);
+
+        await using var scope = _host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        var posts = await db.Posts.AsNoTracking().Where(p => p.SourceChannel == _channel).ToListAsync(Ct);
+        // The album, the repost, the poll and 60 short posts; the post before the period is not even noted.
+        Assert.Equal(63, posts.Count);
+        Assert.DoesNotContain(posts, p => p.SourceMessage == "10");
+        Assert.Contains(posts, p => p.SourceMessage == "13");
+        var album = Assert.Single(posts, p => p.SourceMessage == "11");
+        Assert.DoesNotContain("\"gallery\"", album.Body, StringComparison.Ordinal);
+        Assert.Contains("Не перенесено", album.Body, StringComparison.Ordinal);
+        Assert.Equal(0, _gateway.FileCopies);
+
+        var report = await ReportAsync(import);
+        Assert.Equal((63, 1, 0), (report.Imported, report.Skipped, report.Failed));
+        Assert.DoesNotContain(report.Items, i => i.Message == 10);
+        Assert.Equal(100, report.Import.Progress);
+    }
+
+    [Fact]
     public async Task ALostRequestIsSentAgainAndASecondRunMakesNoDoubles()
     {
         _gateway.History.AddRange(History());
@@ -242,11 +269,11 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
         Text = text,
     };
 
-    private async Task<Guid> StartAsync()
+    private async Task<Guid> StartAsync(TelegramImportChoices? choices = null)
     {
         await using var scope = _host.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
-        var import = TelegramImport.Start(_author, _blog, _channel, DateTimeOffset.UtcNow);
+        var import = TelegramImport.Start(_author, _blog, _channel, choices ?? TelegramImportChoices.Default, DateTimeOffset.UtcNow);
         db.TelegramImports.Add(import);
         await db.SaveChangesAsync(Ct);
         return import.Id;
@@ -381,10 +408,15 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
 
         public bool DropNextHistoryRequest { get; set; }
 
+        public int FileCopies => _fileCopies;
+
         public Task RequestStatusAsync(Guid requestId, CancellationToken ct = default) => Task.CompletedTask;
+
+        private int _fileCopies;
 
         public Task CopyFileAsync(CopyTelegramFile command, CancellationToken ct = default)
         {
+            Interlocked.Increment(ref _fileCopies);
             Commands.Enqueue(command);
             return Task.CompletedTask;
         }

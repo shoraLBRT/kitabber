@@ -4,7 +4,8 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 
 // The channel wizard (E19-20, #225, FR-TG-1, FR-TG-2) in both profiles against the fake API and its fake gateway: the
 // blog settings lead to it; a one-time code, the channel the code was seen in appearing on its own, the confirmation,
-// «Что переносим», the progress moving on its own and the report; a stopped import (the real gateway's «unavailable»)
+// «Что переносим» with its choices (#660: the period, the files, the reposts) reaching the API, the progress moving on
+// its own and the report; a stopped import (the real gateway's «unavailable»)
 // and a channel of another blog explained in plain words. What the API decides is tested there (ChannelLinkApiTests,
 // TelegramImportApiTests).
 
@@ -70,12 +71,26 @@ test.describe('каналы Telegram', () => {
 
     await expect(wizard.locator('[aria-current="step"]')).toContainText('Что переносим')
     const choose = wizard.getByTestId('channel-import-choose')
-    await expect(choose).toContainText('Репосты из других каналов.')
+    // #660 (ADR-0247): the whole history with files and without reposts unless the author chooses otherwise.
+    await expect(choose.getByRole('radio', { name: 'Всю историю канала' })).toBeChecked()
+    await expect(choose.getByRole('checkbox', { name: 'Фото, видео, аудио и файлы' })).toBeChecked()
+    await expect(choose.getByRole('checkbox', { name: 'Репосты из других каналов' })).not.toBeChecked()
+    await press(choose.getByRole('radio', { name: 'Начиная с даты' }))
+    await choose.getByLabel('Дата, с которой переносить').fill('2025-03-01')
+    await press(choose.getByRole('checkbox', { name: 'Фото, видео, аудио и файлы' }))
+    await press(choose.getByRole('checkbox', { name: 'Репосты из других каналов' }))
     await expectNoHorizontalScroll(page)
     await noToasts(page)
     expect(await axeProblems(page), 'axe').toEqual([])
 
+    const started = page.waitForResponse(
+      (r) => r.url().endsWith('/bff/telegram-channels/-1001234/import') && r.request().method() === 'POST',
+    )
     await press(choose.getByRole('button', { name: 'Начать перенос' }))
+    // The choices reach the API through the site's server and are kept on the import.
+    const run = await (await started).json()
+    expect(run).toMatchObject({ copyMedia: false, includeReposts: true })
+    expect(run.since).toBe(await page.evaluate(() => new Date(2025, 2, 1).toISOString()))
     await expect(wizard.getByTestId('channel-import-progress')).toContainText('Переносим канал t.me/zapiski')
     await expect(wizard.getByRole('progressbar')).toBeVisible()
     await expectNoHorizontalScroll(page)

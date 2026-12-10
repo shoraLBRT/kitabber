@@ -19,9 +19,18 @@ namespace Platform.Modules.Posts.Telegram;
 /// <param name="Url">The original in Telegram.</param>
 public sealed record TelegramImportProblemView(int Message, string Outcome, string Reason, string? Url);
 
+/// <summary>What to carry over when a new import starts (#660, ADR-0247); every field may be left out.</summary>
+/// <param name="Since">Only posts sent at or after this moment; left out — the whole history.</param>
+/// <param name="CopyMedia">Copy the photos, videos and files (the default); <c>false</c> — a note with a link instead.</param>
+/// <param name="IncludeReposts">Carry reposts of other channels too; left out — they are skipped.</param>
+public sealed record TelegramImportRequest(DateTimeOffset? Since = null, bool? CopyMedia = null, bool? IncludeReposts = null);
+
 /// <summary>An import of a channel's history and its report.</summary>
 /// <param name="Status"><c>running</c>, <c>finished</c> or <c>stopped</c>.</param>
 /// <param name="StopReason"><c>unlinked</c>, <c>no_access</c> or <c>unavailable</c> for a stopped import.</param>
+/// <param name="Since">The chosen start of the period; <c>null</c> — the whole history.</param>
+/// <param name="CopyMedia">Whether the files are copied.</param>
+/// <param name="IncludeReposts">Whether reposts of other channels are carried.</param>
 /// <param name="Progress">The share of the history read, 0–100; <c>null</c> before the first page.</param>
 /// <param name="Imported">Posts carried over.</param>
 /// <param name="Skipped">Posts left out: reposts, the code of the link, empty ones and those already there.</param>
@@ -32,6 +41,9 @@ public sealed record TelegramImportView(
     string Channel,
     string Status,
     string? StopReason,
+    DateTimeOffset? Since,
+    bool CopyMedia,
+    bool IncludeReposts,
     int? Progress,
     int Imported,
     int Skipped,
@@ -44,7 +56,8 @@ public sealed record TelegramImportView(
 /// <c>/api/v1/profiles/me/channels/{channel}/import</c> (E19-07, FR-TG-2, ADR-0241): the import of the history of a
 /// channel linked to the signed-in account's personal blog. Starting it is one request; the workers carry the posts over
 /// in the background, and the same address tells the progress and the report. Starting a stopped import goes on from
-/// where it stopped; starting a running one changes nothing.
+/// where it stopped with the choices it was started with; starting a running one changes nothing. The choices of the
+/// body (#660, ADR-0247) apply only to a new import.
 /// </summary>
 public sealed class TelegramImportEndpoints : IApiEndpoints
 {
@@ -73,6 +86,7 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
 
     private static async Task<IResult> StartAsync(
         string channel,
+        TelegramImportRequest? request,
         ClaimsPrincipal user,
         PostsDbContext db,
         IBlogDirectory blogs,
@@ -95,7 +109,9 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
         var import = await LatestAsync(db, account, channel, ct);
         if (import is null || import.Status == TelegramImportStatus.Finished || import.BlogId != blog.Id)
         {
-            import = TelegramImport.Start(account, blog.Id, channel, now);
+            var choices = new TelegramImportChoices(
+                request?.Since, request?.CopyMedia ?? true, request?.IncludeReposts ?? false);
+            import = TelegramImport.Start(account, blog.Id, channel, choices, now);
             db.TelegramImports.Add(import);
         }
         else
@@ -152,6 +168,9 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
             import.Channel,
             Name(import.Status),
             import.StopReason is { } reason ? Name(reason) : null,
+            import.Since,
+            import.CopyMedia,
+            import.IncludeReposts,
             import.Progress,
             counts.GetValueOrDefault(TelegramImportOutcome.Imported),
             counts.GetValueOrDefault(TelegramImportOutcome.Skipped),

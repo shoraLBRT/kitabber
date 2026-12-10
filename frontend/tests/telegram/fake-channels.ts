@@ -4,6 +4,7 @@
 import { vi } from 'vitest'
 import type {
   ChannelImport,
+  ChannelImportChoices,
   ChannelLinkRequest,
   ChannelsOutcome,
   LinkedChannel,
@@ -70,10 +71,16 @@ export function fakeChannels(
       found.originalLink = shown
       return answer(200, { ...found })
     }),
-    startImport: vi.fn((channel: string) => {
+    startImport: vi.fn((channel: string, choices?: ChannelImportChoices) => {
       if (!state.channels.some((c) => c.channel === channel))
         return answer(404, { status: 404, code: 'channel_not_linked' })
-      const running = importOf(channel, { status: 'running', progress: 0 })
+      const running = importOf(channel, {
+        status: 'running',
+        progress: 0,
+        since: choices?.since ?? null,
+        copyMedia: choices?.copyMedia ?? true,
+        includeReposts: choices?.includeReposts ?? false,
+      })
       state.imports.set(channel, running)
       return answer(202, structuredClone(running))
     }),
@@ -101,6 +108,9 @@ export function importOf(channel: string, change: Partial<ChannelImport> = {}): 
     channel,
     status: 'running',
     stopReason: null,
+    since: null,
+    copyMedia: true,
+    includeReposts: false,
     progress: 0,
     imported: 0,
     skipped: 0,

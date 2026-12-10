@@ -1349,6 +1349,14 @@
   `unlinked`) и продолжается. Ошибки привязки — `channel_taken`, `channel_code_expired`, `channel_code_not_seen` —
   словами. Браузер ходит через `/bff/telegram-channels*`. Тесты: `tests/telegram/ChannelWizard.spec.ts`,
   `ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts` (фейковый шлюз в `e2e/fake-api.mjs`, `/__telegram/seen`).
+- Выбор того, что переносить при импорте канала (#660, [ADR-0247](adr/0247-telegram-import-choices.md), FR-TG-2,
+  FR-TG-3): `POST /api/v1/profiles/me/channels/{channel}/import` принимает `{ since, copyMedia, includeReposts }` для
+  нового импорта (остановленный продолжается со своим выбором), выбор записан на `posts.telegram_imports` и виден в
+  `TelegramImportView`; воркеры заканчивают импорт на первом посте старше периода, без файлов не просят копий
+  (конвертер ставит пометку со ссылкой на оригинал), репосты переносят по выбору. Шаг мастера «Что переносим»: «Всю
+  историю канала» / «Начиная с даты», флажки файлов и репостов; «Перенести заново» повторяет выбор. Тесты:
+  `TelegramImportRulesTests`, `TelegramImportApiTests`, `TelegramImportWorkersTests`, `tests/telegram/ChannelImport.spec.ts`,
+  `e2e/telegram-channels.spec.ts` (выбор доходит до API в обоих профилях).
 - Гостевые комментарии из группы обсуждения (E19-13, #229, [ADR-0245](adr/0245-telegram-guest-comments.md), FR-TG-6):
   `GuestComments` и `GuestCommentConsumer` в воркерах модуля Comments принимают `TelegramMessageReceived` группы.
   Автоматическая копия поста канала записывает `GuestThread` (пост — `IPostDirectory.FindTelegramPostAsync`, может быть

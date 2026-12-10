@@ -54,6 +54,17 @@ public enum TelegramImportReason
 }
 
 /// <summary>
+/// What the author chose to carry over (#660, FR-TG-2, FR-TG-3, ADR-0247): the posts from <paramref name="Since"/> on
+/// (all of them when <c>null</c>), the files or only notes with links to the originals, and the reposts of other
+/// channels or not.
+/// </summary>
+public sealed record TelegramImportChoices(DateTimeOffset? Since = null, bool CopyMedia = true, bool IncludeReposts = false)
+{
+    /// <summary>The whole history with its files and without reposts: what an import carries when nothing is chosen.</summary>
+    public static TelegramImportChoices Default { get; } = new();
+}
+
+/// <summary>
 /// An import of a linked channel's history into its blog (E19-07, FR-TG-2, ADR-0241): one row per run, read from the
 /// newest post back, page by page. A page waits in <see cref="PendingPage"/> until the copies of its files are finished,
 /// then its posts are carried over in one change with the next request. A crash anywhere leaves a state the next pass
@@ -76,6 +87,18 @@ public sealed class TelegramImport
     public string Channel { get; private set; } = string.Empty;
 
     public TelegramImportStatus Status { get; private set; }
+
+    /// <summary>Posts sent before this are not carried, and the import ends where they begin; <c>null</c> — all.</summary>
+    public DateTimeOffset? Since { get; private set; }
+
+    /// <summary>Whether the files are copied; without them the post says what was left and links the original.</summary>
+    public bool CopyMedia { get; private set; } = true;
+
+    /// <summary>Whether reposts of other channels are carried too (FR-TG-3: not by default).</summary>
+    public bool IncludeReposts { get; private set; }
+
+    /// <summary>The choices the import was started with: a resumed import keeps them.</summary>
+    public TelegramImportChoices Choices => new(Since, CopyMedia, IncludeReposts);
 
     public TelegramImportStopReason? StopReason { get; private set; }
 
@@ -117,16 +140,21 @@ public sealed class TelegramImport
             ? Math.Clamp((int)((newest - cursor + 1L) * 100 / newest), 0, 99)
             : null;
 
-    public static TelegramImport Start(Guid accountId, Guid blogId, string channel, DateTimeOffset now) => new()
-    {
-        Id = Guid.CreateVersion7(now),
-        AccountId = accountId,
-        BlogId = blogId,
-        Channel = channel,
-        Status = TelegramImportStatus.Running,
-        StartedAt = now,
-        UpdatedAt = now,
-    };
+    public static TelegramImport Start(
+        Guid accountId, Guid blogId, string channel, TelegramImportChoices choices, DateTimeOffset now) => new()
+        {
+            // The database keeps moments in UTC.
+            Since = choices?.Since?.ToUniversalTime(),
+            CopyMedia = choices?.CopyMedia ?? true,
+            IncludeReposts = choices?.IncludeReposts ?? false,
+            Id = Guid.CreateVersion7(now),
+            AccountId = accountId,
+            BlogId = blogId,
+            Channel = channel,
+            Status = TelegramImportStatus.Running,
+            StartedAt = now,
+            UpdatedAt = now,
+        };
 
     /// <summary>Goes on after a stop, from where it stopped.</summary>
     public void Resume(DateTimeOffset now)
@@ -151,6 +179,9 @@ public sealed class TelegramImport
         Touch(now);
         return RequestId.Value;
     }
+
+    /// <summary>Whether the post, by its date, is in the chosen period.</summary>
+    public bool InPeriod(DateTimeOffset sentAt) => Since is not { } since || sentAt >= since;
 
     /// <summary>The page is read: it waits for its files.</summary>
     public void Hold(string page, int newest, int? next, DateTimeOffset now)

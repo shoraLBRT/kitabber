@@ -54,11 +54,29 @@ public static class TelegramImportRules
         return (posts, next);
     }
 
+    /// <summary>
+    /// The posts of a page in the chosen period and where the next page starts. Pages go from the newest post back, so
+    /// the first post sent before the period ends the import: nothing older is read.
+    /// </summary>
+    public static (IReadOnlyList<IReadOnlyList<TelegramMessageReceived>> Posts, int? Next) InPeriod(
+        IReadOnlyList<IReadOnlyList<TelegramMessageReceived>> posts, int? next, DateTimeOffset? since)
+    {
+        ArgumentNullException.ThrowIfNull(posts);
+        if (since is not { } from)
+        {
+            return (posts, next);
+        }
+
+        var kept = posts.Where(p => p[0].SentAt >= from).ToList();
+        return kept.Count < posts.Count ? (kept, null) : (posts, next);
+    }
+
     /// <summary>Why the post is not carried over by its kind; <c>null</c> when it is.</summary>
-    public static TelegramImportReason? Skipped(IReadOnlyList<TelegramMessageReceived> post, string channel)
+    public static TelegramImportReason? Skipped(
+        IReadOnlyList<TelegramMessageReceived> post, string channel, bool includeReposts = false)
     {
         ArgumentNullException.ThrowIfNull(post);
-        if (post.Any(m => m.Forward is { Automatic: false } forward
+        if (!includeReposts && post.Any(m => m.Forward is { Automatic: false } forward
             && forward.ChatId?.ToString(CultureInfo.InvariantCulture) != channel))
         {
             return TelegramImportReason.Repost;
@@ -131,10 +149,13 @@ public sealed class TelegramImports(
         }
 
         var messages = answer.Messages.Where(m => m.Chat.Id == answer.ChannelId).ToList();
-        var (posts, next) = TelegramImportRules.Page(messages, answer.NextBeforeMessageId);
+        var (paged, more) = TelegramImportRules.Page(messages, answer.NextBeforeMessageId);
+        var (posts, next) = TelegramImportRules.InPeriod(paged, more, import.Since);
         var newest = messages.Count == 0 ? 0 : messages.Max(m => m.MessageId);
         import.Hold(TelegramImportRules.Serialize(posts.SelectMany(p => p)), newest, next, now);
-        var files = (await ToCarryAsync(import, posts, ct)).SelectMany(TelegramImportRules.Files).ToList();
+        List<TelegramMediaFile> files = import.CopyMedia
+            ? [.. (await ToCarryAsync(import, posts, ct)).SelectMany(TelegramImportRules.Files)]
+            : [];
         if (files.Count > 0)
         {
             await publish.Publish(new CopyTelegramMedia(import.AccountId, files), ct);
@@ -258,7 +279,7 @@ public sealed class TelegramImports(
             .Select(r => r.Message)
             .ToListAsync(ct);
         there.AddRange(declined.Select(m => m.ToString(CultureInfo.InvariantCulture)));
-        return [.. posts.Where(p => TelegramImportRules.Skipped(p, import.Channel) is null && !there.Contains(Key(p)))];
+        return [.. posts.Where(p => TelegramImportRules.Skipped(p, import.Channel, import.IncludeReposts) is null && !there.Contains(Key(p)))];
     }
 
     // Carries the held page over when every file it waits for is finished; false while some are not.
@@ -271,8 +292,10 @@ public sealed class TelegramImports(
 
         var posts = TelegramImportRules.Posts(TelegramImportRules.Deserialize(page));
         var carried = await ToCarryAsync(import, posts, ct);
-        var wanted = carried.SelectMany(TelegramPostConverter.MediaToStore).Select(m => m.FileUniqueId)
-            .Distinct(StringComparer.Ordinal).ToList();
+        // Without the files the converter leaves a note with the link to the original in their place.
+        List<string> wanted = import.CopyMedia
+            ? [.. carried.SelectMany(TelegramPostConverter.MediaToStore).Select(m => m.FileUniqueId).Distinct(StringComparer.Ordinal)]
+            : [];
         var stored = new Dictionary<string, TelegramStoredMedia>(StringComparer.Ordinal);
         if (wanted.Count > 0)
         {
@@ -322,7 +345,7 @@ public sealed class TelegramImports(
         {
             return TelegramImportItem.Of(
                 import.Id, first.MessageId, TelegramImportOutcome.Skipped,
-                TelegramImportRules.Skipped(parts, import.Channel) ?? TelegramImportReason.AlreadyThere, null, url, now);
+                TelegramImportRules.Skipped(parts, import.Channel, import.IncludeReposts) ?? TelegramImportReason.AlreadyThere, null, url, now);
         }
 
         var content = TelegramPostConverter.Convert(parts, stored);

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 // The import of one linked channel's history (E19-20, FR-TG-2, ADR-0241), the last steps of the wizard: «Что
-// переносим» says what moves and what stays (the import itself has no options: reposts, the post with the link code and
-// empty messages always stay), «Перенос» shows the progress while the import runs in the background, «Итог» the counts
+// переносим» lets the author choose the period (the whole history or from a date), whether the files are copied and
+// whether reposts of other channels come too (#660, ADR-0247), and says what always stays (the post with the link code,
+// empty messages, posts already there); the date is the author's local midnight. «Перенос» shows the progress while the import runs in the background, «Итог» the counts
 // and the skipped and failed posts with links to the originals. The API has no event for the progress, so the screen asks
 // for it every `pollMs` while the import runs. A stopped import says why in plain words and, unless the channel was
 // unlinked, offers to go on from where it stopped; «unavailable» is what the real gateway answers until history can be
-// read (ADR-0241, #647).
+// read (ADR-0241, #647). Going on keeps the choices the import was started with; «Перенести заново» repeats them.
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import type {
   ChannelImport,
+  ChannelImportChoices,
   ChannelImportProblem,
   ChannelsOutcome,
   TelegramChannelsApi,
@@ -28,6 +30,11 @@ const phase = ref<ImportPhase>('loading')
 const report = ref<ChannelImport | null>(null)
 const failure = ref<string | null>(null)
 const starting = ref(false)
+const period = ref<'all' | 'since'>('all')
+const sinceDate = ref('')
+const copyMedia = ref(true)
+const includeReposts = ref(false)
+const dateError = ref<string | null>(null)
 const id = useId()
 let timer: ReturnType<typeof setTimeout> | undefined
 let alive = true
@@ -74,10 +81,37 @@ async function load() {
   else show('error')
 }
 
-async function start() {
+function chosen(): ChannelImportChoices | null {
+  dateError.value = null
+  if (period.value === 'since' && !sinceDate.value) {
+    dateError.value = t('telegram.import.period.dateMissing')
+    return null
+  }
+  return {
+    since: period.value === 'since' ? new Date(`${sinceDate.value}T00:00:00`).toISOString() : null,
+    copyMedia: copyMedia.value,
+    includeReposts: includeReposts.value,
+  }
+}
+
+function begin() {
+  const choices = chosen()
+  if (choices) void start(choices)
+}
+
+function again() {
+  const last = report.value
+  void start(
+    last ? { since: last.since, copyMedia: last.copyMedia, includeReposts: last.includeReposts } : undefined,
+  )
+}
+
+async function start(choices?: ChannelImportChoices) {
   starting.value = true
   failure.value = null
-  const result = await props.api.startImport(props.channel)
+  const result = choices
+    ? await props.api.startImport(props.channel, choices)
+    : await props.api.startImport(props.channel)
   starting.value = false
   if (!alive || !take(result)) return
   if (result.status === 202 || result.status === 200) present(result.body as ChannelImport)
@@ -105,6 +139,8 @@ const stopText = computed(() => {
   }
 })
 const canGoOn = computed(() => stopped.value && report.value?.stopReason !== 'unlinked')
+
+const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 
 const reasons: Record<string, string> = {
   repost: t('telegram.import.reason.repost'),
@@ -143,15 +179,86 @@ const reasonOf = (problem: ChannelImportProblem) =>
     <div v-else-if="phase === 'choose'" class="import__body" data-testid="channel-import-choose">
       <h2 :id="`${id}-title`" class="import__title">{{ t('telegram.import.chooseTitle', { name }) }}</h2>
       <p class="import__text">{{ t('telegram.import.chooseLead') }}</p>
+      <fieldset class="import__group" data-testid="channel-import-period">
+        <legend class="import__subtitle">{{ t('telegram.import.periodTitle') }}</legend>
+        <label class="import__option">
+          <input
+            v-model="period"
+            type="radio"
+            value="all"
+            class="import__control"
+            data-testid="channel-import-all"
+          />
+          <span>{{ t('telegram.import.period.all') }}</span>
+        </label>
+        <label class="import__option">
+          <input
+            v-model="period"
+            type="radio"
+            value="since"
+            class="import__control"
+            data-testid="channel-import-from-date"
+          />
+          <span>{{ t('telegram.import.period.since') }}</span>
+        </label>
+        <div v-if="period === 'since'" class="import__date">
+          <label :for="`${id}-since`" class="import__label">{{ t('telegram.import.period.date') }}</label>
+          <input
+            :id="`${id}-since`"
+            v-model="sinceDate"
+            type="date"
+            class="import__input"
+            :max="today"
+            :aria-invalid="dateError ? 'true' : undefined"
+            :aria-describedby="dateError ? `${id}-since-hint ${id}-since-error` : `${id}-since-hint`"
+            data-testid="channel-import-since"
+          />
+          <p :id="`${id}-since-hint`" class="import__text">{{ t('telegram.import.period.dateHint') }}</p>
+          <p
+            v-if="dateError"
+            :id="`${id}-since-error`"
+            class="import__failure"
+            role="alert"
+            data-testid="channel-import-since-error"
+          >
+            {{ dateError }}
+          </p>
+        </div>
+      </fieldset>
+      <fieldset class="import__group">
+        <legend class="import__subtitle">{{ t('telegram.import.extrasTitle') }}</legend>
+        <label class="import__option">
+          <input
+            v-model="copyMedia"
+            type="checkbox"
+            class="import__control"
+            :aria-describedby="`${id}-media-hint`"
+            data-testid="channel-import-media"
+          />
+          <span>{{ t('telegram.import.media') }}</span>
+        </label>
+        <p :id="`${id}-media-hint`" class="import__text import__hint">{{ t('telegram.import.mediaHint') }}</p>
+        <label class="import__option">
+          <input
+            v-model="includeReposts"
+            type="checkbox"
+            class="import__control"
+            :aria-describedby="`${id}-reposts-hint`"
+            data-testid="channel-import-reposts"
+          />
+          <span>{{ t('telegram.import.reposts') }}</span>
+        </label>
+        <p :id="`${id}-reposts-hint`" class="import__text import__hint">
+          {{ t('telegram.import.repostsHint') }}
+        </p>
+      </fieldset>
       <h3 class="import__subtitle">{{ t('telegram.import.carriedTitle') }}</h3>
       <ul class="import__list">
         <li>{{ t('telegram.import.carried.posts') }}</li>
-        <li>{{ t('telegram.import.carried.media') }}</li>
         <li>{{ t('telegram.import.carried.quiet') }}</li>
       </ul>
       <h3 class="import__subtitle">{{ t('telegram.import.leftTitle') }}</h3>
       <ul class="import__list">
-        <li>{{ t('telegram.import.left.reposts') }}</li>
         <li>{{ t('telegram.import.left.code') }}</li>
         <li>{{ t('telegram.import.left.empty') }}</li>
         <li>{{ t('telegram.import.left.twice') }}</li>
@@ -160,7 +267,7 @@ const reasonOf = (problem: ChannelImportProblem) =>
         {{ failure }}
       </p>
       <div class="import__actions">
-        <UiButton :loading="starting" data-testid="channel-import-start" @click="start()">
+        <UiButton :loading="starting" data-testid="channel-import-start" @click="begin()">
           {{ t('telegram.import.start') }}
         </UiButton>
         <UiButton variant="ghost" @click="emit('back')">{{ t('telegram.import.later') }}</UiButton>
@@ -255,7 +362,7 @@ const reasonOf = (problem: ChannelImportProblem) =>
           variant="secondary"
           :loading="starting"
           data-testid="channel-import-again"
-          @click="start()"
+          @click="again()"
         >
           {{ t('telegram.import.again') }}
         </UiButton>
@@ -301,6 +408,76 @@ const reasonOf = (problem: ChannelImportProblem) =>
   gap: var(--space-2);
   margin: 0;
   padding-left: var(--space-5);
+}
+
+.import__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.import__group > legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.import__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-touch);
+  cursor: pointer;
+}
+
+.import__control {
+  flex: none;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.import__hint {
+  margin-top: calc(-1 * var(--space-2));
+  padding-left: calc(var(--size-icon-sm) + var(--space-3));
+}
+
+.import__date {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: calc(var(--size-icon-sm) + var(--space-3));
+}
+
+.import__label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.import__input {
+  align-self: flex-start;
+  box-sizing: border-box;
+  min-height: var(--size-touch);
+  padding: var(--space-2) var(--space-3);
+  border: var(--size-border) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-md);
+}
+
+.import__input:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.import__input[aria-invalid='true'] {
+  border-color: var(--color-danger);
 }
 
 .import__failure {

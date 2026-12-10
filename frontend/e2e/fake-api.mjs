@@ -4657,7 +4657,8 @@ async function blogIndexingRoute(request, response) {
 // …/{channel}/import. The fake gateway is driven by the test: POST /__telegram/seen?client= {channel, title, url} is the
 // bot seeing the code in a channel; channel -1009 is linked to another blog (409 channel_taken). An import moves on by a
 // quarter at every look; a channel posted with `unavailable: true` stops as the real gateway does until history can be
-// read (stopReason unavailable).
+// read (stopReason unavailable). The choices of the body (since, copyMedia, includeReposts, #660) are kept on a new
+// import; a stopped one goes on with its own.
 const telegramBlogs = new Map() // client address -> { channels, request, imports, unavailable }
 const telegramOf = (client) => {
   if (!telegramBlogs.has(client))
@@ -4749,6 +4750,7 @@ async function telegramChannelsRoute(request, response, url) {
   }
   if (channel && tail && request.method === 'POST') {
     if (!own) return send(response, 404, { status: 404, code: 'channel_not_linked' })
+    const choices = JSON.parse((await readBody(request)) || '{}') ?? {}
     const run = blog.imports.get(channel)
     if (run && run.status !== 'finished')
       Object.assign(run, { status: 'running', stopReason: null, progress: 0 })
@@ -4758,6 +4760,9 @@ async function telegramChannelsRoute(request, response, url) {
         channel,
         status: 'running',
         stopReason: null,
+        since: choices.since ?? null,
+        copyMedia: choices.copyMedia ?? true,
+        includeReposts: choices.includeReposts ?? false,
         progress: 0,
         imported: 0,
         skipped: 0,
