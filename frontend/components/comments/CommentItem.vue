@@ -9,7 +9,9 @@
 // «Комментарий удалён», with no author, no text and no actions, over its replies. «Нравится» with the count stands
 // before «Ответить» (E10-01). The time links to the comment itself (E09-07, ADR-0107), «Скопировать ссылку» in the menu
 // copies that link, and the comment a link named is highlighted. Its pictures and video follow the text (E09-10,
-// CommentAttachments); a deleted or folded comment shows none.
+// CommentAttachments); a deleted or folded comment shows none. A guest comment from the channel's discussion group in
+// Telegram (E19-14, FR-TG-6, ADR-0248) carries the mark «из Telegram» after its author, whose name leads to the
+// Telegram profile (or, without a public username, to the message); it takes no reply and no reaction.
 import { Pin } from 'lucide-vue-next'
 import { computed, inject, ref, watch } from 'vue'
 import UiAvatar from '../ui/UiAvatar.vue'
@@ -19,6 +21,7 @@ import ReactionRow from '../reactions/ReactionRow.vue'
 import type { ReactionKind } from '../../api/reactions'
 import CommentForm from './CommentForm.vue'
 import CommentMenu from './CommentMenu.vue'
+import TelegramMark from '../post/TelegramMark.vue'
 import { blogPath, blogTitle } from '../../api/profiles'
 import { canReply, repliesText, type CommentNode } from '../../api/comments'
 import { commentMenuItems } from '../../utils/comment-menu'
@@ -240,6 +243,7 @@ const timeFormat = new Intl.DateTimeFormat(locale, {
         >{{ name }}</a
       >
       <span v-else :id="titleId" class="comment__author" data-testid="comment-author">{{ name }}</span>
+      <TelegramMark v-if="comment.kind === 'guest'" class="comment__telegram" />
       <span v-if="sending" class="comment__time" data-testid="comment-sending">{{
         t('comments.sending')
       }}</span>
@@ -439,6 +443,13 @@ a.comment__author:hover {
   flex: none;
   color: var(--color-muted);
   font-size: var(--font-size-sm);
+}
+
+/* The mark of a guest comment (E19-14) shrinks and wraps with the head on a narrow phone: it must not widen the page. */
+.comment__head .comment__telegram {
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  white-space: normal;
 }
 
 .comment__permalink {

@@ -92,6 +92,61 @@ describe('CommentTree', () => {
     ])
   })
 
+  // E19-14, ADR-0248: a guest comment from Telegram is marked, its name leads there, and it takes no reply and no like.
+  const telegramGuest = {
+    ...comment('g', null, 1),
+    kind: 'guest' as const,
+    authorAccountId: null,
+    editableUntil: null,
+    guest: { name: 'Иван', url: 'https://t.me/ivan' },
+  }
+  const mixedTree: CommentsState = {
+    status: 'found',
+    maxDepth: 8,
+    comments: [
+      comment('1', null, 1, 1),
+      comment('1.1', '1', 2),
+      telegramGuest,
+      { ...telegramGuest, id: 'g.1', parentId: 'g', depth: 2 },
+    ],
+  }
+
+  it('marks a guest comment «из Telegram», links its name there and offers it no reply', () => {
+    const view = mountTree(mixedTree)
+    const guest = view.get('[data-comment-id="g"]')
+    expect(guest.get('[data-testid="telegram-mark"]').text()).toBe('из Telegram')
+    const author = guest.get('[data-testid="comment-author"]')
+    expect(author.attributes('href')).toBe('https://t.me/ivan')
+    expect(author.attributes('target')).toBe('_blank')
+    expect(guest.find('[data-testid="comment-reply"]').exists()).toBe(false)
+    const native = view.get('[data-comment-id="1"]')
+    expect(native.find(':scope > .comment__head [data-testid="telegram-mark"]').exists()).toBe(false)
+    expect(native.find('[data-testid="comment-reply"]').exists()).toBe(true)
+  })
+
+  it('shows guest and native comments together or apart', async () => {
+    const view = mountTree(mixedTree)
+    const ids = () => view.findAll('[data-comment-id]').map((item) => item.attributes('data-comment-id'))
+    const option = (id: string) => view.get(`[data-testid="comments-origin-${id}"]`)
+    expect(view.get('[data-testid="comments-origin"]').attributes('aria-label')).toBe('Откуда комментарии')
+    expect(option('all').attributes('aria-pressed')).toBe('true')
+    expect(ids()).toEqual(['1', '1.1', 'g', 'g.1'])
+    await option('telegram').trigger('click')
+    expect(option('telegram').attributes('aria-pressed')).toBe('true')
+    expect(ids()).toEqual(['g', 'g.1'])
+    await option('platform').trigger('click')
+    expect(ids()).toEqual(['1', '1.1'])
+    await option('all').trigger('click')
+    expect(ids()).toEqual(['1', '1.1', 'g', 'g.1'])
+  })
+
+  it('offers no choice of origin without guest comments, and says when the chosen kind has none', async () => {
+    expect(mountTree(tree).find('[data-testid="comments-origin"]').exists()).toBe(false)
+    const view = mountTree({ status: 'found', maxDepth: 8, comments: [telegramGuest] })
+    await view.get('[data-testid="comments-origin-platform"]').trigger('click')
+    expect(view.get('[data-testid="comments-empty"]').text()).toBe('Таких комментариев пока нет')
+  })
+
   it('folds a branch by its line and unfolds it again', async () => {
     const view = mountTree(tree)
     const line = view.get('[data-comment-id="1"] > .comment__branch > [data-testid="comment-collapse"]')
