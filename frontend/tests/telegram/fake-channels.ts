@@ -98,6 +98,23 @@ export function fakeChannels(
       state.imports.set(channel, running)
       return answer(202, structuredClone(running))
     }),
+    // The fake API's checks of an export (E19-08): a file named «other.zip» is another channel's, «notes.zip» no export.
+    startArchiveImport: vi.fn((channel: string, archive: Blob, choices?: ChannelImportChoices) => {
+      if (!state.channels.some((c) => c.channel === channel))
+        return answer(404, { status: 404, code: 'channel_not_linked' })
+      const name = archive instanceof File ? archive.name : ''
+      if (name === 'other.zip') return answer(422, { status: 422, code: 'archive_wrong_channel' })
+      if (name === 'notes.zip') return answer(422, { status: 422, code: 'archive_invalid' })
+      const running = importOf(channel, {
+        status: 'running',
+        source: 'archive',
+        since: choices?.since ?? null,
+        copyMedia: choices?.copyMedia ?? true,
+        includeReposts: choices?.includeReposts ?? false,
+      })
+      state.imports.set(channel, running)
+      return answer(202, structuredClone(running))
+    }),
   } satisfies TelegramChannelsApi
 
   function change(channel: string, setting: Partial<LinkedChannel>): Promise<ChannelsOutcome> {
@@ -129,6 +146,7 @@ export function importOf(channel: string, change: Partial<ChannelImport> = {}): 
     id: '0195f3a0-0000-7000-8000-00000000aaaa',
     channel,
     status: 'running',
+    source: 'gateway',
     stopReason: null,
     since: null,
     copyMedia: true,

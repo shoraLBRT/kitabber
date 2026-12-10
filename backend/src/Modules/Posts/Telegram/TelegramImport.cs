@@ -13,6 +13,16 @@ public enum TelegramImportStatus
     Stopped,
 }
 
+/// <summary>Where an import reads the history from.</summary>
+public enum TelegramImportSource
+{
+    /// <summary>The gateway reads it from Telegram (ADR-0241).</summary>
+    Gateway,
+
+    /// <summary>The author uploaded a Telegram Desktop export (E19-08, ADR-0253): the platform needs no access to Telegram.</summary>
+    Archive,
+}
+
 /// <summary>Why an import stopped; starting it again goes on from where it stopped.</summary>
 public enum TelegramImportStopReason
 {
@@ -91,6 +101,9 @@ public sealed class TelegramImport
 
     public TelegramImportStatus Status { get; private set; }
 
+    /// <summary>Where the pages come from: the gateway, or the messages of an uploaded export (<see cref="TelegramArchiveMessage"/>).</summary>
+    public TelegramImportSource Source { get; private set; }
+
     /// <summary>Posts sent before this are not carried, and the import ends where they begin; <c>null</c> — all.</summary>
     public DateTimeOffset? Since { get; private set; }
 
@@ -144,8 +157,10 @@ public sealed class TelegramImport
             : null;
 
     public static TelegramImport Start(
-        Guid accountId, Guid blogId, string channel, TelegramImportChoices choices, DateTimeOffset now) => new()
+        Guid accountId, Guid blogId, string channel, TelegramImportChoices choices, DateTimeOffset now,
+        TelegramImportSource source = TelegramImportSource.Gateway) => new()
         {
+            Source = source,
             // The database keeps moments in UTC.
             Since = choices?.Since?.ToUniversalTime(),
             CopyMedia = choices?.CopyMedia ?? true,
@@ -285,4 +300,26 @@ public sealed class TelegramImportItem
             Url = url?.AbsoluteUri,
             At = now,
         };
+}
+
+/// <summary>
+/// A message of an uploaded Telegram Desktop export (E19-08, ADR-0253), as the gateway would describe it, its files already
+/// in the inbox: the pages of an archive import are read from these rows instead of the gateway. They go when the import
+/// is finished, or with the import.
+/// </summary>
+public sealed class TelegramArchiveMessage
+{
+    private TelegramArchiveMessage()
+    {
+    }
+
+    public Guid ImportId { get; private set; }
+
+    public int Message { get; private set; }
+
+    /// <summary>The message (<c>TelegramMessageReceived</c>) as JSON.</summary>
+    public string Body { get; private set; } = string.Empty;
+
+    public static TelegramArchiveMessage Of(Guid importId, int message, string body) =>
+        new() { ImportId = importId, Message = message, Body = body };
 }

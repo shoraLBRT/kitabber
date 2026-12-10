@@ -683,6 +683,27 @@ namespace Platform.Modules.Posts.Migrations
                     b.ToTable("post_views", "posts");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramArchiveMessage", b =>
+                {
+                    b.Property<Guid>("ImportId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("import_id");
+
+                    b.Property<int>("Message")
+                        .HasColumnType("integer")
+                        .HasColumnName("message");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("body");
+
+                    b.HasKey("ImportId", "Message")
+                        .HasName("pk_telegram_archive_messages");
+
+                    b.ToTable("telegram_archive_messages", "posts");
+                });
+
             modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramImport", b =>
                 {
                     b.Property<Guid>("Id")
@@ -751,6 +772,14 @@ namespace Platform.Modules.Posts.Migrations
                     b.Property<DateTimeOffset?>("Since")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("since");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Gateway")
+                        .HasColumnName("source");
 
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone")
@@ -979,6 +1008,16 @@ namespace Platform.Modules.Posts.Migrations
                         .HasForeignKey("InboxMessageId", "InboxConsumerId")
                         .HasPrincipalKey("MessageId", "ConsumerId")
                         .HasConstraintName("fk_outbox_message_inbox_state_inbox_message_id_inbox_consumer_");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramArchiveMessage", b =>
+                {
+                    b.HasOne("Platform.Modules.Posts.Telegram.TelegramImport", null)
+                        .WithMany()
+                        .HasForeignKey("ImportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_telegram_archive_messages_telegram_imports_import_id");
                 });
 
             modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramImportItem", b =>

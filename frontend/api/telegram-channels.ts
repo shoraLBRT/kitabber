@@ -26,6 +26,23 @@ export const filterHashtagMaxLength = 64
 export const filterMinLengthMax = 4096
 /** What a new import carries (#660, ADR-0247); a stopped import goes on with the choices it was started with. */
 export type ChannelImportChoices = components['schemas']['TelegramImportRequest']
+/** The largest Telegram Desktop export the API takes (E19-08, ADR-0253): 1 GiB. */
+export const channelArchiveMaxBytes = 1024 ** 3
+
+/** The form of an export upload: the archive and the choices, as the API reads them. */
+export function channelArchiveForm(
+  archive: Blob,
+  choices?: ChannelImportChoices,
+  name = 'export.zip',
+): FormData {
+  const form = new FormData()
+  form.append('archive', archive, archive instanceof File ? archive.name : name)
+  if (choices?.since) form.append('since', choices.since)
+  if (typeof choices?.copyMedia === 'boolean') form.append('copyMedia', String(choices.copyMedia))
+  if (typeof choices?.includeReposts === 'boolean')
+    form.append('includeReposts', String(choices.includeReposts))
+  return form
+}
 
 export interface TelegramChannelsApi {
   load(): Promise<ChannelsOutcome>
@@ -35,6 +52,8 @@ export interface TelegramChannelsApi {
   unlink(channel: string): Promise<ChannelsOutcome>
   loadImport(channel: string): Promise<ChannelsOutcome>
   startImport(channel: string, choices?: ChannelImportChoices): Promise<ChannelsOutcome>
+  /** Starts the import from a Telegram Desktop export the author chose (E19-08, ADR-0253). */
+  startArchiveImport(channel: string, archive: Blob, choices?: ChannelImportChoices): Promise<ChannelsOutcome>
   originalLink(channel: string, shown: boolean): Promise<ChannelsOutcome>
   relay(channel: string, relay: ChannelRelayMode): Promise<ChannelsOutcome>
   guestComments(channel: string, taken: boolean): Promise<ChannelsOutcome>
@@ -56,6 +75,14 @@ export function ownTelegramChannels(client: ApiClient): TelegramChannelsApi {
     startImport: (channel, choices) =>
       outcome(() =>
         client.POST('/api/v1/profiles/me/channels/{channel}/import', { ...at(channel), body: choices ?? {} }),
+      ),
+    startArchiveImport: (channel, archive, choices) =>
+      outcome(() =>
+        client.POST('/api/v1/profiles/me/channels/{channel}/import/archive', {
+          ...at(channel),
+          body: channelArchiveForm(archive, choices) as never,
+          bodySerializer: (body: unknown) => body as FormData,
+        }),
       ),
     originalLink: (channel, shown) =>
       outcome(() =>
@@ -114,6 +141,19 @@ export function telegramChannelsApi(): TelegramChannelsApi {
     unlink: (channel) => bff(of(channel), 'DELETE'),
     loadImport: (channel) => bff(`${of(channel)}/import`, 'GET'),
     startImport: (channel, choices) => bff(`${of(channel)}/import`, 'POST', { ...choices }),
+    // The archive goes through the site's server as a stream, as a file to the media library does.
+    startArchiveImport: async (channel, archive, choices) => {
+      try {
+        const response = await $fetch.raw(`${of(channel)}/import/archive`, {
+          method: 'POST',
+          body: channelArchiveForm(archive, choices),
+          ignoreResponseError: true,
+        })
+        return { status: response.status, body: response._data }
+      } catch {
+        return { status: 0 }
+      }
+    },
     originalLink: (channel, shown) => bff(`${of(channel)}/original-link`, 'PUT', { shown }),
     relay: (channel, relay) => bff(`${of(channel)}/relay`, 'PUT', { relay }),
     guestComments: (channel, taken) => bff(`${of(channel)}/guest-comments`, 'PUT', { taken }),

@@ -238,4 +238,80 @@ describe('ChannelImport', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(testId('channel-import-bar').attributes('aria-valuenow')).toBe('60')
   })
+  // E19-08 (ADR-0253): the fallback that needs no access to Telegram — a Telegram Desktop export the author uploads.
+  async function chooseArchive(file: File | null) {
+    await testId('channel-import-from-archive').setValue(true)
+    const input = testId('channel-import-archive')
+    Object.defineProperty(input.element, 'files', { value: file ? [file] : [], configurable: true })
+    await input.trigger('change')
+  }
+
+  it('carries the history over from an export file', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    open(fake)
+    await flushPromises()
+    expect(testId('channel-import-archive').exists()).toBe(false)
+
+    await chooseArchive(null)
+    await testId('channel-import-start').trigger('click')
+    expect(testId('channel-import-archive-error').text()).toContain('Выберите архив экспорта')
+    expect(fake.api.startArchiveImport).not.toHaveBeenCalled()
+
+    const file = new File(['PK'], 'ChatExport.zip', { type: 'application/zip' })
+    await chooseArchive(file)
+    await testId('channel-import-media').setValue(false)
+    await testId('channel-import-start').trigger('click')
+    await flushPromises()
+    expect(fake.api.startArchiveImport).toHaveBeenCalledWith('-1001', file, {
+      since: null,
+      copyMedia: false,
+      includeReposts: false,
+    })
+    expect(fake.api.startImport).not.toHaveBeenCalled()
+    expect(testId('channel-import-progress').exists()).toBe(true)
+  })
+
+  it('tells in plain words why an export is refused', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    open(fake)
+    await flushPromises()
+
+    await chooseArchive(new File(['x'], 'notes.txt'))
+    await testId('channel-import-start').trigger('click')
+    expect(testId('channel-import-archive-error').text()).toContain('Нужен архив ZIP')
+
+    const big = new File(['x'], 'big.zip')
+    Object.defineProperty(big, 'size', { value: 2 * 1024 ** 3 })
+    await chooseArchive(big)
+    await testId('channel-import-start').trigger('click')
+    expect(testId('channel-import-archive-error').text()).toContain('больше 1 ГБ')
+    expect(fake.api.startArchiveImport).not.toHaveBeenCalled()
+
+    await chooseArchive(new File(['PK'], 'other.zip'))
+    await testId('channel-import-start').trigger('click')
+    await flushPromises()
+    expect(testId('channel-import-archive-error').text()).toContain('Нужен экспорт канала t.me/zapiski')
+    expect(testId('channel-import-archive').attributes('aria-invalid')).toBe('true')
+
+    await chooseArchive(new File(['PK'], 'notes.zip'))
+    await testId('channel-import-start').trigger('click')
+    await flushPromises()
+    expect(testId('channel-import-archive-error').text()).toContain('нет файла result.json')
+    expect(testId('channel-import-choose').exists()).toBe(true)
+  })
+
+  it('offers the export when the platform cannot read the channel', async () => {
+    const fake = fakeChannels({ channels: [linked()] })
+    fake.state.imports.set(
+      '-1001',
+      importOf('-1001', { status: 'stopped', stopReason: 'unavailable', progress: null }),
+    )
+    open(fake)
+    await flushPromises()
+
+    await testId('channel-import-from-file').trigger('click')
+    expect(testId('channel-import-choose').exists()).toBe(true)
+    expect((testId('channel-import-from-archive').element as HTMLInputElement).checked).toBe(true)
+    expect(testId('channel-import-archive').exists()).toBe(true)
+  })
 })

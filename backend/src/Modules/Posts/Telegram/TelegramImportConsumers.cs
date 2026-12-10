@@ -9,10 +9,27 @@ using Platform.Telegram.Contracts;
 
 namespace Platform.Modules.Posts.Telegram;
 
+/// <summary>
+/// The next page of an uploaded Telegram Desktop export is due (E19-08, ADR-0253): the module reads it from the kept
+/// messages, as the gateway reads a page of the history (<see cref="ReadTelegramHistory"/>).
+/// </summary>
+[MessageUrn(ReadTelegramArchivePage.Name)]
+[EntityName(ReadTelegramArchivePage.Name)]
+public sealed record ReadTelegramArchivePage(Guid RequestId)
+{
+    public const string Name = "posts.telegram.archive-page.v1";
+}
+
 /// <summary>The gateway's answers to the page requests of an import (ADR-0241).</summary>
 public sealed class TelegramHistoryConsumer(TelegramImports imports)
-    : IConsumer<TelegramHistoryRead>, IConsumer<TelegramHistoryNotRead>
+    : IConsumer<TelegramHistoryRead>, IConsumer<TelegramHistoryNotRead>, IConsumer<ReadTelegramArchivePage>
 {
+    public Task Consume(ConsumeContext<ReadTelegramArchivePage> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return imports.ReadArchiveAsync(context.Message, context.CancellationToken);
+    }
+
     public Task Consume(ConsumeContext<TelegramHistoryRead> context)
     {
         ArgumentNullException.ThrowIfNull(context);

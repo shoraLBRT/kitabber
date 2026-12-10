@@ -75,6 +75,9 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
     /// <summary>What became of each post of the channel in an import: the report.</summary>
     public DbSet<TelegramImportItem> TelegramImportItems => Set<TelegramImportItem>();
 
+    /// <summary>The messages of uploaded Telegram Desktop exports waiting to be carried over (E19-08, ADR-0253).</summary>
+    public DbSet<TelegramArchiveMessage> TelegramArchiveMessages => Set<TelegramArchiveMessage>();
+
     /// <summary>The new posts of linked channels on their way to the platform (E19-09, ADR-0242).</summary>
     public DbSet<TelegramRelay> TelegramRelays => Set<TelegramRelay>();
 
@@ -156,6 +159,7 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             import.Property(i => i.Channel).HasMaxLength(SourceKeyMaxLength);
             import.Property(i => i.Status).HasConversion<string>().HasMaxLength(16);
             import.Property(i => i.StopReason).HasConversion<string>().HasMaxLength(16);
+            import.Property(i => i.Source).HasConversion<string>().HasMaxLength(16).HasDefaultValue(TelegramImportSource.Gateway);
             import.Property(i => i.PendingPage).HasColumnType("jsonb");
             import.Property(i => i.Revision).IsConcurrencyToken();
             import.Ignore(i => i.ChannelId);
@@ -174,6 +178,13 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             item.Property(i => i.Reason).HasConversion<string>().HasMaxLength(16);
             item.Property(i => i.Url).HasMaxLength(SourceUrlMaxLength);
             item.HasOne<TelegramImport>().WithMany().HasForeignKey(i => i.ImportId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<TelegramArchiveMessage>(message =>
+        {
+            message.ToTable("telegram_archive_messages");
+            message.HasKey(m => new { m.ImportId, m.Message });
+            message.Property(m => m.Body).HasColumnType("jsonb");
+            message.HasOne<TelegramImport>().WithMany().HasForeignKey(m => m.ImportId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<TelegramRelay>(relay =>
         {

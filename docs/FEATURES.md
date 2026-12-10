@@ -1463,6 +1463,19 @@
   Фейк: сценарии `Gateway/Fake/Scenarios/*.json`; в тесте модуля — `FakeTelegramGateway.PlayAsync("album")` (ссылка на проект
   шлюза только из тестов). Подписчиков на события ещё нет (#220–#229). Тесты: `Platform.Telegram.IntegrationTests`,
   `ModuleBoundaryTests`.
+- Импорт из файла экспорта Telegram Desktop (E19-08, #236, [ADR-0253](adr/0253-telegram-desktop-export-import.md),
+  FR-TG-2, предложено): запасной путь без доступа платформы к Telegram. `POST
+  /api/v1/profiles/me/channels/{channel}/import/archive` (multipart: `archive` — ZIP папки экспорта, `since`,
+  `copyMedia`, `includeReposts`; до 1 ГиБ) проверяет владение (канал привязан к личному блогу, `id` экспорта — этот
+  канал), читает архив в запросе (`TelegramArchives`: `result.json` до 64 МиБ, файлы постов к переносу по одному во
+  входную папку через `ITelegramArchiveFiles`, все вместе до 4 ГиБ, записей до 50 000; пути только относительные,
+  zip-slip невозможен) и создаёт импорт с `source = Archive` и сообщениями в `posts.telegram_archive_messages`.
+  `TelegramDesktopExport` (`Platform.Telegram.Conversion`) переводит экспорт в `TelegramMessageReceived` — дальше тот же
+  конвертер и тот же `TelegramImports`: страницы читает `ReadTelegramArchivePage` вместо шлюза, файлы `archive:…` Media
+  берёт из входной папки без шлюза; повтор не создаёт дублей. Сайт: выбор «Откуда берём историю» и поле архива на шаге
+  «Что переносим» (`ChannelImport.vue`), «Перенести из файла экспорта» у остановленного переноса, `/bff/telegram-channels/{channel}/import/archive`
+  передаёт тело потоком. Тесты: `TelegramDesktopExportTests`, `TelegramArchiveImportTests`, `TelegramImportApiTests`,
+  `tests/telegram/ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts`.
 - Статистика блога (E16-20, #235, [ADR-0252](adr/0252-blog-stats.md), FR-STATS, предложено):
   `GET /api/v1/blogs/{id}/stats` (период — как у поста; только владелец личного блога или темы, иначе 403
   `posts.not_blog_owner`) — показы, открытия и дочитывания постов блога по дням из `view_events FINAL` по `blog_id`,

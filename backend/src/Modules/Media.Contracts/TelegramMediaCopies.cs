@@ -66,3 +66,18 @@ public interface ITelegramMediaCopies
     Task<IReadOnlyList<TelegramMediaCopy>> FindAsync(
         Guid ownerAccountId, IReadOnlyCollection<string> fileUniqueIds, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The files of a Telegram Desktop export (E19-08, ADR-0253): the archive is unpacked by the core, not the gateway, so its
+/// files are put into the inbox here and named in <see cref="TelegramMediaFile.FileId"/> as
+/// <c><see cref="Scheme"/>&lt;key&gt;</c>. <see cref="CopyTelegramMedia"/> then takes such a file from the inbox into
+/// the library by the same upload as a file the gateway copied; <see cref="Scheme"/> alone names a file the export lacks.
+/// </summary>
+public interface ITelegramArchiveFiles
+{
+    /// <summary>The <see cref="TelegramMediaFile.FileId"/> of a file that is not in the export.</summary>
+    public const string Scheme = "archive:";
+
+    /// <summary>Puts the file into the inbox and gives the <see cref="TelegramMediaFile.FileId"/> to copy it by.</summary>
+    Task<string> KeepAsync(Stream content, CancellationToken cancellationToken);
+}
