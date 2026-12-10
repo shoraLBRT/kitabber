@@ -5527,13 +5527,20 @@
         "tags": [
           "Profiles"
         ],
-        "summary": "Unlinks a channel of the signed-in account's blog: its posts are no longer carried over",
+        "summary": "Unlinks a channel of the signed-in account's blog: its posts are no longer carried over, its guest comments are erased, and with posts=hide the carried-over posts become drafts",
         "operationId": "UnlinkChannel",
         "parameters": [
           {
             "name": "channel",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "posts",
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -5559,6 +5566,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -16166,6 +16183,91 @@
         }
       }
     },
+    "/api/v1/moderation/comments/{commentId}/guest-erasure": {
+      "post": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Erases a guest comment from Telegram for good on its author's request; a moderator of the platform only",
+        "operationId": "EraseGuestComment",
+        "parameters": [
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestErasureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/moderation/posts/{postId}/comment-sanctions": {
       "get": {
         "tags": [
@@ -20525,6 +20627,20 @@
           }
         }
       },
+      "GuestErasureRequest": {
+        "required": [
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "HiddenListView": {
         "required": [
           "posts",
@@ -22179,7 +22295,8 @@
       "PostCommentSanctionsView": {
         "required": [
           "allowed",
-          "sanctions"
+          "sanctions",
+          "erasesGuests"
         ],
         "type": "object",
         "properties": {
@@ -22191,6 +22308,9 @@
             "items": {
               "$ref": "#/components/schemas/CommentSanctionView"
             }
+          },
+          "erasesGuests": {
+            "type": "boolean"
           }
         }
       },

@@ -141,6 +141,7 @@ public static class PostsModule
         bus.AddConsumer<Telegram.TelegramHistoryConsumer, Telegram.TelegramHistoryConsumerDefinition>();
         bus.AddConsumer<Telegram.TelegramImportCopyConsumer, Telegram.TelegramImportCopyConsumerDefinition>();
         bus.AddConsumer<Telegram.TelegramRelayConsumer, Telegram.TelegramRelayConsumerDefinition>();
+        bus.AddConsumer<Telegram.ChannelUnlinkedPostsConsumer, Telegram.ChannelUnlinkedPostsConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<PostsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

@@ -1582,7 +1582,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Unlinks a channel of the signed-in account's blog: its posts are no longer carried over */
+        /** Unlinks a channel of the signed-in account's blog: its posts are no longer carried over, its guest comments are erased, and with posts=hide the carried-over posts become drafts */
         delete: operations["UnlinkChannel"];
         options?: never;
         head?: never;
@@ -3901,6 +3901,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/moderation/comments/{commentId}/guest-erasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Erases a guest comment from Telegram for good on its author's request; a moderator of the platform only */
+        post: operations["EraseGuestComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/moderation/posts/{postId}/comment-sanctions": {
         parameters: {
             query?: never;
@@ -4947,6 +4964,9 @@ export interface components {
             name: string;
             url: null | string;
         };
+        GuestErasureRequest: {
+            note: null | string;
+        };
         HiddenListView: {
             posts: components["schemas"]["HiddenPostView"][];
             topics: components["schemas"]["HiddenTopicView"][];
@@ -5361,6 +5381,7 @@ export interface components {
         PostCommentSanctionsView: {
             allowed: boolean;
             sanctions: components["schemas"]["CommentSanctionView"][];
+            erasesGuests: boolean;
         };
         PostCoverView: {
             /** Format: uuid */
@@ -10633,7 +10654,9 @@ export interface operations {
     };
     UnlinkChannel: {
         parameters: {
-            query?: never;
+            query?: {
+                posts?: string;
+            };
             header?: never;
             path: {
                 channel: string;
@@ -10648,6 +10671,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
             };
             /** @description Unauthorized */
             401: {
@@ -18909,6 +18941,75 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    EraseGuestComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestErasureRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

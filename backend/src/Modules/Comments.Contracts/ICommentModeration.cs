@@ -53,6 +53,29 @@ public interface ICommentModeration
     /// back.
     /// </summary>
     Task<bool> ShowThreadAsync(Guid commentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Erases a guest comment on its author's request (E19-18, ADR-0256): its text, name and links are gone for good, and
+    /// only a mark with the number of the message is left, so the bridge never carries it over again. Its replies stay,
+    /// under a stub. Erasing it again changes nothing and answers <see cref="GuestErasure.AlreadyErased"/>.
+    /// </summary>
+    Task<GuestErasure> EraseGuestAsync(Guid commentId, CancellationToken cancellationToken);
+}
+
+/// <summary>What became of a request to erase a guest comment (E19-18, ADR-0256).</summary>
+public enum GuestErasure
+{
+    /// <summary>The comment is erased now.</summary>
+    Erased,
+
+    /// <summary>It was erased already: nothing changed.</summary>
+    AlreadyErased,
+
+    /// <summary>There is no such comment.</summary>
+    NotFound,
+
+    /// <summary>The comment is a native one: its author deletes it, or a moderator with a sanction.</summary>
+    NotGuest,
 }
 
 /// <summary>A comment as a moderator sees it (E15-04b, ADR-0225).</summary>

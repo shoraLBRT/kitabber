@@ -371,6 +371,26 @@ public sealed class JournalEntry
         };
     }
 
+    /// <summary>The kind of a guest comment erased by a moderator on its author's request (E19-18, ADR-0256).</summary>
+    public const string GuestErasureKind = "guest_comment_erasure";
+
+    /// <summary>
+    /// The line of a guest comment erased on its author's request (E19-18, ADR-0256). A guest has no account: the author
+    /// is an empty one, as in a sanction of a guest comment; the note says where the request came from.
+    /// </summary>
+    public static JournalEntry OfGuestErasure(Guid commentId, Guid postId, string? note, Guid actor, DateTimeOffset at) =>
+        new()
+        {
+            At = at,
+            ActorAccountId = actor,
+            Action = JournalAction.Applied,
+            Kind = GuestErasureKind,
+            PostId = postId,
+            CommentId = commentId,
+            AuthorAccountId = Guid.Empty,
+            Note = note,
+        };
+
     /// <summary>The kind of an entry added to or removed from a list of the antispam (E15-23, ADR-0179).</summary>
     public const string SpamListEntryKind = "antispam_entry";
 

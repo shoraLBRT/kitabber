@@ -119,6 +119,31 @@ internal sealed class CommentModeration(
         return true;
     }
 
+    public async Task<GuestErasure> EraseGuestAsync(Guid commentId, CancellationToken cancellationToken)
+    {
+        var ct = cancellationToken;
+        var comment = await db.Comments.IgnoreQueryFilters().SingleOrDefaultAsync(c => c.Id == commentId, ct);
+        if (comment is null)
+        {
+            return GuestErasure.NotFound;
+        }
+
+        if (comment.Kind != CommentKind.Guest)
+        {
+            return GuestErasure.NotGuest;
+        }
+
+        if (comment.IsErasedGuest)
+        {
+            return GuestErasure.AlreadyErased;
+        }
+
+        comment.EraseGuest(time.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        await popular.ForgetAsync(ct);
+        return GuestErasure.Erased;
+    }
+
     public async Task<IReadOnlyDictionary<Guid, ModeratedComment>> ReadAsync(
         IReadOnlyCollection<Guid> commentIds, CancellationToken cancellationToken)
     {

@@ -116,9 +116,40 @@ public sealed class ChannelLinks(BlogsDbContext db, TimeProvider time)
         return (ChannelLinkOutcome.Linked, linked);
     }
 
-    /// <summary>Unlinks a channel of the blog: its posts are no longer carried over. <c>false</c> when it is not the blog's.</summary>
-    public async Task<bool> UnlinkAsync(Guid subsiteId, string channel, CancellationToken ct) =>
-        await db.Channels.Where(c => c.SubsiteId == subsiteId && c.Channel == channel).ExecuteDeleteAsync(ct) > 0;
+    /// <summary>
+    /// Unlinks a channel of the blog: its posts are no longer carried over, and <see cref="ChannelUnlinked"/> goes out in
+    /// the same transaction, for the guest comments to be erased and, when <paramref name="hidePosts"/>, the carried-over
+    /// posts to be taken off (ADR-0256). <c>false</c> when it is not the blog's.
+    /// </summary>
+    public async Task<bool> UnlinkAsync(
+        Guid subsiteId,
+        Guid accountId,
+        string channel,
+        bool hidePosts,
+        IModuleOutbox<BlogsDbContext> outbox,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(outbox);
+        var linked = await db.Channels.SingleOrDefaultAsync(c => c.SubsiteId == subsiteId && c.Channel == channel, ct);
+        if (linked is null)
+        {
+            return false;
+        }
+
+        db.Channels.Remove(linked);
+        await outbox.Publish(new ChannelUnlinked(subsiteId, accountId, channel, hidePosts, time.GetUtcNow()), ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Unlinked at the same moment from another tab: that one announced it.
+            return false;
+        }
+
+        return true;
+    }
 }
 
 /// <summary><see cref="IBlogChannels"/> over the schema <c>blogs</c>.</summary>
