@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Platform.Modules.Editor.Blocks;
 using Platform.Telegram.Contracts;
 using Platform.Telegram.Conversion;
+using Platform.Telegram.Gateway.BotApi;
 using Platform.Telegram.Gateway.Fake;
 using Platform.Testing.Time;
 
@@ -41,7 +42,11 @@ public sealed class TelegramPostConverterTests
     {
         var file = Path.Combine(CasesDirectory(), name + ".json");
         var reference = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
-        var messages = reference["messages"].Deserialize<List<TelegramMessageReceived>>(_json)!;
+        // A case gives the contract's messages, or the Bot API's updates read by the gateway's own reader.
+        var messages = reference["updates"] is JsonArray updates
+            ? updates.Select(u => BotApiUpdateReader.Read(JsonSerializer.SerializeToElement(u), TestClock.Start))
+                .Select(u => (TelegramMessageReceived)u.Event!.Message).ToList()
+            : reference["messages"].Deserialize<List<TelegramMessageReceived>>(_json)!;
         var stored = reference["stored"].Deserialize<Dictionary<string, TelegramStoredMedia>>(_json)!;
 
         var post = TelegramPostConverter.Convert(messages, stored);
@@ -83,6 +88,59 @@ public sealed class TelegramPostConverterTests
         Assert.Equal(
             "Не перенесено: фото под спойлером. <a href=\"https://t.me/sadovnik_fixture/120\">Открыть оригинал в Telegram</a>",
             blocks[2]!["data"]!["text"]!.GetValue<string>());
+        Assert.True(_validator.Validate(JsonSerializer.SerializeToElement(post.Document)).IsValid);
+    }
+
+    [Fact]
+    public void TheFilesOfBlockMarkupAreCopiedExceptThoseUnderASpoiler()
+    {
+        var reference = JsonNode.Parse(File.ReadAllText(Path.Combine(CasesDirectory(), "rich-media.json")))!;
+        var parts = reference["updates"]!.AsArray()
+            .Select(u => (TelegramMessageReceived)BotApiUpdateReader.Read(JsonSerializer.SerializeToElement(u), TestClock.Start).Event!.Message)
+            .ToList();
+
+        var toStore = TelegramPostConverter.MediaToStore(parts);
+
+        // The largest size of each photo; the hidden sixth photo stays in Telegram.
+        Assert.Equal(
+            ["rich-p1", "rich-p2", "rich-p3", "rich-p4", "rich-v1", "rich-p5", "rich-d1", "rich-a1"],
+            toStore.Select(m => m.FileUniqueId));
+        Assert.Equal(["photo", "video", "document", "voice"], toStore.Select(m => m.Kind).Distinct());
+    }
+
+    [Fact]
+    public void BrokenBlockMarkupCostsItsPartsAndNeverTheMessage()
+    {
+        var update = JsonSerializer.SerializeToElement(JsonNode.Parse("""
+            {
+              "update_id": 1,
+              "channel_post": {
+                "message_id": 300,
+                "chat": { "id": -1001000000001, "title": "Сад", "username": "sadovnik_fixture", "type": "channel" },
+                "date": 1767258000,
+                "rich_message": {
+                  "blocks": [
+                    { "type": "heading", "size": "big", "text": 42 },
+                    { "type": "list", "items": "none" },
+                    { "type": "table", "cells": [ [ { "text": { "type": "bold" }, "colspan": -3 } ] ] },
+                    { "type": "photo", "photo": [] },
+                    "not a block",
+                    { "type": "paragraph", "text": [ { "type": "button", "button": { "text": "Кнопка" } }, { "type": "anchor", "name": "a" } ] }
+                  ]
+                }
+              }
+            }
+            """));
+
+        var read = BotApiUpdateReader.Read(update, TestClock.Start);
+        var message = (TelegramMessageReceived)read.Event!.Message;
+        var post = TelegramPostConverter.Convert([message], new Dictionary<string, TelegramStoredMedia>());
+
+        Assert.Equal(5, message.RichMessage!.Blocks.Count);
+        Assert.Equal(
+            ["paragraph", "callout"], post.Document["blocks"]!.AsArray().Select(b => b!["type"]!.GetValue<string>()));
+        Assert.Equal("Кнопка", Text(post, 0));
+        Assert.Contains("фото", Text(post, 1), StringComparison.Ordinal);
         Assert.True(_validator.Validate(JsonSerializer.SerializeToElement(post.Document)).IsValid);
     }
 
@@ -154,6 +212,12 @@ public sealed class TelegramPostConverterTests
         Assert.Equal(BlockSchemas.PollQuestionMaxLength, TelegramPostConverter.PollQuestionMaxLength);
         Assert.Equal(BlockSchemas.PollOptionMaxLength, TelegramPostConverter.PollOptionMaxLength);
         Assert.Equal(BlockSchemas.CodeLanguages, TelegramPostConverter.CodeLanguages);
+        Assert.Equal(BlockSchemas.FormulaMaxLength, TelegramPostConverter.FormulaMaxLength);
+        Assert.Equal(BlockSchemas.TableMaxColumns, TelegramPostConverter.TableMaxColumns);
+        Assert.Equal(BlockSchemas.TableMaxRows, TelegramPostConverter.TableMaxRows);
+        Assert.Equal(BlockSchemas.TableMaxTextLength, TelegramPostConverter.TableMaxTextLength);
+        Assert.Equal(BlockSchemas.ImageCaptionMaxLength, TelegramPostConverter.CaptionMaxLength);
+        Assert.Equal(BlockSchemas.MaxListLevel, TelegramPostConverter.ListMaxLevel);
         Assert.Equal(TelegramPostConverter.DocumentVersion, _validator.CurrentVersion);
     }
 

@@ -11,7 +11,7 @@ internal static class BotApiUpdateReader
     // Content a post can consist of that the contract does not carry yet.
     private static readonly string[] _otherContent =
     [
-        "rich_message", "checklist", "paid_media", "live_photo", "location", "venue", "contact", "dice", "game",
+        "checklist", "paid_media", "live_photo", "location", "venue", "contact", "dice", "game",
         "story", "invoice", "giveaway", "giveaway_winners",
     ];
 
@@ -103,6 +103,9 @@ internal static class BotApiUpdateReader
             Poll = message.Poll is { } poll
                 ? new TelegramPoll(
                     poll.Question, [.. poll.Options.Select(o => o.Text)], poll.IsAnonymous, poll.AllowsMultipleAnswers)
+                : null,
+            RichMessage = json.TryGetProperty("rich_message", out var rich) && rich.ValueKind == JsonValueKind.Object
+                ? BotApiRichReader.Read(rich)
                 : null,
             OtherContent = [.. _otherContent.Where(field => json.TryGetProperty(field, out _))],
         };

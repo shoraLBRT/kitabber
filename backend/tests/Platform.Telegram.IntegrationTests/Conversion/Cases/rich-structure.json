@@ -1,0 +1,381 @@
+{
+  "about": "Блочная разметка: заголовки, абзацы, списки, код, формула, цитаты, сворачиваемый блок и таблица становятся такими же блоками поста",
+  "updates": [
+    {
+      "update_id": 600000001,
+      "channel_post": {
+        "message_id": 200,
+        "chat": {
+          "id": -1001000000001,
+          "title": "Записки садовника",
+          "username": "sadovnik_fixture",
+          "type": "channel"
+        },
+        "date": 1767258000,
+        "rich_message": {
+          "blocks": [
+            {
+              "type": "heading",
+              "size": 1,
+              "text": "Посадка чеснока под зиму"
+            },
+            {
+              "type": "anchor",
+              "name": "start"
+            },
+            {
+              "type": "paragraph",
+              "text": [
+                "Сажаем ",
+                {
+                  "type": "bold",
+                  "text": "за месяц"
+                },
+                " до морозов, подробнее — ",
+                {
+                  "type": "url",
+                  "text": "в справочнике",
+                  "url": "https://example.org/garlic"
+                },
+                "."
+              ]
+            },
+            {
+              "type": "heading",
+              "size": 3,
+              "text": [
+                "Что ",
+                {
+                  "type": "italic",
+                  "text": "понадобится"
+                }
+              ]
+            },
+            {
+              "type": "list",
+              "items": [
+                {
+                  "label": "1.",
+                  "type": "1",
+                  "blocks": [
+                    {
+                      "type": "paragraph",
+                      "text": "Зубки"
+                    }
+                  ]
+                },
+                {
+                  "label": "2.",
+                  "type": "1",
+                  "blocks": [
+                    {
+                      "type": "paragraph",
+                      "text": "Грядка"
+                    },
+                    {
+                      "type": "list",
+                      "items": [
+                        {
+                          "label": "•",
+                          "blocks": [
+                            {
+                              "type": "paragraph",
+                              "text": "перекопанная"
+                            }
+                          ]
+                        },
+                        {
+                          "label": "•",
+                          "blocks": [
+                            {
+                              "type": "paragraph",
+                              "text": [
+                                "с ",
+                                {
+                                  "type": "mathematical_expression",
+                                  "expression": "pH \\approx 7"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "label": "3.",
+                  "type": "1",
+                  "has_checkbox": true,
+                  "is_checked": true,
+                  "blocks": [
+                    {
+                      "type": "paragraph",
+                      "text": "Перегной"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "pre",
+              "language": "py",
+              "text": "\nglubina = 3 * zubok\n"
+            },
+            {
+              "type": "mathematical_expression",
+              "expression": "h = 3d"
+            },
+            {
+              "type": "blockquote",
+              "blocks": [
+                {
+                  "type": "paragraph",
+                  "text": "Чеснок любит холод."
+                },
+                {
+                  "type": "paragraph",
+                  "text": "А лук — нет."
+                }
+              ],
+              "credit": "дедушка"
+            },
+            {
+              "type": "pullquote",
+              "text": "Не загущайте посадки",
+              "credit": [
+                {
+                  "type": "mention",
+                  "text": "@sosed",
+                  "username": "sosed"
+                }
+              ]
+            },
+            {
+              "type": "details",
+              "summary": "Ответ на загадку",
+              "is_open": false,
+              "blocks": [
+                {
+                  "type": "paragraph",
+                  "text": [
+                    "Это ",
+                    {
+                      "type": "spoiler",
+                      "text": "чеснок"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "is_bordered": true,
+              "caption": "Сроки по регионам",
+              "cells": [
+                [
+                  {
+                    "is_header": true,
+                    "text": "Регион",
+                    "align": "left",
+                    "valign": "top"
+                  },
+                  {
+                    "is_header": true,
+                    "text": "Когда",
+                    "align": "left",
+                    "valign": "top"
+                  }
+                ],
+                [
+                  {
+                    "text": "Подмосковье",
+                    "align": "left",
+                    "valign": "top"
+                  },
+                  {
+                    "text": [
+                      {
+                        "type": "bold",
+                        "text": "октябрь"
+                      }
+                    ],
+                    "align": "left",
+                    "valign": "top"
+                  }
+                ],
+                [
+                  {
+                    "text": "Везде одинаково",
+                    "colspan": 2,
+                    "align": "center",
+                    "valign": "top"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": [
+                "Почта: ",
+                {
+                  "type": "email_address",
+                  "text": "напишите",
+                  "email_address": "sad@example.org"
+                },
+                " ",
+                {
+                  "type": "custom_emoji",
+                  "custom_emoji_id": "5368324170671202286",
+                  "alternative_text": "\uD83E\uDDC4"
+                }
+              ]
+            },
+            {
+              "type": "footer",
+              "text": [
+                {
+                  "type": "underline",
+                  "text": "Подписывайтесь"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "stored": {},
+  "expected": {
+    "title": "Посадка чеснока под зиму",
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "id": "tg-1",
+          "type": "paragraph",
+          "data": {
+            "text": "Сажаем <b>за месяц</b> до морозов, подробнее — <a href=\"https://example.org/garlic\">в справочнике</a>."
+          }
+        },
+        {
+          "id": "tg-2",
+          "type": "header",
+          "data": {
+            "text": "Что <i>понадобится</i>",
+            "level": 3
+          }
+        },
+        {
+          "id": "tg-3",
+          "type": "list",
+          "data": {
+            "style": "ordered",
+            "items": [
+              "Зубки",
+              "Грядка",
+              "перекопанная",
+              "с pH \\approx 7",
+              "☑ Перегной"
+            ],
+            "levels": [
+              0,
+              0,
+              1,
+              1,
+              0
+            ]
+          }
+        },
+        {
+          "id": "tg-4",
+          "type": "delimiter",
+          "data": {}
+        },
+        {
+          "id": "tg-5",
+          "type": "code",
+          "data": {
+            "code": "glubina = 3 * zubok",
+            "language": "python"
+          }
+        },
+        {
+          "id": "tg-6",
+          "type": "formula",
+          "data": {
+            "latex": "h = 3d"
+          }
+        },
+        {
+          "id": "tg-7",
+          "type": "quote",
+          "data": {
+            "text": "Чеснок любит холод.<br>А лук — нет.",
+            "caption": "дедушка"
+          }
+        },
+        {
+          "id": "tg-8",
+          "type": "quote",
+          "data": {
+            "text": "Не загущайте посадки",
+            "caption": "<a href=\"https://t.me/sosed\">@sosed</a>"
+          }
+        },
+        {
+          "id": "tg-9",
+          "type": "spoiler",
+          "data": {
+            "text": "<b>Ответ на загадку</b><br>Это чеснок"
+          }
+        },
+        {
+          "id": "tg-10",
+          "type": "table",
+          "data": {
+            "withHeadings": true,
+            "content": [
+              [
+                "Регион",
+                "Когда"
+              ],
+              [
+                "Подмосковье",
+                "<b>октябрь</b>"
+              ],
+              [
+                "Везде одинаково",
+                ""
+              ]
+            ]
+          }
+        },
+        {
+          "id": "tg-11",
+          "type": "paragraph",
+          "data": {
+            "text": "Сроки по регионам"
+          }
+        },
+        {
+          "id": "tg-12",
+          "type": "paragraph",
+          "data": {
+            "text": "Почта: <a href=\"mailto:sad@example.org\">напишите</a> \uD83E\uDDC4"
+          }
+        },
+        {
+          "id": "tg-13",
+          "type": "paragraph",
+          "data": {
+            "text": "Подписывайтесь"
+          }
+        }
+      ]
+    }
+  }
+}

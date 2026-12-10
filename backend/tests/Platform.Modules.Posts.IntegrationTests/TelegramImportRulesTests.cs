@@ -70,6 +70,11 @@ public sealed class TelegramImportRulesTests
             [Message(1) with { Forward = new TelegramForward(_channelId, 3, Automatic: false) }], _channel));
         Assert.Null(TelegramImportRules.Skipped(
             [Message(1) with { Text = "K7QD-3MZP-WX4H", Media = new TelegramMedia("photo", "f", "u") }], _channel));
+
+        // A message of block markup only has no text of its own and is still a post (ADR-0246).
+        Assert.Null(TelegramImportRules.Skipped(
+            [Message(1) with { Text = string.Empty, RichMessage = new TelegramRichMessage([new TelegramRichBlock("divider")]) }],
+            _channel));
     }
 
     [Fact]
