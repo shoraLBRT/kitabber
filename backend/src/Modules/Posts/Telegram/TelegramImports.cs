@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
@@ -105,6 +106,12 @@ public static class TelegramImportRules
     public static IReadOnlyList<TelegramMessageReceived> Deserialize(string page) =>
         JsonSerializer.Deserialize<List<TelegramMessageReceived>>(page, _json) ?? [];
 
+    /// <summary>One message of an export as it is kept (<see cref="TelegramArchiveMessage"/>).</summary>
+    public static string SerializeOne(TelegramMessageReceived message) => JsonSerializer.Serialize(message, _json);
+
+    public static TelegramMessageReceived DeserializeOne(string message) =>
+        JsonSerializer.Deserialize<TelegramMessageReceived>(message, _json)!;
+
     /// <summary>The files the gateway is asked to copy for the post, as the Media module names them.</summary>
     public static IReadOnlyList<TelegramMediaFile> Files(IEnumerable<TelegramMessageReceived> parts) =>
         [.. TelegramPostConverter.MediaToStore(parts).Select(m => new TelegramMediaFile(m.Kind, m.FileId, m.FileUniqueId, m.Size, m.FileName))];
@@ -126,10 +133,44 @@ public sealed class TelegramImports(
     IModuleOutbox<PostsDbContext> publish,
     ISpamCheck spam,
     FeedPageCache feed,
+    IPublishEndpoint bus,
     TimeProvider time)
 {
     // The imports whose next page is asked for once their change is saved: an answer must find the request.
     private readonly List<TelegramImport> _asking = [];
+
+    // The archive imports finished in the change: their messages go once it is saved.
+    private readonly List<Guid> _finishedArchives = [];
+
+    /// <summary>
+    /// A page of an uploaded export is asked for (ADR-0253): it is read from the kept messages, from the newest back, and
+    /// goes on exactly as a page the gateway answered.
+    /// </summary>
+    public async Task ReadArchiveAsync(ReadTelegramArchivePage command, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var import = await db.TelegramImports.AsNoTracking().SingleOrDefaultAsync(
+            i => i.RequestId == command.RequestId && i.Status == TelegramImportStatus.Running && i.Source == TelegramImportSource.Archive,
+            ct);
+        if (import is null)
+        {
+            return;
+        }
+
+        var query = db.TelegramArchiveMessages.AsNoTracking().Where(m => m.ImportId == import.Id);
+        if (import.Cursor is { } before)
+        {
+            query = query.Where(m => m.Message < before);
+        }
+
+        var rows = await query.OrderByDescending(m => m.Message).Take(TelegramImportRules.PageSize + 1).ToListAsync(ct);
+        var page = rows.Take(TelegramImportRules.PageSize).ToList();
+        int? next = rows.Count > TelegramImportRules.PageSize ? page[^1].Message : null;
+        await ReadAsync(
+            new TelegramHistoryRead(
+                command.RequestId, import.ChannelId, [.. page.Select(r => TelegramImportRules.DeserializeOne(r.Body))], next),
+            ct);
+    }
 
     /// <summary>A page answered: it waits for its files, or is carried over at once when it has none.</summary>
     public async Task ReadAsync(TelegramHistoryRead answer, CancellationToken ct)
@@ -254,11 +295,24 @@ public sealed class TelegramImports(
         await db.SaveChangesAsync(ct);
         foreach (var import in _asking)
         {
+            if (import.Source == TelegramImportSource.Archive)
+            {
+                // The pages of an export are read by the module itself (ADR-0253): no gateway, no Telegram.
+                await bus.Publish(new ReadTelegramArchivePage(import.RequestId!.Value), ct);
+                continue;
+            }
+
             await gateway.ReadHistoryAsync(
                 new ReadTelegramHistory(import.RequestId!.Value, import.ChannelId, import.Cursor, TelegramImportRules.PageSize), ct);
         }
 
         _asking.Clear();
+        foreach (var finished in _finishedArchives)
+        {
+            await db.TelegramArchiveMessages.Where(m => m.ImportId == finished).ExecuteDeleteAsync(ct);
+        }
+
+        _finishedArchives.Clear();
     }
 
     private async Task<bool> LinkedAsync(TelegramImport import, CancellationToken ct) =>
@@ -328,6 +382,10 @@ public sealed class TelegramImports(
         {
             import.Request(now);
             _asking.Add(import);
+        }
+        else if (import.Source == TelegramImportSource.Archive)
+        {
+            _finishedArchives.Add(import.Id);
         }
 
         return true;

@@ -48,6 +48,7 @@ public static class MediaModule
         services.AddScoped<IPrivateImages, PrivateImages>();
         services.AddScoped<IMediaModeration, MediaModeration>();
         services.AddScoped<ITelegramMediaCopies, TelegramMediaCopies>();
+        services.AddScoped<ITelegramArchiveFiles, TelegramArchiveFiles>();
         services.AddApiEndpoints<UploadEndpoints>();
         services.AddApiEndpoints<VideoEndpoints>();
         services.AddApiEndpoints<LoopEndpoints>();
@@ -172,6 +173,7 @@ public static class MediaModule
         services.AddScoped<MediaUploads>();
         services.AddModuleConsumerOutbox<MediaDbContext>();
         services.AddScoped<ITelegramMediaCopies, TelegramMediaCopies>();
+        services.AddScoped<ITelegramArchiveFiles, TelegramArchiveFiles>();
         services.TryAddSingleton(_ => MediaSettings.ReadGifVideo(configuration));
 
         // The GIFs are converted by the same FFmpeg as the videos, or by the fake with the fake transcoder (ADR-0164).

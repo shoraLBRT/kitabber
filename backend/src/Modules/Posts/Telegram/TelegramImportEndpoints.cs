@@ -2,6 +2,8 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Platform.Http;
@@ -41,6 +43,7 @@ public sealed record TelegramImportView(
     Guid Id,
     string Channel,
     string Status,
+    string Source,
     string? StopReason,
     DateTimeOffset? Since,
     bool CopyMedia,
@@ -67,6 +70,19 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
     /// <summary>The most skipped and failed posts the report lists.</summary>
     public const int ProblemLimit = 200;
 
+    public const string ImportRunning = "import_running";
+
+    public const string ArchiveInvalid = "archive_invalid";
+
+    public const string ArchiveNotChannel = "archive_not_channel";
+
+    public const string ArchiveWrongChannel = "archive_wrong_channel";
+
+    public const string ArchiveTooLarge = "archive_too_large";
+
+    // The boundary and the fields of the form around the archive.
+    private const long _multipartOverhead = 64 * 1024;
+
     public void MapV1(IEndpointRouteBuilder v1)
     {
         var import = v1.MapGroup("/profiles/me/channels/{channel}/import").WithTags("Profiles").RequireAuthorization();
@@ -77,6 +93,21 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("StartChannelImport")
             .WithSummary("Starts carrying the channel's history over into the blog, or goes on with a stopped import");
+        var archiveLimit = TelegramArchiveLimits.Default.MaxBytes + _multipartOverhead;
+        import.MapPost("/archive", StartFromArchiveAsync)
+            .RequiresUnrestrictedAccount()
+            // The API signs requests in by bearer token (ADR-0018), never by a cookie alone: no CSRF to guard against.
+            .DisableAntiforgery()
+            .WithMetadata(new RequestBodyLimit(archiveLimit))
+            .WithFormOptions(multipartBodyLengthLimit: archiveLimit)
+            .Produces<TelegramImportView>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("StartChannelImportFromArchive")
+            .WithSummary("Starts carrying the channel's history over from a Telegram Desktop export (a ZIP with result.json)");
         import.MapGet("", GetAsync)
             .Produces<TelegramImportView>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -134,6 +165,54 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
         return TypedResults.Accepted($"/api/v1/profiles/me/channels/{channel}/import", await ViewAsync(db, import, ct));
     }
 
+    private static async Task<IResult> StartFromArchiveAsync(
+        string channel,
+        [FromForm] IFormFile? archive,
+        [FromForm] DateTimeOffset? since,
+        [FromForm] bool? copyMedia,
+        [FromForm] bool? includeReposts,
+        ClaimsPrincipal user,
+        PostsDbContext db,
+        IBlogDirectory blogs,
+        IBlogChannels channels,
+        TelegramArchives archives,
+        CancellationToken ct)
+    {
+        if (PostEndpoints.AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var blog = await blogs.EnsurePersonalBlogAsync(account, ct);
+        if (!long.TryParse(channel, out _) || await channels.BlogOfAsync(channel, ct) != blog.Id)
+        {
+            return ApiProblems.NotFound(NotLinked, "Канал не привязан к вашему блогу.");
+        }
+
+        if (archive is null || archive.Length == 0)
+        {
+            return ApiProblems.Unprocessable(ArchiveInvalid, "Выберите архив экспорта: ZIP с файлом result.json.");
+        }
+
+        await using var content = archive.OpenReadStream();
+        var started = await archives.StartAsync(
+            account, blog.Id, channel, content, new TelegramImportChoices(since, copyMedia ?? true, includeReposts ?? false), ct);
+        return started switch
+        {
+            { Import: { } import } => TypedResults.Accepted(
+                $"/api/v1/profiles/me/channels/{channel}/import", await ViewAsync(db, import, ct)),
+            { Problem: TelegramArchiveProblem.Running } => ApiProblems.Conflict(ImportRunning, "Перенос этого канала уже идёт."),
+            { Problem: TelegramArchiveProblem.NotChannel } => ApiProblems.Unprocessable(
+                ArchiveNotChannel, "В архиве не канал. Выгрузите историю канала в Telegram Desktop в формате JSON."),
+            { Problem: TelegramArchiveProblem.WrongChannel } => ApiProblems.Unprocessable(
+                ArchiveWrongChannel, "Архив выгружен из другого канала, а не из привязанного."),
+            { Problem: TelegramArchiveProblem.TooLarge } => ApiProblems.Problem(
+                StatusCodes.Status413PayloadTooLarge, ArchiveTooLarge, "Архив слишком большой",
+                "Распакованный архив больше допустимого. Выгрузите канал без больших файлов или за меньший период."),
+            _ => ApiProblems.Unprocessable(ArchiveInvalid, "Это не архив экспорта Telegram Desktop: нужен ZIP с файлом result.json."),
+        };
+    }
+
     private static async Task<IResult> GetAsync(string channel, ClaimsPrincipal user, PostsDbContext db, CancellationToken ct)
     {
         if (PostEndpoints.AccountOf(user) is not { } account)
@@ -168,6 +247,7 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
             import.Id,
             import.Channel,
             Name(import.Status),
+            Name(import.Source),
             import.StopReason is { } reason ? Name(reason) : null,
             import.Since,
             import.CopyMedia,
@@ -185,4 +265,9 @@ public sealed class TelegramImportEndpoints : IApiEndpoints
     private static string Name<T>(T value)
         where T : struct, Enum =>
         JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());
+
+    private sealed class RequestBodyLimit(long bytes) : IRequestSizeLimitMetadata
+    {
+        public long? MaxRequestBodySize => bytes;
+    }
 }

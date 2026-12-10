@@ -36,11 +36,20 @@ public sealed class CopyTelegramMediaConsumer(
         var now = time.GetUtcNow();
         foreach (var file in files)
         {
+            // A file of a Telegram Desktop export is not asked of the gateway (ADR-0253).
+            var archive = TelegramArchiveFiles.IsArchive(file.FileId);
+            var archiveKey = archive ? TelegramArchiveFiles.KeyOf(file.FileId) : null;
             if (known.TryGetValue(file.FileUniqueId, out var copy))
             {
                 if (copy.Finished)
                 {
                     await context.Publish(copy.FinishedEvent(), ct);
+                    if (archiveKey is not null && archiveKey != copy.InboxKey)
+                    {
+                        // The file of a repeated export is in the library already.
+                        await storage.DeleteAsync(archiveKey, ct);
+                    }
+
                     continue;
                 }
 
@@ -51,15 +60,28 @@ public sealed class CopyTelegramMediaConsumer(
             }
             else
             {
-                copy = TelegramFileCopy.Create(owner, file, StorageKeys.NewTelegramInbox(), now);
+                copy = TelegramFileCopy.Create(owner, file, archiveKey ?? StorageKeys.NewTelegramInbox(), now);
                 db.TelegramCopies.Add(copy);
             }
 
             var limit = TelegramMediaCopies.LimitOf(copy.Kind, limits);
-            if (file.Size > limit)
+            if (file.Size > limit || (archive && archiveKey is null))
             {
-                copy.Refuse(TelegramMediaFailure.TooLarge, now);
+                copy.Refuse(file.Size > limit ? TelegramMediaFailure.TooLarge : TelegramMediaFailure.Unavailable, now);
                 await context.Publish(copy.FinishedEvent(), ct);
+                if (archiveKey is not null)
+                {
+                    await storage.DeleteAsync(archiveKey, ct);
+                }
+
+                continue;
+            }
+
+            if (archive)
+            {
+                // A file of an export is in the inbox already (ADR-0253): it goes on as if the gateway had copied it.
+                var requestId = copy.Request(file.FileId, now + TelegramMediaCopies.UploadUrlLifetime);
+                await context.Publish(new TelegramFileCopied(requestId, file.Size ?? 0), ct);
                 continue;
             }
 

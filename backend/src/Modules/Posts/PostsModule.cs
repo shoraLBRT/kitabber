@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Analytics;
 using Platform.Caching;
 using Platform.Http;
@@ -38,6 +39,9 @@ public static class PostsModule
         builder.Services.AddRateLimitPolicy(CoAuthorEndpoints.Policy, CoAuthorEndpoints.PolicyDefaults);
         builder.Services.AddApiEndpoints<CoAuthorEndpoints>();
         builder.Services.AddApiEndpoints<Telegram.TelegramImportEndpoints>();
+        // The fallback import from a Telegram Desktop export (E19-08, ADR-0253).
+        builder.Services.TryAddSingleton(Telegram.TelegramArchiveLimits.Default);
+        builder.Services.AddScoped<Telegram.TelegramArchives>();
         builder.Services.AddPlatformCache(builder.Configuration);
         builder.Services.AddScoped<FeedPageCache>();
         builder.Services.AddScoped<IFeedExclusionSource, GuestExclusions>();
