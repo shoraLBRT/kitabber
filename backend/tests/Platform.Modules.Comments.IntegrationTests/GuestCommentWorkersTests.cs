@@ -1,0 +1,272 @@
+using System.Diagnostics;
+using System.Globalization;
+using MassTransit;
+using MassTransit.EntityFrameworkCoreIntegration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Platform.Configuration;
+using Platform.Modules.Blogs;
+using Platform.Modules.Blogs.Channels;
+using Platform.Modules.Moderation;
+using Platform.Modules.Posts;
+using Platform.Telegram.Contracts;
+using Platform.Testing.Api;
+using Platform.Testing.Containers;
+using Platform.Testing.Hosting;
+using Platform.Workers;
+
+namespace Platform.Modules.Comments.IntegrationTests;
+
+/// <summary>
+/// E19-13 (FR-TG-6, ADR-0245): the real workers host (in-memory bus) carries the comments of a linked channel's discussion
+/// group over under the platform post of the channel's post. A comment appears within a minute, replies keep their tree,
+/// an edit changes the text, a post that comes after its thread still gets its comments; a channel whose author has not
+/// turned the comments on gives none, and the antispam rejects as for any comment. The test plays the gateway.
+/// </summary>
+public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncLifetime
+{
+    private const long _channelId = -1001000000300;
+    private const long _groupId = -1001000000301;
+    private static readonly string _channel = _channelId.ToString(CultureInfo.InvariantCulture);
+    private static readonly string _group = _groupId.ToString(CultureInfo.InvariantCulture);
+    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(60);
+    private static readonly TelegramChat _chat = new(_groupId, TelegramChatKind.Group, "Записки садовника: чат", "sadovnik_chat");
+
+    private readonly Guid _author = Guid.CreateVersion7();
+    private IHost _host = null!;
+    private Guid _blog;
+    private long _update;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        var builder = WorkerHost.CreateBuilder(
+            ["--environment", PlatformEnvironments.Test, "--Messaging:Transport", "InMemory", "--Cache:Provider", "InMemory",
+                "--Media:Storage:Provider", "InMemory", "--Media:Video:Transcoder", "Fake", "--Media:Antivirus:Provider", "Fake",
+                "--Mail:Provider", "InMemory", $"--ConnectionStrings:Platform={database}"]);
+        _host = builder.Build();
+        await HostStartGate.RunAsync(async () =>
+        {
+            await using (var scope = _host.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<BlogsDbContext>().Database.MigrateAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Database.MigrateAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().Database.MigrateAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<ModerationDbContext>().Database.MigrateAsync(Ct);
+                var blogs = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+                var blog = Subsite.CreatePersonal(_author, DateTimeOffset.UtcNow);
+                blogs.Subsites.Add(blog);
+                var channel = BlogChannel.Link(blog.Id, _channel, new Uri("https://t.me/sadovnik"), DateTimeOffset.UtcNow);
+                channel.ChangeGuestComments(true);
+                blogs.Channels.Add(channel);
+                await blogs.SaveChangesAsync(Ct);
+                _blog = blog.Id;
+            }
+
+            await _host.StartAsync(Ct);
+        }, Ct);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _host.StopAsync(CancellationToken.None);
+        _host.Dispose();
+    }
+
+    [Fact]
+    public async Task ACommentAppearsUnderThePostWithinAMinuteAndRepliesKeepTheirTree()
+    {
+        var post = await PostAsync(40);
+        var watch = Stopwatch.StartNew();
+
+        await ConsumedAsync(await DeliverAsync(Copy(100, 40)));
+        await ConsumedAsync(await DeliverAsync(Comment(101, "Поливаю утром — так лучше?", replyTo: 100) with
+        {
+            Sender = new TelegramSender(TelegramSenderKind.Person, 7, "Иван", "ivan_sad"),
+        }));
+        await ConsumedAsync(await DeliverAsync(Comment(102, "Утром тоже можно.", replyTo: 101)));
+        await ConsumedAsync(await DeliverAsync(Comment(103, "Согласен.", replyTo: 102)));
+        watch.Stop();
+
+        var comments = (await CommentsAsync()).ToDictionary(c => c.SourceMessage!);
+        Assert.True(watch.Elapsed < TimeSpan.FromMinutes(1), $"carried in {watch.Elapsed}");
+        Assert.Equal(["101", "102", "103"], comments.Keys.Order());
+        Assert.All(comments.Values, c => Assert.Equal((post, CommentKind.Guest, (DateTimeOffset?)null), (c.PostId, c.Kind, c.HeldAt)));
+        var first = comments["101"];
+        Assert.Equal((1, (Guid?)null), (first.Depth, first.ParentId));
+        Assert.Equal(("Иван", "https://t.me/ivan_sad"), (first.GuestName, first.GuestUrl));
+        Assert.Equal((_group, "https://t.me/sadovnik_chat/101"), (first.SourceChannel, first.SourceUrl));
+        Assert.Equal("Поливаю утром — так лучше?", first.Text);
+        Assert.Equal((2, (Guid?)first.Id), (comments["102"].Depth, comments["102"].ParentId));
+        Assert.Equal((3, (Guid?)comments["102"].Id), (comments["103"].Depth, comments["103"].ParentId));
+        // The comment opens the thread once: the copy delivered again is not a second thread.
+        await ConsumedAsync(await DeliverAsync(Copy(100, 40)));
+        Assert.Single(await ThreadsAsync());
+    }
+
+    [Fact]
+    public async Task AReplyThatOvertakesItsParentAndThreadStillKeepsItsPlace()
+    {
+        var post = await PostAsync(44);
+
+        // The bus does not keep the gateway's order (ADR-0236): the reply comes first, then its parent, then the copy.
+        var reply = await DeliverAsync(Comment(502, "Ответ, который обогнал", replyTo: 501));
+        var parent = await DeliverAsync(Comment(501, "Вопрос", replyTo: 500));
+        await DeliverAsync(Copy(500, 44));
+        await ConsumedAsync(reply);
+        await ConsumedAsync(parent);
+
+        var comments = (await CommentsAsync()).ToDictionary(c => c.SourceMessage!);
+        Assert.Equal((post, 1), (comments["501"].PostId, comments["501"].Depth));
+        Assert.Equal((2, (Guid?)comments["501"].Id), (comments["502"].Depth, comments["502"].ParentId));
+    }
+
+    [Fact]
+    public async Task AnEditInTelegramChangesTheTextAndAnOlderVersionDoesNot()
+    {
+        await PostAsync(41);
+        var sentAt = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddMinutes(-5).ToUnixTimeSeconds());
+        await ConsumedAsync(await DeliverAsync(Copy(200, 41)));
+        var original = Comment(201, "Первая версия", replyTo: 200) with { SentAt = sentAt };
+        await ConsumedAsync(await DeliverAsync(original));
+        await ConsumedAsync(await DeliverAsync(original with { Text = "Вторая версия", EditedAt = sentAt.AddMinutes(2) }));
+        await ConsumedAsync(await DeliverAsync(original with { Text = "Устаревшая версия", EditedAt = sentAt.AddMinutes(1) }));
+        await ConsumedAsync(await DeliverAsync(original));
+
+        var comment = Assert.Single(await CommentsAsync());
+        Assert.Equal(("Вторая версия", (DateTimeOffset?)sentAt.AddMinutes(2)), (comment.Text, comment.EditedAt));
+        Assert.Equal(sentAt, comment.SourcePublishedAt);
+    }
+
+    [Fact]
+    public async Task APostThatComesAfterItsThreadStillGetsItsComments()
+    {
+        // The copy reaches the group at once; the post comes when its files are copied (ADR-0242).
+        await ConsumedAsync(await DeliverAsync(Copy(300, 42)));
+        await ConsumedAsync(await DeliverAsync(Comment(301, "Раньше поста", replyTo: 300)));
+        var waiting = Assert.Single(await ThreadsAsync());
+        Assert.Null(waiting.PostId);
+        Assert.Empty(await CommentsAsync());
+
+        var post = await PostAsync(42);
+        await ConsumedAsync(await DeliverAsync(Comment(302, "После поста", replyTo: 300)));
+
+        Assert.Equal(post, Assert.Single(await ThreadsAsync()).PostId);
+        Assert.Equal("302", Assert.Single(await CommentsAsync()).SourceMessage);
+    }
+
+    [Fact]
+    public async Task NothingIsTakenUntilTheAuthorTurnsTheCommentsOnAndTheAntispamStillDecides()
+    {
+        await PostAsync(43);
+        await TakeCommentsAsync(false);
+        await ConsumedAsync(await DeliverAsync(Copy(400, 43)));
+        await ConsumedAsync(await DeliverAsync(Comment(401, "Без согласия автора", replyTo: 400)));
+        // The thread holds numbers only; no one's text is kept.
+        Assert.Single(await ThreadsAsync());
+        Assert.Empty(await CommentsAsync());
+
+        await TakeCommentsAsync(true);
+        await ConsumedAsync(await DeliverAsync(Comment(402, "Бл@ть", replyTo: 400)));
+        // A message outside any thread of a post — the group's own talk — is not a comment.
+        await ConsumedAsync(await DeliverAsync(Comment(403, "Просто разговор", replyTo: null) with { ThreadId = null }));
+        await ConsumedAsync(await DeliverAsync(Comment(404, "Хороший пост", replyTo: 400)));
+
+        Assert.Equal("404", Assert.Single(await CommentsAsync()).SourceMessage);
+    }
+
+    private static TelegramMessageReceived Copy(int id, int channelPost) => Message(id) with
+    {
+        Sender = new TelegramSender(TelegramSenderKind.Chat, _channelId, "Записки садовника", "sadovnik"),
+        Forward = new TelegramForward(_channelId, channelPost, Automatic: true),
+        Text = "Пост канала",
+    };
+
+    private static TelegramMessageReceived Comment(int id, string text, int? replyTo) => Message(id) with
+    {
+        Sender = new TelegramSender(TelegramSenderKind.Person, 1000 + id, "Гость " + id, null),
+        ThreadId = replyTo is null ? null : ThreadOf(replyTo.Value),
+        ReplyToMessageId = replyTo,
+        Text = text,
+    };
+
+    // The thread of every comment of a test is the copy, whose number ends in 00.
+    private static int ThreadOf(int message) => message / 100 * 100;
+
+    private static TelegramMessageReceived Message(int id) => new()
+    {
+        UpdateId = 0,
+        ReceivedAt = DateTimeOffset.UtcNow,
+        Chat = _chat,
+        MessageId = id,
+        SentAt = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()),
+    };
+
+    private async Task<Guid> PostAsync(int channelPost)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var message = channelPost.ToString(CultureInfo.InvariantCulture);
+        var post = Post.CreateImported(
+            _author, _blog, "Полив", PostFactory.Body("Поливаем вечером."),
+            new PostSource(_channel, message, new Uri("https://t.me/sadovnik/" + message), now), now);
+        post.Publish(now);
+        await using var scope = _host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        db.Posts.Add(post);
+        await db.SaveChangesAsync(Ct);
+        return post.Id;
+    }
+
+    private async Task TakeCommentsAsync(bool taken)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var blogs = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+        var channel = await blogs.Channels.SingleAsync(c => c.Channel == _channel, Ct);
+        channel.ChangeGuestComments(taken);
+        await blogs.SaveChangesAsync(Ct);
+    }
+
+    private async Task<Guid> DeliverAsync(TelegramMessageReceived message)
+    {
+        var id = NewId.NextGuid();
+        await _host.Services.GetRequiredService<IBus>().Publish(
+            message with { UpdateId = Interlocked.Increment(ref _update) }, context => context.MessageId = id, Ct);
+        return id;
+    }
+
+    // Waits until the Comments module has handled the message (its inbox, ADR-0005).
+    private async Task ConsumedAsync(Guid messageId)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        deadline.CancelAfter(_timeout);
+        while (true)
+        {
+            await using (var scope = _host.Services.CreateAsyncScope())
+            {
+                if (await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().Set<InboxState>()
+                    .AnyAsync(i => i.MessageId == messageId && i.Consumed != null, Ct))
+                {
+                    return;
+                }
+            }
+
+            await Task.Delay(100, deadline.Token);
+        }
+    }
+
+    private async Task<List<Comment>> CommentsAsync()
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().Comments.IgnoreQueryFilters().AsNoTracking()
+            .OrderBy(c => c.Path).ToListAsync(Ct);
+    }
+
+    private async Task<List<GuestThread>> ThreadsAsync()
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().GuestThreads.AsNoTracking().ToListAsync(Ct);
+    }
+}

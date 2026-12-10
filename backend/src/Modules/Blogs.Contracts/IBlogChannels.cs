@@ -14,6 +14,12 @@ public interface IBlogChannels
     /// not linked or its blog has no owner.
     /// </summary>
     Task<ChannelRelay?> RelayOfAsync(string channel, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether the comments of <paramref name="channel"/>'s discussion group become guest comments (FR-TG-6, ADR-0245):
+    /// <c>false</c> when the channel is not linked or its author has not turned them on.
+    /// </summary>
+    Task<bool> TakesGuestCommentsAsync(string channel, CancellationToken cancellationToken);
 }
 
 /// <summary>What becomes of a new post of a linked channel (FR-TG-4, ADR-0242).</summary>

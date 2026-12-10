@@ -142,6 +142,12 @@ internal sealed class BlogChannels(BlogsDbContext db) : IBlogChannels
             .SingleOrDefaultAsync(cancellationToken);
         return found?.OwnerAccountId is { } owner ? new ChannelRelay(found.SubsiteId, owner, found.RelayMode) : null;
     }
+
+    public async Task<bool> TakesGuestCommentsAsync(string channel, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        return await db.Channels.AsNoTracking().AnyAsync(c => c.Channel == channel && c.TakesGuestComments, cancellationToken);
+    }
 }
 
 /// <summary>Looks for the link codes in the posts of channels (ADR-0238).</summary>

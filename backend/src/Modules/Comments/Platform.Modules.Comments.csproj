@@ -29,6 +29,8 @@
         <ProjectReference Include="../Posts.Contracts/Platform.Modules.Posts.Contracts.csproj" />
         <ProjectReference Include="../Preferences.Contracts/Platform.Modules.Preferences.Contracts.csproj" />
         <ProjectReference Include="../Reactions.Contracts/Platform.Modules.Reactions.Contracts.csproj" />
+        <ProjectReference Include="../../Telegram/Contracts/Platform.Telegram.Contracts.csproj" />
+        <ProjectReference Include="../../Telegram/Conversion/Platform.Telegram.Conversion.csproj" />
     </ItemGroup>
 
 </Project>

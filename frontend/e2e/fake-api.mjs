@@ -4717,6 +4717,7 @@ async function telegramChannelsRoute(request, response, url) {
       linkedAt: new Date().toISOString(),
       relay: 'confirm',
       originalLink: true,
+      guestComments: false,
     }
     blog.channels = [...blog.channels.filter((c) => c.channel !== seen.channel), linked]
     blog.request = null

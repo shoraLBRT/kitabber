@@ -236,6 +236,39 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
     }
 
     [Fact]
+    public async Task TheAuthorTurnsTheGuestCommentsOn()
+    {
+        var author = Guid.CreateVersion7();
+        var stranger = Guid.CreateVersion7();
+        await LinkAsync(author, -1016);
+        var fresh = Assert.Single((await ReadAsync(await SendAsync(HttpMethod.Get, author))).GetProperty("channels").EnumerateArray());
+        await using var scope = api.Services.CreateAsyncScope();
+        var channels = scope.ServiceProvider.GetRequiredService<IBlogChannels>();
+        var before = await channels.TakesGuestCommentsAsync("-1016", Ct);
+
+        using var on = await SettingAsync(author, "/-1016/guest-comments", new { taken = true });
+        using var foreign = await SettingAsync(stranger, "/-1016/guest-comments", new { taken = false });
+        using var guest = await SettingAsync(null, "/-1016/guest-comments", new { taken = false });
+        using var empty = await SettingAsync(author, "/-1016/guest-comments", new { });
+        using var missing = await SettingAsync(author, "/-1099/guest-comments", new { taken = true });
+
+        // Off until the author turns them on (ADR-0003, question 5; ADR-0245).
+        Assert.False(fresh.GetProperty("guestComments").GetBoolean());
+        Assert.False(before);
+        Assert.Equal(HttpStatusCode.OK, on.StatusCode);
+        Assert.True((await ReadAsync(on)).GetProperty("guestComments").GetBoolean());
+        Assert.True(await channels.TakesGuestCommentsAsync("-1016", Ct));
+        Assert.False(await channels.TakesGuestCommentsAsync("-1099", Ct));
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.True((await ReadAsync(empty)).GetProperty("errors").TryGetProperty("taken", out _));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        using var off = await SettingAsync(author, "/-1016/guest-comments", new { taken = false });
+        Assert.False(await channels.TakesGuestCommentsAsync("-1016", Ct));
+    }
+
+    [Fact]
     public async Task TheAuthorDropsTheRequest()
     {
         var author = Guid.CreateVersion7();
@@ -320,9 +353,12 @@ public sealed class ChannelLinkApiTests(ProfilesApi api) : IClassFixture<Profile
         return await _client.SendAsync(request, Ct);
     }
 
-    private async Task<HttpResponseMessage> OriginalLinkAsync(Guid? account, string channel, object body)
+    private Task<HttpResponseMessage> OriginalLinkAsync(Guid? account, string channel, object body) =>
+        SettingAsync(account, channel + "/original-link", body);
+
+    private async Task<HttpResponseMessage> SettingAsync(Guid? account, string path, object body)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Put, _path + channel + "/original-link")
+        using var request = new HttpRequestMessage(HttpMethod.Put, _path + path)
         {
             Content = JsonContent.Create(body),
         };

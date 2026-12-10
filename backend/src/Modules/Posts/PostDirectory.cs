@@ -86,6 +86,16 @@ internal sealed class PostDirectory(PostsDbContext db, ILegalBlocks legalBlocks)
             .ToDictionaryAsync(p => p.Id, p => p.AuthorAccountId, cancellationToken);
     }
 
+    public async Task<Guid?> FindTelegramPostAsync(string channel, string message, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        return await db.Posts.AsNoTracking()
+            .Where(p => p.Origin == PostOrigin.Telegram && p.SourceChannel == channel && p.SourceMessage == message)
+            .Select(p => (Guid?)p.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     // A repost carries its original, so a block of either keeps it out.
     private static Guid[] WithOriginal(Guid post, Guid? original) => original is { } of ? [post, of] : [post];
 }

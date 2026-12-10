@@ -1349,6 +1349,17 @@
   `unlinked`) и продолжается. Ошибки привязки — `channel_taken`, `channel_code_expired`, `channel_code_not_seen` —
   словами. Браузер ходит через `/bff/telegram-channels*`. Тесты: `tests/telegram/ChannelWizard.spec.ts`,
   `ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts` (фейковый шлюз в `e2e/fake-api.mjs`, `/__telegram/seen`).
+- Гостевые комментарии из группы обсуждения (E19-13, #229, [ADR-0245](adr/0245-telegram-guest-comments.md), FR-TG-6):
+  `GuestComments` и `GuestCommentConsumer` в воркерах модуля Comments принимают `TelegramMessageReceived` группы.
+  Автоматическая копия поста канала записывает `GuestThread` (пост — `IPostDirectory.FindTelegramPostAsync`, может быть
+  пустым до переноса поста, ищется снова с первым комментарием); ответы в ветке становятся гостевыми комментариями с
+  деревом (`ReplyToMessageId`, глубже предела — под ближайшего предка), автором (`GuestCommentRules.Author`: имя, ссылка
+  на `t.me/<ник>` или на сообщение) и источником «группа + сообщение»; `ISpamCheck` с `SpamCheckRequest.GuestAuthor`;
+  правка с `EditedAt` новее сохранённой меняет текст. Опоздавшие ветка или родитель — `GuestCommentNotReadyException`
+  и повтор шины. Перенос включает автор: `PUT /api/v1/profiles/me/channels/{channel}/guest-comments` с
+  `{ "taken": bool }`, поле `guestComments` в списке каналов, столбец `blog_channels.takes_guest_comments`
+  (`IBlogChannels.TakesGuestCommentsAsync`). Тесты: `GuestCommentWorkersTests`, `GuestCommentRulesTests`,
+  `ChannelLinkApiTests`.
 - Пометка «из Telegram» и фильтр по происхождению (E19-12, #228, [ADR-0244](adr/0244-telegram-origin-mark.md), FR-TG-5):
   `TelegramMark.vue` — значок и «из Telegram» после даты на карточке (`FeedCard.vue`), под заголовком поста
   (`PostView.vue`) и в результатах поиска; с `source.url` — ссылка на оригинал в новой вкладке. Флажок «Ссылка на оригинал

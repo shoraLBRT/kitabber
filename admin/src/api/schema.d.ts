@@ -1623,6 +1623,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/me/channels/{channel}/guest-comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turns on or off the guest comments from the discussion group of a channel of the signed-in account's blog */
+        put: operations["ChangeChannelGuestComments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts": {
         parameters: {
             query?: never;
@@ -4293,6 +4310,9 @@ export interface components {
             currentPassword: null | string;
             newPassword: null | string;
         };
+        ChannelGuestCommentsInput: {
+            taken: null | boolean;
+        };
         ChannelLinkRequestView: {
             code: string;
             /** Format: date-time */
@@ -4859,6 +4879,7 @@ export interface components {
             linkedAt: string;
             relay: string;
             originalLink: boolean;
+            guestComments: boolean;
         };
         LinkPreview: {
             url: string;
@@ -10452,6 +10473,59 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChannelOriginalLinkInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedChannelView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ChangeChannelGuestComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelGuestCommentsInput"];
             };
         };
         responses: {

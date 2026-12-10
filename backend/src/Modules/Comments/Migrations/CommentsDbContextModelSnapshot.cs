@@ -456,7 +456,7 @@ namespace Platform.Modules.Comments.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("channel_message");
 
-                    b.Property<Guid>("PostId")
+                    b.Property<Guid?>("PostId")
                         .HasColumnType("uuid")
                         .HasColumnName("post_id");
 

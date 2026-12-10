@@ -5708,6 +5708,77 @@
         }
       }
     },
+    "/api/v1/profiles/me/channels/{channel}/guest-comments": {
+      "put": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Turns on or off the guest comments from the discussion group of a channel of the signed-in account's blog",
+        "operationId": "ChangeChannelGuestComments",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelGuestCommentsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedChannelView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts": {
       "post": {
         "tags": [
@@ -17699,6 +17770,20 @@
           }
         }
       },
+      "ChannelGuestCommentsInput": {
+        "required": [
+          "taken"
+        ],
+        "type": "object",
+        "properties": {
+          "taken": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
       "ChannelLinkRequestView": {
         "required": [
           "code",
@@ -20029,7 +20114,8 @@
           "url",
           "linkedAt",
           "relay",
-          "originalLink"
+          "originalLink",
+          "guestComments"
         ],
         "type": "object",
         "properties": {
@@ -20050,6 +20136,9 @@
             "type": "string"
           },
           "originalLink": {
+            "type": "boolean"
+          },
+          "guestComments": {
             "type": "boolean"
           }
         }

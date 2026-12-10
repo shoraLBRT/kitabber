@@ -15,7 +15,16 @@ namespace Platform.Modules.Blogs.Channels;
 /// <param name="Url">The public link to the channel; <c>null</c> for a private one.</param>
 /// <param name="Relay">What becomes of the channel's new posts: <c>confirm</c>, <c>auto</c> or <c>off</c> (FR-TG-4).</param>
 /// <param name="OriginalLink">Whether the channel's posts on the platform show the link to their original (FR-TG-5).</param>
-public sealed record LinkedChannelView(string Channel, string? Url, DateTimeOffset LinkedAt, string Relay, bool OriginalLink);
+/// <param name="GuestComments">
+/// Whether the comments of the channel's discussion group are carried over under its posts (FR-TG-6); off until the
+/// author turns them on.
+/// </param>
+public sealed record LinkedChannelView(
+    string Channel, string? Url, DateTimeOffset LinkedAt, string Relay, bool OriginalLink, bool GuestComments);
+
+/// <summary>The author's choice to carry the comments of the channel's discussion group over (FR-TG-6).</summary>
+/// <param name="Taken"><c>true</c> — new comments of the group appear under the posts as guest ones, <c>false</c> — they do not.</param>
+public sealed record ChannelGuestCommentsInput(bool? Taken);
 
 /// <summary>The author's choice to show or hide the link to the original on the channel's posts (FR-TG-5).</summary>
 /// <param name="Shown"><c>true</c> — the posts lead to their original in the channel, <c>false</c> — they do not.</param>
@@ -96,6 +105,14 @@ public sealed class ChannelEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("ChangeChannelOriginalLink")
             .WithSummary("Shows or hides the link to the original on the posts of a channel of the signed-in account's blog");
+        channels.MapPut("/{channel}/guest-comments", ChangeGuestCommentsAsync)
+            .RequiresUnrestrictedAccount()
+            .Produces<LinkedChannelView>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("ChangeChannelGuestComments")
+            .WithSummary("Turns on or off the guest comments from the discussion group of a channel of the signed-in account's blog");
     }
 
     private static async Task<IResult> ListAsync(
@@ -251,8 +268,47 @@ public sealed class ChannelEndpoints : IApiEndpoints
         return TypedResults.Ok(View(linked));
     }
 
-    private static LinkedChannelView View(BlogChannel channel) =>
-        new(channel.Channel, channel.Url, channel.LinkedAt, RelayNames[channel.RelayMode], channel.ShowsOriginalLink);
+    private static async Task<IResult> ChangeGuestCommentsAsync(
+        string channel,
+        ChannelGuestCommentsInput input,
+        ClaimsPrincipal user,
+        PersonalBlogs blogs,
+        BlogsDbContext db,
+        CancellationToken ct)
+    {
+        if (ProfileEndpoints.AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (input?.Taken is not { } taken)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["taken"] = ["Переносить ли комментарии из группы обсуждения — true или false."],
+            });
+        }
+
+        var linked = await blogs.FindAsync(account, ct) is { } blog
+            ? await db.Channels.SingleOrDefaultAsync(c => c.SubsiteId == blog.Id && c.Channel == channel, ct)
+            : null;
+        if (linked is null)
+        {
+            return ApiProblems.NotFound(detail: "У вашего блога нет такого канала.");
+        }
+
+        linked.ChangeGuestComments(taken);
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(View(linked));
+    }
+
+    private static LinkedChannelView View(BlogChannel channel) => new(
+        channel.Channel,
+        channel.Url,
+        channel.LinkedAt,
+        RelayNames[channel.RelayMode],
+        channel.ShowsOriginalLink,
+        channel.TakesGuestComments);
 
     private static ChannelLinkRequestView View(ChannelLinkRequest request) => new(
         request.Code,
