@@ -193,6 +193,78 @@ public sealed class TelegramImportApiTests(PostsApi api) : IClassFixture<PostsAp
         return account.Id;
     }
 
+    [Fact]
+    public async Task AnExportOfTheLinkedChannelStartsAnImportFromTheArchive()
+    {
+        var since = new DateTimeOffset(2025, 3, 1, 0, 0, 0, TimeSpan.Zero);
+        using var started = await UploadAsync(_author, Export(1000000088), since);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        var import = await started.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(("running", "archive"), (import.GetProperty("status").GetString(), import.GetProperty("source").GetString()));
+        Assert.Equal(since, import.GetProperty("since").GetDateTimeOffset());
+        Assert.False(import.GetProperty("copyMedia").GetBoolean());
+
+        // One import of a channel runs at a time.
+        using var again = await UploadAsync(_author, Export(1000000088));
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Equal(TelegramImportEndpoints.ImportRunning, await CodeOf(again));
+    }
+
+    [Fact]
+    public async Task AnArchiveIsCheckedBeforeAnImportStarts()
+    {
+        using var anonymous = await UploadAsync(null, Export(1000000088));
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        using var stranger = await UploadAsync(_stranger, Export(1000000088));
+        Assert.Equal(HttpStatusCode.NotFound, stranger.StatusCode);
+        Assert.Equal(TelegramImportEndpoints.NotLinked, await CodeOf(stranger));
+
+        using var other = await UploadAsync(_author, Export(1999999999));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, other.StatusCode);
+        Assert.Equal(TelegramImportEndpoints.ArchiveWrongChannel, await CodeOf(other));
+
+        using var notExport = await UploadAsync(_author, "PK not really"u8.ToArray());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, notExport.StatusCode);
+        Assert.Equal(TelegramImportEndpoints.ArchiveInvalid, await CodeOf(notExport));
+
+        using var empty = await UploadAsync(_author, []);
+        Assert.Equal(TelegramImportEndpoints.ArchiveInvalid, await CodeOf(empty));
+
+        var group = TelegramExportArchive.Channel(1000000088);
+        group["type"] = "private_group";
+        using var notChannel = await UploadAsync(_author, TelegramExportArchive.Zip(group));
+        Assert.Equal(TelegramImportEndpoints.ArchiveNotChannel, await CodeOf(notChannel));
+
+        using var none = await SendAsync(HttpMethod.Get, _author);
+        Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
+    }
+
+    private static byte[] Export(long channel) => TelegramExportArchive.Zip(TelegramExportArchive.Channel(
+        channel, TelegramExportArchive.Message(5, new DateTimeOffset(2025, 4, 1, 9, 0, 0, TimeSpan.Zero), "Первый пост")));
+
+    private async Task<HttpResponseMessage> UploadAsync(Guid? account, byte[] archive, DateTimeOffset? since = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, Path + "/archive");
+        var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(archive);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
+        form.Add(file, "archive", "export.zip");
+        if (since is { } from)
+        {
+            form.Add(new StringContent(from.ToString("O", System.Globalization.CultureInfo.InvariantCulture)), "since");
+            form.Add(new StringContent("false"), "copyMedia");
+        }
+
+        request.Content = form;
+        if (account is { } id)
+        {
+            request.As(id.ToString("D"));
+        }
+
+        return await _client.SendAsync(request, Ct);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Guid? account, string? path = null, object? body = null)
     {
         using var request = new HttpRequestMessage(method, path ?? Path);

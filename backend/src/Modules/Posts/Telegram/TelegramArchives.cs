@@ -59,6 +59,9 @@ public sealed class TelegramArchives(PostsDbContext db, ITelegramArchiveFiles fi
 
     private const int _copyBuffer = 81920;
 
+    // The end of central directory record every zip ends with.
+    private const int _endRecordLength = 22;
+
     public async Task<TelegramArchiveStart> StartAsync(
         Guid accountId, Guid blogId, string channel, Stream content, TelegramImportChoices choices, CancellationToken ct)
     {
@@ -69,12 +72,18 @@ public sealed class TelegramArchives(PostsDbContext db, ITelegramArchiveFiles fi
             return Refused(TelegramArchiveProblem.Running);
         }
 
+        // Shorter than the end record of a zip: some buffered streams cannot even seek back to look for it.
+        if (content.CanSeek && content.Length < _endRecordLength)
+        {
+            return Refused(TelegramArchiveProblem.Invalid);
+        }
+
         try
         {
             using var archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
             return await StartAsync(accountId, blogId, channel, archive, choices, ct);
         }
-        catch (InvalidDataException)
+        catch (Exception error) when (error is InvalidDataException or EndOfStreamException or NotSupportedException)
         {
             return Refused(TelegramArchiveProblem.Invalid);
         }

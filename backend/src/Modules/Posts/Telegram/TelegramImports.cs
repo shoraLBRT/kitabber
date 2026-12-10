@@ -133,7 +133,7 @@ public sealed class TelegramImports(
     IModuleOutbox<PostsDbContext> publish,
     ISpamCheck spam,
     FeedPageCache feed,
-    IPublishEndpoint bus,
+    IBus bus,
     TimeProvider time)
 {
     // The imports whose next page is asked for once their change is saved: an answer must find the request.
