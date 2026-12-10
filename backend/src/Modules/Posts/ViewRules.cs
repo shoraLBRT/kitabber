@@ -13,6 +13,9 @@ public enum ViewKind
 
     /// <summary>The post's card was seen in a feed.</summary>
     Impression = 2,
+
+    /// <summary>The end of the post's text was seen on its page (E16-19, ADR-0251).</summary>
+    ReadThrough = 3,
 }
 
 /// <summary>
@@ -62,6 +65,17 @@ public static partial class ViewRules
 
     /// <summary>The longest reading time one report counts, in seconds: two hours.</summary>
     public const int MaxReadSeconds = 7200;
+
+    /// <summary>
+    /// Where the reader came to a post's page from (E16-19, ADR-0251): a coarse kind of the previous page, never its
+    /// address. The site decides it; an unknown value is dropped.
+    /// </summary>
+    public static IReadOnlyList<string> Sources { get; } =
+        ["feed", "blog", "search", "post", "site", "telegram", "external", "direct"];
+
+    /// <summary>The source of <paramref name="value"/> as it is kept, or <c>null</c> for a missing or unknown one.</summary>
+    public static string? SourceOf(string? value) =>
+        value is null ? null : Sources.FirstOrDefault(s => string.Equals(s, value, StringComparison.Ordinal));
 
     /// <summary>The start of the period <paramref name="now"/> is in: a viewer counts once per UTC day.</summary>
     public static DateTimeOffset PeriodOf(DateTimeOffset now)

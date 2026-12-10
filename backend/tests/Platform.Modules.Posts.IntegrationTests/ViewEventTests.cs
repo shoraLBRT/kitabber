@@ -57,7 +57,7 @@ public sealed class ViewEventTests(PostsApi api) : IClassFixture<PostsApi>, IAsy
         Assert.All(events, e =>
         {
             Assert.Equal(
-                ["event_id", "kind", "post_id", "blog_id", "hour"], e.EnumerateObject().Select(p => p.Name));
+                ["event_id", "kind", "post_id", "blog_id", "hour", "source"], e.EnumerateObject().Select(p => p.Name));
             Assert.Equal(post.Id, e.GetProperty("post_id").GetGuid());
             Assert.Equal(post.BlogId, e.GetProperty("blog_id").GetGuid());
             Assert.Equal(now.Date.AddHours(now.Hour), e.GetProperty("hour").GetDateTime());

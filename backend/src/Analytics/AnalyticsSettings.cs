@@ -72,6 +72,30 @@ public static class AnalyticsSettings
         new(PasswordKey, "password of the ClickHouse user") { Secret = true, RequiredWhen = UsesClickHouse },
     ];
 
+    /// <summary>
+    /// What a host that reads the analytics database (the API, ADR-0251) reads. The address is optional: without it the
+    /// numbers taken from there are unavailable, and the host works.
+    /// </summary>
+    public static IReadOnlyList<Setting> Reading { get; } =
+    [
+        new(UrlKey, "HTTP interface of ClickHouse for reading the statistics; without it they are unavailable"),
+        new(DatabaseKey, "database of ClickHouse that keeps the events") { Default = DefaultDatabase },
+        new(UserKey, "user of ClickHouse; the API only reads, with requests ClickHouse takes as read-only")
+        {
+            Default = DefaultUser,
+        },
+        new(PasswordKey, "password of the ClickHouse user") { Secret = true },
+    ];
+
+    /// <summary>
+    /// Where the analytics database is read from: <c>null</c> when <c>Analytics:Provider</c> is not ClickHouse or no
+    /// address is given.
+    /// </summary>
+    internal static ClickHouseOptions? ReadReading(IConfiguration configuration) =>
+        ReadProvider(configuration) == AnalyticsProvider.ClickHouse && !string.IsNullOrWhiteSpace(configuration[UrlKey])
+            ? ReadClickHouse(configuration)
+            : null;
+
     /// <summary>The provider of <c>Analytics:Provider</c>; <see cref="AnalyticsProvider.Off"/> when it is empty.</summary>
     public static AnalyticsProvider ReadProvider(IConfiguration configuration)
     {
