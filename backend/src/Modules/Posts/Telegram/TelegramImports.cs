@@ -64,7 +64,7 @@ public static class TelegramImportRules
             return TelegramImportReason.Repost;
         }
 
-        if (post.All(m => m.Media is null && m.Poll is null && m.OtherContent.Count == 0))
+        if (post.All(m => m is { Media: null, Poll: null, RichMessage: null, OtherContent.Count: 0 }))
         {
             var text = string.Join('\n', post.Select(m => m.Text));
             if (string.IsNullOrWhiteSpace(text))

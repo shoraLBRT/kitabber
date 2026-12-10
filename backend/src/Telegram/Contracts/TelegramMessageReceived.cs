@@ -54,8 +54,14 @@ public sealed record TelegramMessageReceived
     public TelegramPoll? Poll { get; init; }
 
     /// <summary>
+    /// The block markup of the message (<c>rich_message</c>, ADR-0246): headings, lists, tables, formulas, galleries. A
+    /// message with it usually has no text and no media of its own.
+    /// </summary>
+    public TelegramRichMessage? RichMessage { get; init; }
+
+    /// <summary>
     /// Content this contract does not carry, by its name in the Bot API, such as <c>checklist</c>. A message without text,
-    /// media and this is of a kind the gateway does not know yet: the original still has it.
+    /// media, poll, block markup and this is of a kind the gateway does not know yet: the original still has it.
     /// </summary>
     public IReadOnlyList<string> OtherContent { get; init; } = [];
 

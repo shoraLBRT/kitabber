@@ -1,0 +1,296 @@
+{
+  "about": "Файлы блочной разметки: коллаж — галерея с подписью, слайдшоу из фото и видео, фото с подписью, документ; фото под спойлером не копируется",
+  "updates": [
+    {
+      "update_id": 600000002,
+      "channel_post": {
+        "message_id": 201,
+        "chat": {
+          "id": -1001000000001,
+          "title": "Записки садовника",
+          "username": "sadovnik_fixture",
+          "type": "channel"
+        },
+        "date": 1767258060,
+        "rich_message": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Урожай этого года."
+            },
+            {
+              "type": "collage",
+              "blocks": [
+                {
+                  "type": "photo",
+                  "photo": [
+                    {
+                      "file_id": "rich-p1s",
+                      "file_unique_id": "rich-p1s",
+                      "width": 90,
+                      "height": 60
+                    },
+                    {
+                      "file_id": "rich-p1",
+                      "file_unique_id": "rich-p1",
+                      "width": 1280,
+                      "height": 853
+                    }
+                  ]
+                },
+                {
+                  "type": "photo",
+                  "photo": [
+                    {
+                      "file_id": "rich-p2",
+                      "file_unique_id": "rich-p2",
+                      "width": 1280,
+                      "height": 960
+                    }
+                  ]
+                },
+                {
+                  "type": "photo",
+                  "photo": [
+                    {
+                      "file_id": "rich-p3",
+                      "file_unique_id": "rich-p3",
+                      "width": 960,
+                      "height": 1280
+                    }
+                  ]
+                }
+              ],
+              "caption": {
+                "text": "Три грядки",
+                "credit": "фото соседа"
+              }
+            },
+            {
+              "type": "slideshow",
+              "blocks": [
+                {
+                  "type": "photo",
+                  "photo": [
+                    {
+                      "file_id": "rich-p4",
+                      "file_unique_id": "rich-p4",
+                      "width": 800,
+                      "height": 600
+                    }
+                  ]
+                },
+                {
+                  "type": "video",
+                  "video": {
+                    "file_id": "rich-v1",
+                    "file_unique_id": "rich-v1",
+                    "width": 1280,
+                    "height": 720,
+                    "duration": 12,
+                    "mime_type": "video/mp4"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "photo",
+              "photo": [
+                {
+                  "file_id": "rich-p5",
+                  "file_unique_id": "rich-p5",
+                  "width": 1000,
+                  "height": 1000
+                }
+              ],
+              "caption": {
+                "text": [
+                  {
+                    "type": "italic",
+                    "text": "Крупным планом"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "photo",
+              "has_spoiler": true,
+              "photo": [
+                {
+                  "file_id": "rich-p6",
+                  "file_unique_id": "rich-p6",
+                  "width": 1000,
+                  "height": 1000
+                }
+              ],
+              "caption": {
+                "text": "Сюрприз"
+              }
+            },
+            {
+              "type": "document",
+              "document": {
+                "file_id": "rich-d1",
+                "file_unique_id": "rich-d1",
+                "file_name": "plan.pdf",
+                "mime_type": "application/pdf",
+                "file_size": 52000
+              },
+              "caption": {
+                "text": "План грядок"
+              }
+            },
+            {
+              "type": "voice_note",
+              "voice_note": {
+                "file_id": "rich-a1",
+                "file_unique_id": "rich-a1",
+                "duration": 5,
+                "mime_type": "audio/ogg"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "stored": {
+    "rich-p1": {
+      "mediaId": "0195f3a0-0000-7000-8000-000000000201",
+      "size": 180000
+    },
+    "rich-p2": {
+      "mediaId": "0195f3a0-0000-7000-8000-000000000202",
+      "size": 180000
+    },
+    "rich-p3": {
+      "mediaId": "0195f3a0-0000-7000-8000-000000000203",
+      "size": 180000
+    },
+    "rich-p4": {
+      "mediaId": "0195f3a0-0000-7000-8000-000000000204",
+      "size": 120000
+    },
+    "rich-v1": {
+      "mediaId": "0195f3a0-0000-7000-8000-000000000205",
+      "size": 4000000
+    },
+    "rich-p5": {
+      "mediaId": "0195f3a0-0000-7000-8000-000000000206",
+      "size": 150000
+    },
+    "rich-d1": {
+      "mediaId": "0195f3a0-0000-7000-8000-000000000207",
+      "size": 52000
+    },
+    "rich-a1": {
+      "mediaId": "0195f3a0-0000-7000-8000-000000000208",
+      "size": 8000
+    }
+  },
+  "expected": {
+    "title": null,
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "id": "tg-1",
+          "type": "paragraph",
+          "data": {
+            "text": "Урожай этого года."
+          }
+        },
+        {
+          "id": "tg-2",
+          "type": "gallery",
+          "data": {
+            "items": [
+              {
+                "media": "0195f3a0-0000-7000-8000-000000000201",
+                "width": 1280,
+                "height": 853
+              },
+              {
+                "media": "0195f3a0-0000-7000-8000-000000000202",
+                "width": 1280,
+                "height": 960
+              },
+              {
+                "media": "0195f3a0-0000-7000-8000-000000000203",
+                "width": 960,
+                "height": 1280
+              }
+            ],
+            "caption": "Три грядки — фото соседа"
+          }
+        },
+        {
+          "id": "tg-3",
+          "type": "image",
+          "data": {
+            "media": "0195f3a0-0000-7000-8000-000000000204",
+            "width": 800,
+            "height": 600,
+            "caption": ""
+          }
+        },
+        {
+          "id": "tg-4",
+          "type": "video",
+          "data": {
+            "media": "0195f3a0-0000-7000-8000-000000000205",
+            "caption": ""
+          }
+        },
+        {
+          "id": "tg-5",
+          "type": "image",
+          "data": {
+            "media": "0195f3a0-0000-7000-8000-000000000206",
+            "width": 1000,
+            "height": 1000,
+            "caption": "<i>Крупным планом</i>"
+          }
+        },
+        {
+          "id": "tg-6",
+          "type": "paragraph",
+          "data": {
+            "text": "Сюрприз"
+          }
+        },
+        {
+          "id": "tg-7",
+          "type": "file",
+          "data": {
+            "media": "0195f3a0-0000-7000-8000-000000000207",
+            "name": "plan.pdf",
+            "size": 52000
+          }
+        },
+        {
+          "id": "tg-8",
+          "type": "paragraph",
+          "data": {
+            "text": "План грядок"
+          }
+        },
+        {
+          "id": "tg-9",
+          "type": "audio",
+          "data": {
+            "media": "0195f3a0-0000-7000-8000-000000000208",
+            "caption": ""
+          }
+        },
+        {
+          "id": "tg-10",
+          "type": "callout",
+          "data": {
+            "text": "Не перенесено: фото под спойлером. <a href=\"https://t.me/sadovnik_fixture/201\">Открыть оригинал в Telegram</a>"
+          }
+        }
+      ]
+    }
+  }
+}

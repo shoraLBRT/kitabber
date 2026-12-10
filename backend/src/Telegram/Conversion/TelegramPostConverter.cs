@@ -10,7 +10,7 @@ namespace Platform.Telegram.Conversion;
 /// with a link to the original, so the post is never lost. The limits repeat those of the Editor's block schemas
 /// (ADR-0133, ADR-0145, ADR-0146) and of a post's title; the tests hold them equal.
 /// </summary>
-public static class TelegramPostConverter
+public static partial class TelegramPostConverter
 {
     /// <summary>The version of the block schemas the document is written in.</summary>
     public const int DocumentVersion = 1;
@@ -106,7 +106,13 @@ public static class TelegramPostConverter
     /// under a spoiler, since the post names those with a link instead.
     /// </summary>
     public static IReadOnlyList<TelegramMedia> MediaToStore(IEnumerable<TelegramMessageReceived> parts) =>
-        [.. Latest(parts).Select(m => m.Media).OfType<TelegramMedia>().Where(Shown)];
+        [
+            .. Latest(parts)
+                .SelectMany(m => (m.Media is { } media ? [media] : Enumerable.Empty<TelegramMedia>())
+                    .Concat(RichMedia(m.RichMessage?.Blocks ?? [])))
+                .Where(Shown)
+                .DistinctBy(m => m.FileUniqueId, StringComparer.Ordinal),
+        ];
 
     /// <summary>
     /// The post of a message or of the parts of one album, given in any order and possibly in several versions: the
@@ -159,6 +165,20 @@ public static class TelegramPostConverter
             first = false;
         }
 
+        // The block markup follows the text; its opening heading is the title when the text gave none.
+        var context = new Context(stored, blocks, missing);
+        foreach (var message in messages.Where(m => m.RichMessage is not null))
+        {
+            var skip = 0;
+            if (first && takeTitle)
+            {
+                (title, skip) = RichTitleOf(message.RichMessage!);
+            }
+
+            AddRich(message.RichMessage!.Blocks.Skip(skip), context);
+            first = false;
+        }
+
         foreach (var message in messages)
         {
             if (message.Poll is { } poll && !TryAddPoll(poll, blocks))
@@ -167,7 +187,7 @@ public static class TelegramPostConverter
             }
 
             missing.AddRange(message.OtherContent.Select(c => _contentNames.GetValueOrDefault(c, $"содержимое «{c}»")));
-            if (message is { Text.Length: 0, Media: null, Poll: null, OtherContent.Count: 0 })
+            if (message is { Text.Length: 0, Media: null, Poll: null, RichMessage: null, OtherContent.Count: 0 })
             {
                 missing.Add("содержимое неизвестного вида");
             }

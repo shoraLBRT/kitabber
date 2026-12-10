@@ -1405,6 +1405,13 @@
   теперь в договоре шлюза (`TelegramMessageReceived.Poll`). Пользователей у конвертера пока нет (#224, #226, #236). Тесты:
   `TelegramPostConverterTests` (эталонные сообщения со снимками в `Conversion/Cases/*.json`; `TELEGRAM_SNAPSHOTS=update`
   переписывает снимки), `ScenarioTests`.
+- Блочная разметка Telegram (E19-05b, #654, [ADR-0246](adr/0246-telegram-rich-message.md), FR-TG-3): шлюз читает `rich_message`
+  в `TelegramMessageReceived.RichMessage` (`BotApiRichReader`: блоки по именам Bot API, текст — строка и сущности, битое
+  поле — пустое значение); `TelegramPostConverter` переносит заголовки, абзацы, списки с вложенностью и галочками, цитаты,
+  код, формулы, таблицы, `details`, коллажи и слайдшоу, фото, видео, аудио и документы; карта, кнопки и неизвестный блок —
+  в пометке со ссылкой на оригинал. `TelegramImportRules.Skipped` не считает такое сообщение пустым. Тесты —
+  `TelegramPostConverterTests` (случаи `rich-structure`, `rich-media`, `rich-unsupported` читаются из обновлений Bot API
+  настоящим `BotApiUpdateReader`), `TelegramImportRulesTests`.
 - Привязка канала Telegram (E19-03, #221, [ADR-0238](adr/0238-telegram-channel-link.md), FR-TG-1): `/api/v1/profiles/me/channels` —
   список каналов блога и открытый запрос, новый одноразовый код (`POST …/request`, 24 часа, один запрос на блог —
   `blogs.channel_link_requests`), отмена, подтверждение (`POST …/confirm`; `channel_code_not_seen`, `channel_code_expired`,

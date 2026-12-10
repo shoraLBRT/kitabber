@@ -1,0 +1,86 @@
+{
+  "about": "Карта, кнопки и неизвестный блок заменяются пометкой со ссылкой на оригинал; остальное переносится, пост не теряется",
+  "updates": [
+    {
+      "update_id": 600000003,
+      "channel_post": {
+        "message_id": 202,
+        "chat": {
+          "id": -1001000000001,
+          "title": "Записки садовника",
+          "username": "sadovnik_fixture",
+          "type": "channel"
+        },
+        "date": 1767258120,
+        "rich_message": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Приходите на ярмарку."
+            },
+            {
+              "type": "map",
+              "location": {
+                "latitude": 55.75,
+                "longitude": 37.61
+              },
+              "zoom": 15,
+              "width": 600,
+              "height": 300,
+              "caption": {
+                "text": "Рынок у станции"
+              }
+            },
+            {
+              "type": "buttons",
+              "buttons": [
+                {
+                  "text": "Записаться",
+                  "url": "https://example.org/fair"
+                }
+              ]
+            },
+            {
+              "type": "hologram",
+              "text": "Что-то из будущего"
+            },
+            {
+              "type": "table",
+              "cells": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "stored": {},
+  "expected": {
+    "title": null,
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "id": "tg-1",
+          "type": "paragraph",
+          "data": {
+            "text": "Приходите на ярмарку."
+          }
+        },
+        {
+          "id": "tg-2",
+          "type": "paragraph",
+          "data": {
+            "text": "Рынок у станции"
+          }
+        },
+        {
+          "id": "tg-3",
+          "type": "callout",
+          "data": {
+            "text": "Не перенесено: карта, кнопки, блок «hologram». <a href=\"https://t.me/sadovnik_fixture/202\">Открыть оригинал в Telegram</a>"
+          }
+        }
+      ]
+    }
+  }
+}
