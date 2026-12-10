@@ -152,6 +152,26 @@ public sealed class TelegramRelay
         return true;
     }
 
+    /// <summary>
+    /// A newer version of one of the messages of a post still on its way (E19-11, ADR-0254); <c>false</c> when the message
+    /// is not one of its parts or the version is not newer.
+    /// </summary>
+    public bool Revise(TelegramMessageReceived message, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var messages = Messages;
+        if (messages.FirstOrDefault(m => m.MessageId == message.MessageId) is not { } seen
+            || !message.Supersedes(seen.RevisedAt, seen.UpdateId))
+        {
+            return false;
+        }
+
+        Parts = TelegramImportRules.Serialize(
+            messages.Where(m => m.MessageId != message.MessageId).Append(message).OrderBy(m => m.MessageId));
+        Touch(now);
+        return true;
+    }
+
     /// <summary>The post asked for its files; the next pass asks again if they are not there by then.</summary>
     public void WaitForFiles(DateTimeOffset now)
     {

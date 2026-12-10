@@ -39,6 +39,9 @@ public static class PostsModule
         builder.Services.AddRateLimitPolicy(CoAuthorEndpoints.Policy, CoAuthorEndpoints.PolicyDefaults);
         builder.Services.AddApiEndpoints<CoAuthorEndpoints>();
         builder.Services.AddApiEndpoints<Telegram.TelegramImportEndpoints>();
+        // The edits of channels' posts offered to their authors (E19-11, ADR-0254).
+        builder.Services.AddScoped<Telegram.TelegramEditOffers>();
+        builder.Services.AddApiEndpoints<Telegram.TelegramEditEndpoints>();
         // The fallback import from a Telegram Desktop export (E19-08, ADR-0253).
         builder.Services.TryAddSingleton(Telegram.TelegramArchiveLimits.Default);
         builder.Services.AddScoped<Telegram.TelegramArchives>();
@@ -116,6 +119,9 @@ public static class PostsModule
         services.AddScoped<Telegram.TelegramImports>();
         // The relay of channels' new posts (E19-09, ADR-0242).
         services.AddScoped<Telegram.TelegramRelays>();
+        // The edits of channels' posts (E19-11, ADR-0254).
+        services.AddScoped<Telegram.TelegramEditOffers>();
+        services.AddScoped<Telegram.TelegramEdits>();
         services.AddModuleConsumerOutbox<PostsDbContext>();
         services.AddHostedService<Telegram.TelegramImportService>();
         // The events of views the workers deliver to the analytics database (E16-18, ADR-0234).

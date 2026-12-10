@@ -860,6 +860,85 @@ namespace Platform.Modules.Posts.Migrations
                     b.ToTable("telegram_import_items", "posts");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramPostSync", b =>
+                {
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("AlbumId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("album_id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("channel");
+
+                    b.Property<int>("Message")
+                        .HasColumnType("integer")
+                        .HasColumnName("message");
+
+                    b.Property<DateTimeOffset?>("OfferedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("offered_at");
+
+                    b.Property<string>("OfferedBody")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("offered_body");
+
+                    b.Property<string>("OfferedTitle")
+                        .HasColumnType("text")
+                        .HasColumnName("offered_title");
+
+                    b.Property<string>("Parts")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parts");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("SyncedHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("synced_hash");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<DateTimeOffset?>("WaitingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("waiting_since");
+
+                    b.HasKey("PostId")
+                        .HasName("pk_telegram_post_syncs");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_telegram_post_syncs_account_id");
+
+                    b.HasIndex("Channel", "AlbumId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_telegram_post_syncs_channel_album_id")
+                        .HasFilter("album_id IS NOT NULL");
+
+                    b.HasIndex("Channel", "Message")
+                        .IsUnique()
+                        .HasDatabaseName("ix_telegram_post_syncs_channel_message");
+
+                    b.ToTable("telegram_post_syncs", "posts");
+                });
+
             modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramRelay", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1028,6 +1107,16 @@ namespace Platform.Modules.Posts.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_telegram_import_items_telegram_imports_import_id");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramPostSync", b =>
+                {
+                    b.HasOne("Platform.Modules.Posts.Post", null)
+                        .WithOne()
+                        .HasForeignKey("Platform.Modules.Posts.Telegram.TelegramPostSync", "PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_telegram_post_syncs_posts_post_id");
                 });
 #pragma warning restore 612, 618
         }

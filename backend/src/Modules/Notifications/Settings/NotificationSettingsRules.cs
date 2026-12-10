@@ -63,7 +63,7 @@ public static class NotificationSettingsRules
         NotificationType.PostReply => NotificationEvent.PostReplies,
         NotificationType.Mention or NotificationType.PostMention => NotificationEvent.Mentions,
         NotificationType.CoAuthorInvitation => NotificationEvent.CoAuthors,
-        NotificationType.TelegramPostProposal => NotificationEvent.Telegram,
+        NotificationType.TelegramPostProposal or NotificationType.TelegramPostEdit => NotificationEvent.Telegram,
         NotificationType.SubscriptionPost => NotificationEvent.SubscriptionPosts,
         NotificationType.Reaction => NotificationEvent.Reactions,
         NotificationType.Repost => NotificationEvent.Reposts,

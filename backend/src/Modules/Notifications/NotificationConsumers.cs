@@ -127,6 +127,38 @@ public sealed class TelegramPostProposalSettledNotificationsConsumer(Notificatio
 public sealed class TelegramPostProposalSettledNotificationsConsumerDefinition
     : ModuleConsumerDefinition<TelegramPostProposalSettledNotificationsConsumer, NotificationsDbContext>;
 
+/// <summary>An edit of a channel's post offered to its author notifies them (E19-11, ADR-0254).</summary>
+public sealed class TelegramPostEditOfferedNotificationsConsumer(NotificationWriter writer) : IConsumer<TelegramPostEditOffered>
+{
+    public Task Consume(ConsumeContext<TelegramPostEditOffered> context) =>
+        writer.AddAndAnnounceAsync(context, NotificationRules.ForTelegramPostEdit(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="TelegramPostEditOfferedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class TelegramPostEditOfferedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<TelegramPostEditOfferedNotificationsConsumer, NotificationsDbContext>;
+
+/// <summary>
+/// An offered edit applied, dismissed or replaced by a newer one takes its notifications away (E19-11, ADR-0254): those of
+/// the offer's moment and before.
+/// </summary>
+public sealed class TelegramPostEditSettledNotificationsConsumer(NotificationsDbContext db) : IConsumer<TelegramPostEditSettled>
+{
+    public async Task Consume(ConsumeContext<TelegramPostEditSettled> context)
+    {
+        var settled = context.Message;
+        var gone = await db.Notifications
+            .Where(n => n.RecipientAccountId == settled.AuthorAccountId && n.Type == NotificationType.TelegramPostEdit
+                && n.PostId == settled.PostId && n.CreatedAt <= settled.OccurredAt)
+            .ToListAsync(context.CancellationToken);
+        db.Notifications.RemoveRange(gone);
+    }
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="TelegramPostEditSettledNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class TelegramPostEditSettledNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<TelegramPostEditSettledNotificationsConsumer, NotificationsDbContext>;
+
 /// <summary>An offer of a topic notifies the person it is offered to (E11-12, ADR-0121).</summary>
 public sealed class TopicTransferOfferedNotificationsConsumer(NotificationWriter writer) : IConsumer<TopicTransferOffered>
 {

@@ -30,6 +30,8 @@ namespace Platform.Modules.Posts.IntegrationTests;
 /// carried. The test plays the gateway: it delivers the channel's posts and answers the file copies once they are saved.
 /// E19-17 (#232): a relayed post passes the same filters as the author's own — one the antispam rejects is not published
 /// but waits as a proposal, one with a stop word waits hidden for a moderator.
+/// E19-11 (ADR-0254): an edit in the channel makes a new version of the post — of an album too, and of a post still on its
+/// way — unless the author edited the post on the platform: then their text stays and the edit is offered.
 /// </summary>
 public sealed class TelegramRelayWorkersTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -226,6 +228,92 @@ public sealed class TelegramRelayWorkersTests(PostgresFixture postgres) : IAsync
             var left = await SettledAsync(message);
             Assert.Equal((TelegramRelayStatus.Skipped, TelegramRelayReason.Filtered), (left.Status, left.Reason));
         }
+    }
+
+    [Fact]
+    public async Task AnEditInTheChannelMakesANewVersionOfThePost()
+    {
+        await ModeAsync(ChannelRelayMode.Auto);
+        var sentAt = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var original = Message(90, "Обрезка яблонь\nРежем весной.", sentAt);
+        await DeliverAsync(original);
+        var postId = (await SettledAsync(90)).PostId!.Value;
+
+        var edit = original with { Text = "Обрезка яблонь\nРежем ранней весной, до сокодвижения.", EditedAt = sentAt.AddMinutes(2) };
+        await ConsumedAsync(await DeliverAsync(edit));
+        // An older version that comes late changes nothing.
+        await ConsumedAsync(await DeliverAsync(original with { Text = "Старая правка", EditedAt = sentAt.AddMinutes(1) }));
+
+        var post = await PostAsync(postId);
+        Assert.Contains("до сокодвижения", post.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Старая правка", post.Body, StringComparison.Ordinal);
+        Assert.NotNull(post.EditedAt);
+        await using var scope = _host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        var versions = await db.PostVersions.AsNoTracking().Where(v => v.PostId == postId).OrderBy(v => v.Number)
+            .Select(v => v.Kind).ToListAsync(Ct);
+        Assert.Equal([PostVersionKind.Published, PostVersionKind.Edited], versions);
+        var sync = await db.TelegramPostSyncs.AsNoTracking().SingleAsync(s => s.PostId == postId, Ct);
+        Assert.Equal((TelegramPostSync.Fingerprint(post.Title, post.Body), false), (sync.SyncedHash, sync.HasOffer));
+    }
+
+    [Fact]
+    public async Task AnEditOfAnAlbumsPartRemakesTheWholePost()
+    {
+        await ModeAsync(ChannelRelayMode.Auto);
+        var first = Photo(91, "Первые тюльпаны", "e1") with { AlbumId = "album-edit" };
+        await DeliverAsync(first);
+        await DeliverAsync(Photo(92, string.Empty, "e2") with { AlbumId = "album-edit" });
+        var postId = (await SettledAsync(91)).PostId!.Value;
+
+        await ConsumedAsync(await DeliverAsync(
+            Photo(92, "И гиацинты", "e2") with { AlbumId = "album-edit", EditedAt = DateTimeOffset.UtcNow.AddMinutes(1) }));
+
+        var post = await PostAsync(postId);
+        Assert.Contains("И гиацинты", post.Body, StringComparison.Ordinal);
+        var gallery = JsonDocument.Parse(post.Body).RootElement.GetProperty("blocks")[0];
+        Assert.Equal(2, gallery.GetProperty("data").GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task APostTheAuthorEditedIsNotOverwrittenButTheEditIsOffered()
+    {
+        await ModeAsync(ChannelRelayMode.Auto);
+        var sentAt = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var original = Message(93, "Мульча\nКора или солома.", sentAt);
+        await DeliverAsync(original);
+        var postId = (await SettledAsync(93)).PostId!.Value;
+        string authors;
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+            var post = await db.Posts.SingleAsync(p => p.Id == postId, Ct);
+            post.Edit(post.BlogId, "Мульча: мой опыт", post.Body, DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync(Ct);
+            authors = post.Body;
+        }
+
+        await ConsumedAsync(await DeliverAsync(original with { Text = "Мульча\nТолько кора.", EditedAt = sentAt.AddMinutes(1) }));
+
+        var kept = await PostAsync(postId);
+        Assert.Equal(("Мульча: мой опыт", authors), (kept.Title, kept.Body));
+        await using var check = _host.Services.CreateAsyncScope();
+        var sync = await check.ServiceProvider.GetRequiredService<PostsDbContext>().TelegramPostSyncs.AsNoTracking()
+            .SingleAsync(s => s.PostId == postId, Ct);
+        Assert.True(sync.HasOffer);
+        Assert.Contains("Только кора.", sync.OfferedBody!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnEditOfAPostStillOnItsWayIsTakenIn()
+    {
+        await ModeAsync(ChannelRelayMode.Auto);
+        var first = Photo(94, "Рассада", "w1") with { AlbumId = "album-wait" };
+        await ConsumedAsync(await DeliverAsync(first));
+        await ConsumedAsync(await DeliverAsync(first with { Text = "Рассада томатов", EditedAt = DateTimeOffset.UtcNow.AddSeconds(1) }));
+
+        var post = await PostAsync((await SettledAsync(94)).PostId!.Value);
+        Assert.Contains("Рассада томатов", post.Body, StringComparison.Ordinal);
     }
 
     private static TelegramMessageReceived Message(int id, string text, DateTimeOffset sentAt) => new()
