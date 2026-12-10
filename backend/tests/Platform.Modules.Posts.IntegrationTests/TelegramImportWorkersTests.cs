@@ -11,6 +11,7 @@ using Platform.Modules.Blogs.Channels;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Media;
 using Platform.Modules.Media.Storage;
+using Platform.Modules.Moderation;
 using Platform.Modules.Polls;
 using Platform.Modules.Posts.Telegram;
 using Platform.Telegram.Contracts;
@@ -25,7 +26,8 @@ namespace Platform.Modules.Posts.IntegrationTests;
 /// the blog in the background. The test plays the gateway: it answers each history and file command once the core has
 /// saved it, as the queue would deliver it. The posts keep their original dates, an album keeps its copied photos,
 /// reposts and the code of the link are left out, a lost request is sent again, a second run makes no doubles, and an
-/// unlinked channel stops the import.
+/// unlinked channel stops the import. E19-17 (#232): a carried-over post passes the filters of the platform — a
+/// rejected one is not carried, one held goes to the moderators' queue — but repeats in an archive are no spam.
 /// </summary>
 public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -65,6 +67,7 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
                 await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Database.MigrateAsync(Ct);
                 await scope.ServiceProvider.GetRequiredService<MediaDbContext>().Database.MigrateAsync(Ct);
                 await scope.ServiceProvider.GetRequiredService<PollsDbContext>().Database.MigrateAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<ModerationDbContext>().Database.MigrateAsync(Ct);
                 var blogs = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
                 var blog = Subsite.CreatePersonal(_author, DateTimeOffset.UtcNow);
                 blogs.Subsites.Add(blog);
@@ -178,6 +181,48 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
 
     // E19-10, ADR-0243: a proposal the author skipped does not come back with the history import either; its draft is
     // deleted, so only the relay's row remembers it.
+    [Fact]
+    public async Task ThePostsPassTheFiltersOfThePlatformAndAHeldOneWaitsForAModerator()
+    {
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var lists = scope.ServiceProvider.GetRequiredService<AntispamLists>();
+            await lists.AddAsync(SpamLists.StopWord, "казино", Guid.CreateVersion7(), Ct);
+            await lists.AddAsync(SpamLists.SpamDomain, "spam-garden.ru", Guid.CreateVersion7(), Ct);
+        }
+
+        const string repeated = "Напоминаю: полив по вечерам, а не в жару днём.";
+        _gateway.History.AddRange(
+        [
+            Message(20, "Лучшее казино для садоводов."),
+            Message(21, "Семена со скидкой: spam-garden.ru/sale"),
+            Message(22, "Бл@ть, опять заморозки."),
+            Message(23, repeated),
+            Message(24, repeated),
+        ]);
+
+        var import = await StartAsync();
+        await FinishedAsync(import);
+
+        await using var read = _host.Services.CreateAsyncScope();
+        var posts = await read.ServiceProvider.GetRequiredService<PostsDbContext>().Posts.AsNoTracking()
+            .Where(p => p.SourceChannel == _channel).ToListAsync(Ct);
+        // The spam link and the vulgar word are not carried; an archive may say the same twice.
+        Assert.Equal(["20", "23", "24"], posts.Select(p => p.SourceMessage).Order(StringComparer.Ordinal));
+        Assert.All(posts, p => Assert.Equal(PostStatus.Published, p.Status));
+        var report = await ReportAsync(import);
+        Assert.Equal((3, 0, 2), (report.Imported, report.Skipped, report.Failed));
+        Assert.All(
+            report.Items.Where(i => i.Outcome == TelegramImportOutcome.Failed),
+            i => Assert.Equal(TelegramImportReason.Rejected, i.Reason));
+
+        // The post with the stop word waits hidden for a moderator, the others do not.
+        var held = Assert.Single(await read.ServiceProvider.GetRequiredService<ModerationDbContext>().ReviewItems.AsNoTracking()
+            .ToListAsync(Ct));
+        Assert.Equal(posts.Single(p => p.SourceMessage == "20").Id, held.ContentId);
+        Assert.True(held.Held);
+    }
+
     [Fact]
     public async Task AProposalTheAuthorSkippedIsNotImported()
     {

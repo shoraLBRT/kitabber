@@ -9,6 +9,7 @@ using Platform.Configuration;
 using Platform.Modules.Blogs;
 using Platform.Modules.Blogs.Channels;
 using Platform.Modules.Moderation;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts;
 using Platform.Telegram.Contracts;
 using Platform.Testing.Api;
@@ -139,6 +140,52 @@ public sealed class GuestCommentWorkersTests(PostgresFixture postgres) : IAsyncL
         var comment = Assert.Single(await CommentsAsync());
         Assert.Equal(("Вторая версия", (DateTimeOffset?)sentAt.AddMinutes(2)), (comment.Text, comment.EditedAt));
         Assert.Equal(sentAt, comment.SourcePublishedAt);
+    }
+
+    [Fact]
+    public async Task ACommentTheAntispamHoldsWaitsForAModerator()
+    {
+        await PostAsync(45);
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AntispamLists>()
+                .AddAsync(SpamLists.StopWord, "казино", Guid.CreateVersion7(), Ct);
+        }
+
+        await ConsumedAsync(await DeliverAsync(Copy(600, 45)));
+        await ConsumedAsync(await DeliverAsync(Comment(601, "Заходите в казино", replyTo: 600)));
+
+        // E19-17 (#232): it is kept hidden from every read and waits in the review queue, without an author.
+        var comment = Assert.Single(await CommentsAsync());
+        Assert.NotNull(comment.HeldAt);
+        await using var read = _host.Services.CreateAsyncScope();
+        var item = Assert.Single(await read.ServiceProvider.GetRequiredService<ModerationDbContext>().ReviewItems.AsNoTracking()
+            .ToListAsync(Ct));
+        Assert.Equal((comment.Id, SpamCheckRequest.GuestAuthor, true), (item.ContentId, item.AuthorAccountId, item.Held));
+    }
+
+    [Fact]
+    public async Task ACommentThePostAuthorDeletedComesBackNeitherWithAnEditNorWithAReply()
+    {
+        await PostAsync(46);
+        var sentAt = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddMinutes(-5).ToUnixTimeSeconds());
+        await ConsumedAsync(await DeliverAsync(Copy(700, 46)));
+        var original = Comment(701, "Неуместный комментарий", replyTo: 700) with { SentAt = sentAt };
+        await ConsumedAsync(await DeliverAsync(original));
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            // As the post's author's deletion of the thread leaves it (#232): a deleted mark.
+            var db = scope.ServiceProvider.GetRequiredService<CommentsDbContext>();
+            (await db.Comments.SingleAsync(Ct)).Delete(DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await ConsumedAsync(await DeliverAsync(original with { Text = "Исправленный", EditedAt = sentAt.AddMinutes(2) }));
+        await ConsumedAsync(await DeliverAsync(original));
+        await ConsumedAsync(await DeliverAsync(Comment(702, "Ответ на скрытый", replyTo: 701)));
+
+        var mark = Assert.Single(await CommentsAsync());
+        Assert.Equal(("701", true, string.Empty), (mark.SourceMessage, mark.IsDeleted, mark.Text));
     }
 
     [Fact]

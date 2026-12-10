@@ -98,6 +98,34 @@ public sealed class CommentThreadApiTests(CommentsApi api) : IClassFixture<Comme
     }
 
     [Fact]
+    public async Task PostAuthorDeletesAGuestCommentAndOnlyItsMarkIsKeptForTheBridge()
+    {
+        // E19-17 (#232): the post's author hides a guest comment from Telegram with its replies.
+        var post = await SavePostAsync();
+        var now = api.Time.GetUtcNow();
+        var guest = Comment.CreateGuest(
+            post, parent: null, new GuestAuthor("Иван из Telegram", null), new CommentSource("-100123", "42", null, now),
+            "Реклама в комментариях", now);
+        var reply = Comment.CreateGuest(
+            post, guest, new GuestAuthor("Пётр из Telegram", null), new CommentSource("-100123", "43", null, now),
+            "Ответ гостя", now);
+        await api.SaveAsync<CommentsDbContext>(guest);
+        await api.SaveAsync<CommentsDbContext>(reply);
+        Assert.Equal([guest.Id, reply.Id], await IdsAsync(post));
+
+        using var deleted = await SendAsync(HttpMethod.Delete, $"/api/v1/comments/{guest.Id}/thread", _author);
+
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Empty(await IdsAsync(post));
+        // The rows stay as deleted marks with no text: the bridge does not carry them again (FR-TG-6).
+        await using var scope = api.Services.CreateAsyncScope();
+        var marks = await scope.ServiceProvider.GetRequiredService<CommentsDbContext>().Comments.AsNoTracking()
+            .Where(c => c.PostId == post).ToListAsync(Ct);
+        Assert.Equal(2, marks.Count);
+        Assert.All(marks, c => Assert.Equal((true, string.Empty), (c.IsDeleted, c.Text)));
+    }
+
+    [Fact]
     public async Task OnlyThePostAuthorDeletesAThread()
     {
         var post = await SavePostAsync();

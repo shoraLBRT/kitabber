@@ -33,9 +33,11 @@ internal sealed class CommentModeration(
             return false;
         }
 
-        // A reply whose comment went while it waited has no place in the tree left: it stays hidden, deleted.
+        // A reply whose comment went while it waited has no place in the tree left: it stays hidden, deleted. A guest
+        // comment the post's author deleted stays as a mark the bridge knows (#232), but is gone all the same.
         if (comment.ParentId is { } above
-            && !await db.Comments.IgnoreQueryFilters().AnyAsync(c => c.Id == above, ct))
+            && !await db.Comments.IgnoreQueryFilters().AnyAsync(
+                c => c.Id == above && !(c.Kind == CommentKind.Guest && c.DeletedAt != null && c.ModeratedAt == null), ct))
         {
             comment.Delete(time.GetUtcNow());
             await db.SaveChangesAsync(ct);
