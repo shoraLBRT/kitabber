@@ -78,10 +78,34 @@ public sealed class TelegramImportRulesTests
     }
 
     [Fact]
+    public void RepostsAreCarriedWhenTheAuthorChoseThem()
+    {
+        // #660 (FR-TG-3: «по умолчанию не переносятся (настройка)»); the other rules stay.
+        Assert.Null(TelegramImportRules.Skipped(
+            [Message(1) with { Forward = new TelegramForward(-100999, 3, Automatic: false) }], _channel, includeReposts: true));
+        Assert.Equal(
+            TelegramImportReason.Empty, TelegramImportRules.Skipped([Message(1) with { Text = " " }], _channel, includeReposts: true));
+    }
+
+    [Fact]
+    public void ThePeriodEndsTheImportAtTheFirstOlderPost()
+    {
+        var page = TelegramImportRules.Posts([Message(5), Message(6, "a"), Message(7, "a"), Message(8)]);
+
+        // Message n is sent n minutes after the epoch: from minute 6 on, the album and post 8 stay, and nothing older is read.
+        var (kept, next) = TelegramImportRules.InPeriod(page, 4, DateTimeOffset.UnixEpoch.AddMinutes(6));
+        Assert.Equal([6, 8], kept.Select(p => p[0].MessageId));
+        Assert.Null(next);
+
+        // A page wholly in the period goes on to the next one; no period — the whole history.
+        Assert.Equal((4, 4), (TelegramImportRules.InPeriod(page, 4, DateTimeOffset.UnixEpoch).Next, TelegramImportRules.InPeriod(page, 4, null).Next));
+    }
+
+    [Fact]
     public void TheProgressIsTheShareOfTheHistoryRead()
     {
         var now = DateTimeOffset.UnixEpoch;
-        var import = TelegramImport.Start(Guid.NewGuid(), Guid.NewGuid(), _channel, now);
+        var import = TelegramImport.Start(Guid.NewGuid(), Guid.NewGuid(), _channel, TelegramImportChoices.Default, now);
         Assert.Null(import.Progress);
 
         import.Hold("[]", 400, 301, now);

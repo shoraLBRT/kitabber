@@ -6723,6 +6723,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TelegramImportRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Accepted",
@@ -23493,12 +23509,39 @@
           }
         }
       },
+      "TelegramImportRequest": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "copyMedia": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "includeReposts": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
       "TelegramImportView": {
         "required": [
           "id",
           "channel",
           "status",
           "stopReason",
+          "since",
+          "copyMedia",
+          "includeReposts",
           "progress",
           "imported",
           "skipped",
@@ -23524,6 +23567,19 @@
               "null",
               "string"
             ]
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "copyMedia": {
+            "type": "boolean"
+          },
+          "includeReposts": {
+            "type": "boolean"
           },
           "progress": {
             "type": [

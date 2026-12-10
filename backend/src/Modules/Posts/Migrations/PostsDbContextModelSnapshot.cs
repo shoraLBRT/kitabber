@@ -703,6 +703,10 @@ namespace Platform.Modules.Posts.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("channel");
 
+                    b.Property<bool>("CopyMedia")
+                        .HasColumnType("boolean")
+                        .HasColumnName("copy_media");
+
                     b.Property<int?>("Cursor")
                         .HasColumnType("integer")
                         .HasColumnName("cursor");
@@ -710,6 +714,10 @@ namespace Platform.Modules.Posts.Migrations
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
+
+                    b.Property<bool>("IncludeReposts")
+                        .HasColumnType("boolean")
+                        .HasColumnName("include_reposts");
 
                     b.Property<int?>("Newest")
                         .HasColumnType("integer")
@@ -739,6 +747,10 @@ namespace Platform.Modules.Posts.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
                         .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset?>("Since")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("since");
 
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone")

@@ -160,6 +160,7 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             import.Property(i => i.Revision).IsConcurrencyToken();
             import.Ignore(i => i.ChannelId);
             import.Ignore(i => i.Progress);
+            import.Ignore(i => i.Choices);
             import.HasIndex(i => i.Channel).IsUnique().HasFilter("status = 'Running'").HasDatabaseName(RunningImportIndex);
             import.HasIndex(i => new { i.Channel, i.StartedAt });
             import.HasIndex(i => i.AccountId);
