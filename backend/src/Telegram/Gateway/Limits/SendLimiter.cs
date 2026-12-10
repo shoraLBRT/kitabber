@@ -14,7 +14,6 @@ internal sealed class SendLimiter(GatewayState state, TimeProvider time)
     public static readonly TimeSpan PerChat = TimeSpan.FromSeconds(1);
 
     private static readonly TimeSpan _window = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan _step = TimeSpan.FromTicks(_window.Ticks / PerSecond);
 
     private readonly Lock _lock = new();
     private readonly Dictionary<long, DateTimeOffset> _chatReady = [];
@@ -59,9 +58,10 @@ internal sealed class SendLimiter(GatewayState state, TimeProvider time)
 
             var turn = _chatReady.TryGetValue(chatId, out var ready) && ready > now ? ready : now;
             // Any second around the turn holds fewer than PerSecond sends with it: so does every second that contains it.
-            while (_sends.Count(sent => sent > turn - _window && sent < turn + _window) >= PerSecond)
+            while (_sends.Where(sent => sent > turn - _window && sent < turn + _window).ToList() is { Count: >= PerSecond } near)
             {
-                turn += _step;
+                // After the earliest of them the window moves on.
+                turn = near.Min() + _window;
             }
 
             _sends.Add(turn);
