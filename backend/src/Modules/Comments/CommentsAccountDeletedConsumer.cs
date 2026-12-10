@@ -63,6 +63,7 @@ public static class CommentsWorkers
         // The guest comments from the discussion groups of linked channels (E19-13, ADR-0245).
         services.TryAddSingleton(CommentsSettings.ReadLimits(configuration));
         services.AddScoped<GuestComments>();
+        services.AddScoped<GuestCommentHistory>();
         return services;
     }
 
@@ -75,6 +76,7 @@ public static class CommentsWorkers
         ArgumentNullException.ThrowIfNull(bus);
         bus.AddConsumer<CommentsAccountDeletedConsumer, CommentsAccountDeletedConsumerDefinition>();
         bus.AddConsumer<GuestCommentConsumer, GuestCommentConsumerDefinition>();
+        bus.AddConsumer<GuestCommentHistoryConsumer, GuestCommentHistoryConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<CommentsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

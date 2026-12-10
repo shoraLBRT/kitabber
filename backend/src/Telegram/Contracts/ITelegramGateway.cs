@@ -27,4 +27,11 @@ public interface ITelegramGateway
     /// <see cref="TelegramHistoryNotRead"/> of the same <see cref="ReadTelegramHistory.RequestId"/>.
     /// </summary>
     Task ReadHistoryAsync(ReadTelegramHistory command, CancellationToken ct = default);
+
+    /// <summary>
+    /// Asks the gateway for a page of the comments under a past post of a channel, oldest first (E19-15, ADR-0255). It
+    /// answers with <see cref="TelegramCommentsRead"/> or <see cref="TelegramCommentsNotRead"/> of the same
+    /// <see cref="ReadTelegramComments.RequestId"/>.
+    /// </summary>
+    Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default);
 }

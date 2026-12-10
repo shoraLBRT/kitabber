@@ -27,7 +27,9 @@ namespace Platform.Modules.Posts.IntegrationTests;
 /// saved it, as the queue would deliver it. The posts keep their original dates, an album keeps its copied photos,
 /// reposts and the code of the link are left out, a lost request is sent again, a second run makes no doubles, and an
 /// unlinked channel stops the import. E19-17 (#232): a carried-over post passes the filters of the platform — a
-/// rejected one is not carried, one held goes to the moderators' queue — but repeats in an archive are no spam.
+/// rejected one is not carried, one held goes to the moderators' queue — but repeats in an archive are no spam. E19-15
+/// (ADR-0255): the comments under the carried posts are asked for when the channel takes guest comments and the import
+/// was not told to leave them; a gateway that cannot read them is noted in the report, and the posts go on.
 /// </summary>
 public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -280,6 +282,68 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
         }
     }
 
+    [Fact]
+    public async Task TheCommentsOfTheCarriedPostsAreAskedForWhenTheChannelTakesThem()
+    {
+        _gateway.History.AddRange([Message(30, "Первый пост."), Message(31, "Второй пост.")]);
+        await TakeGuestCommentsAsync();
+
+        var import = await StartAsync();
+        await FinishedAsync(import);
+
+        var asked = _gateway.CommentRequests.OrderBy(r => r.MessageId).ToList();
+        Assert.Equal([30, 31], asked.Select(r => r.MessageId));
+        Assert.All(asked, r => Assert.Equal(
+            (import, _channelId, (int?)null, TelegramImportRules.CommentsPageSize), (r.RequestId, r.ChannelId, r.AfterMessageId, r.Limit)));
+
+        // Carried again, the posts are already there — their comments are asked for once more, to bring back those the
+        // relay could not take; a comment already carried is not doubled by the Comments module.
+        var again = await StartAsync();
+        await FinishedAsync(again);
+        Assert.Equal([30, 31], _gateway.CommentRequests.Where(r => r.RequestId == again).Select(r => r.MessageId).Order());
+    }
+
+    [Fact]
+    public async Task TheCommentsAreNotAskedForWhenTheImportOrTheChannelLeavesThem()
+    {
+        _gateway.History.AddRange([Message(30, "Первый пост.")]);
+
+        // The channel keeps the guest comments off (ADR-0245): nothing is asked, whatever the import chose.
+        await FinishedAsync(await StartAsync());
+        Assert.Empty(_gateway.CommentRequests);
+
+        // The channel takes them, but the author chose the posts only.
+        await TakeGuestCommentsAsync();
+        var import = await StartAsync(TelegramImportChoices.Default with { ImportComments = false });
+        await FinishedAsync(import);
+        Assert.Empty(_gateway.CommentRequests);
+        Assert.False((await ReportAsync(import)).Import.ImportComments);
+    }
+
+    [Fact]
+    public async Task AGatewayThatCannotReadCommentsIsNotedAndThePostsGoOn()
+    {
+        _gateway.History.AddRange([Message(30, "Первый пост."), Message(31, "Второй пост.")]);
+        _gateway.CommentsFailure = TelegramHistoryFailure.Unavailable;
+        await TakeGuestCommentsAsync();
+
+        var import = await StartAsync();
+        await FinishedAsync(import);
+
+        var report = await EventuallyAsync(import, i => i.CommentsFailure is not null);
+        Assert.Equal((TelegramHistoryFailure.Unavailable, TelegramImportStatus.Finished), (report.CommentsFailure, report.Status));
+        Assert.Equal((2, 0, 0), await CountsAsync(import));
+    }
+
+    private async Task TakeGuestCommentsAsync()
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var blogs = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+        var channel = await blogs.Channels.SingleAsync(c => c.Channel == _channel, Ct);
+        channel.ChangeGuestComments(true);
+        await blogs.SaveChangesAsync(Ct);
+    }
+
     private static List<TelegramMessageReceived> History()
     {
         var messages = new List<TelegramMessageReceived>
@@ -420,6 +484,11 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
             case ReadTelegramHistory read:
                 await bus.Publish(_gateway.Answer(read), _stop.Token);
                 break;
+            case ReadTelegramComments comments:
+                await bus.Publish(
+                    new TelegramCommentsNotRead(comments.RequestId, comments.ChannelId, comments.MessageId, _gateway.CommentsFailure!.Value),
+                    _stop.Token);
+                break;
             case CopyTelegramFile copy:
                 await _host.Services.GetRequiredService<InMemoryObjectStorage>().AcceptAsync(copy.UploadUrl, _picture, _stop.Token);
                 await bus.Publish(new TelegramFileCopied(copy.CopyId, _picture.Length), _stop.Token);
@@ -434,6 +503,8 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
         {
             ReadTelegramHistory read => await scope.ServiceProvider.GetRequiredService<PostsDbContext>().TelegramImports
                 .AnyAsync(i => i.RequestId == read.RequestId, _stop.Token),
+            ReadTelegramComments comments => await scope.ServiceProvider.GetRequiredService<PostsDbContext>().TelegramImports
+                .AnyAsync(i => i.Id == comments.RequestId, _stop.Token),
             CopyTelegramFile copy => await scope.ServiceProvider.GetRequiredService<MediaDbContext>().TelegramCopies
                 .AnyAsync(c => c.RequestId == copy.CopyId, _stop.Token),
             _ => true,
@@ -450,6 +521,11 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
         public ConcurrentBag<ReadTelegramHistory> HistoryRequests { get; } = [];
 
         public TelegramHistoryFailure? Failure { get; set; }
+
+        public ConcurrentBag<ReadTelegramComments> CommentRequests { get; } = [];
+
+        /// <summary>When set, the comment requests are answered with it; otherwise they are only noted.</summary>
+        public TelegramHistoryFailure? CommentsFailure { get; set; }
 
         public bool DropNextHistoryRequest { get; set; }
 
@@ -474,6 +550,17 @@ public sealed class TelegramImportWorkersTests(PostgresFixture postgres) : IAsyn
                 DropNextHistoryRequest = false;
             }
             else
+            {
+                Commands.Enqueue(command);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default)
+        {
+            CommentRequests.Add(command);
+            if (CommentsFailure is not null)
             {
                 Commands.Enqueue(command);
             }

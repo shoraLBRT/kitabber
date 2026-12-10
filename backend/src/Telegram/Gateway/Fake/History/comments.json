@@ -1,0 +1,193 @@
+{
+  "about": "Комментарии к прошлым постам канала (#238): копия поста 101 в группе обсуждения, комментарий, ответ на него и ещё один комментарий; копия поста 107 с одним комментарием",
+  "batches": [
+    [
+      {
+        "update_id": 610000001,
+        "message": {
+          "message_id": 301,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1735700005,
+          "from": {
+            "id": 777000,
+            "is_bot": false,
+            "first_name": "Telegram"
+          },
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "forward_origin": {
+            "type": "channel",
+            "chat": {
+              "id": -1001000000001,
+              "title": "Записки садовника",
+              "username": "sadovnik_fixture",
+              "type": "channel"
+            },
+            "message_id": 101,
+            "date": 1735700000
+          },
+          "is_automatic_forward": true,
+          "text": "Весенняя обрезка"
+        }
+      },
+      {
+        "update_id": 610000002,
+        "message": {
+          "message_id": 302,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1735703600,
+          "message_thread_id": 301,
+          "from": {
+            "id": 7100000101,
+            "is_bot": false,
+            "first_name": "Ольга",
+            "username": "olga_fixture"
+          },
+          "reply_to_message": {
+            "message_id": 301,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1735703540
+          },
+          "text": "А если почка смотрит внутрь?"
+        }
+      },
+      {
+        "update_id": 610000003,
+        "message": {
+          "message_id": 303,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1735707200,
+          "message_thread_id": 301,
+          "from": {
+            "id": 7100000102,
+            "is_bot": false,
+            "first_name": "Пётр"
+          },
+          "reply_to_message": {
+            "message_id": 302,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1735707140
+          },
+          "text": "Тогда ветка пойдёт в крону."
+        }
+      },
+      {
+        "update_id": 610000004,
+        "message": {
+          "message_id": 304,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1735790000,
+          "message_thread_id": 301,
+          "from": {
+            "id": 7100000102,
+            "is_bot": false,
+            "first_name": "Пётр"
+          },
+          "reply_to_message": {
+            "message_id": 301,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1735789940
+          },
+          "text": "Спасибо, записал."
+        }
+      },
+      {
+        "update_id": 610000005,
+        "message": {
+          "message_id": 310,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1736200005,
+          "from": {
+            "id": 777000,
+            "is_bot": false,
+            "first_name": "Telegram"
+          },
+          "sender_chat": {
+            "id": -1001000000001,
+            "title": "Записки садовника",
+            "username": "sadovnik_fixture",
+            "type": "channel"
+          },
+          "forward_origin": {
+            "type": "channel",
+            "chat": {
+              "id": -1001000000001,
+              "title": "Записки садовника",
+              "username": "sadovnik_fixture",
+              "type": "channel"
+            },
+            "message_id": 107,
+            "date": 1736200000
+          },
+          "is_automatic_forward": true,
+          "text": "Полил рассаду. Ждём всходов."
+        }
+      },
+      {
+        "update_id": 610000006,
+        "message": {
+          "message_id": 311,
+          "chat": {
+            "id": -1001000000002,
+            "title": "Записки садовника: обсуждение",
+            "type": "supergroup"
+          },
+          "date": 1736203600,
+          "message_thread_id": 310,
+          "from": {
+            "id": 7100000101,
+            "is_bot": false,
+            "first_name": "Ольга",
+            "username": "olga_fixture"
+          },
+          "reply_to_message": {
+            "message_id": 310,
+            "chat": {
+              "id": -1001000000002,
+              "title": "Записки садовника: обсуждение",
+              "type": "supergroup"
+            },
+            "date": 1736200005
+          },
+          "text": "Хороший совет."
+        }
+      }
+    ]
+  ]
+}

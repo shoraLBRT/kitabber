@@ -272,6 +272,8 @@ public sealed class TelegramArchiveImportTests(PostgresFixture postgres) : IAsyn
 
         public Task ReadHistoryAsync(ReadTelegramHistory command, CancellationToken ct = default) => Count();
 
+        public Task ReadCommentsAsync(ReadTelegramComments command, CancellationToken ct = default) => Count();
+
         private Task Count()
         {
             Interlocked.Increment(ref _calls);

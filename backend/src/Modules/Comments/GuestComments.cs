@@ -29,9 +29,11 @@ public sealed class GuestComments(
     /// A message of the gateway: a group's copy of a channel post, a comment, an edit of one; anything else is left. The
     /// bus does not keep the order of the gateway (ADR-0236): a comment whose thread or parent is not there yet throws
     /// <see cref="GuestCommentNotReadyException"/> while <paramref name="mayWait"/>, so that the bus tries it again a
-    /// little later; on the last try it goes without them — under the post, or not at all without its thread.
+    /// little later; on the last try it goes without them — under the post, or not at all without its thread. A message
+    /// read from the history (<paramref name="fromHistory"/>, ADR-0255) is not counted as a repeat by the antispam: an
+    /// archive is not a flood.
     /// </summary>
-    public async Task ReceiveAsync(TelegramMessageReceived message, bool mayWait, CancellationToken ct)
+    public async Task ReceiveAsync(TelegramMessageReceived message, bool mayWait, bool fromHistory, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(message);
         if (message.Chat.Kind != TelegramChatKind.Group)
@@ -45,7 +47,7 @@ public sealed class GuestComments(
         }
         else if (message.ThreadId is { } copy && message.Sender is not null)
         {
-            await CommentAsync(message, copy, mayWait, ct);
+            await CommentAsync(message, copy, mayWait, fromHistory, ct);
         }
     }
 
@@ -65,7 +67,8 @@ public sealed class GuestComments(
         db.GuestThreads.Add(GuestThread.Of(group, copy, channel, channelMessage, post, message.SentAt));
     }
 
-    private async Task CommentAsync(TelegramMessageReceived message, int copy, bool mayWait, CancellationToken ct)
+    private async Task CommentAsync(
+        TelegramMessageReceived message, int copy, bool mayWait, bool fromHistory, CancellationToken ct)
     {
         var group = GuestCommentRules.Key(message.Chat.Id);
         var copyKey = GuestCommentRules.Key(copy);
@@ -97,7 +100,7 @@ public sealed class GuestComments(
             .SingleOrDefaultAsync(c => c.SourceChannel == group && c.SourceMessage == key, ct);
         if (known is not null)
         {
-            await EditAsync(known, message, ct);
+            await EditAsync(known, message, fromHistory, ct);
             return;
         }
 
@@ -123,7 +126,7 @@ public sealed class GuestComments(
         var verdict = await spam.CheckAsync(
             new SpamCheckRequest(
                 SpamContentKinds.Comment, comment.Id, postId, SpamCheckRequest.GuestAuthor, comment.Text,
-                GuestCommentRules.Links(message)),
+                GuestCommentRules.Links(message), ChecksRepeats: !fromHistory),
             ct);
         if (verdict.IsRejected)
         {
@@ -167,7 +170,7 @@ public sealed class GuestComments(
 
     // An edit made in Telegram changes the text, when it is newer than the one kept and passes the checks; a comment
     // deleted on the platform stays deleted. A repeated or older version changes nothing.
-    private async Task EditAsync(Comment comment, TelegramMessageReceived message, CancellationToken ct)
+    private async Task EditAsync(Comment comment, TelegramMessageReceived message, bool fromHistory, CancellationToken ct)
     {
         if (comment.IsDeleted
             || message.EditedAt is null
@@ -183,7 +186,8 @@ public sealed class GuestComments(
         var verdict = await spam.CheckAsync(
             new SpamCheckRequest(
                 SpamContentKinds.Comment, comment.Id, comment.PostId, SpamCheckRequest.GuestAuthor,
-                CommentRules.CleanText(text) ?? text, GuestCommentRules.Links(message), MayHold: !replied),
+                CommentRules.CleanText(text) ?? text, GuestCommentRules.Links(message), MayHold: !replied,
+                ChecksRepeats: !fromHistory),
             ct);
         // As on the platform (ADR-0172): a rejected edit is not made; one to review is not made either when the comment
         // has replies, since a hidden node in the middle of a branch breaks the tree.
@@ -296,9 +300,63 @@ public sealed class GuestCommentConsumer(GuestComments comments) : IConsumer<Tel
     public async Task Consume(ConsumeContext<TelegramMessageReceived> context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        await comments.ReceiveAsync(context.Message, mayWait: context.GetRetryAttempt() < Retries, context.CancellationToken);
+        await comments.ReceiveAsync(
+            context.Message, mayWait: context.GetRetryAttempt() < Retries, fromHistory: false, context.CancellationToken);
     }
 }
 
 /// <summary>The inbox of the Comments schema for <see cref="GuestCommentConsumer"/> (ADR-0005).</summary>
 public sealed class GuestCommentConsumerDefinition : ModuleConsumerDefinition<GuestCommentConsumer, CommentsDbContext>;
+
+/// <summary>
+/// The comments under the past posts of a channel, read from its discussion group when the history is imported (E19-15,
+/// ADR-0255). A page goes through <see cref="GuestComments"/> as the live messages do — the copy opens the thread, every
+/// comment passes the same checks, keeps its date and its place in the tree, a comment already carried is not doubled,
+/// one deleted on the platform does not come back — oldest first and saved one by one, so that a reply finds the comment
+/// it answers; then the next page is asked for under the same request. Nothing is taken from a channel whose author keeps
+/// the guest comments off.
+/// </summary>
+public sealed class GuestCommentHistory(GuestComments comments, CommentsDbContext db, ITelegramGateway gateway)
+{
+    /// <summary>The comments asked for in one page: the most the gateway gives at once.</summary>
+    public const int PageSize = 100;
+
+    public async Task ReadAsync(TelegramCommentsRead page, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (page.Copy is not { } copy)
+        {
+            return;
+        }
+
+        await comments.ReceiveAsync(copy, mayWait: false, fromHistory: true, ct);
+        await db.SaveChangesAsync(ct);
+        foreach (var message in page.Messages
+            .Where(m => m.Chat.Id == copy.Chat.Id && m.ThreadId == copy.MessageId)
+            .OrderBy(m => m.MessageId))
+        {
+            await comments.ReceiveAsync(message, mayWait: false, fromHistory: true, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (page.NextAfterMessageId is { } next)
+        {
+            await gateway.ReadCommentsAsync(
+                new ReadTelegramComments(page.RequestId, page.ChannelId, page.MessageId, next, PageSize), ct);
+        }
+    }
+}
+
+/// <summary>Carries the pages of comments the gateway read for an import (ADR-0255).</summary>
+public sealed class GuestCommentHistoryConsumer(GuestCommentHistory history) : IConsumer<TelegramCommentsRead>
+{
+    public Task Consume(ConsumeContext<TelegramCommentsRead> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return history.ReadAsync(context.Message, context.CancellationToken);
+    }
+}
+
+/// <summary>The inbox of the Comments schema for <see cref="GuestCommentHistoryConsumer"/> (ADR-0005).</summary>
+public sealed class GuestCommentHistoryConsumerDefinition
+    : ModuleConsumerDefinition<GuestCommentHistoryConsumer, CommentsDbContext>;

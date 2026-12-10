@@ -161,6 +161,7 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             import.Property(i => i.Channel).HasMaxLength(SourceKeyMaxLength);
             import.Property(i => i.Status).HasConversion<string>().HasMaxLength(16);
             import.Property(i => i.StopReason).HasConversion<string>().HasMaxLength(16);
+            import.Property(i => i.CommentsFailure).HasConversion<string>().HasMaxLength(16);
             import.Property(i => i.Source).HasConversion<string>().HasMaxLength(16).HasDefaultValue(TelegramImportSource.Gateway);
             import.Property(i => i.PendingPage).HasColumnType("jsonb");
             import.Property(i => i.Revision).IsConcurrencyToken();

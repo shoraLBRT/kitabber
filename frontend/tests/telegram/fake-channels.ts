@@ -151,6 +151,8 @@ export function importOf(channel: string, change: Partial<ChannelImport> = {}): 
     since: null,
     copyMedia: true,
     includeReposts: false,
+    importComments: true,
+    commentsFailure: null,
     progress: 0,
     imported: 0,
     skipped: 0,

@@ -22,8 +22,15 @@ public sealed record ReadTelegramArchivePage(Guid RequestId)
 
 /// <summary>The gateway's answers to the page requests of an import (ADR-0241).</summary>
 public sealed class TelegramHistoryConsumer(TelegramImports imports)
-    : IConsumer<TelegramHistoryRead>, IConsumer<TelegramHistoryNotRead>, IConsumer<ReadTelegramArchivePage>
+    : IConsumer<TelegramHistoryRead>, IConsumer<TelegramHistoryNotRead>, IConsumer<ReadTelegramArchivePage>,
+        IConsumer<TelegramCommentsNotRead>
 {
+    public Task Consume(ConsumeContext<TelegramCommentsNotRead> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return imports.CommentsNotReadAsync(context.Message, context.CancellationToken);
+    }
+
     public Task Consume(ConsumeContext<ReadTelegramArchivePage> context)
     {
         ArgumentNullException.ThrowIfNull(context);

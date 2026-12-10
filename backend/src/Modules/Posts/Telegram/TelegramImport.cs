@@ -1,3 +1,5 @@
+using Platform.Telegram.Contracts;
+
 namespace Platform.Modules.Posts.Telegram;
 
 /// <summary>How an import of a channel's history stands.</summary>
@@ -68,12 +70,15 @@ public enum TelegramImportReason
 
 /// <summary>
 /// What the author chose to carry over (#660, FR-TG-2, FR-TG-3, ADR-0247): the posts from <paramref name="Since"/> on
-/// (all of them when <c>null</c>), the files or only notes with links to the originals, and the reposts of other
-/// channels or not.
+/// (all of them when <c>null</c>), the files or only notes with links to the originals, the reposts of other
+/// channels or not, and the comments of the discussion group under the posts or not (E19-15, ADR-0255).
 /// </summary>
-public sealed record TelegramImportChoices(DateTimeOffset? Since = null, bool CopyMedia = true, bool IncludeReposts = false)
+public sealed record TelegramImportChoices(
+    DateTimeOffset? Since = null, bool CopyMedia = true, bool IncludeReposts = false, bool ImportComments = true)
 {
-    /// <summary>The whole history with its files and without reposts: what an import carries when nothing is chosen.</summary>
+    /// <summary>
+    /// The whole history with its files and comments and without reposts: what an import carries when nothing is chosen.
+    /// </summary>
     public static TelegramImportChoices Default { get; } = new();
 }
 
@@ -113,8 +118,17 @@ public sealed class TelegramImport
     /// <summary>Whether reposts of other channels are carried too (FR-TG-3: not by default).</summary>
     public bool IncludeReposts { get; private set; }
 
+    /// <summary>
+    /// Whether the comments under the carried posts are read from the discussion group (E19-15, ADR-0255); they are taken
+    /// only while the channel's author keeps the guest comments on (ADR-0245).
+    /// </summary>
+    public bool ImportComments { get; private set; } = true;
+
+    /// <summary>Why the gateway did not read the comments of some post; <c>null</c> while it read every one asked.</summary>
+    public TelegramHistoryFailure? CommentsFailure { get; private set; }
+
     /// <summary>The choices the import was started with: a resumed import keeps them.</summary>
-    public TelegramImportChoices Choices => new(Since, CopyMedia, IncludeReposts);
+    public TelegramImportChoices Choices => new(Since, CopyMedia, IncludeReposts, ImportComments);
 
     public TelegramImportStopReason? StopReason { get; private set; }
 
@@ -165,6 +179,7 @@ public sealed class TelegramImport
             Since = choices?.Since?.ToUniversalTime(),
             CopyMedia = choices?.CopyMedia ?? true,
             IncludeReposts = choices?.IncludeReposts ?? false,
+            ImportComments = choices?.ImportComments ?? true,
             Id = Guid.CreateVersion7(now),
             AccountId = accountId,
             BlogId = blogId,
@@ -242,6 +257,18 @@ public sealed class TelegramImport
             Cursor = next;
         }
 
+        Touch(now);
+    }
+
+    /// <summary>The gateway did not read the comments of a post: the report says why; the posts go on.</summary>
+    public void CommentsNotRead(TelegramHistoryFailure failure, DateTimeOffset now)
+    {
+        if (CommentsFailure == failure)
+        {
+            return;
+        }
+
+        CommentsFailure = failure;
         Touch(now);
     }
 

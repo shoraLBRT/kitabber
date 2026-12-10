@@ -12,7 +12,18 @@ internal interface IHistorySource
     /// <summary>The messages of <paramref name="channelId"/> before <paramref name="beforeMessageId"/>, newest first.</summary>
     /// <exception cref="TelegramHistoryRefusedException">The history is not given.</exception>
     Task<TelegramHistoryPage> ReadAsync(long channelId, int? beforeMessageId, int limit, CancellationToken ct);
+
+    /// <summary>
+    /// The comments under the post <paramref name="messageId"/> of <paramref name="channelId"/> after
+    /// <paramref name="afterMessageId"/>, oldest first, with the post's copy in the discussion group (E19-15, ADR-0255).
+    /// </summary>
+    /// <exception cref="TelegramHistoryRefusedException">The comments are not given.</exception>
+    Task<TelegramCommentsPage> ReadCommentsAsync(long channelId, int messageId, int? afterMessageId, int limit, CancellationToken ct);
 }
+
+/// <summary>A page of comments, the copy of their post in the group (<c>null</c> — none) and where the next page starts.</summary>
+internal sealed record TelegramCommentsPage(
+    TelegramMessageReceived? Copy, IReadOnlyList<TelegramMessageReceived> Messages, int? NextAfterMessageId);
 
 /// <summary>A page of history and where the next one starts; <c>null</c> at the start of the channel.</summary>
 internal sealed record TelegramHistoryPage(IReadOnlyList<TelegramMessageReceived> Messages, int? NextBeforeMessageId);
@@ -31,6 +42,10 @@ internal sealed class TelegramHistoryRefusedException(TelegramHistoryFailure fai
 internal sealed class UnavailableHistorySource : IHistorySource
 {
     public Task<TelegramHistoryPage> ReadAsync(long channelId, int? beforeMessageId, int limit, CancellationToken ct) =>
+        throw new TelegramHistoryRefusedException(TelegramHistoryFailure.Unavailable);
+
+    public Task<TelegramCommentsPage> ReadCommentsAsync(
+        long channelId, int messageId, int? afterMessageId, int limit, CancellationToken ct) =>
         throw new TelegramHistoryRefusedException(TelegramHistoryFailure.Unavailable);
 }
 
@@ -57,5 +72,31 @@ public static class HistoryPages
 
         var page = older.Take(count).ToList();
         return (page, count < older.Count ? page[^1].MessageId : null);
+    }
+
+    /// <summary>
+    /// The comments under the post <paramref name="messageId"/> of <paramref name="channelId"/> among known messages of
+    /// its discussion group (E19-15, ADR-0255): the post's automatic copy, which opens its thread, and the messages of the
+    /// thread after <paramref name="afterMessageId"/>, oldest first, at most <paramref name="limit"/>; no copy — no comments.
+    /// </summary>
+    public static (TelegramMessageReceived? Copy, IReadOnlyList<TelegramMessageReceived> Messages, int? NextAfterMessageId) CutComments(
+        IEnumerable<TelegramMessageReceived> groupMessages, long channelId, int messageId, int? afterMessageId, int limit)
+    {
+        ArgumentNullException.ThrowIfNull(groupMessages);
+        var known = groupMessages.ToList();
+        var copy = known.FirstOrDefault(m => m.Chat.Kind == TelegramChatKind.Group
+            && m.Forward is { Automatic: true } forward && forward.ChatId == channelId && forward.MessageId == messageId);
+        if (copy is null)
+        {
+            return (null, [], null);
+        }
+
+        var thread = known
+            .Where(m => m.Chat.Id == copy.Chat.Id && m.ThreadId == copy.MessageId && m.MessageId != copy.MessageId
+                && (afterMessageId is not { } after || m.MessageId > after))
+            .OrderBy(m => m.MessageId)
+            .ToList();
+        var page = thread.Take(Math.Max(limit, 1)).ToList();
+        return (copy, page, page.Count < thread.Count ? page[^1].MessageId : null);
     }
 }
