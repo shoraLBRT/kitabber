@@ -91,6 +91,10 @@ public sealed record SpamVerdict(SpamVerdictKind Kind, string? Code, IReadOnlyLi
 /// aside. The first posts of a new account wait for a moderator. <c>null</c> for anything else — an edit, a comment, a
 /// post published again after it was taken off — which premoderation does not concern.
 /// </param>
+/// <param name="ChecksRepeats">
+/// Whether a repeat of the author's text counts. A post carried over from a channel's history (FR-TG-2, #232) is not
+/// checked for repeats: its original was written long before, and the same text twice in an archive is no spam burst.
+/// </param>
 public sealed record SpamCheckRequest(
     string ContentKind,
     Guid ContentId,
@@ -99,7 +103,8 @@ public sealed record SpamCheckRequest(
     string Text,
     IReadOnlyList<string> Links,
     bool MayHold = true,
-    int? AuthorPostsBefore = null)
+    int? AuthorPostsBefore = null,
+    bool ChecksRepeats = true)
 {
     /// <summary>
     /// The reason of the review queue of a post held because its author is new (E15-09, ADR-0188): such a post is seen

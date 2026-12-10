@@ -107,6 +107,12 @@ public sealed class GuestComments(
         }
 
         var parent = await ParentAsync(message, group, copy, postId, mayWait, ct);
+        // A reply under a comment the post's author deleted with its thread (#232) goes with it.
+        if (parent is { IsDeleted: true, ModeratedAt: null })
+        {
+            return;
+        }
+
         var comment = Comment.CreateGuest(
             postId,
             parent,

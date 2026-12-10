@@ -6,6 +6,7 @@ using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Editor.Contracts;
 using Platform.Modules.Media.Contracts;
+using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Polls.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Telegram.Contracts;
@@ -123,6 +124,7 @@ public sealed class TelegramImports(
     IBlockDocumentValidator validator,
     IPostPolls polls,
     IModuleOutbox<PostsDbContext> publish,
+    ISpamCheck spam,
     FeedPageCache feed,
     TimeProvider time)
 {
@@ -367,6 +369,17 @@ public sealed class TelegramImports(
         var post = Post.CreateImported(
             id, import.AccountId, import.BlogId, content.Title, document.ToJsonString(),
             new PostSource(import.Channel, Key(parts), url, first.SentAt), now);
+        // The filters of the platform apply to a carried-over post as to any other (content-policy, #232): the antispam
+        // lists and the vocabulary filter, last before the save. A rejected post is not carried; one held for a moderator
+        // is carried out of the feeds until approved. Repeats are not counted in an archive, and the premoderation of a
+        // new account's first posts is not applied (an open question to the owner, ADR-0241).
+        var verdict = await spam.CheckAsync(PostSpam.Request(post) with { ChecksRepeats = false }, ct);
+        if (verdict.IsRejected)
+        {
+            return TelegramImportItem.Of(
+                import.Id, first.MessageId, TelegramImportOutcome.Failed, TelegramImportReason.Rejected, null, url, now);
+        }
+
         post.PublishImported(now);
         db.Posts.Add(post);
         await PostVersions.RecordAsync(db, post, PostVersionKind.Published, now, ct: ct);

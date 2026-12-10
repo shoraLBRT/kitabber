@@ -14,7 +14,8 @@ namespace Platform.Modules.Posts.Telegram;
 /// <param name="Message">Its number in the channel.</param>
 /// <param name="Outcome"><c>skipped</c> or <c>failed</c>.</param>
 /// <param name="Reason">
-/// <c>repost</c>, <c>link_code</c>, <c>empty</c>, <c>already_there</c> (skipped) or <c>invalid</c> (failed).
+/// <c>repost</c>, <c>link_code</c>, <c>empty</c>, <c>already_there</c> (skipped); <c>invalid</c> or <c>rejected</c> by the
+/// filters of the platform (failed).
 /// </param>
 /// <param name="Url">The original in Telegram.</param>
 public sealed record TelegramImportProblemView(int Message, string Outcome, string Reason, string? Url);

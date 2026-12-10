@@ -148,6 +148,7 @@ const reasons: Record<string, string> = {
   empty: t('telegram.import.reason.empty'),
   already_there: t('telegram.import.reason.alreadyThere'),
   invalid: t('telegram.import.reason.invalid'),
+  rejected: t('telegram.import.reason.rejected'),
 }
 const reasonOf = (problem: ChannelImportProblem) =>
   reasons[problem.reason] ?? t('telegram.import.reason.invalid')

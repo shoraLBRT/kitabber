@@ -51,6 +51,9 @@ public enum TelegramImportReason
 
     /// <summary>The converted post does not pass the checks of a post.</summary>
     Invalid,
+
+    /// <summary>The antispam or the vocabulary filter rejects the post (#232).</summary>
+    Rejected,
 }
 
 /// <summary>

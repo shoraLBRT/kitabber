@@ -14,7 +14,8 @@ namespace Platform.Modules.Comments;
 /// <summary>
 /// <c>DELETE /api/v1/comments/{id}/thread</c> (E09-13, FR-COMMENT, ADR-0184): the post's author deletes a comment under
 /// the post together with every reply under it, at any depth; a stub above it left with no replies goes too
-/// (ADR-0059). Nothing stays in its place. The deletion is announced by <see cref="CommentThreadDeleted"/> in the same
+/// (ADR-0059). Nothing stays in its place; a guest comment from Telegram stays only as a mark the bridge knows, so that it
+/// is not carried again (#232). The deletion is announced by <see cref="CommentThreadDeleted"/> in the same
 /// transaction: the moderators' journal records it and the authors of the deleted comments are notified. The post's
 /// author is known through <see cref="IPostDirectory"/>, never from the Posts module's tables.
 /// </summary>
@@ -72,7 +73,14 @@ public sealed class CommentThreadEndpoints : IApiEndpoints
         var removed = CommentTree.DeleteThread(thread, comment.Id);
         // Those a moderator deleted or hid go with their place, but their authors have been told already (ADR-0225).
         var deleted = removed.Where(c => !c.IsDeleted && c.HiddenAt is null).ToList();
-        db.Comments.RemoveRange(removed);
+        // A guest comment from Telegram (FR-TG-6, #232) stays as a deleted mark with no text and no place in the tree: the
+        // bridge finds it by its number and carries it neither again nor with an edit made in Telegram.
+        foreach (var guest in removed.Where(c => c.Kind == CommentKind.Guest))
+        {
+            guest.Delete(time.GetUtcNow());
+        }
+
+        db.Comments.RemoveRange(removed.Where(c => c.Kind != CommentKind.Guest));
         await outbox.Publish(
             new CommentThreadDeleted(
                 comment.Id,

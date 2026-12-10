@@ -28,6 +28,8 @@ namespace Platform.Modules.Posts.IntegrationTests;
 /// by its mode. «Автоматически» publishes the post within a minute, an album with its copied photos; «по подтверждению»
 /// makes the author's draft and a proposal; «выключено» makes nothing. The code of the link and an edit are never
 /// carried. The test plays the gateway: it delivers the channel's posts and answers the file copies once they are saved.
+/// E19-17 (#232): a relayed post passes the same filters as the author's own — one the antispam rejects is not published
+/// but waits as a proposal, one with a stop word waits hidden for a moderator.
 /// </summary>
 public sealed class TelegramRelayWorkersTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -130,6 +132,32 @@ public sealed class TelegramRelayWorkersTests(PostgresFixture postgres) : IAsync
         Assert.Equal(2, gallery.GetProperty("data").GetProperty("items").GetArrayLength());
         await using var scope = _host.Services.CreateAsyncScope();
         Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<PostsDbContext>().Posts.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task AutomaticallyAPostTheFiltersStopIsNotPublishedAsUsual()
+    {
+        await ModeAsync(ChannelRelayMode.Auto);
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var lists = scope.ServiceProvider.GetRequiredService<AntispamLists>();
+            await lists.AddAsync(SpamLists.StopWord, "казино", Guid.CreateVersion7(), Ct);
+            await lists.AddAsync(SpamLists.SpamDomain, "spam-garden.ru", Guid.CreateVersion7(), Ct);
+        }
+
+        await DeliverAsync(Message(60, "Семена со скидкой: spam-garden.ru/sale", DateTimeOffset.UtcNow));
+        await DeliverAsync(Message(61, "Лучшее казино для садоводов.", DateTimeOffset.UtcNow));
+        var rejected = await SettledAsync(60);
+        var held = await SettledAsync(61);
+
+        Assert.Equal((TelegramRelayStatus.Proposed, TelegramRelayReason.Rejected), (rejected.Status, rejected.Reason));
+        Assert.Equal(PostStatus.Draft, (await PostAsync(rejected.PostId!.Value)).Status);
+        Assert.Equal(TelegramRelayStatus.Published, held.Status);
+        await using var read = _host.Services.CreateAsyncScope();
+        var item = Assert.Single(await read.ServiceProvider.GetRequiredService<ModerationDbContext>().ReviewItems.AsNoTracking()
+            .Where(i => i.ContentId == held.PostId).ToListAsync(Ct));
+        Assert.True(item.Held);
+        Assert.Contains("stop_word: казино", item.Reasons);
     }
 
     [Fact]
