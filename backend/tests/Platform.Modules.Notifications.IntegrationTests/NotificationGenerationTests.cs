@@ -339,6 +339,30 @@ public sealed class NotificationGenerationTests(PostgresFixture postgres) : IAsy
         Assert.Equal([other], (await NotificationsOfAsync(author)).Select(n => n.PostId));
     }
 
+    // E19-11, ADR-0254: an edit of a channel's post offered to its author notifies them once per offer; the end of an
+    // offer takes it and the earlier ones away, a later offer stays.
+    [Fact]
+    public async Task AnOfferedEditOfAChannelPostNotifiesItsAuthorUntilSettled()
+    {
+        var author = NewAccount();
+        var blog = Guid.CreateVersion7(_at);
+        var post = Guid.CreateVersion7(_at);
+        var offered = new Posts.Contracts.TelegramPostEditOffered(post, blog, author, _at);
+
+        await PublishAsync(offered);
+        await PublishAsync(offered);
+        await PublishAsync(offered with { OccurredAt = _at.AddMinutes(5) });
+
+        var rows = await NotificationsOfAsync(author);
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, n => Assert.Equal(
+            (NotificationType.TelegramPostEdit, author, post, blog), (n.Type, n.ActorAccountId, n.PostId, n.BlogId)));
+
+        await PublishAsync(new Posts.Contracts.TelegramPostEditSettled(post, author, _at));
+
+        Assert.Single(await NotificationsOfAsync(author));
+    }
+
     // E11-12, ADR-0121: an offer of a topic notifies the person it is offered to, about the topic.
     [Fact]
     public async Task AnOfferOfATopicNotifiesItsRecipient()

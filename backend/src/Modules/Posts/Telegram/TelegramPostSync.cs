@@ -144,9 +144,24 @@ public sealed class TelegramPostSync
         Touch(now);
     }
 
-    /// <summary>The fingerprint of a post's title and body: SHA-256 of both, as lowercase hex.</summary>
+    /// <summary>
+    /// The fingerprint of a post's title and body: SHA-256 of both, as lowercase hex. The body is compared as JSON, not as
+    /// text: the database stores it as <c>jsonb</c>, which spaces and orders it its own way.
+    /// </summary>
     public static string Fingerprint(string? title, string body) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{title}\u0000{body}")));
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{title}\u0000{Canonical(body)}")));
+
+    /// <summary>The JSON of <paramref name="json"/> with the properties of every object in ordinal order, without spaces.</summary>
+    public static string Canonical(string json) => Sorted(JsonNode.Parse(json))?.ToJsonString() ?? "null";
+
+    private static JsonNode? Sorted(JsonNode? node) => node switch
+    {
+        JsonObject o => new JsonObject(o.OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => KeyValuePair.Create(p.Key, Sorted(p.Value)))),
+        JsonArray a => new JsonArray([.. a.Select(Sorted)]),
+        null => null,
+        _ => node.DeepClone(),
+    };
 
     private void Touch(DateTimeOffset now)
     {
@@ -266,7 +281,8 @@ public sealed class TelegramEdits(
         }
 
         // The author edited the post on the platform: their text stays, the channel's edit is offered (FR-TG-4).
-        if (sync.OfferedBody == body && sync.OfferedTitle == content.Title)
+        if (sync.OfferedBody is { } offered && sync.OfferedTitle == content.Title
+            && TelegramPostSync.Canonical(offered) == TelegramPostSync.Canonical(body))
         {
             return;
         }
@@ -293,7 +309,8 @@ public sealed class TelegramEditOffers(PostsDbContext db, ISpamCheck spam, IModu
     {
         ArgumentNullException.ThrowIfNull(sync);
         ArgumentNullException.ThrowIfNull(post);
-        if (post.Title == PostRules.CleanTitle(title) && post.Body == body)
+        if (post.Title == PostRules.CleanTitle(title)
+            && TelegramPostSync.Canonical(post.Body) == TelegramPostSync.Canonical(body))
         {
             sync.Synced(post, now);
             return SpamVerdict.Clean;
