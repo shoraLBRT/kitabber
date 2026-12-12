@@ -13,7 +13,7 @@ import { createApiClient } from '../api/client'
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
 const clientDir = 'api'
 const command: string = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).scripts['api:generate']
-const skipped = new Set(['node_modules', '.nuxt', '.output', 'dist', 'coverage', 'tests', 'e2e', clientDir])
+const skipped = new Set(['node_modules', '.nuxt', '.output', 'dist', 'coverage', 'tests', 'e2e', 'perf', clientDir])
 
 /**
  * Builds the client the way the `api:generate` command does and returns the generated text. It runs
