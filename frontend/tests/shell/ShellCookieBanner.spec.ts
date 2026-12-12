@@ -2,6 +2,8 @@
 // it.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import ShellCookieBanner from '../../components/shell/ShellCookieBanner.vue'
 import { resetCookieConsentForTests } from '../../composables/useCookieConsent'
 import { readCookie } from '../../utils/cookie-consent'
@@ -25,6 +27,12 @@ async function mountBanner() {
   wrapper = mount(ShellCookieBanner, { global })
   await flushPromises()
   return wrapper
+}
+
+function renderServer() {
+  const app = createSSRApp(ShellCookieBanner)
+  app.component('NuxtLink', global.components.NuxtLink)
+  return renderToString(app)
 }
 
 describe('ShellCookieBanner', () => {
@@ -64,5 +72,15 @@ describe('ShellCookieBanner', () => {
     document.cookie = 'cookie_consent=v1.analytics-0; path=/'
     const banner = await mountBanner()
     expect(banner.find('section').exists()).toBe(false)
+  })
+
+  // E17-04 (ADR-0261): the server renders the banner from the cookie the page came with, so it is in the first paint
+  // and not a late block that becomes the LCP; renderToString runs no onMounted, as on the server.
+  it('is in the server page without a saved choice and not with one', async () => {
+    const without = await renderServer()
+    expect(without).toContain('data-testid="cookie-banner"')
+    document.cookie = 'cookie_consent=v1.analytics-1; path=/'
+    const withChoice = await renderServer()
+    expect(withChoice).not.toContain('data-testid="cookie-banner"')
   })
 })

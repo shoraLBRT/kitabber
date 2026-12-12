@@ -84,5 +84,8 @@ export default defineNuxtConfig({
     },
   },
   // brand/ (ADR-0011) lies outside the app; let the dev server read it.
-  vite: { server: { fs: { allow: [fileURLToPath(new URL('../brand', import.meta.url))] } } },
+  vite: {
+    server: { fs: { allow: [fileURLToPath(new URL('../brand', import.meta.url))] } },
+    build: { rollupOptions: { output: { experimentalMinChunkSize: 20_000 } } },
+  },
 })
