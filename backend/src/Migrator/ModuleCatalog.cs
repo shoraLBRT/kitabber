@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Modules.Achievements;
 using Platform.Modules.Blogs;
 using Platform.Modules.Comments;
 using Platform.Modules.FeatureFlags;
@@ -40,6 +41,7 @@ public static class ModuleCatalog
         services.AddModuleDbContext<ModerationDbContext>(connectionString);
         services.AddModuleDbContext<MessagesDbContext>(connectionString);
         services.AddModuleDbContext<PagesDbContext>(connectionString);
+        services.AddModuleDbContext<AchievementsDbContext>(connectionString);
         services.AddFeatureFlags(connectionString);
     }
 }

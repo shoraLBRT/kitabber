@@ -4,6 +4,7 @@ using Platform.Caching;
 using Platform.Configuration;
 using Platform.Mail;
 using Platform.Messaging;
+using Platform.Modules.Achievements;
 using Platform.Modules.Blogs;
 using Platform.Modules.Comments;
 using Platform.Modules.Editor;
@@ -49,6 +50,7 @@ public static class WorkerHost
         builder.Services.AddEditorWorkers();
         builder.Services.AddModerationWorkers(builder.Configuration);
         builder.Services.AddPollsWorkers(builder.Configuration);
+        builder.Services.AddAchievementsWorkers(builder.Configuration);
         builder.Services.AddSearchWorkers(builder.Configuration);
         builder.Services.AddMediaWorkers(builder.Configuration);
         builder.Services.AddCommentsWorkers(builder.Configuration);
@@ -87,5 +89,5 @@ public static class WorkerHost
     // One line per module: its consumers and, when it publishes, its outbox (AddModuleOutbox, ADR-0005).
     private static void AddModules(IBusRegistrationConfigurator bus) =>
         bus.AddIdentityConsumers().AddBlogsConsumers().AddPostsConsumers().AddModerationConsumers().AddPreferencesConsumers().AddPollsConsumers().AddNotificationsConsumers().AddSearchConsumers()
-            .AddMediaConsumers().AddCommentsConsumers().AddReactionsConsumers();
+            .AddMediaConsumers().AddCommentsConsumers().AddReactionsConsumers().AddAchievementsConsumers();
 }

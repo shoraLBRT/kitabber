@@ -9484,6 +9484,68 @@
         }
       }
     },
+    "/api/v1/achievements/blogs/{blogId}": {
+      "get": {
+        "tags": [
+          "Achievements"
+        ],
+        "summary": "The achievements the owner of a personal blog earned (owner only), in the showcase's order",
+        "operationId": "GetBlogAchievements",
+        "parameters": [
+          {
+            "name": "blogId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/posts/{postId}/comments": {
       "get": {
         "tags": [
@@ -17901,6 +17963,44 @@
           }
         }
       },
+      "AchievementsView": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementView"
+            }
+          }
+        }
+      },
+      "AchievementView": {
+        "required": [
+          "key",
+          "title",
+          "description",
+          "awardedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "awardedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "AdminAccountCardView": {
         "required": [
           "id",
@@ -26004,6 +26104,9 @@
     },
     {
       "name": "Polls"
+    },
+    {
+      "name": "Achievements"
     },
     {
       "name": "Preferences"

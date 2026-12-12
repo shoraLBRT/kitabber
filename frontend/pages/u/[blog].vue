@@ -15,6 +15,7 @@ import {
   type ProfileLookup,
   type ProfileSave,
 } from '~/api/profiles'
+import { fetchBlogAchievements, type AchievementsState } from '~/api/achievements'
 import { subsitePath } from '~/api/posts'
 import { t } from '../../i18n'
 
@@ -79,6 +80,24 @@ const account = useAccount()
 const online = usePresence(() =>
   account.value.signedIn && state.value.status === 'found' ? state.value.profile.accountId : null,
 )
+// The showcase of achievements (E16-14, ADR-0260): a personal section, asked in the browser only for the owner of a
+// person's blog, so the page itself does not wait for it and a visitor's browser never asks.
+const achievementsOf = computed(() =>
+  state.value.status === 'found' && state.value.profile.type === 'personal' && state.value.owner
+    ? state.value.profile.id
+    : null,
+)
+const achievementsData = useLazyAsyncData(
+  () => `blog-achievements:${achievementsOf.value ?? ''}`,
+  () => (achievementsOf.value ? fetchBlogAchievements(achievementsOf.value) : Promise.resolve(null)),
+  { server: false, watch: [achievementsOf] },
+)
+const achievements = computed<AchievementsState | undefined>(() => {
+  if (!achievementsOf.value) return undefined
+  const loaded = achievementsData.data.value
+  return achievementsData.pending.value || !loaded ? { status: 'loading' } : loaded
+})
+
 function onBlocked(blocked: boolean) {
   if (data.value?.status === 'found')
     data.value = { ...data.value, profile: { ...data.value.profile, blocked } }
@@ -113,7 +132,9 @@ useBlogSeo(() => (state.value.status === 'found' ? state.value.profile : null))
     :subscription="{ state: subscription.state.value, busy: subscription.busy.value }"
     :signed-in="account.signedIn"
     :online="online"
+    :achievements="achievements"
     @retry="refresh()"
+    @retry-achievements="achievementsData.refresh()"
     @blocked="onBlocked"
     @saved="onSaved"
     @unauthorized="onUnauthorized"

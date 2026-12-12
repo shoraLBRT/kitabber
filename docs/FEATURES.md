@@ -1542,6 +1542,15 @@
   «Что переносим» (`ChannelImport.vue`), «Перенести из файла экспорта» у остановленного переноса, `/bff/telegram-channels/{channel}/import/archive`
   передаёт тело потоком. Тесты: `TelegramDesktopExportTests`, `TelegramArchiveImportTests`, `TelegramImportApiTests`,
   `tests/telegram/ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts`.
+- Ачивки за вклад (E16-14, #243, [ADR-0260](adr/0260-achievements.md), предложено): модуль `Achievements`, схема
+  `achievements`. Правила — строки `achievements.achievements` (ключ, название, описание, метрика `PostsPublished` /
+  `CommentsWritten` / `SubscribersGained`, порог, место, `enabled`), миграция пишет стартовый набор из семи.
+  Потребители `PostPublished`, `CommentPosted`, `BlogSubscribed` (по одному сообщению) учитывают вклад один раз на
+  предмет (`contributions`) и выдают ачивку один раз (`awards`); `AccountDeleted` стирает их. Витрина —
+  `GET /api/v1/achievements/blogs/{blogId}` (только владельцу: гостю 401, другому аккаунту 403; тема и неизвестный блог — 404); на сайте
+  личный раздел «Ачивки» в шапке своего личного блога (`BlogAchievements.vue`, `/bff/blog-achievements`) с загрузкой, «пусто» и
+  ошибкой с «Повторить». Тесты: `AchievementRulesTests`, `AchievementWorkersTests`, `AchievementApiTests`,
+  `tests/blog/BlogAchievements.spec.ts`, `e2e/achievements.spec.ts`.
 - Отметка подлинности блога (E16-09, #242, [ADR-0259](adr/0259-blog-verification.md), предложено): бесплатная отметка
   личного блога человека или организации, без заявок и документов. Право `blogs.verify` (администратор),
   `PUT /api/v1/admin/blogs/{blogId}/verification` с `{ verified, note }` (тема — 409
