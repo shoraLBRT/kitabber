@@ -2,15 +2,20 @@
 // The cookie banner (E02-13, FR-UI, ADR-0066): at the bottom of every page until the person chooses. «Разрешить все»
 // and «Только необходимые» are buttons of the same weight, so refusing is as easy as agreeing; «Настроить» opens
 // /settings/cookies, where the choice can be changed later. It does not block the page or take the focus: until a
-// choice only the necessary cookies are set. It renders on the client only, once the saved choice is read, so the
-// server page and the first client render agree and a person who has chosen never sees it flash. Below 925 px it covers
+// choice only the necessary cookies are set. Below 925 px it covers
 // the end of the page, so a space as tall as the banner follows the page: the last links (the service links of the
 // «Меню» screen) can still be scrolled out from under it.
 // While the comment form is pinned to the bottom of a phone (E09-16) the banner makes way and then comes back.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useBottomFormState } from '../../composables/useBottomForm'
 import { loadCookieConsent, useCookieConsent } from '../../composables/useCookieConsent'
-import { acceptAll, necessaryOnly } from '../../utils/cookie-consent'
+import {
+  acceptAll,
+  consentCookieName,
+  necessaryOnly,
+  parseConsent,
+  readCookie,
+} from '../../utils/cookie-consent'
 import { cookieSettingsPath } from '../../utils/navigation'
 import UiButton from '../ui/UiButton.vue'
 import { t } from '../../i18n'
@@ -18,7 +23,18 @@ import { t } from '../../i18n'
 const { loaded, decided, setCookieConsent } = useCookieConsent()
 onMounted(loadCookieConsent)
 const { pinned } = useBottomFormState()
-const shown = computed(() => loaded.value && !decided.value && pinned.value === null)
+// Until the choice is loaded, the cookie the page came with decides: the server renders the banner for a person who has
+// not chosen, so it is part of the first paint and not a late block that becomes the page's LCP (E17-04, ADR-0262), and
+// the first client render reads the same cookie, so hydration agrees and a person who has chosen never sees it flash.
+const cookiesAtLoad = import.meta.server
+  ? (useRequestHeaders(['cookie']).cookie ?? '')
+  : typeof document === 'undefined'
+    ? ''
+    : document.cookie
+const chosenAtLoad = parseConsent(readCookie(cookiesAtLoad, consentCookieName)) !== null
+const shown = computed(
+  () => (loaded.value ? !decided.value : !chosenAtLoad) && pinned.value === null,
+)
 
 const banner = ref<HTMLElement | null>(null)
 const space = ref(0)
