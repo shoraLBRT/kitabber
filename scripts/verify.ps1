@@ -94,6 +94,10 @@ if (In 'rest') {
 
     Step 'deploy config' { & (Join-Path $PSScriptRoot 'deploy-test.ps1') }
 
+    # The load test (E17-05, ADR-0262): the scenarios and their thresholds; the run itself is the smoke inside the deploy
+    # smoke test and the manual workflow load.yml (docs/LOAD_TESTING.md).
+    Step 'load test config' { & (Join-Path $PSScriptRoot 'load-test.ps1') -Static }
+
     Step 'deploy smoke' {
         # Builds the images, then deploys, upgrades and rolls back the stage compose file on this Docker (E01-03). It takes
         # minutes, so CI runs it in its own job (images / build, checked by the deploy config step and the self-test),

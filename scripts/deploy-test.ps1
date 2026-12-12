@@ -386,6 +386,10 @@ try {
     if ($result.Code) { Stop-WithProblems "first deploy of $Tag" $result }
     Assert-Running $Tag "first deploy of $Tag"
     Assert-Telemetry
+    # The load smoke (E17-05, docs/LOAD_TESTING.md): k6 on the stand's network through Caddy, 20 s at 10 requests a
+    # second. The stand has no demo data, so it reads the feeds and the home page; posts and comments have nothing.
+    $load = & $shell -NoProfile -File (Join-Path $PSScriptRoot 'load-test.ps1') -Profile smoke -BaseUrl 'http://caddy' -HostHeader 'site.localhost' -Network "${project}_default" -OutDir (Join-Path $temp 'load') 2>&1 | Out-String
+    Assert ($LASTEXITCODE -eq 0) "load smoke: scripts/load-test.ps1 exited ${LASTEXITCODE}:`n$load"
 
     $result = Invoke-Deploy $next
     if ($result.Code) { Stop-WithProblems "upgrade to $next" $result }
