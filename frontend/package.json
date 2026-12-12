@@ -16,6 +16,7 @@
     "typecheck": "nuxt typecheck",
     "test": "vitest run --reporter=dot --reporter=junit --outputFile.junit=../artifacts/test-results/frontend/junit.xml",
     "e2e": "playwright test",
+    "perf": "lhci collect && lhci assert",
     "api:generate": "openapi-typescript ../backend/src/Api/openapi/v1.json -o api/schema.d.ts"
   },
   "dependencies": {

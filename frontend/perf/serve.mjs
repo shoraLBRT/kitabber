@@ -1,4 +1,4 @@
-// The stack Lighthouse CI measures (E17-04, ADR-0262): the site in its production build (`pnpm build`) against the fake
+// The stack Lighthouse CI measures (E17-04, ADR-0261): the site in its production build (`pnpm build`) against the fake
 // API and the fake OpenID Connect provider of the e2e tests — the same fakes, on their own ports so a running e2e stack
 // does not clash. In front of the site stands what Caddy is in production (deploy/compose.stage.yaml, `encode`): a
 // proxy that compresses the answers, so the budget measures the bytes a reader downloads. Caddy also speaks HTTP/2;
@@ -79,7 +79,13 @@ const compressible = /^(text\/|application\/(javascript|json|manifest\+json|xml)
 http
   .createServer((request, response) => {
     const upstream = http.request(
-      { host: '127.0.0.1', port: sitePort, path: request.url, method: request.method, headers: request.headers },
+      {
+        host: '127.0.0.1',
+        port: sitePort,
+        path: request.url,
+        method: request.method,
+        headers: request.headers,
+      },
       (answer) => {
         const type = answer.headers['content-type'] ?? ''
         const gzip =

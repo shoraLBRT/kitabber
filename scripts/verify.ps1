@@ -152,6 +152,11 @@ foreach ($app in 'frontend', 'admin') {
                     pnpm run e2e @projects
                 }
             }
+            # The performance budget of the home page and a post page (E17-04, ADR-0261): Lighthouse CI on the mobile
+            # profile's conditions, so it runs with the mobile e2e part.
+            if ($app -eq 'frontend' -and $profiles -contains 'mobile') {
+                Step 'frontend performance budget' { pnpm run --silent perf }
+            }
         }
         finally { Pop-Location }
     }

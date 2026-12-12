@@ -184,6 +184,14 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
   настоящего экранного диктора в тестах нет (#594).
 - **Снимков для сравнения нет.** Если они появятся, эталоны снимаются на раннере CI (ubuntu), а не на Windows.
 
+## Бюджет скорости (Lighthouse CI)
+
+Часть `e2e-mobile` после сквозных тестов запускает `pnpm run perf` (шаг `frontend performance budget`, ADR-0261):
+Lighthouse CI трижды открывает главную и страницу поста на production-сборке с фейками e2e за сжимающим прокси
+(`frontend/perf/serve.mjs`) в мобильных условиях (медленный 4G, CPU ×4) и проверяет медианный прогон по бюджету из
+`frontend/lighthouserc.cjs`. Отчёты — в `artifacts/test-results/lighthouse`. Серверная сторона — `HotReadPlanApiTests`:
+планы горячих SQL-чтений без Seq Scan по большим таблицам и p95 свежей ленты.
+
 ## Внешние сервисы: только фейки
 
 Тесты и локальная разработка никогда не обращаются во внешний мир.

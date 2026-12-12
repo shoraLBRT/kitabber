@@ -24,7 +24,7 @@ const { loaded, decided, setCookieConsent } = useCookieConsent()
 onMounted(loadCookieConsent)
 const { pinned } = useBottomFormState()
 // Until the choice is loaded, the cookie the page came with decides: the server renders the banner for a person who has
-// not chosen, so it is part of the first paint and not a late block that becomes the page's LCP (E17-04, ADR-0262), and
+// not chosen, so it is part of the first paint and not a late block that becomes the page's LCP (E17-04, ADR-0261), and
 // the first client render reads the same cookie, so hydration agrees and a person who has chosen never sees it flash.
 const cookiesAtLoad = import.meta.server
   ? (useRequestHeaders(['cookie']).cookie ?? '')
@@ -32,9 +32,7 @@ const cookiesAtLoad = import.meta.server
     ? ''
     : document.cookie
 const chosenAtLoad = parseConsent(readCookie(cookiesAtLoad, consentCookieName)) !== null
-const shown = computed(
-  () => (loaded.value ? !decided.value : !chosenAtLoad) && pinned.value === null,
-)
+const shown = computed(() => (loaded.value ? !decided.value : !chosenAtLoad) && pinned.value === null)
 
 const banner = ref<HTMLElement | null>(null)
 const space = ref(0)

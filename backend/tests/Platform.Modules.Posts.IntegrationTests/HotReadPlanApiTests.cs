@@ -59,7 +59,7 @@ public sealed class ReadRecorder : DbCommandInterceptor
 }
 
 /// <summary>
-/// E17-04 (spec section 6, ADR-0262): the reads behind the home page and a post page — the fresh, popular, top, blog and tag
+/// E17-04 (spec section 6, ADR-0261): the reads behind the home page and a post page — the fresh, popular, top, blog and tag
 /// feeds, the post, its comments and what to read after it — on a database of thousands of posts, comments and likes. No read scans a whole large
 /// table (every one finds its rows by an index), and the fresh feed answers within the 200 ms of the spec at the 95th
 /// percentile. A new read without its index fails here, not in production.
