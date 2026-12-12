@@ -1,0 +1,55 @@
+# The full load test against a stand (E17-05, docs/LOAD_TESTING.md), only by hand: Actions -> load -> Run workflow.
+# It is minutes of traffic at the target rate, too slow and noisy for every PR; the PRs run the 20-second smoke inside
+# the deploy smoke test (images / build). A GitHub runner is one load generator with one address: for the target of
+# spec section 6 against the production-sized stand it is a start, not the last word (docs/LOAD_TESTING.md).
+name: load
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: The stand's site, for example https://stage.example.org
+        type: string
+        required: true
+      profile:
+        description: smoke (20 s at 10 requests a second) or full
+        type: choice
+        options: [full, smoke]
+        default: full
+      rate:
+        description: Full profile, peak requests a second (spec section 6 - 500)
+        type: string
+        default: '500'
+      duration:
+        description: Full profile, how long the peak is held
+        type: string
+        default: 5m
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-${{ inputs.base_url }}
+  cancel-in-progress: false
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load test
+        shell: pwsh
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          PROFILE: ${{ inputs.profile }}
+          RATE: ${{ inputs.rate }}
+          DURATION: ${{ inputs.duration }}
+        run: ./scripts/load-test.ps1 -Profile $env:PROFILE -BaseUrl $env:BASE_URL -Rate ([int]$env:RATE) -Duration $env:DURATION -OutDir artifacts/load/run
+      - name: Upload the summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-summary
+          path: artifacts/load/run
+          if-no-files-found: ignore

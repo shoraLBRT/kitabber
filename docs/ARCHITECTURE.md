@@ -33,7 +33,7 @@ frontend/                  веб-клиент на Nuxt 3 (Vue 3, TypeScript); 
 admin/                     админ-панель на Vue 3 + Vite (TypeScript); src/api/ — клиент API (ADR-0014), src/auth/ — вход (ADR-0170)
 brand/                     временный бренд: название, знак, палитра, набор иконок — brand.json (ADR-0011);
                            дизайн-токены tokens.json → tokens.css и правила линтера стилей (ADR-0012)
-tools/                     инструменты не на .NET: фейковые сервисы (появится в своих задачах)
+tools/                     инструменты не на .NET: load/ — нагрузочный тест k6 (ADR-0262); фейковые сервисы — в своих задачах
 deploy/                    compose-файл стенда stage и шаблон его значений; выкладка — docs/DEPLOY.md
 compose.yaml               локальное окружение: вся инфраструктура в Docker (E01-04)
 .env.example               порты и пароли локального окружения; копия .env в git не попадает
