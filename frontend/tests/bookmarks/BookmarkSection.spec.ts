@@ -26,6 +26,7 @@ const anna: FeedBlog = {
   name: 'Анна',
   nickname: 'anna',
   avatarSources: [],
+  verified: false,
 }
 
 function bookmarkedPost(id: string, title: string | null, gone = false): BookmarkedPost {

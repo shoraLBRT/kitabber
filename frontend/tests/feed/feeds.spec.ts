@@ -192,8 +192,22 @@ describe('feedPostPath', () => {
 })
 
 describe('feedItemPath', () => {
-  const author = { id: 'b1', type: 'personal', name: null, nickname: 'anna', avatarSources: [] }
-  const topic = { id: 't1', type: 'topic', name: 'Книги', nickname: 'books', avatarSources: [] }
+  const author = {
+    id: 'b1',
+    type: 'personal',
+    name: null,
+    nickname: 'anna',
+    avatarSources: [],
+    verified: false,
+  }
+  const topic = {
+    id: 't1',
+    type: 'topic',
+    name: 'Книги',
+    nickname: 'books',
+    avatarSources: [],
+    verified: false,
+  }
   const post = { id: 'p1', slug: 'privet', blogId: 'b1' } as unknown as FeedPost['post']
 
   it('leads to the post in its topic, else in the author blog it is in, else by the blog id', () => {

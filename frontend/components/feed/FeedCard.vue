@@ -20,6 +20,7 @@ import { Eye, Newspaper, Pin } from 'lucide-vue-next'
 import FeedBestComment from './FeedBestComment.vue'
 import BookmarkButton from '../bookmarks/BookmarkButton.vue'
 import SubscribeButton from '../blog/SubscribeButton.vue'
+import VerifiedMark from '../blog/VerifiedMark.vue'
 import type { BlogSubscriptions } from '../../composables/useBlogSubscriptions'
 import type { Bookmarks } from '../../composables/useBookmarks'
 import { useCardImpression } from '../../composables/useViews'
@@ -136,6 +137,7 @@ useCardImpression(card, () => shownPost.value.id)
           >
             <UiAvatar :name="authorName" :sources="author.avatarSources" size="sm" decorative />
             <span class="feed-card__name">{{ authorName }}</span>
+            <VerifiedMark v-if="author.verified" />
           </NuxtLink>
           <template v-if="shownPost.coAuthor">
             <span class="feed-card__muted">{{ t('coAuthor.and') }}</span>

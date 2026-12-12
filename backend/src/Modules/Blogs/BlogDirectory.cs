@@ -134,7 +134,8 @@ internal sealed class BlogDirectory(
                 blog.OwnerAccountId,
                 blog.Name,
                 blog.Nickname,
-                blog.AvatarMediaId is { } id && avatars.TryGetValue(id, out var sources) ? sources : [])),
+                blog.AvatarMediaId is { } id && avatars.TryGetValue(id, out var sources) ? sources : [],
+                blog.VerifiedAt is not null)),
         ];
     }
 

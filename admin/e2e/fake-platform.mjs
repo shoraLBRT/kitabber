@@ -58,6 +58,7 @@ const accounts = {
       'settings.manage',
       'posts.legal.block',
       'metrics.view',
+      'blogs.verify',
     ],
   },
 }
@@ -87,7 +88,13 @@ const member = {
   createdAt: '2026-11-01T10:00:00Z',
   status: 'active',
   roles: [],
-  profile: { blogId: accounts.user.id, name: 'Алиса Ромашкина', nickname: 'alice', avatarSources: [] },
+  profile: {
+    blogId: accounts.user.id,
+    name: 'Алиса Ромашкина',
+    nickname: 'alice',
+    avatarSources: [],
+    verified: false,
+  },
 }
 const memberCard = {
   ...member,
@@ -523,6 +530,7 @@ const log = {
   decisions: [],
   listChanges: [],
   topicChanges: [],
+  verifications: [],
 }
 
 function json(response, status, body) {
@@ -1026,6 +1034,23 @@ function users(request, url, response, who) {
         hasPassword: false,
         signInMethods: [{ method: 'email', title: 'Почта', since: null }],
         devices: [],
+      })
+    })
+    return true
+  }
+  // The mark of authenticity of the blog (#242, ADR-0259) under blogs.verify; the answer is the mark now, while the
+  // card itself stays the same, so both profiles may run side by side.
+  if (path === `/api/v1/admin/blogs/${member.profile.blogId}/verification` && request.method === 'PUT') {
+    if (!may('blogs.verify')) return forbidden()
+    let body = ''
+    request.on('data', (chunk) => (body += chunk))
+    request.on('end', () => {
+      const { verified, note } = JSON.parse(body || '{}')
+      log.verifications.push({ by: who.id, blog: member.profile.blogId, verified, note })
+      json(response, 200, {
+        blogId: member.profile.blogId,
+        verified,
+        verifiedAt: verified ? '2026-12-10T10:00:00Z' : null,
       })
     })
     return true

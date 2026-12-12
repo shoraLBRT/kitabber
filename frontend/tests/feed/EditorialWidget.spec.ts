@@ -17,6 +17,7 @@ const blog = {
   name: 'Анна',
   nickname: 'anna',
   avatarSources: [],
+  verified: false,
 }
 
 function item(id: string, title: string | null): FeedPost {

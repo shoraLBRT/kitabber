@@ -14,6 +14,7 @@ const anna: FeedBlog = {
   name: 'Анна',
   nickname: 'anna',
   avatarSources: [],
+  verified: false,
 }
 const books: FeedBlog = {
   id: '0195f3a0-0000-7000-8000-0000000000b4',
@@ -21,6 +22,7 @@ const books: FeedBlog = {
   name: 'Книги',
   nickname: 'books',
   avatarSources: [],
+  verified: false,
 }
 
 function paragraphs(count: number, text = 'Абзац'): unknown[] {

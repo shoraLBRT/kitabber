@@ -17,8 +17,12 @@ namespace Platform.Modules.Moderation;
 /// <param name="Name">The name; <c>null</c> until the owner sets it.</param>
 /// <param name="Nickname">The short address without <c>@</c>; <c>null</c> until the owner sets it.</param>
 /// <param name="AvatarSources">The avatar for every screen density, narrowest first; empty without an avatar.</param>
+/// <param name="Verified">
+/// The administration marked the blog as authentic (E16-09, ADR-0259); an administrator puts and takes the mark on the card
+/// through <c>PUT /api/v1/admin/blogs/{blogId}/verification</c>.
+/// </param>
 public sealed record AccountProfileView(
-    Guid BlogId, string? Name, string? Nickname, IReadOnlyList<ImageSource> AvatarSources);
+    Guid BlogId, string? Name, string? Nickname, IReadOnlyList<ImageSource> AvatarSources, bool Verified = false);
 
 /// <summary>An account in the panel's list of users: no personal data.</summary>
 /// <param name="Id">The account.</param>
@@ -203,7 +207,9 @@ public sealed class AdminAccountEndpoints : IApiEndpoints
     }
 
     private static AccountProfileView? ProfileOf(BlogCard? card) =>
-        card is null ? null : new AccountProfileView(card.Id, card.Name, card.Nickname, card.AvatarSources);
+        card is null
+            ? null
+            : new AccountProfileView(card.Id, card.Name, card.Nickname, card.AvatarSources, card.Verified);
 }
 
 /// <summary>Where a page of the users ends: the list of all accounts and a search page by different keys.</summary>

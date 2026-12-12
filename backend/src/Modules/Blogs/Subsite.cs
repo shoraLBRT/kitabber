@@ -390,6 +390,26 @@ public sealed class Subsite
     }
 
     /// <summary>
+    /// When the administration marked the personal blog as authentic (E16-09, ADR-0259): a free mark the readers see beside
+    /// the name; <c>null</c> without it. Only an administrator puts and takes it, and both go into the moderators' journal.
+    /// </summary>
+    public DateTimeOffset? VerifiedAt { get; private set; }
+
+    /// <summary>
+    /// Puts the mark of authenticity at <paramref name="at"/> or takes it (<c>null</c>). Throws for a topic: the mark is a
+    /// person's or an organisation's, and both write in a personal blog.
+    /// </summary>
+    public void SetVerified(DateTimeOffset? at)
+    {
+        if (Type != SubsiteType.Personal)
+        {
+            throw new InvalidOperationException("Only a personal blog is marked as authentic.");
+        }
+
+        VerifiedAt = at;
+    }
+
+    /// <summary>
     /// «Показывать, когда я онлайн» (E04-09, FR-PROFILE, ADR-0231): signed-in readers see on the blog's page that the owner
     /// is online. Off, nobody does, and the owner sees nobody's status either.
     /// </summary>
@@ -512,6 +532,7 @@ public sealed class Subsite
         HiddenProfile = false;
         ShowPostsToEveryone = true;
         ShowOnline = true;
+        VerifiedAt = null;
     }
 
     /// <summary>Whether others may not see the profile: the owner's account is frozen or erased.</summary>

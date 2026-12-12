@@ -1145,6 +1145,7 @@ export default {
   blog: {
     blog: 'Блог',
     online: 'онлайн',
+    verified: 'Подлинность подтверждена администрацией',
     untitled: 'Блог без названия',
     nameTooLong: 'Название — не длиннее {max} символов.',
     descriptionTooLong: 'Описание — не длиннее {max} символов.',

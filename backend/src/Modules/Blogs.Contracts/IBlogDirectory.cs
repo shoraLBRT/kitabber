@@ -66,13 +66,17 @@ public enum BlogCommentPolicy
 /// <param name="Name">The blog's name; <c>null</c> until the owner sets it.</param>
 /// <param name="Nickname">The short address without <c>@</c>; <c>null</c> until the owner sets it.</param>
 /// <param name="AvatarSources">The avatar for every screen density, narrowest first; empty without an avatar.</param>
+/// <param name="Verified">
+/// The administration marked the personal blog as authentic (E16-09, ADR-0259): the card shows the mark beside the name.
+/// </param>
 public sealed record BlogCard(
     Guid Id,
     BlogKind Kind,
     Guid? OwnerAccountId,
     string? Name,
     string? Nickname,
-    IReadOnlyList<ImageSource> AvatarSources);
+    IReadOnlyList<ImageSource> AvatarSources,
+    bool Verified = false);
 
 /// <summary>What the public address of a blog's page is built from (E17-02, ADR-0208); the site builds it.</summary>
 /// <param name="Id">The blog's identifier: the address of a blog without a nickname.</param>

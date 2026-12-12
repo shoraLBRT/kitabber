@@ -1542,6 +1542,16 @@
   «Что переносим» (`ChannelImport.vue`), «Перенести из файла экспорта» у остановленного переноса, `/bff/telegram-channels/{channel}/import/archive`
   передаёт тело потоком. Тесты: `TelegramDesktopExportTests`, `TelegramArchiveImportTests`, `TelegramImportApiTests`,
   `tests/telegram/ChannelImport.spec.ts`, `e2e/telegram-channels.spec.ts`.
+- Отметка подлинности блога (E16-09, #242, [ADR-0259](adr/0259-blog-verification.md), предложено): бесплатная отметка
+  личного блога человека или организации, без заявок и документов. Право `blogs.verify` (администратор),
+  `PUT /api/v1/admin/blogs/{blogId}/verification` с `{ verified, note }` (тема — 409
+  `blogs.verification_not_personal`, заметка до 500 символов); `subsites.verified_at`, стирание аккаунта снимает
+  отметку. Изменение уходит через outbox событием `BlogVerificationChanged`, `BlogVerificationJournalConsumer` пишет
+  строку журнала `blog_verification` (`applied`/`lifted`, автор — владелец, заметка — основание). Поле `verified` —
+  в `Profile`, `FeedBlogView` (через `BlogCard.Verified`) и `AccountProfileView`. Сайт: значок `VerifiedMark` после
+  имени в шапке блога, у автора на странице поста и в карточке ленты. Админка: блок «Отметка подлинности» во вкладке
+  «Профиль» карточки пользователя с полем основания, вид в фильтре журнала. Тесты: `AdminBlogVerificationApiTests`,
+  `BlogVerificationWorkersTests`, `admin/tests/users.spec.ts`, `admin/e2e/users.spec.ts`, `e2e/blog-verification.spec.ts`.
 - Статистика блога (E16-20, #235, [ADR-0252](adr/0252-blog-stats.md), FR-STATS, предложено):
   `GET /api/v1/blogs/{id}/stats` (период — как у поста; только владелец личного блога или темы, иначе 403
   `posts.not_blog_owner`) — показы, открытия и дочитывания постов блога по дням из `view_events FINAL` по `blog_id`,

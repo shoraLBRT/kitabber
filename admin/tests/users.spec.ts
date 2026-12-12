@@ -16,7 +16,7 @@ const card = {
   createdAt: '2026-11-01T10:00:00Z',
   status: 'active',
   roles: [],
-  profile: { blogId: id, name: 'Алиса', nickname: 'alice', avatarSources: [] },
+  profile: { blogId: id, name: 'Алиса', nickname: 'alice', avatarSources: [], verified: false },
   bans: [
     {
       id: 'b1',
@@ -168,6 +168,51 @@ describe('the user card', () => {
       true,
     )
     expect(wrapper.find('[role="status"]').text()).toBe('Бан снят.')
+  })
+
+  it('lets an admin put the mark of authenticity with the grounds and take it again', async () => {
+    const { api, calls } = fakeApi((call) =>
+      call.path.endsWith('/verification')
+        ? {
+            body: {
+              blogId: id,
+              verified: JSON.parse(call.body).verified,
+              verifiedAt: JSON.parse(call.body).verified ? '2026-12-10T10:00:00Z' : null,
+            },
+          }
+        : undefined,
+    )
+    const wrapper = mount(UserCard, {
+      props: { api, accountId: id, permissions: [...admin, 'blogs.verify'] },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="card-verification"]').text()).toBe('Отметки нет.')
+
+    const form = wrapper.find('[data-testid="verification-form"]')
+    await form.find('input').setValue('  Сайт издательства ')
+    await form.trigger('submit')
+    await flushPromises()
+    const put = calls.find((c) => c.method === 'PUT')!
+    expect(put.path).toBe(`/api/v1/admin/blogs/${id}/verification`)
+    expect(JSON.parse(put.body)).toEqual({ verified: true, note: 'Сайт издательства' })
+    expect(wrapper.find('[data-testid="card-verification"]').text()).toBe('Блог отмечен как подлинный.')
+    expect(wrapper.find('[role="status"]').text()).toBe('Отметка подлинности поставлена.')
+
+    await form.trigger('submit')
+    await flushPromises()
+    expect(JSON.parse(calls.filter((c) => c.method === 'PUT')[1]!.body)).toEqual({
+      verified: false,
+      note: null,
+    })
+    expect(wrapper.find('button[type="submit"]').text()).toBe('Поставить отметку')
+  })
+
+  it('shows the mark but no controls without blogs.verify', async () => {
+    const { api } = fakeApi()
+    const wrapper = mount(UserCard, { props: { api, accountId: id, permissions: admin } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="card-verification"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="verification-form"]').exists()).toBe(false)
   })
 })
 

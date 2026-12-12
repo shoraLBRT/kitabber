@@ -1,6 +1,7 @@
 // The API calls of «Пользователи» (#167, ADR-0174): the search and the card of accounts (accounts.view), the personal
-// data by need (accounts.private.view), roles (roles.manage) and bans (accounts.ban / messages.ban). The API checks
-// every right again; the panel only hides what the account may not do.
+// data by need (accounts.private.view), roles (roles.manage), bans (accounts.ban / messages.ban) and the mark of
+// authenticity of the blog (blogs.verify, #242). The API checks every right
+// again; the panel only hides what the account may not do.
 import type { ApiClient, components } from './client'
 
 export type AccountItem = components['schemas']['AdminAccountView']
@@ -100,4 +101,24 @@ export async function unban(api: ApiClient, id: string, kind: BanKind): Promise<
       : '/api/v1/moderation/accounts/{accountId}/bans/messages'
   const { error, response } = await api.DELETE(path, { params: { path: { accountId: id } } })
   return outcome(response, error)
+}
+
+export type BlogVerification = components['schemas']['BlogVerificationView']
+
+/**
+ * Puts or takes the free mark of authenticity of the personal blog (#242, ADR-0259), an admin's (blogs.verify); the API
+ * journals the change with the note. The answer is the blog's mark now, or the problem code.
+ */
+export async function setVerification(
+  api: ApiClient,
+  blogId: string,
+  verified: boolean,
+  note: string | null,
+): Promise<{ ok: true; verification: BlogVerification } | { ok: false; code: string }> {
+  const { data, error, response } = await api.PUT('/api/v1/admin/blogs/{blogId}/verification', {
+    params: { path: { blogId } },
+    body: { verified, note },
+  })
+  if (data) return { ok: true, verification: data }
+  return { ok: false, code: (error as { code?: string } | undefined)?.code ?? String(response.status) }
 }

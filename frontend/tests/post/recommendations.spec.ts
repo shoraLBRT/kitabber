@@ -9,7 +9,14 @@ import { loadRecommendations, type RecommendationCard } from '../../api/recommen
 // fake API are in e2e/recommendations.spec.ts.
 const stubs = { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } }
 const postId = '0195f3a0-0000-7000-8000-0000000000c1'
-const anna = { id: 'b1', type: 'personal', name: 'Анна', nickname: 'anna', avatarSources: [] }
+const anna = {
+  id: 'b1',
+  type: 'personal',
+  name: 'Анна',
+  nickname: 'anna',
+  avatarSources: [],
+  verified: false,
+}
 
 const card = (id: string): RecommendationCard => ({
   id,

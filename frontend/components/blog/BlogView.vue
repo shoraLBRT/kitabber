@@ -15,6 +15,7 @@ import { computed } from 'vue'
 import BlogBlock from './BlogBlock.vue'
 import BlogCover, { type CoverActions } from './BlogCover.vue'
 import BlogSubscription from './BlogSubscription.vue'
+import VerifiedMark from './VerifiedMark.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import { blogStatsPath } from '../../api/blog-stats'
@@ -160,6 +161,7 @@ const registered = computed(() => {
         />
         <div class="blog__name">
           <h1 class="blog__title">{{ title }}</h1>
+          <VerifiedMark v-if="found.profile.verified" size="md" />
           <p v-if="online" class="blog__online" data-testid="blog-online">{{ t('blog.online') }}</p>
         </div>
         <p v-if="found.profile.nickname" class="blog__muted" data-testid="blog-nickname">

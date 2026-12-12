@@ -27,6 +27,7 @@ const boris: FeedBlog = {
   name: 'Борис',
   nickname: 'boris',
   avatarSources: [],
+  verified: false,
 }
 const post = {
   id: '0195f3a0-0000-7000-8000-0000000000c1',

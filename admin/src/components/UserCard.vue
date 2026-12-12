@@ -13,6 +13,7 @@ import {
   personalData,
   revokeRole,
   sanctionReasons,
+  setVerification,
   unban,
   type AccountCard,
   type BanKind,
@@ -39,6 +40,9 @@ const granted = computed(() => new Set(props.permissions))
 const canManageRoles = computed(() => granted.value.has('roles.manage'))
 const canSeePrivate = computed(() => granted.value.has('accounts.private.view'))
 const banControls = computed(() => banKinds.filter((k) => granted.value.has(k.permission)))
+// The mark of authenticity of the blog (#242, ADR-0259): free, put and taken by an admin, journaled with the note.
+const canVerify = computed(() => granted.value.has('blogs.verify'))
+const verifyNote = ref('')
 
 const reasons = ref<SanctionReason[]>([])
 const banKind = ref<BanKind>('general')
@@ -96,6 +100,21 @@ async function showPrivate() {
   busy.value = false
   message.value = privateData.value ? 'Просмотр записан в журнал.' : 'Данные не открылись.'
   if (privateData.value) privateReason.value = ''
+}
+
+async function toggleVerification(verified: boolean) {
+  const profile = card.value?.profile
+  if (!profile) return
+  busy.value = true
+  const result = await setVerification(props.api, profile.blogId, verified, verifyNote.value.trim() || null)
+  busy.value = false
+  if (!result.ok) {
+    message.value = problems[result.code] ?? 'Не получилось. Попробуйте ещё раз.'
+    return
+  }
+  profile.verified = result.verification.verified
+  verifyNote.value = ''
+  message.value = profile.verified ? 'Отметка подлинности поставлена.' : 'Отметка подлинности снята.'
 }
 
 const reasonTitle = (code: string | null) => reasons.value.find((r) => r.code === code)?.title ?? code ?? ''
@@ -168,6 +187,27 @@ watch(
           <dt>Роли</dt>
           <dd>{{ card.roles.map((r) => roleNames[r] ?? r).join(', ') || 'Пользователь' }}</dd>
         </dl>
+
+        <template v-if="card.profile">
+          <h3 class="card__subtitle">Отметка подлинности</h3>
+          <p class="card__muted" data-testid="card-verification">
+            {{ card.profile.verified ? 'Блог отмечен как подлинный.' : 'Отметки нет.' }}
+          </p>
+          <form
+            v-if="canVerify"
+            class="card__form"
+            data-testid="verification-form"
+            @submit.prevent="toggleVerification(!card.profile.verified)"
+          >
+            <label class="card__wide">
+              Основание (запишется в журнал)
+              <input v-model="verifyNote" type="text" name="verification-note" maxlength="500" />
+            </label>
+            <button type="submit" class="card__button" :disabled="busy">
+              {{ card.profile.verified ? 'Снять отметку' : 'Поставить отметку' }}
+            </button>
+          </form>
+        </template>
 
         <h3 class="card__subtitle">Баны</h3>
         <p v-if="card.bans.length === 0" class="card__muted">Банов нет.</p>

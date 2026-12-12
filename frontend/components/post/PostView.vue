@@ -20,6 +20,7 @@
 // «Подписаться» in the header (E11-03a, ADR-0227) follows the post's topic, or its author's blog without one.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { postPreviewKey } from '../../utils/post-preview'
+import VerifiedMark from '../blog/VerifiedMark.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import SubscribeButton from '../blog/SubscribeButton.vue'
@@ -386,6 +387,7 @@ async function goFromSheet(id: string) {
           decorative
         />
         <span class="post__author-name">{{ blogTitle(found.author) }}</span>
+        <VerifiedMark v-if="found.author.verified" />
       </NuxtLink>
       <!-- The co-author once they accepted the invitation (E07-13, ADR-0232). -->
       <span v-if="found.post.coAuthor" class="post__co-author">

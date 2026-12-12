@@ -27,6 +27,7 @@ const newcomer: Profile = {
   avatarId: null,
   avatarUrl: null,
   avatarSources: [],
+  verified: false,
   subscriberCount: 0,
   subscribed: false,
   blocked: false,

@@ -24,6 +24,7 @@ const blog = (id: string, type = 'personal', name: string | null = id): FeedBlog
   name,
   nickname: id,
   avatarSources: [],
+  verified: false,
 })
 const anna = blog('anna', 'personal', 'Анна')
 const boris = blog('boris', 'personal', 'Борис')

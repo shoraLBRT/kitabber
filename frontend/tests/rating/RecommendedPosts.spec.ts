@@ -8,8 +8,22 @@ import { loadRecommendedPosts, withBlogSubscription, type RecommendedPost } from
 // list is made from, the link to the rules and the states. The page against the fake API is in e2e/recommended-posts.spec.ts.
 const stubs = { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } }
 
-const books = { id: 'books-id', type: 'topic', name: 'Книги', nickname: 'books', avatarSources: [] }
-const anna = { id: 'anna-id', type: 'personal', name: 'Анна', nickname: 'anna', avatarSources: [] }
+const books = {
+  id: 'books-id',
+  type: 'topic',
+  name: 'Книги',
+  nickname: 'books',
+  avatarSources: [],
+  verified: false,
+}
+const anna = {
+  id: 'anna-id',
+  type: 'personal',
+  name: 'Анна',
+  nickname: 'anna',
+  avatarSources: [],
+  verified: false,
+}
 
 const row = (id: string, blog: typeof books, subscribed = false): RecommendedPost => ({
   post: {

@@ -82,6 +82,9 @@ describe('a line of the journal', () => {
   it('says what was done and to what', () => {
     expect(journalLineText(line(1))).toBe('Снят с публикации · применено')
     expect(journalLineText(line(1, { kind: 'ban_general', action: 'lifted' }))).toBe('Бан · снято')
+    expect(journalLineText(line(1, { kind: 'blog_verification', postId: null }))).toBe(
+      'Отметка подлинности блога · применено',
+    )
     expect(journalLineText(line(1, { kind: 'topic_rename', postId: null }))).toBe('Тема переименована')
     expect(journalLineText(line(1, { kind: 'appeal', action: 'approved' }))).toBe(
       'Обжалование · решение отменено',
