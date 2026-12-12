@@ -2454,7 +2454,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The achievements the owner of a personal blog earned, in the showcase's order */
+        /** The achievements the owner of a personal blog earned (owner only), in the showcase's order */
         get: operations["GetBlogAchievements"];
         put?: never;
         post?: never;
@@ -13736,6 +13736,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AchievementsView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Forbidden */

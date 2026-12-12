@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The showcase of achievements in a personal blog's header (E16-14, FR-PROFILE, ADR-0260): the marks its owner earned by
 // their contribution, in the rules' order, each with what it was given for. Free: nothing here is bought or given.
-// The states: loading, empty, a failure with «Повторить»; a hidden profile shows nothing (the page is locked anyway).
+// The states: loading, empty, a failure with «Повторить». It is shown to the blog's owner only (the page decides).
 import { Award } from 'lucide-vue-next'
 import { computed } from 'vue'
 import UiButton from '../ui/UiButton.vue'
@@ -27,7 +27,6 @@ const items = computed(() =>
 
 <template>
   <section
-    v-if="state.status !== 'hidden'"
     class="achievements"
     aria-labelledby="blog-achievements-title"
     data-testid="blog-achievements"

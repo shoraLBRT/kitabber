@@ -21,22 +21,24 @@ public sealed record AchievementsView(IReadOnlyList<AchievementView> Items);
 
 /// <summary>
 /// <c>/api/v1/achievements</c> (E16-14, FR-PROFILE, ADR-0260): the showcase of a personal blog — what its owner earned.
-/// Open to guests, except for a hidden profile (ADR-0128), whose showcase only the signed-in see, as its tabs.
+/// A personal section: only the blog's owner sees it (spec: «Личные разделы»); a guest gets 401, another account 403.
 /// </summary>
 public sealed class AchievementEndpoints : IApiEndpoints
 {
     public const string BlogNotFoundCode = "achievements.blog_not_found";
-    public const string ProfileHiddenCode = "achievements.profile_hidden";
+    public const string NotOwnerCode = "achievements.not_owner";
 
     public void MapV1(IEndpointRouteBuilder v1)
     {
         v1.MapGroup("/achievements").WithTags("Achievements")
             .MapGet("/blogs/{blogId:guid}", GetOfBlogAsync)
+            .RequireAuthorization()
             .Produces<AchievementsView>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetBlogAchievements")
-            .WithSummary("The achievements the owner of a personal blog earned, in the showcase's order");
+            .WithSummary("The achievements the owner of a personal blog earned (owner only), in the showcase's order");
     }
 
     private static async Task<IResult> GetOfBlogAsync(
@@ -47,9 +49,10 @@ public sealed class AchievementEndpoints : IApiEndpoints
             return ApiProblems.NotFound(BlogNotFoundCode, "Такого личного блога нет.");
         }
 
-        if (blog.Hidden && user.Identity?.IsAuthenticated != true)
+        var caller = (user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier))?.Value;
+        if (!Guid.TryParse(caller, out var account) || account != owner)
         {
-            return ApiProblems.Forbidden(ProfileHiddenCode, "Профиль скрыт: его видят только вошедшие.");
+            return ApiProblems.Forbidden(NotOwnerCode, "Ачивки видит только владелец блога.");
         }
 
         var items = await db.Awards.AsNoTracking()

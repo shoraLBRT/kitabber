@@ -40,7 +40,7 @@ const props = defineProps<{
   signedIn?: boolean
   /** The owner is online and the reader may know it (usePresence). */
   online?: boolean
-  /** The showcase of a personal blog's achievements (E16-14), as the page loads it; none for a topic. */
+  /** The showcase of a personal blog's achievements (E16-14), as the page loads it for the owner; shown to the owner only. */
   achievements?: AchievementsState
 }>()
 
@@ -221,7 +221,7 @@ const registered = computed(() => {
           </div>
         </template>
         <BlogAchievements
-          v-if="achievements && found.profile.type === 'personal'"
+          v-if="achievements && found.owner && found.profile.type === 'personal'"
           :state="achievements"
           @retry="$emit('retryAchievements')"
         />

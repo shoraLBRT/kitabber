@@ -1547,8 +1547,8 @@
   `CommentsWritten` / `SubscribersGained`, порог, место, `enabled`), миграция пишет стартовый набор из семи.
   Потребители `PostPublished`, `CommentPosted`, `BlogSubscribed` (по одному сообщению) учитывают вклад один раз на
   предмет (`contributions`) и выдают ачивку один раз (`awards`); `AccountDeleted` стирает их. Витрина —
-  `GET /api/v1/achievements/blogs/{blogId}` (тема и неизвестный блог — 404, скрытый профиль гостю — 403); на сайте
-  раздел «Ачивки» в шапке личного блога (`BlogAchievements.vue`, `/bff/blog-achievements`) с загрузкой, «пусто» и
+  `GET /api/v1/achievements/blogs/{blogId}` (только владельцу: гостю 401, другому аккаунту 403; тема и неизвестный блог — 404); на сайте
+  личный раздел «Ачивки» в шапке своего личного блога (`BlogAchievements.vue`, `/bff/blog-achievements`) с загрузкой, «пусто» и
   ошибкой с «Повторить». Тесты: `AchievementRulesTests`, `AchievementWorkersTests`, `AchievementApiTests`,
   `tests/blog/BlogAchievements.spec.ts`, `e2e/achievements.spec.ts`.
 - Отметка подлинности блога (E16-09, #242, [ADR-0259](adr/0259-blog-verification.md), предложено): бесплатная отметка

@@ -20,7 +20,7 @@ public sealed class AchievementsApi : IntegrationApiFactory
 
 /// <summary>
 /// E16-14 (FR-PROFILE, ADR-0260): the showcase of a personal blog lists what its owner earned in the rules' order; it is
-/// open to guests except for a hidden profile; a topic, an unknown blog and a malformed address have none.
+/// the owner's alone (a guest gets 401, another account 403); a topic, an unknown blog and a malformed address have none.
 /// </summary>
 public sealed class AchievementApiTests(AchievementsApi api) : IClassFixture<AchievementsApi>, IAsyncLifetime
 {
@@ -41,16 +41,16 @@ public sealed class AchievementApiTests(AchievementsApi api) : IClassFixture<Ach
     }
 
     [Fact]
-    public async Task AGuestSeesTheEarnedAchievementsInTheRulesOrder()
+    public async Task TheOwnerSeesTheEarnedAchievementsInTheRulesOrder()
     {
-        var (blog, owner) = await PersonAsync(hidden: false);
+        var (blog, owner) = await PersonAsync();
         var now = api.Time.GetUtcNow();
         await api.SaveAsync<AchievementsDbContext>(
             Award(owner, "first-comment", now),
             Award(owner, "first-post", now.AddDays(1)),
             Award(Guid.CreateVersion7(), "posts-10", now));
 
-        using var response = await GetAsync(blog, null);
+        using var response = await GetAsync(blog, owner);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var items = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items");
@@ -63,29 +63,32 @@ public sealed class AchievementApiTests(AchievementsApi api) : IClassFixture<Ach
     [Fact]
     public async Task NoAchievementsYetIsAnEmptyShowcase()
     {
-        var (blog, _) = await PersonAsync(hidden: false);
+        var (blog, owner) = await PersonAsync();
 
-        using var response = await GetAsync(blog, null);
+        using var response = await GetAsync(blog, owner);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(0, (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").GetArrayLength());
     }
 
     [Fact]
-    public async Task AHiddenProfilesShowcaseIsClosedToGuestsOnly()
+    public async Task OnlyTheOwnerSeesTheShowcase()
     {
-        var (blog, owner) = await PersonAsync(hidden: true);
+        var (blog, owner) = await PersonAsync();
         await api.SaveAsync<AchievementsDbContext>(Award(owner, "first-post", api.Time.GetUtcNow()));
 
         using var guest = await GetAsync(blog, null);
-        Assert.Equal(HttpStatusCode.Forbidden, guest.StatusCode);
-        Assert.Equal(
-            AchievementEndpoints.ProfileHiddenCode,
-            (await guest.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
 
-        using var reader = await GetAsync(blog, await SaveAccountAsync());
-        Assert.Equal(HttpStatusCode.OK, reader.StatusCode);
-        Assert.Equal(1, (await reader.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").GetArrayLength());
+        using var other = await GetAsync(blog, await SaveAccountAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, other.StatusCode);
+        Assert.Equal(
+            AchievementEndpoints.NotOwnerCode,
+            (await other.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
+
+        using var own = await GetAsync(blog, owner);
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        Assert.Equal(1, (await own.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").GetArrayLength());
     }
 
     [Fact]
@@ -94,31 +97,29 @@ public sealed class AchievementApiTests(AchievementsApi api) : IClassFixture<Ach
         var topic = Subsite.CreateTopic("Книги", "books_achievements", Guid.CreateVersion7(), api.Time.GetUtcNow());
         await api.SaveAsync<BlogsDbContext>(topic);
 
-        using var ofTopic = await GetAsync(topic.Id, null);
+        var caller = await SaveAccountAsync();
+        using var ofTopic = await GetAsync(topic.Id, caller);
         Assert.Equal(HttpStatusCode.NotFound, ofTopic.StatusCode);
         Assert.Equal(
             AchievementEndpoints.BlogNotFoundCode,
             (await ofTopic.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
 
-        using var unknown = await GetAsync(Guid.CreateVersion7(), null);
+        using var unknown = await GetAsync(Guid.CreateVersion7(), caller);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
 
-        using var malformed = await _client.GetAsync(new Uri("/api/v1/achievements/blogs/not-a-guid", UriKind.Relative), Ct);
+        using var malformedRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/achievements/blogs/not-a-guid");
+        malformedRequest.As(caller.ToString("D"));
+        using var malformed = await _client.SendAsync(malformedRequest, Ct);
         Assert.Equal(HttpStatusCode.NotFound, malformed.StatusCode);
     }
 
     private static AccountAchievement Award(Guid account, string key, DateTimeOffset at) =>
         new() { AccountId = account, AchievementKey = key, AwardedAt = at };
 
-    private async Task<(Guid Blog, Guid Owner)> PersonAsync(bool hidden)
+    private async Task<(Guid Blog, Guid Owner)> PersonAsync()
     {
         var owner = Guid.CreateVersion7();
         var blog = Subsite.CreatePersonal(owner, api.Time.GetUtcNow());
-        if (hidden)
-        {
-            blog.SetPrivacy(hiddenProfile: true, showPostsToEveryone: true);
-        }
-
         await api.SaveAsync<BlogsDbContext>(blog);
         return (blog.Id, owner);
     }

@@ -58,12 +58,6 @@ describe('BlogAchievements', () => {
     await wrapper.find('button').trigger('click')
     expect(wrapper.emitted('retry')).toHaveLength(1)
   })
-
-  it('shows nothing for a hidden profile', () => {
-    const wrapper = mount(BlogAchievements, { props: { state: { status: 'hidden' } } })
-
-    expect(wrapper.find('[data-testid="blog-achievements"]').exists()).toBe(false)
-  })
 })
 
 describe('BlogView with achievements', () => {
@@ -92,7 +86,7 @@ describe('BlogView with achievements', () => {
   it('shows the showcase in a personal blog and passes the retry on', async () => {
     const wrapper = mount(BlogView, {
       props: {
-        state: { status: 'found', profile, owner: false },
+        state: { status: 'found', profile, owner: true },
         base: '/u/anna',
         tab: 'posts',
         achievements: { status: 'error' },
@@ -104,16 +98,27 @@ describe('BlogView with achievements', () => {
     expect(wrapper.emitted('retryAchievements')).toHaveLength(1)
   })
 
-  it('shows no showcase without the state or in a topic', () => {
+  it('shows no showcase to a visitor, without the state or in a topic', () => {
+    const visitor = mount(BlogView, {
+      props: {
+        state: { status: 'found', profile, owner: false },
+        base: '/u/anna',
+        tab: 'posts',
+        achievements: { status: 'found', items: [first] },
+      },
+      global: { stubs },
+    })
+    expect(visitor.find('[data-testid="blog-achievements"]').exists()).toBe(false)
+
     const plain = mount(BlogView, {
-      props: { state: { status: 'found', profile, owner: false }, base: '/u/anna', tab: 'posts' },
+      props: { state: { status: 'found', profile, owner: true }, base: '/u/anna', tab: 'posts' },
       global: { stubs },
     })
     expect(plain.find('[data-testid="blog-achievements"]').exists()).toBe(false)
 
     const topic = mount(BlogView, {
       props: {
-        state: { status: 'found', profile: { ...profile, type: 'topic' }, owner: false },
+        state: { status: 'found', profile: { ...profile, type: 'topic' }, owner: true },
         base: '/u/books',
         tab: 'posts',
         achievements: { status: 'found', items: [first] },
@@ -134,16 +139,14 @@ describe('loadBlogAchievements', () => {
       }),
     }) as unknown as ApiClient
 
-  it('reads the list, a hidden profile and a failure', async () => {
+  it('reads the list and a failure', async () => {
     const ok = client(200, { items: [first] })
     expect(await loadBlogAchievements(ok, profileId)).toEqual({ status: 'found', items: [first] })
     expect(ok.GET).toHaveBeenCalledWith('/api/v1/achievements/blogs/{blogId}', {
       params: { path: { blogId: profileId } },
     })
-    expect(
-      await loadBlogAchievements(client(403, { code: 'achievements.profile_hidden' }), profileId),
-    ).toEqual({
-      status: 'hidden',
+    expect(await loadBlogAchievements(client(403, { code: 'achievements.not_owner' }), profileId)).toEqual({
+      status: 'error',
     })
     expect(await loadBlogAchievements(client(500, {}), profileId)).toEqual({ status: 'error' })
   })

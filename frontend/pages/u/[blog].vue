@@ -80,12 +80,10 @@ const account = useAccount()
 const online = usePresence(() =>
   account.value.signedIn && state.value.status === 'found' ? state.value.profile.accountId : null,
 )
-// The showcase of achievements (E16-14, ADR-0260): asked in the browser once the blog is known to be a person's and open
-// to the reader, so the page itself does not wait for it.
+// The showcase of achievements (E16-14, ADR-0260): a personal section, asked in the browser only for the owner of a
+// person's blog, so the page itself does not wait for it and a visitor's browser never asks.
 const achievementsOf = computed(() =>
-  state.value.status === 'found' &&
-  state.value.profile.type === 'personal' &&
-  !(state.value.profile.hidden && !account.value.signedIn)
+  state.value.status === 'found' && state.value.profile.type === 'personal' && state.value.owner
     ? state.value.profile.id
     : null,
 )

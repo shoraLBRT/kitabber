@@ -3153,8 +3153,8 @@ function postStats(request, response, url, id) {
 }
 
 // The showcase of achievements (E16-14, ADR-0260): GET /api/v1/achievements/blogs/{id}. Anna earned the first post and
-// the first comment; every other person has none yet; a topic is 404. The page of a hidden profile is locked for a guest
-// and does not ask (the 403 is tested by the backend, AchievementApiTests).
+// the first comment; every other person has none yet; a topic is 404. Only the owner asks (the 401 and 403 are tested by
+// the backend, AchievementApiTests); the page of a visitor does not ask.
 function blogAchievements(response, id) {
   const blog = blogs.find((item) => item.id === id)
   if (!blog || blog.type !== 'personal')
