@@ -21,6 +21,7 @@
         <ProjectReference Include="../Modules/Media/Platform.Modules.Media.csproj" />
         <ProjectReference Include="../Modules/Preferences/Platform.Modules.Preferences.csproj" />
         <ProjectReference Include="../Modules/Notifications/Platform.Modules.Notifications.csproj" />
+        <ProjectReference Include="../Modules/Achievements/Platform.Modules.Achievements.csproj" />
         <ProjectReference Include="../Modules/Polls/Platform.Modules.Polls.csproj" />
         <ProjectReference Include="../Modules/Posts/Platform.Modules.Posts.csproj" />
         <ProjectReference Include="../Modules/Messages/Platform.Modules.Messages.csproj" />

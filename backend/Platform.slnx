@@ -28,6 +28,9 @@
   <Folder Name="/src/Modules/Blogs/">
     <Project Path="src/Modules/Blogs/Platform.Modules.Blogs.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Achievements/">
+    <Project Path="src/Modules/Achievements/Platform.Modules.Achievements.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Blogs.Contracts/">
     <Project Path="src/Modules/Blogs.Contracts/Platform.Modules.Blogs.Contracts.csproj" />
   </Folder>
@@ -134,6 +137,7 @@
     <Project Path="tests/Platform.Api.Tests/Platform.Api.Tests.csproj" />
     <Project Path="tests/Platform.Configuration.Tests/Platform.Configuration.Tests.csproj" />
     <Project Path="tests/Platform.Mail.Tests/Platform.Mail.Tests.csproj" />
+    <Project Path="tests/Platform.Modules.Achievements.IntegrationTests/Platform.Modules.Achievements.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Blogs.IntegrationTests/Platform.Modules.Blogs.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Comments.IntegrationTests/Platform.Modules.Comments.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Editor.Tests/Platform.Modules.Editor.Tests.csproj" />

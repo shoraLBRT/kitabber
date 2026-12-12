@@ -1,0 +1,39 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Platform.Modules.Achievements;
+
+/// <summary>
+/// Counts a contribution and gives what it earns (E16-14, ADR-0260). Idempotent by the keys of the tables: a subject
+/// already counted counts nothing, and an achievement already held is not given again. The caller saves the changes —
+/// a consumer together with its inbox record (ADR-0005).
+/// </summary>
+public sealed class AchievementAwards(AchievementsDbContext db)
+{
+    public async Task CountAsync(
+        Guid accountId, AchievementMetric metric, Guid subjectId, DateTimeOffset occurredAt, CancellationToken ct)
+    {
+        if (await db.Contributions.AnyAsync(
+                c => c.AccountId == accountId && c.Metric == metric && c.SubjectId == subjectId, ct))
+        {
+            return;
+        }
+
+        db.Contributions.Add(new Contribution
+        {
+            AccountId = accountId,
+            Metric = metric,
+            SubjectId = subjectId,
+            OccurredAt = occurredAt,
+        });
+        var count = await db.Contributions.CountAsync(c => c.AccountId == accountId && c.Metric == metric, ct) + 1;
+        var rules = await db.Achievements.AsNoTracking().Where(a => a.Metric == metric).ToListAsync(ct);
+        var held = (await db.Awards.AsNoTracking()
+            .Where(w => w.AccountId == accountId)
+            .Select(w => w.AchievementKey)
+            .ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        foreach (var key in AchievementRules.Earned(rules, metric, count, held))
+        {
+            db.Awards.Add(new AccountAchievement { AccountId = accountId, AchievementKey = key, AwardedAt = occurredAt });
+        }
+    }
+}

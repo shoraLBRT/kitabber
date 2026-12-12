@@ -3152,6 +3152,33 @@ function postStats(request, response, url, id) {
   })
 }
 
+// The showcase of achievements (E16-14, ADR-0260): GET /api/v1/achievements/blogs/{id}. Anna earned the first post and
+// the first comment; every other person has none yet; a topic is 404. The page of a hidden profile is locked for a guest
+// and does not ask (the 403 is tested by the backend, AchievementApiTests).
+function blogAchievements(response, id) {
+  const blog = blogs.find((item) => item.id === id)
+  if (!blog || blog.type !== 'personal')
+    return send(response, 404, { status: 404, code: 'achievements.blog_not_found' })
+  const items =
+    blog.nickname === 'anna'
+      ? [
+          {
+            key: 'first-post',
+            title: 'Первая статья',
+            description: 'Опубликовал первый пост.',
+            awardedAt: '2026-03-20T10:00:00Z',
+          },
+          {
+            key: 'first-comment',
+            title: 'Первый комментарий',
+            description: 'Написал первый комментарий.',
+            awardedAt: '2026-03-21T10:00:00Z',
+          },
+        ]
+      : []
+  return send(response, 200, { items })
+}
+
 // The statistics of a blog (E16-20, ADR-0252): GET /api/v1/blogs/{id}/stats of the signed-in owner's blog or topic,
 // someone else's is 403. Every day of the period has 10 impressions, 4 openings, 1 read-through and one new subscriber,
 // so the totals show which period was asked for; the top posts are three, the first one titled like a formula.
@@ -6023,6 +6050,8 @@ createServer(async (request, response) => {
     return telegramEditRoute(request, response, editOf, Boolean(applyEdit))
   const [, statsOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/stats$/) ?? []
   if (statsOf && request.method === 'GET') return postStats(request, response, url, statsOf)
+  const [, achievementsOf] = url.pathname.match(/^\/api\/v1\/achievements\/blogs\/([^/]+)$/) ?? []
+  if (achievementsOf && request.method === 'GET') return blogAchievements(response, achievementsOf)
   const [, blogStatsOf] = url.pathname.match(/^\/api\/v1\/blogs\/([^/]+)\/stats$/) ?? []
   if (blogStatsOf && request.method === 'GET') return blogStats(request, response, url, blogStatsOf)
   if (url.pathname === '/api/v1/posts/drafts' && request.method === 'GET')

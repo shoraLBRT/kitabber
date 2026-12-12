@@ -12,12 +12,14 @@
 // A hidden profile (E04-10, ADR-0128) shows a guest only its avatar, name and nickname with «Войти, чтобы посмотреть»:
 // no cover, description, numbers or tabs.
 import { computed } from 'vue'
+import BlogAchievements from './BlogAchievements.vue'
 import BlogBlock from './BlogBlock.vue'
 import BlogCover, { type CoverActions } from './BlogCover.vue'
 import BlogSubscription from './BlogSubscription.vue'
 import VerifiedMark from './VerifiedMark.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
+import type { AchievementsState } from '../../api/achievements'
 import { blogStatsPath } from '../../api/blog-stats'
 import { blogTitle, type Profile, type ProfileLookup } from '../../api/profiles'
 import { subscriptionOf, type SubscriptionView } from '../../api/subscriptions'
@@ -38,6 +40,8 @@ const props = defineProps<{
   signedIn?: boolean
   /** The owner is online and the reader may know it (usePresence). */
   online?: boolean
+  /** The showcase of a personal blog's achievements (E16-14), as the page loads it; none for a topic. */
+  achievements?: AchievementsState
 }>()
 
 defineEmits<{
@@ -47,6 +51,7 @@ defineEmits<{
   subscribe: []
   bell: []
   blocked: [blocked: boolean]
+  retryAchievements: []
 }>()
 
 const tabs = computed(() => [
@@ -215,6 +220,11 @@ const registered = computed(() => {
             <NuxtLink to="/settings/blog" class="blog__action">{{ t('blog.settings') }}</NuxtLink>
           </div>
         </template>
+        <BlogAchievements
+          v-if="achievements && found.profile.type === 'personal'"
+          :state="achievements"
+          @retry="$emit('retryAchievements')"
+        />
       </div>
     </header>
 
