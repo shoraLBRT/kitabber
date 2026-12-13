@@ -27,6 +27,9 @@ public sealed class PostMediaReferences(PostsDbContext db) : IMediaReferences
             .Union(db.PostVersions.AsNoTracking()
                 .Where(v => v.CoverMediaId != null && ids.Contains(v.CoverMediaId.Value))
                 .Select(v => v.CoverMediaId!.Value))
+            .Union(db.PostAudios.AsNoTracking()
+                .Where(a => a.MediaId != null && ids.Contains(a.MediaId.Value))
+                .Select(a => a.MediaId!.Value))
             .ToListAsync(cancellationToken);
         var texts = ids.Select(id => id.ToString("D")).ToArray();
         var named = await db.Database.SqlQuery<string>($$"""

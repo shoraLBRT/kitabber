@@ -54,6 +54,7 @@ public sealed class EndpointAuthorizationInventoryTests
         "GET /api/v1/pages/{slug}",
         "GET /api/v1/polls/{id:guid}/",
         "GET /api/v1/posts/{id:guid}",
+        "GET /api/v1/posts/{id:guid}/audio",
         "GET /api/v1/posts/{id:guid}/recommendations",
         "GET /api/v1/posts/{id:guid}/replies",
         "GET /api/v1/posts/{id:guid}/reposts",
