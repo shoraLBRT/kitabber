@@ -50,6 +50,7 @@ docker compose up -d --wait
 | [docs/telegram-bridge.md](docs/telegram-bridge.md) | Мост с Telegram |
 | [docs/unified-accounts.md](docs/unified-accounts.md) | Подготовка к единому аккаунту нескольких проектов |
 | [docs/content-policy.md](docs/content-policy.md) | Правила контента и модерация |
+| [docs/mobile-apps.md](docs/mobile-apps.md) | План приложений для iOS и Android и требования к API для них |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Вехи и порядок задач |
 | [docs/TESTING.md](docs/TESTING.md) | Как проект тестируется |
 | [docs/adr/](docs/adr/) | Архитектурные решения |
