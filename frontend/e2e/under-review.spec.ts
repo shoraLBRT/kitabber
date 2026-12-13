@@ -1,5 +1,13 @@
 import type { Locator, Page } from '@playwright/test'
-import { endSession, expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import {
+  endSession,
+  expect,
+  expectNoHorizontalScroll,
+  isTouch,
+  press,
+  test,
+  waitForHydration,
+} from './fixtures'
 
 // The mark «на проверке» (E15-23a, ADR-0183) in both profiles against the fake API (e2e/fake-api.mjs), which holds
 // posts and comments for one client address (POST /__held?client=) and answers a comment with «bit.ly» held: Анна sees

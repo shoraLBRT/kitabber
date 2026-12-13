@@ -162,6 +162,10 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 - **Фикстуры.** `frontend/e2e/fixtures.ts`: тест падает на ошибке скрипта или консоли (в том числе на ошибке
   гидратации); ожидаемо отсутствующие файлы перечисляются опцией `missingResources`. Там же помощники:
   `press` (касание в mobile, щелчок в desktop), `expectNoHorizontalScroll`, `makeScrollable`, `waitForHydration`.
+- **Конец сессии — только через `endSession(page)`** (`frontend/e2e/fixtures.ts`), не голым `clearCookies()`: сайт
+  продлевает токены на каждом запросе, и ответ на запрос, ушедший до очистки, ставит куку сессии заново (#247).
+- **Ключевые сценарии** и их тесты перечислены в [E2E_SCENARIOS.md](E2E_SCENARIOS.md); сквозные сценарии через
+  несколько функций помечены `@journey` (`pnpm exec playwright test --grep @journey`).
 - **Сервис-воркер выключен** (`serviceWorkers: 'block'`): он скрывал бы открытие страниц от `page.route()`. Тест, которому
   он нужен, включает его сам, как `e2e/pwa.spec.ts` (ADR-0209).
 - **DOM меняется только после гидратации.** `page.goto` возвращается по событию load, а Nuxt может ещё

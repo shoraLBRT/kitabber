@@ -2390,7 +2390,13 @@ function keepJourneyComment(post, comment, parent) {
     id: randomUUID(),
     type: 'post_comment',
     actor: actor
-      ? { accountId: actor.owner, blogId: actor.id, name: actor.name, nickname: actor.nickname, avatarSources: [] }
+      ? {
+          accountId: actor.owner,
+          blogId: actor.id,
+          name: actor.name,
+          nickname: actor.nickname,
+          avatarSources: [],
+        }
       : list[0].actor,
     postId: post.id,
     commentId: comment.id,

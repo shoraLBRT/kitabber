@@ -184,7 +184,10 @@ test.describe('сквозные сценарии @journey', () => {
     await press(row.getByRole('link').first())
     await page.waitForURL((url) => url.pathname === path)
     await waitForHydration(page)
-    const kept = page.getByTestId('comments').getByTestId('comment').filter({ hasText: 'Спасибо, возьму вторую.' })
+    const kept = page
+      .getByTestId('comments')
+      .getByTestId('comment')
+      .filter({ hasText: 'Спасибо, возьму вторую.' })
     await expect(kept.getByTestId('comment-author')).toHaveText('Борис')
     await expectNoHorizontalScroll(page)
 
