@@ -1,6 +1,9 @@
-import { expect, test as base, type Locator, type Page } from '@playwright/test'
+import { expect, test as base, type Locator, type Page, type Request } from '@playwright/test'
 import { appBannerKey } from '../utils/app-banner'
 import { pendingHydrationsName } from '../utils/deferred-hydration'
+
+// The page's requests to the site's own server still waiting for their answer (see endSession).
+const siteRequestsInFlight = new WeakMap<Page, Set<Request>>()
 
 // Shared fixtures of the e2e tests (docs/TESTING.md): a page that fails the test on any script error or console
 // error (hydration mismatches included) or any breach of the Content-Security-Policy (#497), and small layout helpers.
@@ -33,6 +36,14 @@ export const test = base.extend<{
           // about:blank has no storage, and no banner either.
         }
       }, appBannerKey)
+    const inFlight = new Set<Request>()
+    siteRequestsInFlight.set(page, inFlight)
+    page.on('request', (request) => {
+      if (request.url().startsWith(baseURL!)) inFlight.add(request)
+    })
+    page.on('requestfinished', (request) => inFlight.delete(request))
+    page.on('requestfailed', (request) => inFlight.delete(request))
+
     const errors: string[] = []
     // Every resource or script the policy blocks (or would block, in report-only) fails the test, with what and why.
     await page.addInitScript(() => {
@@ -132,4 +143,25 @@ export async function keyboard(page: Page, height: number | null) {
     else Object.defineProperty(viewport, 'height', { configurable: true, get: () => visible })
     viewport.dispatchEvent(new Event('resize'))
   }, height)
+}
+
+/**
+ * Ends the session while the page stays open, as its end on the server would: the cookies go, and no answer already on
+ * its way brings the session back. The site renews its tokens of 3 seconds on almost every request (playwright.config.ts),
+ * so the answer to a request sent before `clearCookies` would set a fresh session cookie after it (#247). Clears once
+ * no request of the page to the site is waiting, and again until no session cookie is left.
+ */
+export async function endSession(page: Page): Promise<void> {
+  const inFlight = siteRequestsInFlight.get(page) ?? new Set()
+  await expect
+    .poll(
+      async () => {
+        if (inFlight.size > 0) return false
+        await page.context().clearCookies()
+        const cookies = await page.context().cookies()
+        return inFlight.size === 0 && !cookies.some((cookie) => cookie.name === 'auth.session')
+      },
+      { intervals: [50, 100, 250] },
+    )
+    .toBe(true)
 }
