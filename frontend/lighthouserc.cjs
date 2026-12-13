@@ -3,7 +3,8 @@
 // slower CPU — the conditions of spec section 6 (LCP up to 2.5 s, INP up to 200 ms on mobile 4G). The throttling is
 // applied in Chrome (`devtools`), not simulated: the simulation, fed by a local server that answers in a millisecond,
 // counts every request made before the first paint as blocking it. INP needs a real reader's input, so the lab
-// stand-in is Total Blocking Time (Lighthouse's advice); its budget is the measured level, not yet the target (#689).
+// stand-in is Total Blocking Time (Lighthouse's advice), held to the target of 200 ms: the hydration is split into short
+// tasks (#689, ADR-0264).
 // Each page is measured three times and the median run is asserted. verify.ps1 runs it in part e2e-mobile:
 // `pnpm run perf`.
 const { existsSync } = require('node:fs')
@@ -50,7 +51,8 @@ module.exports = {
       assertions: {
         'largest-contentful-paint': ['error', { maxNumericValue: 2500 }],
         'cumulative-layout-shift': ['error', { maxNumericValue: 0.1 }],
-        'total-blocking-time': ['error', { maxNumericValue: 600 }],
+        // Today 30–105 ms on both pages (was 200–370 ms before #689).
+        'total-blocking-time': ['error', { maxNumericValue: 200 }],
         // What a reader downloads (compressed): today about 410 KB on both pages.
         'total-byte-weight': ['error', { maxNumericValue: 500 * 1024 }],
       },

@@ -30,7 +30,9 @@ describe('deferHydration', () => {
   })
 
   it('renders the part on the server with the rest of the page', async () => {
-    const html = await renderToString(createSSRApp(() => h('main', [h(DeferredCounter, { label: 'Нравится' })])))
+    const html = await renderToString(
+      createSSRApp(() => h('main', [h(DeferredCounter, { label: 'Нравится' })])),
+    )
     expect(html).toContain('<button>Нравится: 0</button>')
   })
 

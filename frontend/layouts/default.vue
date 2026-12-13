@@ -1,11 +1,3 @@
-<script lang="ts">
-import ShellAsidePart from '~/components/shell/ShellAside.vue'
-import { deferHydration } from '~/utils/deferred-hydration'
-
-// The right column (hidden on a phone) comes alive after the page (#689, ADR-0264).
-const ShellAside = deferHydration(ShellAsidePart)
-</script>
-
 <script setup lang="ts">
 // Default layout: the shell (E02-05 desktop, E02-06 phone: bottom bar and floating "Написать" below 925 px).
 // Signed in (E18-02), the shell shows the account menu; the name and avatar come with the profile (#33).
@@ -22,6 +14,8 @@ import { useMessageChanges } from '~/composables/useUnreadMessages'
 import PostToc from '~/components/post/PostToc.vue'
 import { goToHeading, postTocKey, type PostTocSlot } from '~/utils/post-toc'
 import { t } from '~/i18n'
+import ShellAsidePart from '~/components/shell/ShellAside.vue'
+import { deferHydration } from '~/utils/deferred-hydration'
 
 const route = useRoute()
 const user = useShellUser()
@@ -70,6 +64,11 @@ provide(postTocKey, postToc)
 function onAccount(id: string) {
   if (id === 'logout') signOut()
 }
+</script>
+
+<script lang="ts">
+// The right column (hidden on a phone) comes alive after the page (#689, ADR-0264).
+const ShellAside = deferHydration(ShellAsidePart)
 </script>
 
 <template>

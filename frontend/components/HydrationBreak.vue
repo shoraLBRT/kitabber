@@ -4,7 +4,7 @@
 // The setup waits for the next task only while the page is being hydrated; a page opened in the site renders at once.
 import { breakHydration } from '../utils/deferred-hydration'
 
-await breakHydration(useNuxtApp().isHydrating)
+await breakHydration(useNuxtApp().isHydrating === true)
 </script>
 
 <template>

@@ -1,20 +1,3 @@
-<script lang="ts">
-import PostBlocksPart from './PostBlocks.vue'
-import PostCommentsPart from '../comments/PostComments.vue'
-import PostRepostsSectionPart from './PostRepostsSection.vue'
-import PostRecommendationsPart from './PostRecommendations.vue'
-import PostRepliesPart from './PostReplies.vue'
-import { deferHydration } from '../../utils/deferred-hydration'
-
-// The text and what follows it come alive after the post's header and actions, each in a task of its own (#689,
-// ADR-0264): the hydration of a long post no longer blocks the main thread in one piece.
-const PostBlocks = deferHydration(PostBlocksPart)
-const PostComments = deferHydration(PostCommentsPart)
-const PostRepostsSection = deferHydration(PostRepostsSectionPart)
-const PostReplies = deferHydration(PostRepliesPart)
-const PostRecommendations = deferHydration(PostRecommendationsPart)
-</script>
-
 <script setup lang="ts">
 // The post page (FR-POST, docs/ui/post.md): the post found by the id of its address, with its header (E07-04,
 // ADR-0050: the author's avatar and name leading to their blog, the topic when the post is in one, the date or
@@ -81,6 +64,12 @@ import type { Bookmarks } from '../../composables/useBookmarks'
 import { asideQuery, useMediaQuery } from '../../composables/useMediaQuery'
 import { dateTimeFormat, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
+import PostBlocksPart from './PostBlocks.vue'
+import PostCommentsPart from '../comments/PostComments.vue'
+import PostRepostsSectionPart from './PostRepostsSection.vue'
+import PostRecommendationsPart from './PostRecommendations.vue'
+import PostRepliesPart from './PostReplies.vue'
+import { deferHydration } from '../../utils/deferred-hydration'
 
 const props = defineProps<{
   state: PostLookup | { status: 'loading' }
@@ -333,6 +322,16 @@ async function goFromSheet(id: string) {
   await nextTick()
   goToHeading(id)
 }
+</script>
+
+<script lang="ts">
+// The text and what follows it come alive after the post's header and actions, each in a task of its own (#689,
+// ADR-0264): the hydration of a long post no longer blocks the main thread in one piece.
+const PostBlocks = deferHydration(PostBlocksPart)
+const PostComments = deferHydration(PostCommentsPart)
+const PostRepostsSection = deferHydration(PostRepostsSectionPart)
+const PostReplies = deferHydration(PostRepliesPart)
+const PostRecommendations = deferHydration(PostRecommendationsPart)
 </script>
 
 <template>

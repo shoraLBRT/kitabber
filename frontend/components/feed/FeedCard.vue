@@ -1,13 +1,3 @@
-<script lang="ts">
-import FeedBestCommentPart from './FeedBestComment.vue'
-import PostBlocksPart from '../post/PostBlocks.vue'
-import { deferHydration } from '../../utils/deferred-hydration'
-
-// The text of the card and its best comment come alive after the card, each in a task of its own (#689, ADR-0264).
-const PostBlocks = deferHydration(PostBlocksPart)
-const FeedBestComment = deferHydration(FeedBestCommentPart)
-</script>
-
 <script setup lang="ts">
 // The card of a post in a feed (E08-02, FR-FEED, docs/ui/feed.md, ADR-0052): the author with the avatar, the topic, the
 // date (a link to the post), the title and the post's blocks drawn by PostBlocks. A short post is shown whole; a
@@ -44,6 +34,9 @@ import { isRepost } from '../../api/reposts'
 import { subsitePath } from '../../api/posts'
 import { dateTimeFormat, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
+import FeedBestCommentPart from './FeedBestComment.vue'
+import PostBlocksPart from '../post/PostBlocks.vue'
+import { deferHydration } from '../../utils/deferred-hydration'
 
 const props = withDefaults(
   defineProps<{
@@ -98,6 +91,12 @@ const views = computed(() => t('views.count', { count: shownPost.value.viewCount
 
 const card = ref<HTMLElement | null>(null)
 useCardImpression(card, () => shownPost.value.id)
+</script>
+
+<script lang="ts">
+// The text of the card and its best comment come alive after the card, each in a task of its own (#689, ADR-0264).
+const PostBlocks = deferHydration(PostBlocksPart)
+const FeedBestComment = deferHydration(FeedBestCommentPart)
 </script>
 
 <template>
