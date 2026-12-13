@@ -663,6 +663,23 @@
   7–15 дней, дашборды — JSON с настроенными источниками, алерт) и смоук `images / build` (401 без пароля; трасса,
   строка лога и метрика запроса к API через источники Grafana; снятие `/metrics`, правило, дашборды). Nuxt
   телеметрию пока не шлёт (ADR-0015).
+- Дежурство, оповещения, резервные копии и план восстановления (E17-16, #249,
+  [ADR-0267](adr/0267-backups-alerts-and-recovery.md), предложено; инструкция — [RUNBOOK.md](RUNBOOK.md)). В
+  `deploy/compose.stage.yaml`: сервис `backup` (образ `postgres` стенда) каждые `BACKUP_INTERVAL_HOURS` (6 ч) делает
+  `pg_dump --format=custom` всей базы в том `backups`, проверяет `pg_restore --list`, хранит `BACKUP_RETENTION_DAYS`
+  (14 дней) и раз в минуту шлёт по OTLP метрики `kitabber_backup_*`; тот же скрипт восстанавливает
+  (`restore latest --yes`). `backup-offsite` (rclone, профиль `backup-offsite`, включается `BACKUP_STORAGE_BUCKET`)
+  копирует дампы в бакет S3 и достаёт их обратно (`fetch`). Экспортёры `postgres-exporter` (с запросом
+  `kitabber_outbox` — число и возраст сообщений `outbox_message` каждой схемы) и `node-exporter`, сбор метрик очередей
+  RabbitMQ (`/metrics/detailed`). Алерты: `ApiDown`, `ApiSlow`, `WorkersDown`, `PostgresDown`,
+  `PostgresConnectionsHigh`, `HostDiskSpaceLow`, `HostDiskSpaceCritical`, `OutboxBacklog`, `RabbitMQDown`,
+  `QueueBacklog`, `QueueErrors`, `BackupMissing`, `BackupFailed`, `BackupTooOld`, `BackupOffsiteBehind` — у каждого
+  (и у `ApiServerErrors`) тест `promtool`. Переменные `BACKUP_*` в `deploy.yml`, `stage.env.example`, DEPLOY.md и
+  CONFIG.md. Проверки: `scripts/backup-test.ps1` (шаг `backup restore`: засеянная база → копия → восстановление в
+  свежий сервер с теми же строками, хэшами и последовательностями, через MinIO тоже; отказ без `--yes`; неудачная
+  копия; срок хранения; метрики в Prometheus; запрос outbox у экспортёра), `scripts/deploy-test.ps1` (у каждого алерта
+  тест и раздел RUNBOOK.md, сборы метрик, сервисы копий, переменные выкладки) и смоук выкладки (метрики копий,
+  экспортёров, RabbitMQ и воркеров на живом стенде). Не сделано: канал оповещений и дежурные (владелец), WAL-архив.
 - Лимиты частоты запросов (E01-10, [ADR-0016](adr/0016-rate-limiting.md)): `Platform.Http.RateLimiting` — промежуточное
   ПО после аутентификации считает каждый запрос под `/api` в политики `Default` (300 в минуту) и `Writes` (`POST`,
   `PUT`, `PATCH`, `DELETE`, 60 в минуту) по аккаунту, аноним — по IP (IPv6 — по /64); сверх лимита — 429,

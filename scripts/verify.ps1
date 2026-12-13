@@ -93,6 +93,22 @@ if (In 'rest') {
     }
 
     Step 'deploy config' { & (Join-Path $PSScriptRoot 'deploy-test.ps1') }
+    # The database backups (E17-16, ADR-0267, docs/RUNBOOK.md): the stand's backup scripts dump a seeded PostgreSQL and
+    # restore it into a fresh one, also through an S3 bucket (MinIO). Needs Docker: skipped locally without it, as the dev
+    # environment smoke; CI must run it.
+    Step 'backup restore' {
+        $why = $null
+        if ($env:VERIFY_SKIP_DOCKER -eq '1') { $why = 'VERIFY_SKIP_DOCKER=1' }
+        elseif (-not (Get-Command docker -ErrorAction SilentlyContinue)) { $why = 'docker is not installed' }
+        else {
+            $state = Get-DockerState
+            if ($state -eq 'hung') { throw 'Docker is not responding: docker info did not finish. Restart Docker or set VERIFY_SKIP_DOCKER=1' }
+            if ($state -eq 'down') { $why = 'the Docker daemon is not running' }
+        }
+        if ($why -and $env:CI) { throw "CI must run the restore test of the backups: $why" }
+        if ($why) { Skip-Step $why }
+        & (Join-Path $PSScriptRoot 'backup-test.ps1')
+    }
 
     # The load test (E17-05, ADR-0262): the scenarios and their thresholds; the run itself is the smoke inside the deploy
     # smoke test and the manual workflow load.yml (docs/LOAD_TESTING.md).

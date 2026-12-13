@@ -91,7 +91,7 @@ if (-not $Smoke) {
     Assert ($text -notmatch '(?m)^\s+build:') 'deploy/compose.stage.yaml: a stand runs published images, it must not build'
     Assert ($text -notmatch '(?m)^\s+(ASPNETCORE|DOTNET)_ENVIRONMENT: (?!Staging\s*$)') 'deploy/compose.stage.yaml: the hosts must run as Staging'
     $vars = Read-EnvFile $template
-    $used = @([regex]::Matches($text, '\$\{([A-Z][A-Z0-9_]*)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    $used = @([regex]::Matches($text, '(?<!\$)\$\{([A-Z][A-Z0-9_]*)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
     foreach ($name in $used) { Assert ($vars.Contains($name) -or $name -eq 'STAGE_PROJECT') "deploy/stage.env.example: no $name (used in deploy/compose.stage.yaml)" }
     foreach ($name in $vars.Keys) {
         Assert ($used -contains $name) "deploy/stage.env.example: $name is not used in deploy/compose.stage.yaml"
@@ -144,6 +144,38 @@ if (-not $Smoke) {
     $rules = Get-InlineConfig 'prometheus-rules'
     Assert ($rules -match '(?m)^\s+- alert: ApiServerErrors\s*$' -and $rules -match 'http_response_status_code=~"5\.\."') 'deploy/compose.stage.yaml: no alert ApiServerErrors on the share of 5xx'
     Assert ($rules -match '(?m)^\s+- alert: TelegramGatewayDown\s*$' -and $rules -match 'telegram_bridge_gateway_silence_seconds') 'deploy/compose.stage.yaml: no alert TelegramGatewayDown on the silence of the Telegram gateway (ADR-0258)'
+    # The alerts on the key metrics (E17-16, docs/RUNBOOK.md): each exists, has a unit test and a section of the runbook;
+    # Prometheus scrapes the exporters they read.
+    $alerts = @([regex]::Matches($rules, '(?m)^\s+- alert: (\w+)\s*$') | ForEach-Object { $_.Groups[1].Value })
+    $key = 'ApiServerErrors', 'ApiDown', 'ApiSlow', 'WorkersDown', 'PostgresDown', 'PostgresConnectionsHigh', 'HostDiskSpaceLow',
+    'HostDiskSpaceCritical', 'OutboxBacklog', 'RabbitMQDown', 'QueueBacklog', 'QueueErrors', 'BackupMissing', 'BackupFailed',
+    'BackupTooOld', 'BackupOffsiteBehind', 'TelegramGatewayDown', 'TelegramGatewayCannotReachTelegram'
+    foreach ($name in $key) { Assert ($alerts -contains $name) "deploy/compose.stage.yaml: no alert $name (docs/RUNBOOK.md)" }
+    $ruleTests = Read-Text 'deploy/prometheus-rules.test.yaml'
+    $runbook = Read-Text 'docs/RUNBOOK.md'
+    foreach ($name in $alerts) {
+        Assert ($ruleTests -match "(?m)^\s+alertname: $name\s*$") "deploy/prometheus-rules.test.yaml: no test of the alert $name"
+        Assert ($runbook.Contains("``$name``")) "docs/RUNBOOK.md: does not name the alert $name"
+    }
+    $prometheusConfig = Get-InlineConfig 'prometheus'
+    foreach ($target in "job_name: postgres\s+static_configs: \[\{ targets: \['postgres-exporter:9187'\]", "job_name: node\s+static_configs: \[\{ targets: \['node-exporter:9100'\]", "job_name: rabbitmq\s+metrics_path: /metrics/detailed\s+params: \{ family: \[queue_coarse_metrics\] \}\s+static_configs: \[\{ targets: \['rabbitmq:15692'\]") {
+        Assert ($prometheusConfig -match $target) "deploy/compose.stage.yaml: Prometheus lacks the scrape $target"
+    }
+    # The backups (ADR-0267): pg_dump of the server's own image into the volume backups, reported to the collector; the
+    # offsite copy only with its profile; the outbox query is there. The restore itself: scripts/backup-test.ps1.
+    $backup = Get-ComposeService 'backup'
+    $postgresImage = [regex]::Match((Get-ComposeService 'postgres'), '(?m)^    image: (\S+)\s*$').Groups[1].Value
+    Assert ($backup -match "(?m)^    image: $([regex]::Escape($postgresImage))\s*$") 'deploy/compose.stage.yaml: backup must run the image of postgres (pg_dump of the same version)'
+    Assert ($backup -match '(?m)^      - backups:/backups\s*$' -and $backup -match '(?m)^      - source: backup-script\s*$') 'deploy/compose.stage.yaml: backup must mount the volume backups and the script backup-script'
+    Assert ($backup -match '(?m)^      BACKUP_METRICS_URL: http://otel-collector:4318/v1/metrics\s*$') 'deploy/compose.stage.yaml: backup must report to the collector'
+    Assert ((Get-ComposeService 'backup-offsite') -match '(?m)^    profiles: \[backup-offsite\]\s*$') 'deploy/compose.stage.yaml: backup-offsite must run only with the profile backup-offsite'
+    Assert ((Get-InlineConfig 'backup-script') -match 'pg_dump --format=custom') 'deploy/compose.stage.yaml: backup-script must dump with pg_dump --format=custom'
+    Assert ((Get-InlineConfig 'postgres-exporter-queries') -match '(?m)^kitabber_outbox:') 'deploy/compose.stage.yaml: postgres-exporter-queries lacks kitabber_outbox'
+    $wfDeploy = Read-Text '.github/workflows/deploy.yml'
+    foreach ($name in 'BACKUP_INTERVAL_HOURS', 'BACKUP_RETENTION_DAYS', 'BACKUP_STORAGE_URL', 'BACKUP_STORAGE_REGION', 'BACKUP_STORAGE_BUCKET', 'BACKUP_STORAGE_ACCESS_KEY', 'BACKUP_STORAGE_SECRET_KEY') {
+        Assert ($wfDeploy -match "(?m)^\s+${name}: \$\{\{ (vars|secrets)\.$name \}\}\s*$" -and $wfDeploy -match "for name in [^;]*\b$name\b") "deploy.yml: must write $name into the env file of the stand"
+    }
+    Assert ($wfDeploy -match 'if \[ -n "\$BACKUP_STORAGE_BUCKET" \]; then profiles="\$\{profiles:\+\$profiles,\}backup-offsite"; fi') 'deploy.yml: BACKUP_STORAGE_BUCKET must turn on the profile backup-offsite'
     $datasources = Get-InlineConfig 'grafana-datasources'
     $sources = @([regex]::Matches($datasources, '(?m)^\s+uid: (\S+)\s*$') | ForEach-Object { $_.Groups[1].Value })
     Assert ((@($sources | Sort-Object) -join ',') -eq 'loki,prometheus,tempo') "deploy/compose.stage.yaml: Grafana's data sources are '$($sources -join ', ')', not prometheus, loki and tempo"
@@ -327,6 +359,13 @@ function Assert-Telemetry {
         'the API request metric in Prometheus over OTLP'   = { (Get-Grafana "/api/datasources/proxy/uid/prometheus/api/v1/query?query=$([uri]::EscapeDataString('http_server_request_duration_seconds_count{job="platform-api"}'))").Body -match '"result":\[\{' }
         "the scrape of the API's /metrics"                 = { (Get-Grafana "/api/datasources/proxy/uid/prometheus/api/v1/query?query=$([uri]::EscapeDataString('up{job="platform-api-scrape"} == 1'))").Body -match '"result":\[\{' }
         'the alert ApiServerErrors in Prometheus'          = { (Get-Grafana '/api/datasources/proxy/uid/prometheus/api/v1/rules').Body -match '"name":"ApiServerErrors"' }
+        # The inputs of the alerts of docs/RUNBOOK.md (E17-16): the backup's own report, the exporters, the workers.
+        'the report of the first backup over OTLP'         = { (Get-Grafana "/api/datasources/proxy/uid/prometheus/api/v1/query?query=$([uri]::EscapeDataString('kitabber_backup_last_success_timestamp_seconds{job="platform-backup"} > 0 and on() kitabber_backup_last_run_failed{job="platform-backup"} == 0'))").Body -match '"result":\[\{' }
+        'the database and its outbox from postgres-exporter' = { (Get-Grafana "/api/datasources/proxy/uid/prometheus/api/v1/query?query=$([uri]::EscapeDataString('pg_up{job="postgres"} == 1 and on() count(kitabber_outbox_messages{job="postgres"}) > 0'))").Body -match '"result":\[\{' }
+        "the host's disk from node-exporter"               = { (Get-Grafana "/api/datasources/proxy/uid/prometheus/api/v1/query?query=$([uri]::EscapeDataString('node_filesystem_size_bytes{job="node", mountpoint="/"} > 0'))").Body -match '"result":\[\{' }
+        "the scrape of RabbitMQ's queues"                  = { (Get-Grafana "/api/datasources/proxy/uid/prometheus/api/v1/query?query=$([uri]::EscapeDataString('up{job="rabbitmq"} == 1 and on() count(rabbitmq_detailed_queue_messages_ready{job="rabbitmq"}) > 0'))").Body -match '"result":\[\{' }
+        "the workers' runtime metrics over OTLP"           = { (Get-Grafana "/api/datasources/proxy/uid/prometheus/api/v1/query?query=$([uri]::EscapeDataString('dotnet_process_memory_working_set_bytes{job="platform-workers"}'))").Body -match '"result":\[\{' }
+        'the alerts BackupTooOld and OutboxBacklog loaded' = { $b = (Get-Grafana '/api/datasources/proxy/uid/prometheus/api/v1/rules').Body; $b -match '"name":"BackupTooOld"' -and $b -match '"name":"OutboxBacklog"' }
         'the dashboards API, .NET runtime and PostgreSQL'  = { $b = (Get-Grafana '/api/search?tag=kitabber').Body; $b -match '"uid":"kitabber-api"' -and $b -match '"uid":"kitabber-dotnet"' -and $b -match '"uid":"kitabber-database"' }
     }
     # The exporters send every few seconds and metrics once a minute: wait up to three minutes.
@@ -337,7 +376,7 @@ function Assert-Telemetry {
         if ($pending.Count) { Start-Sleep -Seconds 5 }
     }
     foreach ($name in $pending) { $problems.Add("telemetry: no $name through Grafana within 3 minutes") }
-    if ($pending.Count) { $problems.Add((docker @dc logs --tail 20 otel-collector prometheus loki tempo grafana 2>&1 | Out-String)) }
+    if ($pending.Count) { $problems.Add((docker @dc logs --tail 20 otel-collector prometheus loki tempo grafana backup postgres-exporter node-exporter 2>&1 | Out-String)) }
 }
 function Invoke-Deploy([string]$DeployTag) {
     $out = & $shell -NoProfile -File $deployScript -EnvFile $envFile -Tag $DeployTag -ComposeFile $compose -NoPull 2>&1 | Out-String

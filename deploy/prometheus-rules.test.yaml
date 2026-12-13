@@ -65,3 +65,330 @@ tests:
       - eval_time: 11m
         alertname: TelegramGatewayDown
         exp_alerts: []
+
+  # E17-16 (#249): one alert after another, each in the shape the stand gives (docs/RUNBOOK.md).
+  # The API: one answer in eleven is a 5xx.
+  - interval: 30s
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="platform-api", http_response_status_code="200"}'
+        values: '0+100x40'
+      - series: 'http_server_request_duration_seconds_count{job="platform-api", http_response_status_code="500"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ApiServerErrors
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ApiServerErrors
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: Больше 5% ответов API — ошибки 5xx
+              description: 'Доля ответов 5xx за 5 минут: 9.091%. Дашборд «API», логи и трассы — в Grafana.'
+
+  # The API stops answering the scrape.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="platform-api-scrape", instance="api:8080"}'
+        values: '1 1 0x10'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ApiDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: ApiDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: platform-api-scrape, instance: 'api:8080' }
+            exp_annotations:
+              summary: API не отвечает две минуты
+              description: Без API не работают сайт и админка. Контейнер api и его логи — docs/RUNBOOK.md, «API не отвечает».
+
+  # Most answers take one to two and a half seconds; a fast API is no alert.
+  - interval: 30s
+    input_series:
+      - series: 'http_server_request_duration_seconds_bucket{job="platform-api", le="0.5"}'
+        values: '0+1x40'
+      - series: 'http_server_request_duration_seconds_bucket{job="platform-api", le="1"}'
+        values: '0+2x40'
+      - series: 'http_server_request_duration_seconds_bucket{job="platform-api", le="2.5"}'
+        values: '0+100x40'
+      - series: 'http_server_request_duration_seconds_bucket{job="platform-api", le="+Inf"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ApiSlow
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: ApiSlow
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: p95 ответов API дольше секунды десять минут
+              description: Дашборды «API» и «PostgreSQL (Npgsql)», медленные трассы — в Grafana; docs/RUNBOOK.md, «API медленный».
+  - interval: 30s
+    input_series:
+      - series: 'http_server_request_duration_seconds_bucket{job="platform-api", le="0.5"}'
+        values: '0+100x40'
+      - series: 'http_server_request_duration_seconds_bucket{job="platform-api", le="+Inf"}'
+        values: '0+100x40'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ApiSlow
+        exp_alerts: []
+
+  # The workers stop sending at 5 min: their series goes stale five minutes later, the alert waits five more.
+  - interval: 30s
+    input_series:
+      - series: 'dotnet_process_memory_working_set_bytes{job="platform-workers", instance="a"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: WorkersDown
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: WorkersDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: platform-workers }
+            exp_annotations:
+              summary: Воркеры не присылают метрики десять минут
+              description: Письма, события модулей и фоновые задачи стоят. Контейнер workers и его логи — docs/RUNBOOK.md, «Воркеры».
+
+  # The database goes down; then the exporter itself.
+  - interval: 30s
+    input_series:
+      - series: 'pg_up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '1 1 0x10'
+      - series: 'up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '1x12'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PostgresDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: postgres, instance: 'postgres-exporter:9187' }
+            exp_annotations:
+              summary: PostgreSQL недоступен
+              description: Без базы не работают API и воркеры. Контейнеры postgres и postgres-exporter — docs/RUNBOOK.md, «База недоступна».
+  - interval: 30s
+    input_series:
+      - series: 'up{job="postgres", instance="postgres-exporter:9187"}'
+        values: '0x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: postgres, instance: 'postgres-exporter:9187' }
+            exp_annotations:
+              summary: PostgreSQL недоступен
+              description: Без базы не работают API и воркеры. Контейнеры postgres и postgres-exporter — docs/RUNBOOK.md, «База недоступна».
+
+  # 91 connections of 100.
+  - interval: 30s
+    input_series:
+      - series: 'pg_stat_database_numbackends{job="postgres", instance="postgres-exporter:9187", datname="platform"}'
+        values: '90x30'
+      - series: 'pg_stat_database_numbackends{job="postgres", instance="postgres-exporter:9187", datname="postgres"}'
+        values: '1x30'
+      - series: 'pg_settings_max_connections{job="postgres", instance="postgres-exporter:9187"}'
+        values: '100x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PostgresConnectionsHigh
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: PostgresConnectionsHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, job: postgres }
+            exp_annotations:
+              summary: Занято больше 80% соединений PostgreSQL десять минут
+              description: Дашборд «PostgreSQL (Npgsql)» — пулы API и воркеров; docs/RUNBOOK.md, «Соединения базы».
+
+  # 10% of the disk is free: a warning; then 3%: critical too.
+  - interval: 30s
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="node", instance="node-exporter:9100", mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '10x40'
+      - series: 'node_filesystem_size_bytes{job="node", instance="node-exporter:9100", mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '100x40'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: HostDiskSpaceLow
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node, instance: 'node-exporter:9100', mountpoint: /, device: /dev/sda1, fstype: ext4 }
+            exp_annotations:
+              summary: На диске сервера меньше 15% свободного места
+              description: На этом диске база, резервные копии и телеметрия. docs/RUNBOOK.md, «Диск».
+      - eval_time: 11m
+        alertname: HostDiskSpaceCritical
+        exp_alerts: []
+  - interval: 30s
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="node", instance="node-exporter:9100", mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '3x10'
+      - series: 'node_filesystem_size_bytes{job="node", instance="node-exporter:9100", mountpoint="/", device="/dev/sda1", fstype="ext4"}'
+        values: '100x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HostDiskSpaceCritical
+        exp_alerts:
+          - exp_labels: { severity: critical, job: node, instance: 'node-exporter:9100', mountpoint: /, device: /dev/sda1, fstype: ext4 }
+            exp_annotations:
+              summary: На диске сервера меньше 5% свободного места
+              description: База остановится, когда место кончится. docs/RUNBOOK.md, «Диск».
+
+  # The outbox of posts stops draining at 0 s; that of comments stays empty.
+  - interval: 30s
+    input_series:
+      - series: 'kitabber_outbox_oldest_seconds{job="postgres", instance="postgres-exporter:9187", schema="posts"}'
+        values: '0+30x40'
+      - series: 'kitabber_outbox_oldest_seconds{job="postgres", instance="postgres-exporter:9187", schema="comments"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: OutboxBacklog
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: OutboxBacklog
+        exp_alerts:
+          - exp_labels: { severity: warning, schema: posts }
+            exp_annotations:
+              summary: События модуля не уходят из outbox больше десяти минут
+              description: Обычно это недоступный RabbitMQ или упавшая доставка в API или воркерах. docs/RUNBOOK.md, «Outbox».
+
+  # The broker: down; a queue that does not drain; messages in an error queue.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="rabbitmq", instance="rabbitmq:15692"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: RabbitMQDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: rabbitmq, instance: 'rabbitmq:15692' }
+            exp_annotations:
+              summary: RabbitMQ недоступен
+              description: События модулей копятся в outbox, письма и фоновые задачи стоят. docs/RUNBOOK.md, «Брокер».
+  - interval: 30s
+    input_series:
+      - series: 'rabbitmq_detailed_queue_messages_ready{job="rabbitmq", instance="rabbitmq:15692", vhost="/", queue="notifications"}'
+        values: '5000x40'
+      - series: 'rabbitmq_detailed_queue_messages_ready{job="rabbitmq", instance="rabbitmq:15692", vhost="/", queue="notifications_error"}'
+        values: '5000x40'
+      - series: 'rabbitmq_detailed_queue_messages{job="rabbitmq", instance="rabbitmq:15692", vhost="/", queue="mail_error"}'
+        values: '0 0 3x40'
+      - series: 'rabbitmq_detailed_queue_messages{job="rabbitmq", instance="rabbitmq:15692", vhost="/", queue="mail"}'
+        values: '7x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: QueueBacklog
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: QueueBacklog
+        exp_alerts:
+          - exp_labels: { severity: warning, queue: notifications }
+            exp_annotations:
+              summary: В очереди RabbitMQ больше 1000 сообщений пятнадцать минут
+              description: Потребитель очереди не успевает или стоит. docs/RUNBOOK.md, «Брокер».
+      - eval_time: 4m
+        alertname: QueueErrors
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: QueueErrors
+        exp_alerts:
+          - exp_labels: { severity: warning, queue: mail_error }
+            exp_annotations:
+              summary: В очереди ошибок RabbitMQ лежат сообщения
+              description: Потребитель упал на сообщениях после всех повторов. docs/RUNBOOK.md, «Брокер».
+
+  # The backup service never reports.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="platform-api-scrape", instance="api:8080"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: BackupMissing
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: BackupMissing
+        exp_alerts:
+          - exp_labels: { severity: critical, job: platform-backup }
+            exp_annotations:
+              summary: Сервис резервных копий не отчитывается пятнадцать минут
+              description: Контейнер backup не запущен или не достучится до коллектора. docs/RUNBOOK.md, «Резервные копии».
+
+  # Healthy backups: a fresh dump every report, every six hours by the interval; the offsite copy keeps up.
+  - interval: 30s
+    input_series:
+      - series: 'kitabber_backup_last_success_timestamp_seconds{job="platform-backup"}'
+        values: '0+30x200'
+      - series: 'kitabber_backup_offsite_last_success_timestamp_seconds{job="platform-backup"}'
+        values: '0+30x200'
+      - series: 'kitabber_backup_interval_seconds{job="platform-backup"}'
+        values: '21600x200'
+      - series: 'kitabber_backup_last_run_failed{job="platform-backup"}'
+        values: '0x200'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: BackupMissing
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: BackupFailed
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: BackupTooOld
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: BackupOffsiteBehind
+        exp_alerts: []
+
+  # A dump fails; the newest good one stays at 100 s while the interval is 5 minutes (2 x 300 + 1800 = 2400 s);
+  # the offsite copy is 9000 s behind.
+  - interval: 30s
+    input_series:
+      - series: 'kitabber_backup_last_run_failed{job="platform-backup"}'
+        values: '0 0 1x200'
+      - series: 'kitabber_backup_last_success_timestamp_seconds{job="platform-backup"}'
+        values: '100x200'
+      - series: 'kitabber_backup_interval_seconds{job="platform-backup"}'
+        values: '300x200'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: BackupFailed
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: Последняя резервная копия базы не удалась
+              description: Причина — в логах контейнера backup; он повторит попытку через 15 минут. docs/RUNBOOK.md, «Резервные копии».
+      - eval_time: 40m
+        alertname: BackupTooOld
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: BackupTooOld
+        exp_alerts:
+          - exp_labels: { severity: critical, job: platform-backup }
+            exp_annotations:
+              summary: Свежей резервной копии базы нет дольше двух интервалов
+              description: Пропущено не меньше двух копий подряд. docs/RUNBOOK.md, «Резервные копии».
+  - interval: 30s
+    input_series:
+      - series: 'kitabber_backup_last_success_timestamp_seconds{job="platform-backup"}'
+        values: '10000x40'
+      - series: 'kitabber_backup_offsite_last_success_timestamp_seconds{job="platform-backup"}'
+        values: '1000x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: BackupOffsiteBehind
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: BackupOffsiteBehind
+        exp_alerts:
+          - exp_labels: { severity: warning, job: platform-backup }
+            exp_annotations:
+              summary: Свежая копия базы не попала во внешнее хранилище за два часа
+              description: Причина — в логах контейнера backup-offsite (ключи, бакет, сеть). docs/RUNBOOK.md, «Резервные копии».
