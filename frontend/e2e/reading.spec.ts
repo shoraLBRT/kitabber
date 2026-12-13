@@ -98,9 +98,11 @@ test('выбор меняет все посты с первой отрисовк
   try {
     await context.addCookies([{ name: 'cookie_consent', value: 'v1.analytics-0', url: baseURL! }])
     const device = await context.newPage()
-    await signIn(device, person)
-    // The site's scripts never come: what the page shows is the server's markup alone.
+    // The site's scripts never come: what the page shows is the server's markup alone. They are blocked before
+    // signing in (a chain of server redirects): blocked later, a chunk the home page is still loading fails and
+    // Nuxt reloads the page, which aborts the next navigation.
     await device.route(/\/_nuxt\/.*\.js$/, (route) => route.abort())
+    await signIn(device, person)
     await device.goto(titled)
     expect(await typeOf(paragraph(device))).toEqual(large)
     expect((await typeOf(device.getByTestId('post-title'))).serif).toBe(true)

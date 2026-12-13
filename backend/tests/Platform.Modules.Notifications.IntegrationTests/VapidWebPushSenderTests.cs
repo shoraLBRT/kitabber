@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Platform.Http.Outbound;
 using Platform.Modules.Notifications.Push;
 
 namespace Platform.Modules.Notifications.IntegrationTests;
@@ -48,6 +49,24 @@ public sealed class VapidWebPushSenderTests
     }
 
     [Fact]
+    public async Task APushServiceWhoseNameResolvesInsideIsNeverConnected()
+    {
+        // E17-06 (ADR-0263): the real handler; the name passed the subscription's rules but resolves to a service
+        // listening inside — here on loopback — and the sender must not even open a connection to it.
+        using var inside = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        inside.Start();
+        var port = ((IPEndPoint)inside.LocalEndpoint).Port;
+        var resolver = new Resolver(IPAddress.Loopback);
+        using var sender = Sender(VapidWebPushSender.CreateHandler(resolver));
+
+        var outcome = await sender.SendAsync(Browser($"https://push.example.test:{port}/send/1"), "{}", Ct);
+
+        Assert.Equal(WebPushOutcome.Failed, outcome);
+        Assert.Equal(["push.example.test"], resolver.Asked);
+        Assert.False(inside.Pending(), "The sender connected to an address inside the network.");
+    }
+
+    [Fact]
     public void PushIsOffUnlessConfigured()
     {
         Assert.Equal(WebPushProvider.Off, WebPushSettings.Read(Config()).Provider);
@@ -60,7 +79,7 @@ public sealed class VapidWebPushSenderTests
         Assert.Equal(("pub", "priv", "mailto:a@example.test"), (vapid.PublicKey, vapid.PrivateKey, vapid.Subject));
     }
 
-    private static VapidWebPushSender Sender(PushService service)
+    private static VapidWebPushSender Sender(HttpMessageHandler service)
     {
         using var server = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         var key = server.ExportParameters(true);
@@ -70,11 +89,11 @@ public sealed class VapidWebPushSenderTests
     }
 
     // A browser's subscription: its own P-256 key and a 16-byte secret.
-    private static WebPushTarget Browser()
+    private static WebPushTarget Browser(string endpoint = "https://push.example.test/send/1")
     {
         using var browser = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         return new WebPushTarget(
-            "https://push.example.test/send/1",
+            endpoint,
             PublicKeyOf(browser.ExportParameters(false)),
             Base64Url(RandomNumberGenerator.GetBytes(16)));
     }
@@ -88,6 +107,17 @@ public sealed class VapidWebPushSenderTests
         new ConfigurationBuilder()
             .AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value)))
             .Build();
+
+    private sealed class Resolver(IPAddress address) : IDnsResolver
+    {
+        public List<string> Asked { get; } = [];
+
+        public Task<IPAddress[]> ResolveAsync(string host, CancellationToken ct)
+        {
+            Asked.Add(host);
+            return Task.FromResult<IPAddress[]>([address]);
+        }
+    }
 
     private sealed record Seen(HttpMethod Method, string Uri, string? Encoding, string? Authorization, string? Ttl, long Length);
 

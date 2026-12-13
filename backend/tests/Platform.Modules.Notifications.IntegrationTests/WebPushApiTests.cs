@@ -91,6 +91,15 @@ public sealed class WebPushApiTests(PushApi api) : IClassFixture<PushApi>, IAsyn
     [Theory]
     [InlineData("http://push.example.test/send/1", "key", "auth", "endpoint")]
     [InlineData("not a url", "key", "auth", "endpoint")]
+    // E17-06 (ADR-0263): the server posts to the address, so nothing inside the network and no odd port or user name.
+    [InlineData("https://127.0.0.1/send/1", "key", "auth", "endpoint")]
+    [InlineData("https://10.0.0.5/send/1", "key", "auth", "endpoint")]
+    [InlineData("https://169.254.169.254/latest/meta-data", "key", "auth", "endpoint")]
+    [InlineData("https://[::1]/send/1", "key", "auth", "endpoint")]
+    [InlineData("https://localhost/send/1", "key", "auth", "endpoint")]
+    [InlineData("https://redis/send/1", "key", "auth", "endpoint")]
+    [InlineData("https://push.example.test:6379/send/1", "key", "auth", "endpoint")]
+    [InlineData("https://user:secret@push.example.test/send/1", "key", "auth", "endpoint")]
     [InlineData(_endpoint, "", "auth", "keys.p256dh")]
     [InlineData(_endpoint, "key", "a+b/c", "keys.auth")]
     public async Task AnInvalidSubscriptionIsRefused(string endpoint, string p256dh, string auth, string field)

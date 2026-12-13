@@ -114,7 +114,16 @@ if (-not $Smoke) {
     Assert ($backend -match '(?m)^    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317\s*$') 'deploy/compose.stage.yaml: the backend hosts must send OTLP to http://otel-collector:4317'
     Assert (@([regex]::Matches($text, '(?m)^    ports:')).Count -eq 1 -and (Get-ComposeService 'caddy') -match '(?m)^    ports:') 'deploy/compose.stage.yaml: only caddy may publish ports'
     $caddyfile = Get-InlineConfig 'caddyfile'
-    Assert ($caddyfile -match '\{\$GRAFANA_ADDRESS\} \{\s*encode\s*reverse_proxy grafana:3000') 'deploy/compose.stage.yaml: Caddy must serve Grafana at GRAFANA_ADDRESS'
+    Assert ($caddyfile -match '\{\$GRAFANA_ADDRESS\} \{\s*import security_headers\s*encode\s*reverse_proxy grafana:3000') 'deploy/compose.stage.yaml: Caddy must serve Grafana at GRAFANA_ADDRESS'
+    # The security headers at the edge (E17-06, ADR-0263): every address imports them, none overwrites the app's own.
+    foreach ($header in 'Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy') {
+        Assert ($caddyfile -match "(?m)^\s*header \?$header ") "deploy/compose.stage.yaml: Caddy must set $header when the answer has none"
+    }
+    # A single $ would be read by compose itself and leave Caddy a bare address in braces, its global options block.
+    Assert ($text -notmatch '(?m)^      \{\$[A-Z]') 'deploy/compose.stage.yaml: a Caddy placeholder must be written {$$NAME} (compose reads a single $)'
+    foreach ($address in 'SITE_ADDRESS', 'ADMIN_ADDRESS', 'GRAFANA_ADDRESS') {
+        Assert ($caddyfile -match ('\{\$' + $address + '\} \{\s*import security_headers')) "deploy/compose.stage.yaml: Caddy must import security_headers at $address"
+    }
     foreach ($inner in 'otel-collector', 'prometheus', 'loki', 'tempo') { Assert ($caddyfile -notmatch "\b${inner}:") "deploy/compose.stage.yaml: Caddy must not expose $inner" }
     $grafana = Get-ComposeService 'grafana'
     Assert ($grafana -match '(?m)^      GF_SECURITY_ADMIN_PASSWORD: \$\{GRAFANA_ADMIN_PASSWORD:\?') 'deploy/compose.stage.yaml: the Grafana admin password must come from GRAFANA_ADMIN_PASSWORD'
@@ -290,9 +299,11 @@ function Get-Page([string]$HostName, [string]$Path, [hashtable]$Headers = @{}) {
     foreach ($name in $Headers.Keys) { $request.Headers.TryAddWithoutValidation($name, $Headers[$name]) | Out-Null }
     try {
         $response = $http.SendAsync($request).GetAwaiter().GetResult()
-        [pscustomobject]@{ Status = [int]$response.StatusCode; Body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() }
+        $headers = @{}
+        foreach ($h in @($response.Headers) + @($response.Content.Headers)) { $headers[$h.Key] = $h.Value -join ', ' }
+        [pscustomobject]@{ Status = [int]$response.StatusCode; Body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult(); Headers = $headers }
     }
-    catch { [pscustomobject]@{ Status = 0; Body = "$_" } }
+    catch { [pscustomobject]@{ Status = 0; Body = "$_"; Headers = @{} } }
 }
 function Get-Grafana([string]$Path) {
     $auth = [Convert]::ToBase64String([System.Text.Encoding]::ASCII.GetBytes("admin:$grafanaPassword"))
@@ -352,6 +363,12 @@ function Assert-Running([string]$Expected, [string]$When) {
     Assert ($site.Status -eq 200 -and $site.Body -match '<div id="__nuxt"') "${When}: the site through Caddy is $($site.Status), not the Nuxt page"
     $admin = Get-Page 'admin.localhost' '/'
     Assert ($admin.Status -eq 200 -and $admin.Body -match '<div id="app"') "${When}: the admin through Caddy is $($admin.Status), not the admin page"
+    # The security headers at the edge (E17-06, ADR-0263) on the site, the API and the admin panel.
+    foreach ($page in @{ Name = 'site'; Page = $site }, @{ Name = 'API'; Page = $health }, @{ Name = 'admin'; Page = $admin }) {
+        $h = $page.Page.Headers
+        Assert ($h['X-Content-Type-Options'] -eq 'nosniff' -and $h['Strict-Transport-Security'] -match 'max-age=') "${When}: the $($page.Name) through Caddy lacks the security headers (nosniff: '$($h['X-Content-Type-Options'])', HSTS: '$($h['Strict-Transport-Security'])', status $($page.Page.Status))"
+    }
+    Assert ($site.Headers['Content-Security-Policy'] -match "frame-ancestors") "${When}: the site's own CSP must pass through Caddy"
     $spa = Get-Page 'admin.localhost' '/some/client/route'
     Assert ($spa.Status -eq 200 -and $spa.Body -match '<div id="app"') "${When}: an admin client route must fall back to index.html, got $($spa.Status)"
 }

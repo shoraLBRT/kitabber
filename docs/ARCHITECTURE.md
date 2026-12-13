@@ -257,6 +257,13 @@ Content-Security-Policy ([ADR-0141](adr/0141-content-security-policy.md)): ст�
 отдают `admin/nginx.conf` и `vite preview`. Новый внешний источник добавляется в политику, иначе сквозной тест
 упадёт на нарушении.
 
+Базовая линия безопасности ([ADR-0263](adr/0263-security-audit-baseline.md), отчёт — [SECURITY_AUDIT.md](SECURITY_AUDIT.md)):
+HSTS, `nosniff`, `Referrer-Policy` и `Permissions-Policy` всех адресов стенда ставит Caddy (сниппет
+`security_headers`, только если ответ их не принёс); API — `UseSecurityHeaders` (`backend/src/Http/SecurityHeaders.cs`).
+Записи в `/bff/` и `/auth/` сайта с чужого источника отклоняет `frontend/server/middleware/0.csrf.ts`. Клиент, который
+идёт по адресу пользователя, соединяется через `SafeConnector` (`Platform.Http.Outbound`): только публичные адреса.
+Новый публичный эндпоинт API вносится в список `EndpointAuthorizationInventoryTests`.
+
 Вход в админку ([ADR-0170](adr/0170-admin-panel-sign-in.md)): панель — публичный клиент `admin` провайдера, сама
 проходит authorization code flow с PKCE в браузере (`admin/src/auth/session.ts`), токены держит только в памяти.
 Сессию укорачивает провайдер (свои сроки токенов клиента в `OidcClients`, вход не старше 12 часов) и он же выдаёт
@@ -360,6 +367,9 @@ Prettier отвечает за форматирование, ESLint — за о�
   свободных портах, ждёт healthcheck, достаёт каждый сервис с хоста, проверяет пароли и всё удаляет;
 - секреты (`scripts/secret-scan.ps1`): gitleaks по всем файлам, которые git закоммитил бы; сначала он должен
   найти подложенный токен; локально без gitleaks шаг пропускается, в CI обязателен;
+- зависимости (`scripts/dependency-audit.ps1`, ADR-0263): настройки NuGet audit бэкенда на месте; `pnpm audit` сайта и
+  админки — без критических уязвимостей во всём дереве и высоких в поставке, кроме исключений
+  `scripts/dependency-audit-exceptions.json` (с задачей и сроком);
 - backend: сборку без предупреждений, форматирование (в CI — в части `rest`, #627), тесты (в том числе границы модулей — раздел выше; API, миграции и очереди на PostgreSQL, Redis и RabbitMQ в Testcontainers);
 - frontend и admin: установку по lock-файлу, линтеры, проверку типов, сборку (`pnpm build`), тесты, если
   они есть;

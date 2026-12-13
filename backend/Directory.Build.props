@@ -10,6 +10,13 @@
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
         <AnalysisLevel>latest-recommended</AnalysisLevel>
         <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+        <!-- The dependency scanner of the backend (E17-06, ADR-0263): every restore checks direct and transitive
+             packages against the GitHub advisories, and a known vulnerability of any severity fails the build.
+             scripts/dependency-audit.ps1 keeps these settings in place. -->
+        <NuGetAudit>true</NuGetAudit>
+        <NuGetAuditMode>all</NuGetAuditMode>
+        <NuGetAuditLevel>low</NuGetAuditLevel>
+        <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
         <!-- Request validation of minimal API endpoints is generated per assembly; the generator intercepts
              each AddValidation call (ADR-0006). -->
         <InterceptorsNamespaces>$(InterceptorsNamespaces);Microsoft.Extensions.Validation.Generated</InterceptorsNamespaces>

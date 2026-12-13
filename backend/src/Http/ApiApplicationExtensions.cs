@@ -25,6 +25,8 @@ public static class ApiApplicationExtensions
 
         // X-Forwarded-For only from Http:TrustedProxies (AddPlatformApi): rate limits count the real client.
         app.UseForwardedHeaders();
+        // First of the rest, so the error pages, the 401 and 429 answers and the endpoints all carry them (ADR-0263).
+        app.UseSecurityHeaders();
         app.UseExceptionHandler();
         app.UseStatusCodePages();
 

@@ -2,6 +2,7 @@ using System.Net;
 using Lib.Net.Http.WebPush;
 using Lib.Net.Http.WebPush.Authentication;
 using Microsoft.Extensions.Logging;
+using Platform.Http.Outbound;
 
 namespace Platform.Modules.Notifications.Push;
 
@@ -26,6 +27,12 @@ public sealed partial class VapidWebPushSender : IWebPushSender, IDisposable
         _client = new PushServiceClient(http) { DefaultAuthentication = _vapid, AutoRetryAfter = false };
         _logger = logger;
     }
+
+    /// <summary>
+    /// The handler of the sender's client (E17-06, ADR-0263): the push service's address comes from the browser, that
+    /// is from a user, so the client connects to public addresses only and follows no redirect.
+    /// </summary>
+    public static SocketsHttpHandler CreateHandler(IDnsResolver resolver) => new SafeConnector(resolver).CreateHandler();
 
     public async Task<WebPushOutcome> SendAsync(WebPushTarget target, string payload, CancellationToken ct)
     {

@@ -1,9 +1,11 @@
+using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Platform.Http;
+using Platform.Http.Outbound;
 using Platform.Http.Problems;
 
 namespace Platform.Modules.Notifications.Push;
@@ -82,14 +84,29 @@ public sealed class PushEndpoints : IApiEndpoints
         return problems;
     }
 
-    /// <summary>The problem of a push service's address, or <c>null</c>: an absolute <c>https:</c> URL of a sane length.</summary>
+    /// <summary>
+    /// The problem of a push service's address, or <c>null</c>: an absolute <c>https:</c> URL of a sane length on the
+    /// standard port, with no user name, whose host is a name or a public address (E17-06, ADR-0263). The server posts
+    /// to it, so an address inside the network is refused here, and a name that resolves inside is refused by the
+    /// sender's connection.
+    /// </summary>
     public static string? EndpointProblem(string? endpoint) =>
         string.IsNullOrWhiteSpace(endpoint) ? "Give the push service's address."
         : endpoint.Length > WebPushSubscription.EndpointMaxLength
             ? $"The address is longer than {WebPushSubscription.EndpointMaxLength} characters."
         : !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
             ? "The address is not an https: URL."
+        : uri.UserInfo.Length > 0 || uri.Port != 443 || !IsPublicHost(uri)
+            ? "The address is not a push service's."
         : null;
+
+    private static bool IsPublicHost(Uri uri) => uri.HostNameType switch
+    {
+        UriHostNameType.Dns => !uri.IsLoopback && uri.IdnHost.Contains('.', StringComparison.Ordinal),
+        UriHostNameType.IPv4 or UriHostNameType.IPv6 =>
+            IPAddress.TryParse(uri.IdnHost.Trim('[', ']'), out var address) && PublicAddresses.IsPublic(address),
+        _ => false,
+    };
 
     private static string? KeyProblem(string? key) =>
         string.IsNullOrEmpty(key) ? "Give the key."

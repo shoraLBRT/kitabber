@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using Platform.Http.Outbound;
 
 namespace Platform.Modules.Media.LinkPreviews;
 
@@ -129,8 +130,8 @@ public static class SafeHttp
     public static bool IsBlocked(HttpRequestException exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        return exception.InnerException is LinkAddressBlockedException
-            || exception.InnerException?.InnerException is LinkAddressBlockedException;
+        return exception.InnerException is AddressBlockedException
+            || exception.InnerException?.InnerException is AddressBlockedException;
     }
 }
 

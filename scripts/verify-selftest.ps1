@@ -259,6 +259,10 @@ public sealed class HangingTests
         Assert (Test-Path (Join-Path $root "$app/playwright.config.ts")) "$app/playwright.config.ts is missing"
     }
     Assert ($ci -match 'gitleaks_\$\{GITLEAKS_VERSION\}_checksums\.txt') 'ci.yml: gitleaks must be installed and its checksum checked for the secret scan'
+    # E17-06 (ADR-0263): the dependency scanner is a step of the part CI runs, never skipped.
+    Assert ((@(& $shell -NoProfile -File $verifyPath -Only rest -List) -contains 'dependency audit') -and
+        $verify.Contains("& (Join-Path `$PSScriptRoot 'dependency-audit.ps1')")) 'verify.ps1: part rest must run the dependency audit'
+    $global:LASTEXITCODE = 0
 
     # 3b. Renovate sees the gitleaks version in ci.yml (#285): a regex manager of renovate.json covers ci.yml and
     # extracts exactly the version the install step uses, from GitHub releases.

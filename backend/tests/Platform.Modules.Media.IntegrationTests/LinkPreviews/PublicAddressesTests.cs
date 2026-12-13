@@ -1,4 +1,5 @@
 using System.Net;
+using Platform.Http.Outbound;
 using Platform.Modules.Media.LinkPreviews;
 
 namespace Platform.Modules.Media.IntegrationTests.LinkPreviews;

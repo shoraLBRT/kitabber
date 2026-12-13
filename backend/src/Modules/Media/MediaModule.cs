@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Http;
+using Platform.Http.Outbound;
 using Platform.Http.RateLimiting;
 using Platform.Messaging;
 using Platform.Modules.Media.Attachments;

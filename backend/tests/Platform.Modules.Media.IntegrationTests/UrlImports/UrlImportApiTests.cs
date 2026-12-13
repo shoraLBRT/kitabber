@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Http.Outbound;
 using Platform.Modules.Media.Contracts;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Storage;

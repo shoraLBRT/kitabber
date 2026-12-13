@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace Platform.Modules.Media.LinkPreviews;
+namespace Platform.Http.Outbound;
 
 /// <summary>
 /// Which addresses the server may connect to when it reads a link (E06-10, ADR-0138): only public unicast ones. It is
