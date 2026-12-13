@@ -21,6 +21,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="../../src/Migrator/Platform.Migrator.csproj" />
         <ProjectReference Include="../../src/Modules/Identity/Platform.Modules.Identity.csproj" />
         <ProjectReference Include="../../src/Realtime/Platform.Realtime.csproj" />
         <ProjectReference Include="../Platform.Testing/Platform.Testing.csproj" />

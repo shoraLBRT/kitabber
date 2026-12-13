@@ -663,6 +663,16 @@
   7–15 дней, дашборды — JSON с настроенными источниками, алерт) и смоук `images / build` (401 без пароля; трасса,
   строка лога и метрика запроса к API через источники Grafana; снятие `/metrics`, правило, дашборды). Nuxt
   телеметрию пока не шлёт (ADR-0015).
+- План слияния аккаунтов (E18-06, #251, [ADR-0269](adr/0269-account-merge-plan.md), предложено; FR-ID). Правила:
+  сливается только аккаунт Identity, `account_id` kitabber сохраняются, никнеймы и профили не сливаются, данные
+  модулей kitabber не меняются; один человек — почта, подтверждённая с обеих сторон (ADR-0020), или пара «провайдер,
+  субъект» (ADR-0098). Сухой прогон — команда мигратора `merge-plan <выгрузка> [<отчёт>]`
+  (`Identity/Merge`: `AccountMergeRules` — чистые правила, `AccountMergePlanner` — чтение без отслеживания и
+  сохранения, `MergePlanCommand`): выгрузка `account-export/v1` (до 200 000 аккаунтов: `id`, `email`,
+  `emailConfirmed`, `identities`) → отчёт `account-merge-report/v1` — итог и строка на каждый аккаунт с исходом
+  `match` (`accountId`, `matchedBy`, `link`), `new`, `conflict` или `rejected` и кодами конфликтов (`accounts_disagree`,
+  `emails_differ`, `provider_taken`, `email_unconfirmed_here`/`there`, дубли в выгрузке, `account_being_deleted`,
+  испорченные строки); почт в отчёте нет. Код выхода 2 — неверная выгрузка. Само слияние и откат — #704.
 - Продуктовая аналитика (E17-09, #250, [ADR-0268](adr/0268-product-analytics-funnels.md), предложено; события —
   [ANALYTICS.md](ANALYTICS.md#funnel_events)). Воронки регистрации (`opened` — форма показана, `code-sent`,
   `confirmed`, `onboarded` — знакомство пройдено) и публикации (`editor-opened` — редактор нового поста, `draft-saved`,

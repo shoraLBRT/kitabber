@@ -233,6 +233,19 @@ docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm migrat
 `/api/v1/admin/roles` (раздел «Роли» админ-панели — #167). В панель (`https://<ADMIN_ADDRESS>/`) входят тем же
 аккаунтом, что на сайте; без роли от модератора и выше она отвечает «Нет доступа».
 
+## Сухой прогон слияния аккаунтов
+
+План слияния аккаунтов с другим проектом владельца — [ADR-0269](adr/0269-account-merge-plan.md). Выгрузку
+аккаунтов другого проекта (формат `account-export/v1`) мигратор сравнивает с аккаунтами стенда и пишет отчёт о
+совпадениях и конфликтах; в базе ничего не меняется:
+
+```powershell
+docker compose -f deploy/compose.stage.yaml --env-file stage.env run --rm -v ./export.json:/data/export.json migrator merge-plan /data/export.json > report.json
+```
+
+Итог (`accounts N: new …, match …, conflict …, rejected …`) печатается в поток ошибок; код выхода 2 — выгрузка
+неверна, причина там же. Почт в отчёте нет: аккаунты названы `account_id`.
+
 ## Проверка
 
 - `scripts/deploy-test.ps1` (шаг `deploy config` в `scripts/verify.ps1`): базовые образы закреплены по
