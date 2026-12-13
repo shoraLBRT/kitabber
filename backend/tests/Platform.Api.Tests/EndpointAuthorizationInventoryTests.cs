@@ -57,6 +57,7 @@ public sealed class EndpointAuthorizationInventoryTests
         "GET /api/v1/posts/{id:guid}/recommendations",
         "GET /api/v1/posts/{id:guid}/replies",
         "GET /api/v1/posts/{id:guid}/reposts",
+        "GET /api/v1/posts/{id:guid}/summary",
         "GET /api/v1/posts/{postId:guid}/comments/",
         "GET /api/v1/posts/{postId:guid}/reactions",
         "GET /api/v1/posts/{postId:guid}/reactors",

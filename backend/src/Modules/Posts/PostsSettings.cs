@@ -76,6 +76,7 @@ public static class PostsSettings
             Default = DefaultTelegramImportSweepSeconds.ToString(CultureInfo.InvariantCulture),
         },
         new(TelegramAnnouncementSiteUrlKey, "address of the site the announcements of posts in Telegram channels lead to, for example https://example.org; without it no announcement is sent"),
+        .. PostSummarySettings.All,
     ];
 
     public static IReadOnlyList<Setting> All { get; } =

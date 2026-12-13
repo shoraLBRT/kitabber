@@ -2624,6 +2624,22 @@ written.set(longReadId, {
     ]),
   },
 })
+// A long read with an automatic summary (E17-11, ADR-0271). Out of the feed, found by its id.
+const summaryPostId = '0195f3a0-0000-7000-8000-0000000000ea'
+written.set(summaryPostId, {
+  ...arabicPost,
+  id: summaryPostId,
+  title: 'Как мы строили теплицу',
+  readingMinutes: 5,
+  body: {
+    version: 1,
+    blocks: Array.from({ length: 8 }, (_, i) => ({
+      id: `sp${i}`,
+      type: 'paragraph',
+      data: { text: 'Каркас, плёнка, полив и всё, что пошло не так за первый сезон. '.repeat(6) },
+    })),
+  },
+})
 const titleMaxLength = 120
 const hasText = (body) =>
   (body?.blocks ?? []).some(
@@ -4385,6 +4401,48 @@ function subject(request) {
 const edits = new Map() // client address -> { name, description, avatarId, avatarUrl, avatarSources }
 const uploads = [] // { client, id, jpeg, size }
 const pixel = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64')
+
+// The automatic summaries of posts (E17-11, ADR-0271): GET and PUT /api/v1/posts/{id}/summary. Only the long read
+// summaryPostId has one, written at once by the fake; every other post has none. The author's switch is kept per client
+// address, so the two profiles do not see each other's choice; the reader of the same client sees it at once.
+const summarySwitches = new Map() // `${client} ${post}` -> enabled
+const summaryTexts = new Map([
+  [
+    summaryPostId,
+    'Автор рассказывает, как за один сезон собрал теплицу: каркас, плёнка и полив, и что пошло не так.',
+  ],
+])
+
+async function postSummaryRoute(request, response, id) {
+  const found = posts.find((item) => item.id === id) ?? written.get(id)
+  if (!found) return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  const own = Boolean(subject(request)) && found.authorAccountId === subject(request)
+  const key = `${clientOf(request)} ${id}`
+  if (request.method === 'PUT') {
+    if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+    if (!own) return send(response, 403, { status: 403, code: 'posts.not_author' })
+    const { enabled } = JSON.parse((await readBody(request)) || '{}')
+    if (typeof enabled !== 'boolean')
+      return send(response, 400, {
+        status: 400,
+        errors: { enabled: ['Укажите, показывать ли краткое содержание.'] },
+      })
+    summarySwitches.set(key, enabled)
+  }
+  const enabled = summarySwitches.get(key) ?? true
+  const text = summaryTexts.get(id) ?? null
+  const view = (state, shown) => ({
+    state,
+    text: shown,
+    automatic: true,
+    enabled: own ? enabled : true,
+    manageable: own,
+    generatedAt: shown ? '2026-11-20T10:05:00Z' : null,
+  })
+  if (!text) return send(response, 200, view('none', null))
+  if (!enabled) return send(response, 200, own ? view('off', null) : view('none', null))
+  return send(response, 200, view('ready', text))
+}
 
 // The announcements of the author's posts in their channels (E19-19, ADR-0257), kept per client address with the
 // channels: GET and POST /api/v1/posts/{id}/telegram-announcement. The fake gateway publishes at once: an announcement
@@ -6153,6 +6211,9 @@ createServer(async (request, response) => {
     (/^\/api\/v1\/posts\/[^/]+\/versions\/\d+\/restore$/.test(url.pathname) && request.method === 'POST')
   )
     return versionsOf(request, response, url)
+  const [, summaryOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/summary$/) ?? []
+  if (summaryOf && ['GET', 'PUT'].includes(request.method))
+    return postSummaryRoute(request, response, summaryOf)
   const [, announcedOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/telegram-announcement$/) ?? []
   if (announcedOf && ['GET', 'POST'].includes(request.method))
     return telegramAnnouncementRoute(request, response, announcedOf)
