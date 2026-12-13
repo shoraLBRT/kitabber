@@ -555,7 +555,10 @@ const notificationPageSize = 3
 const ownNotifications = new Map() // client address -> notifications, the newest first
 
 function notificationsOf(request) {
-  const client = clientOf(request)
+  return notificationsAt(clientOf(request))
+}
+
+function notificationsAt(client) {
   if (!ownNotifications.has(client)) {
     const actor = {
       accountId: '0195f3a0-0000-7000-8000-000000000002',
@@ -2344,7 +2347,7 @@ async function writeComment(request, response, postId) {
           preview: null,
         },
   )
-  return send(response, 201, {
+  const comment = {
     id: randomUUID(),
     postId,
     parentId: parent?.id ?? null,
@@ -2362,7 +2365,49 @@ async function writeComment(request, response, postId) {
     mentions: commentMentionsOf(text),
     replies: 0,
     underReview: text.includes('bit.ly'),
+  }
+  keepJourneyComment(post, comment, parent)
+  return send(response, 201, comment)
+}
+
+// The key scenarios end to end (E17-07, e2e/journeys.spec.ts): a comment under a post written by a test with its own
+// client address is kept, so the author sees it after a reload, and another account's comment puts «прокомментировал
+// ваш пост» on top of the author's notifications at that address and tells its tabs, as the workers host would. The
+// seeded posts and the posts of tests without an address keep the old way: a comment is answered, not kept.
+function keepJourneyComment(post, comment, parent) {
+  if (!post.client || !written.has(post.id)) return
+  const kept = { ...comment, replies: 0 }
+  if (parent) {
+    let at = comments.indexOf(parent) + 1
+    while (comments[at]?.depth > parent.depth) at++
+    comments.splice(at, 0, kept)
+  } else comments.push(kept)
+  if (comment.authorAccountId === post.authorAccountId) return
+  const actor = blogs.find((blog) => blog.type === 'personal' && blog.owner === comment.authorAccountId)
+  const list = notificationsAt(post.client)
+  list.unshift({
+    ...list[0],
+    id: randomUUID(),
+    type: 'post_comment',
+    actor: actor
+      ? {
+          accountId: actor.owner,
+          blogId: actor.id,
+          name: actor.name,
+          nickname: actor.nickname,
+          avatarSources: [],
+        }
+      : list[0].actor,
+    postId: post.id,
+    commentId: comment.id,
+    reactionKind: null,
+    createdAt: comment.createdAt,
+    read: false,
+    group: randomUUID(),
+    actorCount: 1,
+    threadMuted: false,
   })
+  tellNotificationsChanged(post.client)
 }
 
 // The own comments, changing and deleting them (E09-05, ADR-0059): GET /api/v1/posts/{postId}/comments/mine lists the
@@ -3657,7 +3702,17 @@ function myFeed(request, response, url) {
     response,
     url,
     (post) => own.has(post.blogId) || followed.has(post.authorAccountId),
-    repostsBy(request),
+    [...repostsBy(request), ...publishedHere(request)],
+  )
+}
+
+// The posts published from the editor by a test with its own client address (E17-07, e2e/journeys.spec.ts): «Свежее»
+// and «Моя лента» of that address show them as the API's would; other addresses and the tests without one never do.
+function publishedHere(request) {
+  const client = clientOf(request)
+  if (!client) return []
+  return [...written.values()].filter(
+    (post) => post.client === client && post.status === 'published' && !post.coAuthorAccountId,
   )
 }
 
@@ -3684,7 +3739,7 @@ function mainFeed(request) {
 
 function filteredFreshFeed(request, response, url) {
   const threshold = url.searchParams.get('minRating')
-  const arrived = arrivals.get(clientOf(request)) ?? []
+  const arrived = [...(arrivals.get(clientOf(request)) ?? []), ...publishedHere(request)]
   const { leading, kept, shownAs } = mainFeed(request)
   if (threshold === null) return freshFeed(request, response, url, kept, arrived, leading, shownAs)
   if (!freshThresholds.includes(threshold))

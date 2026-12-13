@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, isTouch, makeScrollable, press, test, waitForHydration } from './fixtures'
+import { endSession, expect, isTouch, makeScrollable, press, test, waitForHydration } from './fixtures'
 
 // The reader's exclusions on every read of the public feeds (ADR-0223) in both profiles against the fake API
 // (e2e/fake-api.mjs), which applies the black list, the hidden and the opened posts by the token, as the API does: the
@@ -185,7 +185,7 @@ test.describe('исключения читателя в общих лентах'
       await waitForHydration(page)
       await expect(page.getByTestId('feed-item')).toHaveCount(2)
       expect(reads).toEqual([])
-      await page.context().clearCookies()
+      await endSession(page)
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
       await expect(page.getByTestId('feed-item')).toHaveCount(3)
       await expect(page.getByTestId('feed-item').last()).toContainText('Привет, мир')

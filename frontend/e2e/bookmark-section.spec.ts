@@ -1,5 +1,13 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import {
+  endSession,
+  expect,
+  expectNoHorizontalScroll,
+  isTouch,
+  press,
+  test,
+  waitForHydration,
+} from './fixtures'
 
 // The section «Закладки» (E04-12, FR-PROFILE, ADR-0116) in both profiles against the fake API (e2e/fake-api.mjs, which
 // keeps the person's bookmarks per client address and starts them with a post and a comment deleted since): the tabs
@@ -114,7 +122,7 @@ test.describe('раздел «Закладки»', () => {
     await expect(items).toHaveCount(1)
     await expect(items.first().getByTestId('bookmark-stub')).toBeVisible()
 
-    await page.context().clearCookies()
+    await endSession(page)
     await page.goto('/bookmarks')
     await waitForHydration(page)
     await expect(page.getByTestId('bookmarks-guest')).toContainText('Войдите, чтобы видеть свои закладки.')

@@ -1,5 +1,13 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import {
+  endSession,
+  expect,
+  expectNoHorizontalScroll,
+  isTouch,
+  press,
+  test,
+  waitForHydration,
+} from './fixtures'
 
 // The mark «на проверке» (E15-23a, ADR-0183) in both profiles against the fake API (e2e/fake-api.mjs), which holds
 // posts and comments for one client address (POST /__held?client=) and answers a comment with «bit.ly» held: Анна sees
@@ -94,7 +102,7 @@ test('автор видит «на проверке» у задержанног�
   await expectNoHorizontalScroll(page)
 
   // A guest at the same address: the post and the comments without the mark, the held comment not there.
-  await page.context().clearCookies()
+  await endSession(page)
   await page.reload()
   await waitForHydration(page)
   await expect(page.getByTestId('post-date')).toBeVisible()
@@ -140,7 +148,7 @@ test.describe('премодерация', () => {
     await expect(page.getByTestId('post-date')).toBeVisible()
     await expectNoHorizontalScroll(page)
 
-    await page.context().clearCookies()
+    await endSession(page)
     await page.reload()
     await expect(page.getByTestId('post-not-found')).toContainText('Пост не найден')
 
