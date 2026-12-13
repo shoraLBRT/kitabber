@@ -408,15 +408,14 @@ configs:
   caddyfile:
     content: |
       # The security headers of every address (E17-06, ADR-0263). "?" sets a header only when the answer has none, so
-      # the site's own (the CSP of a page, no-referrer of the unsubscribe page) and the API's stay as they are.
+      # the site's own (the CSP of a page, no-referrer of the unsubscribe page) and the API's stay as they are. One
+      # directive per header: the "?" fields of one block share a single condition, all of them absent.
       (security_headers) {
-        header {
-          ?Strict-Transport-Security "max-age=31536000"
-          ?X-Content-Type-Options "nosniff"
-          ?Referrer-Policy "strict-origin-when-cross-origin"
-          ?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-          -Server
-        }
+        header ?Strict-Transport-Security "max-age=31536000"
+        header ?X-Content-Type-Options "nosniff"
+        header ?Referrer-Policy "strict-origin-when-cross-origin"
+        header ?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        header -Server
       }
       {$$SITE_ADDRESS} {
         import security_headers

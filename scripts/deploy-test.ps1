@@ -117,7 +117,7 @@ if (-not $Smoke) {
     Assert ($caddyfile -match '\{\$GRAFANA_ADDRESS\} \{\s*import security_headers\s*encode\s*reverse_proxy grafana:3000') 'deploy/compose.stage.yaml: Caddy must serve Grafana at GRAFANA_ADDRESS'
     # The security headers at the edge (E17-06, ADR-0263): every address imports them, none overwrites the app's own.
     foreach ($header in 'Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy') {
-        Assert ($caddyfile -match "(?m)^\s*\?$header ") "deploy/compose.stage.yaml: Caddy must set $header when the answer has none"
+        Assert ($caddyfile -match "(?m)^\s*header \?$header ") "deploy/compose.stage.yaml: Caddy must set $header when the answer has none"
     }
     # A single $ would be read by compose itself and leave Caddy a bare address in braces, its global options block.
     Assert ($text -notmatch '(?m)^      \{\$[A-Z]') 'deploy/compose.stage.yaml: a Caddy placeholder must be written {$$NAME} (compose reads a single $)'
