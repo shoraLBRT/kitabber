@@ -3,8 +3,10 @@
 // days at once, or any dates up to a year. The tiles give the totals: registrations, posts, what went to the review
 // queue and was decided there, and the moderation's reaction time (the average and the median from queueing to the
 // decision); the table gives every day. Complaints are not here yet: they come with the queue of complaints (#161).
+// Below, the sign-up and publishing funnels of the same period (E17-09, ADR-0268, FunnelsSection).
 import { onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
+import FunnelsSection from './FunnelsSection.vue'
 import {
   durationText,
   lastDays,
@@ -148,6 +150,7 @@ onMounted(load)
           </tbody>
         </table>
       </div>
+      <FunnelsSection :api="api" :from="metrics.from" :to="metrics.to" />
     </template>
   </div>
 </template>

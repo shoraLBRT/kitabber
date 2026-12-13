@@ -16,6 +16,7 @@ using Platform.Modules.Notifications;
 using Platform.Modules.Polls;
 using Platform.Modules.Posts;
 using Platform.Modules.Preferences;
+using Platform.Modules.ProductAnalytics;
 using Platform.Modules.Reactions;
 using Platform.Modules.Search;
 using Platform.Observability;
@@ -56,6 +57,7 @@ public static class WorkerHost
         builder.Services.AddCommentsWorkers(builder.Configuration);
         builder.Services.AddReactionsWorkers(builder.Configuration);
         builder.Services.AddMessagesWorkers(builder.Configuration);
+        builder.Services.AddProductAnalyticsWorkers();
         // The streams are registered by the modules above (ADR-0234).
         builder.Services.AddAnalyticsDelivery(builder.Configuration);
         // The only way between the core and the Telegram gateway; off without its broker (ADR-0236).

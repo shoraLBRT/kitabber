@@ -13,27 +13,35 @@ import type { ImageUpload } from '~/editor/image'
 import type { VideoToolConfig } from '~/editor/video'
 import type { AttachmentToolConfig } from '~/editor/attachment'
 import type { QuickPostHandoff } from '~/editor/quick-post'
+import { trackFunnelStep } from './useFunnels'
 
 export function usePostPublishing() {
   const account = useAccount()
 
-  const publish = async (input: PublishInput): Promise<PublishOutcome> =>
-    !account.value.signedIn
+  // The publishing funnel (E17-09, ADR-0268): a draft kept on the server and a published post, with consent only.
+  const publish = async (input: PublishInput): Promise<PublishOutcome> => {
+    const outcome: PublishOutcome = !account.value.signedIn
       ? { status: 'unauthorized' }
-      : $fetch<PublishOutcome>('/bff/publish', { method: 'POST', body: input }).catch(
+      : await $fetch<PublishOutcome>('/bff/publish', { method: 'POST', body: input }).catch(
           (error: { statusCode?: number }): PublishOutcome =>
             error.statusCode === 401
               ? { status: 'unauthorized' }
               : { status: 'error', draftId: input.draftId },
         )
+    if (outcome.status === 'published') trackFunnelStep('publishing', 'published')
+    return outcome
+  }
 
-  const saveDraft = async (input: DraftSaveInput): Promise<DraftSaveOutcome> =>
-    !account.value.signedIn
+  const saveDraft = async (input: DraftSaveInput): Promise<DraftSaveOutcome> => {
+    const outcome: DraftSaveOutcome = !account.value.signedIn
       ? { status: 'unauthorized' }
-      : $fetch<DraftSaveOutcome>('/bff/draft', { method: 'PUT', body: input }).catch(
+      : await $fetch<DraftSaveOutcome>('/bff/draft', { method: 'PUT', body: input }).catch(
           (error: { statusCode?: number }): DraftSaveOutcome =>
             error.statusCode === 401 ? { status: 'unauthorized' } : { status: 'error' },
         )
+    if (outcome.status === 'saved') trackFunnelStep('publishing', 'draft-saved')
+    return outcome
+  }
 
   const saveEdit = async (input: PostEditInput): Promise<PostEditOutcome> =>
     !account.value.signedIn

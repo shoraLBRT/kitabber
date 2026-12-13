@@ -3,10 +3,11 @@
 // /register page and, `embedded`, inside the sign-in window (AuthWindow, E03-04), which gives the heading instead.
 // The calls come in as `api` (api/registration.ts), so the form is tested without a server. When the code is
 // accepted the provider has signed the person in and the form emits `confirmed`; the page then finishes the sign-in.
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import UiField from '../ui/UiField.vue'
 import { formatCountdown, passwordMinLength, type RegistrationApi } from '../../api/registration'
+import { trackFunnelStep } from '../../composables/useFunnels'
 import { t } from '../../i18n'
 import I18nText from '../../i18n/I18nText'
 
@@ -47,6 +48,8 @@ function stopTimer() {
   timer = undefined
 }
 
+// The sign-up funnel (E17-09, ADR-0268): the form shown, the code sent, the address confirmed — with consent only.
+onMounted(() => trackFunnelStep('signup', 'opened'))
 onBeforeUnmount(stopTimer)
 
 function fieldErrors(body: unknown): Record<string, unknown> {
@@ -71,6 +74,7 @@ async function register() {
     const sent = result.body as { registrationId: string; resendAfterSeconds: number }
     registrationId.value = sent.registrationId
     step.value = 'code'
+    trackFunnelStep('signup', 'code-sent')
     code.value = ''
     codeError.value = notice.value = undefined
     startTimer(sent.resendAfterSeconds)
@@ -119,6 +123,7 @@ async function confirm() {
   loading.value = false
   if (result.status === 204) {
     stopTimer()
+    trackFunnelStep('signup', 'confirmed')
     emit('confirmed')
     return
   }

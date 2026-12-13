@@ -685,6 +685,35 @@ function metrics(request, url, response, who) {
   return true
 }
 
+// The funnels of the metrics (E17-09, ADR-0268), as the real API answers them: metrics.view, the same period as the
+// metrics. Fixed numbers, so a test knows them; a period before 2026 has no steps at all.
+function funnels(request, url, response, who) {
+  if (url.pathname !== '/api/v1/admin/funnels') return false
+  if (!who.permissions.includes('metrics.view')) {
+    json(response, 403, { title: 'Forbidden', status: 403 })
+    return true
+  }
+  const from = url.searchParams.get('from') ?? ''
+  const to = url.searchParams.get('to') ?? ''
+  const none = from < '2026'
+  const steps = (names, counts) =>
+    names.map((step, i) => ({
+      step,
+      attempts: none ? 0 : counts[i],
+      reached: none ? 0 : counts[i] + (i ? 1 : 0),
+    }))
+  json(response, 200, {
+    from,
+    to,
+    available: true,
+    funnels: [
+      { funnel: 'signup', steps: steps(['opened', 'code-sent', 'confirmed', 'onboarded'], [20, 10, 8, 5]) },
+      { funnel: 'publishing', steps: steps(['editor-opened', 'draft-saved', 'published'], [8, 6, 2]) },
+    ],
+  })
+  return true
+}
+
 // The moderation warnings over posts (#187, ADR-0198), as the real API answers them: posts.warn, a required explanation
 // of at most 500 characters, a new text replaces the old one, every change is a line of the journal, the list newest
 // first. The post «удалён» (any id ending in 0dead) is refused as a deleted post.
@@ -1094,6 +1123,7 @@ function api(request, url, response) {
   if (editorial(request, url, response, who)) return
   if (warnings(request, url, response, who)) return
   if (metrics(request, url, response, who)) return
+  if (funnels(request, url, response, who)) return
   if (appeals(request, url, response, who)) return
   if (!who.permissions.includes('audit.read')) return json(response, 403, { title: 'Forbidden', status: 403 })
   const at = '2026-11-30T09:15:00Z'

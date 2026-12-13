@@ -17,6 +17,7 @@ using Platform.Modules.Pages;
 using Platform.Modules.Polls;
 using Platform.Modules.Posts;
 using Platform.Modules.Preferences;
+using Platform.Modules.ProductAnalytics;
 using Platform.Modules.Reactions;
 using Platform.Modules.Search;
 using Platform.Realtime;
@@ -43,6 +44,7 @@ builder.AddFeatureFlagsModule();
 builder.AddModerationModule();
 builder.AddMessagesModule();
 builder.AddPagesModule();
+builder.AddProductAnalyticsModule();
 builder.Services.AddPlatformMessaging(
     builder.Configuration,
     bus => bus.AddIdentityOutbox().AddBlogsOutbox().AddCommentsOutbox().AddReactionsOutbox().AddPostsOutbox()

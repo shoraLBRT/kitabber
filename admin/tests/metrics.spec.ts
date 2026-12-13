@@ -13,6 +13,11 @@ function fakeApi(answer: (query: URLSearchParams) => Answer) {
     baseUrl: 'http://api.test',
     fetch: async (input: Request) => {
       const url = new URL(input.url)
+      // The funnels below the metrics (E17-09) ask their own address: tests/funnels.spec.ts.
+      if (url.pathname.endsWith('/funnels'))
+        return new Response(JSON.stringify({ from: '', to: '', available: true, funnels: [] }), {
+          headers: { 'content-type': 'application/json' },
+        })
       queries.push(url.searchParams)
       const { status = 200, body } = answer(url.searchParams)
       return new Response(JSON.stringify(body ?? null), {
