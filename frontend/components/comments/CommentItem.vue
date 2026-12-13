@@ -28,7 +28,7 @@ import { commentMenuItems } from '../../utils/comment-menu'
 import { commentTreeKey } from './context'
 import { bookmarksKey } from '../../composables/useBookmarks'
 import { noBookmark } from '../../api/bookmarks'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
 import { useBottomFormState } from '../../composables/useBottomForm'
 import { keepFocus } from '../../utils/focus'
@@ -193,7 +193,7 @@ const time = computed(() => timeFormat.format(new Date(comment.value.createdAt))
 
 <script lang="ts">
 // One for every comment: making it costs more than the rest of the setup (#449).
-const timeFormat = new Intl.DateTimeFormat(locale, {
+const timeFormat = dateTimeFormat({
   day: 'numeric',
   month: 'short',
   hour: '2-digit',

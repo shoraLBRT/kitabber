@@ -12,7 +12,7 @@ import { repostTextMaxLength } from '../../api/reposts'
 import { blogTitle } from '../../api/profiles'
 import { subsitePath } from '../../api/posts'
 import type { RepostsState } from '../../composables/useReposts'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = withDefaults(
   defineProps<{
@@ -39,7 +39,7 @@ const props = withDefaults(
 const emit = defineEmits<{ retry: []; more: []; repost: [text: string] }>()
 
 // The list is drawn in the browser only, so the reader's own time zone is used.
-const timeFormat = new Intl.DateTimeFormat(locale, {
+const timeFormat = dateTimeFormat({
   day: 'numeric',
   month: 'short',
   hour: '2-digit',

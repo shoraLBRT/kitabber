@@ -9,7 +9,7 @@ import { computed, onMounted, ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import type { ExternalIdentity, IdentitiesApi } from '../../api/identities'
 import { providerName, type ExternalSignInApi } from '../../api/external-sign-in'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = defineProps<{
   api: IdentitiesApi
@@ -25,7 +25,7 @@ const unlinking = ref<string>()
 const formError = ref<string>()
 const notice = ref<string>()
 
-const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' })
+const dateFormat = dateTimeFormat({ day: 'numeric', month: 'long', year: 'numeric' })
 
 // The providers turned on, in the API's order, then any linked one that is not turned on any more.
 const rows = computed(() => {

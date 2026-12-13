@@ -1,5 +1,6 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test'
 import { appBannerKey } from '../utils/app-banner'
+import { pendingHydrationsName } from '../utils/deferred-hydration'
 
 // Shared fixtures of the e2e tests (docs/TESTING.md): a page that fails the test on any script error or console
 // error (hydration mismatches included) or any breach of the Content-Security-Policy (#497), and small layout helpers.
@@ -85,14 +86,16 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
 /**
  * Waits until Nuxt has hydrated the server-rendered page. `page.goto` resolves on the load event, which can come
  * before hydration ends; a DOM change made in between is a hydration mismatch, and Vue then re-renders the changed
- * subtree, dropping the change (#300). Reads `isHydrating` of the Nuxt app that Vue keeps on the mount element.
+ * subtree, dropping the change (#300). Reads `isHydrating` of the Nuxt app that Vue keeps on the mount element, and
+ * waits for the parts whose hydration is deferred to an idle moment (utils/deferred-hydration.ts, ADR-0264).
  */
 export async function waitForHydration(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
+  await page.waitForFunction((key) => {
     type Mounted = { __vue_app__?: { $nuxt?: { isHydrating?: boolean } } }
     const app = (document.querySelector('#__nuxt') as Mounted | null)?.__vue_app__
-    return app?.$nuxt?.isHydrating === false
-  })
+    const pending = (globalThis as unknown as Record<symbol, number | undefined>)[Symbol.for(key)] ?? 0
+    return app?.$nuxt?.isHydrating === false && pending === 0
+  }, pendingHydrationsName)
 }
 
 /** Makes the page tall enough to scroll (the fake feeds are short); waits for hydration first. */

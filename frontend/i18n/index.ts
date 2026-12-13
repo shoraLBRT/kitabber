@@ -29,3 +29,4 @@ export const i18n = createI18n<Messages>({
 export const t = (key: MessageKey<Messages>, params?: Record<string, string | number>) => i18n.t(key, params)
 export const formatNumber = i18n.formatNumber
 export const formatDate = i18n.formatDate
+export const dateTimeFormat = i18n.dateTimeFormat

@@ -22,6 +22,16 @@ const props = withDefaults(
 )
 
 const open = defineModel<boolean>('open', { default: false })
+// The dialog is drawn from its first opening on: a closed one leaves nothing in #teleports, and the page hydrates
+// without walking a teleport for every dialog it may open (#689, ADR-0264).
+const rendered = ref(open.value)
+watch(
+  open,
+  (isOpen) => {
+    if (isOpen) rendered.value = true
+  },
+  { flush: 'sync' },
+)
 
 const isPhone = useMediaQuery(phoneQuery)
 const mode = computed(() =>
@@ -92,7 +102,7 @@ let lockCount = 0
 </script>
 
 <template>
-  <Teleport to="#teleports">
+  <Teleport v-if="rendered" to="#teleports">
     <div
       v-if="open"
       class="ui-dialog"

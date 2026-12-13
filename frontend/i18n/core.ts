@@ -37,6 +37,11 @@ export interface I18n<T extends Dictionary> {
   formatNumber(value: number, options?: Intl.NumberFormatOptions): string
   /** A date and time in the locale's words and order. */
   formatDate(value: Date | string | number, options?: Intl.DateTimeFormatOptions): string
+  /**
+   * The locale's date format of these options, made once and shared: a format made in a component's setup was made
+   * again for every comment and every card, a few milliseconds each on a slow phone (#689).
+   */
+  dateTimeFormat(options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat
 }
 
 function isPlural(value: unknown): value is PluralForms {
@@ -65,12 +70,32 @@ export function createI18n<T extends Dictionary>(options: {
   const { locale, fallbackLocale, dictionaries, globals = {} } = options
   const own = dictionaries[locale] as Dictionary | undefined
   const fallback = dictionaries[fallbackLocale] as Dictionary | undefined
-  const pluralRules = new Intl.PluralRules(locale)
-  const numbers = new Intl.NumberFormat(locale)
+  // The first Intl.NumberFormat of a page costs the browser some 30 ms on a slow phone (it loads the locale's data). It
+  // is made when first needed, and in the browser a moment after the start, in a task of its own, so that it adds to
+  // neither the task that starts the site nor the one that hydrates the page (#689, ADR-0264).
+  let pluralRules: Intl.PluralRules | undefined
+  let numbers: Intl.NumberFormat | undefined
+  const plural = () => (pluralRules ??= new Intl.PluralRules(locale))
+  const number = () => (numbers ??= new Intl.NumberFormat(locale))
+  if (typeof window !== 'undefined')
+    setTimeout(() => {
+      plural()
+      number()
+    }, 0)
   const cache = new Map<string, Intl.DateTimeFormat>()
 
+  const dateTimeFormat = (dateOptions: Intl.DateTimeFormatOptions = {}) => {
+    const id = JSON.stringify(dateOptions)
+    let format = cache.get(id)
+    if (!format) {
+      format = new Intl.DateTimeFormat(locale, dateOptions)
+      cache.set(id, format)
+    }
+    return format
+  }
+
   const formatNumber = (value: number, numberOptions?: Intl.NumberFormatOptions) =>
-    numberOptions ? new Intl.NumberFormat(locale, numberOptions).format(value) : numbers.format(value)
+    numberOptions ? new Intl.NumberFormat(locale, numberOptions).format(value) : number().format(value)
 
   return {
     locale,
@@ -79,7 +104,7 @@ export function createI18n<T extends Dictionary>(options: {
       if (message === undefined) return key
       const count = params.count
       const text = isPlural(message)
-        ? ((typeof count === 'number' ? message[pluralRules.select(count)] : undefined) ?? message.other)
+        ? ((typeof count === 'number' ? message[plural().select(count)] : undefined) ?? message.other)
         : message
       const values: MessageParams = { ...globals, ...params }
       return text.replace(/\{(\w+)\}/g, (slot, name: string) => {
@@ -90,13 +115,8 @@ export function createI18n<T extends Dictionary>(options: {
     },
     formatNumber,
     formatDate(value, dateOptions = {}) {
-      const id = JSON.stringify(dateOptions)
-      let format = cache.get(id)
-      if (!format) {
-        format = new Intl.DateTimeFormat(locale, dateOptions)
-        cache.set(id, format)
-      }
-      return format.format(value instanceof Date ? value : new Date(value))
+      return dateTimeFormat(dateOptions).format(value instanceof Date ? value : new Date(value))
     },
+    dateTimeFormat,
   }
 }

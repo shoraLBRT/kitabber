@@ -12,7 +12,7 @@ import UiField from '../ui/UiField.vue'
 import UiState from '../ui/UiState.vue'
 import { appealMaxLength, appealProblem, type Appealable, type AppealsApi } from '../../api/appeals'
 import { termText } from '../../api/restrictions'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = defineProps<{ api: AppealsApi }>()
 
@@ -22,7 +22,7 @@ const texts = reactive<Record<string, string>>({})
 const errors = reactive<Record<string, string | undefined>>({})
 const sending = ref<string>()
 
-const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' })
+const dateFormat = dateTimeFormat({ day: 'numeric', month: 'long', year: 'numeric' })
 
 const postKinds = [
   'feed_exclusion',

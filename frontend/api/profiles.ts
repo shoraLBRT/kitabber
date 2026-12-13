@@ -71,11 +71,13 @@ export type ProfileInput = components['schemas']['ProfileInput']
 export const nameMaxLength = 25
 export const descriptionMaxLength = 160
 
-const graphemes = new Intl.Segmenter(locale, { granularity: 'grapheme' })
+// Made when first needed: not while the site starts (#689).
+let segmenter: Intl.Segmenter | undefined
+const graphemes = () => (segmenter ??= new Intl.Segmenter(locale, { granularity: 'grapheme' }))
 
 /** The length the limits count: grapheme clusters of the trimmed text, so an emoji is one character. */
 export function profileTextLength(text: string | null | undefined): number {
-  return [...graphemes.segment(text?.trim() ?? '')].length
+  return [...graphemes().segment(text?.trim() ?? '')].length
 }
 
 /** Field errors of the input as the API would give them, found before it is sent; empty when it fits. */

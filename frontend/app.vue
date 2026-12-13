@@ -1,3 +1,13 @@
+<script lang="ts">
+import { deferHydration } from './utils/deferred-hydration'
+import ShellCookieBannerPart from './components/shell/ShellCookieBanner.vue'
+
+// The cookie banner comes alive after the page, in a task of its own (#689, ADR-0264). The toasts, the sign-in window
+// and the quick post are not deferred: a press elsewhere opens them, and opened before their hydration they would no
+// longer match what the server drew.
+const ShellCookieBanner = deferHydration(ShellCookieBannerPart)
+</script>
+
 <script setup lang="ts">
 import { cookieSettingsPath } from './utils/navigation'
 import { canonicalPath, isClosedPage } from './utils/indexing'

@@ -10,7 +10,7 @@ import UiState from '../ui/UiState.vue'
 import { blogCommentPath, type BlogComment } from '../../api/blog-comments'
 import { blogPath, blogTitle, type Profile } from '../../api/profiles'
 import type { BlogCommentsState } from '../../composables/useBlogComments'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
 
 const props = defineProps<{
@@ -23,7 +23,7 @@ const props = defineProps<{
 defineEmits<{ retry: []; more: [] }>()
 
 // The list is drawn in the browser only, so the reader's own time zone is used.
-const timeFormat = new Intl.DateTimeFormat(locale, {
+const timeFormat = dateTimeFormat({
   day: 'numeric',
   month: 'short',
   hour: '2-digit',

@@ -27,7 +27,7 @@ import {
 } from '../../api/messages'
 import { badgeText } from '../../api/notifications'
 import type { RealtimeChannel } from '../../realtime/channel'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = withDefaults(
   defineProps<{ api: DialogsApi; channel?: Pick<RealtimeChannel, 'on' | 'onReconnect'> | null }>(),
@@ -46,7 +46,7 @@ const search = ref('')
 /** The text the shown rows are searched by; empty for the whole list. */
 const searched = ref('')
 
-const timeFormat = new Intl.DateTimeFormat(locale, {
+const timeFormat = dateTimeFormat({
   day: 'numeric',
   month: 'short',
   hour: '2-digit',

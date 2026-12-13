@@ -42,7 +42,8 @@ export function useBottomForm(options: {
   leave: () => void
 }) {
   const isPhone = useMediaQuery(phoneQuery)
-  const viewport = useVisualViewport()
+  // The box is measured only while the form is open on a phone: the only time it can be pinned (#689).
+  const viewport = useVisualViewport(() => options.open.value && isPhone.value)
   const pinned = computed(() => options.open.value && isPhone.value && owner.value === options.id.value)
   const keyboard = computed(() => pinned.value && !!viewport.value?.keyboard)
   const height = ref(0)

@@ -1,3 +1,20 @@
+<script lang="ts">
+import PostBlocksPart from './PostBlocks.vue'
+import PostCommentsPart from '../comments/PostComments.vue'
+import PostRepostsSectionPart from './PostRepostsSection.vue'
+import PostRecommendationsPart from './PostRecommendations.vue'
+import PostRepliesPart from './PostReplies.vue'
+import { deferHydration } from '../../utils/deferred-hydration'
+
+// The text and what follows it come alive after the post's header and actions, each in a task of its own (#689,
+// ADR-0264): the hydration of a long post no longer blocks the main thread in one piece.
+const PostBlocks = deferHydration(PostBlocksPart)
+const PostComments = deferHydration(PostCommentsPart)
+const PostRepostsSection = deferHydration(PostRepostsSectionPart)
+const PostReplies = deferHydration(PostRepliesPart)
+const PostRecommendations = deferHydration(PostRecommendationsPart)
+</script>
+
 <script setup lang="ts">
 // The post page (FR-POST, docs/ui/post.md): the post found by the id of its address, with its header (E07-04,
 // ADR-0050: the author's avatar and name leading to their blog, the topic when the post is in one, the date or
@@ -35,12 +52,7 @@ import {
   type TelegramAnnouncementApi,
 } from '../../api/telegram-announcement'
 import PostActions from './PostActions.vue'
-import PostBlocks from './PostBlocks.vue'
-import PostComments from '../comments/PostComments.vue'
 import PostMenu from './PostMenu.vue'
-import PostRepostsSection from './PostRepostsSection.vue'
-import PostRecommendations from './PostRecommendations.vue'
-import PostReplies from './PostReplies.vue'
 import EmbeddedPostCard from './EmbeddedPostCard.vue'
 import { replyEditorPath } from '../../api/replies'
 import PostToc from './PostToc.vue'
@@ -67,7 +79,7 @@ import type { Likes } from '../../composables/useLikes'
 import type { BlogSubscriptions } from '../../composables/useBlogSubscriptions'
 import type { Bookmarks } from '../../composables/useBookmarks'
 import { asideQuery, useMediaQuery } from '../../composables/useMediaQuery'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
 
 const props = defineProps<{
@@ -124,7 +136,7 @@ const emit = defineEmits<{
 }>()
 
 // A fixed time zone keeps the server and the browser on the same text, so hydration does not differ.
-const dateFormat = new Intl.DateTimeFormat(locale, {
+const dateFormat = dateTimeFormat({
   day: 'numeric',
   month: 'long',
   year: 'numeric',

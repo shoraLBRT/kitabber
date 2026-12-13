@@ -12,7 +12,7 @@ import UiSkeleton from '../ui/UiSkeleton.vue'
 import UiState from '../ui/UiState.vue'
 import { draftEditorPath, type DraftCard } from '../../api/drafts'
 import { writePath } from '../../utils/navigation'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 export type DraftListState =
   { status: 'loading' } | { status: 'error' } | { status: 'found'; cards: DraftCard[]; hasMore: boolean }
@@ -30,7 +30,7 @@ withDefaults(
 const emit = defineEmits<{ retry: []; more: []; delete: [id: string] }>()
 
 // A fixed time zone keeps the server and the browser on the same text, so hydration does not differ.
-const dateFormat = new Intl.DateTimeFormat(locale, {
+const dateFormat = dateTimeFormat({
   day: 'numeric',
   month: 'long',
   hour: '2-digit',

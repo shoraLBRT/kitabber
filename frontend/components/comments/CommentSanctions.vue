@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import { useToast } from '../../composables/useToast'
 import type { CommentSanction } from '../../api/comment-moderation'
-import { formatNumber, locale, t } from '../../i18n'
+import { dateTimeFormat, formatNumber, t } from '../../i18n'
 
 const props = defineProps<{
   sanctions: readonly CommentSanction[]
@@ -15,7 +15,7 @@ const props = defineProps<{
 
 const toast = useToast()
 const busy = ref<string | null>(null)
-const dateFormat = new Intl.DateTimeFormat(locale, {
+const dateFormat = dateTimeFormat({
   day: 'numeric',
   month: 'short',
   hour: '2-digit',

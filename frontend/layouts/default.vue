@@ -1,3 +1,11 @@
+<script lang="ts">
+import ShellAsidePart from '~/components/shell/ShellAside.vue'
+import { deferHydration } from '~/utils/deferred-hydration'
+
+// The right column (hidden on a phone) comes alive after the page (#689, ADR-0264).
+const ShellAside = deferHydration(ShellAsidePart)
+</script>
+
 <script setup lang="ts">
 // Default layout: the shell (E02-05 desktop, E02-06 phone: bottom bar and floating "Написать" below 925 px).
 // Signed in (E18-02), the shell shows the account menu; the name and avatar come with the profile (#33).
@@ -6,7 +14,6 @@ import SettingsNav from '~/components/settings/SettingsNav.vue'
 import { notificationsApi } from '~/api/notifications'
 import ShellSearch from '~/components/shell/ShellSearch.vue'
 import { searchApi, searchResultsPath } from '~/api/search'
-import ShellAside from '~/components/shell/ShellAside.vue'
 import PopularCommentList from '~/components/comments/PopularCommentList.vue'
 import InterestingBlogList from '~/components/blog/InterestingBlogList.vue'
 import { asideQuery } from '~/composables/useMediaQuery'
@@ -79,7 +86,10 @@ function onAccount(id: string) {
     @account="onAccount"
     @write="sheetOpen = true"
   >
-    <slot />
+    <!-- The page hydrates in a task of its own, after the shell, and the mounted hooks of all of them run in one more
+      (#689, ADR-0264). -->
+    <HydrationBreak><slot /></HydrationBreak>
+    <HydrationBreak />
     <span class="visually-hidden" aria-live="polite" data-testid="notifications-arrived">{{ arrived }}</span>
     <template #search="{ close }">
       <ShellSearch

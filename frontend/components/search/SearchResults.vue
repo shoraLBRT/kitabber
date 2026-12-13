@@ -21,7 +21,7 @@ import {
   type SearchFilters,
 } from '../../api/search'
 import type { SubscriptionCard } from '../../api/subscriptions'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 /** A block's rows as read so far. */
 export interface FoundBlock<T> {
@@ -70,7 +70,7 @@ function found(block: FoundBlock<unknown>) {
   return block.status === 'found' && block.items.length > 0
 }
 
-const dateFormat = new Intl.DateTimeFormat(locale, {
+const dateFormat = dateTimeFormat({
   day: 'numeric',
   month: 'long',
   year: 'numeric',

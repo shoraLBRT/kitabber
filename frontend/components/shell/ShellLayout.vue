@@ -1,3 +1,13 @@
+<script lang="ts">
+import ShellNavPart from './ShellNav.vue'
+import ShellTabBarPart from './ShellTabBar.vue'
+import { deferHydration } from '../../utils/deferred-hydration'
+
+// The left menu (hidden on a phone) and the bottom bar (hidden on a desktop) come alive after the page (#689, ADR-0264).
+const ShellNav = deferHydration(ShellNavPart)
+const ShellTabBar = deferHydration(ShellTabBarPart)
+</script>
+
 <script setup lang="ts">
 // Desktop shell (E02-05, docs/spec.md section 5, docs/ui/README.md): skip link, header, left menu --size-menu,
 // central column --size-feed and the sticky right column --size-aside. Layouts by the breakpoint tokens:
@@ -27,9 +37,7 @@ import ShellAppBanner from './ShellAppBanner.vue'
 import ShellAside from './ShellAside.vue'
 import ShellFeedTabs from './ShellFeedTabs.vue'
 import ShellHeader, { type ShellUser } from './ShellHeader.vue'
-import ShellNav from './ShellNav.vue'
 import ShellOfflineBanner from './ShellOfflineBanner.vue'
-import ShellTabBar from './ShellTabBar.vue'
 import ShellWriteButton from './ShellWriteButton.vue'
 import ShellRestrictionBanner from './ShellRestrictionBanner.vue'
 import type { AccountRestriction } from '../../api/restrictions'
