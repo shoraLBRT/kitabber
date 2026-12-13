@@ -418,7 +418,7 @@ configs:
           -Server
         }
       }
-      {$SITE_ADDRESS} {
+      {$$SITE_ADDRESS} {
         import security_headers
         encode
         @api path /api/* /openapi/* /health/* /hubs/* /.well-known/openid-configuration /.well-known/jwks /connect/*
@@ -426,7 +426,7 @@ configs:
         reverse_proxy /img/* imgproxy:8080
         reverse_proxy frontend:3000
       }
-      {$ADMIN_ADDRESS} {
+      {$$ADMIN_ADDRESS} {
         import security_headers
         encode
         # The admin panel calls the API, the discovery document and the token endpoints on its own origin (ADR-0170),
@@ -435,7 +435,7 @@ configs:
         reverse_proxy @api api:8080
         reverse_proxy admin:8080
       }
-      {$GRAFANA_ADDRESS} {
+      {$$GRAFANA_ADDRESS} {
         import security_headers
         encode
         reverse_proxy grafana:3000

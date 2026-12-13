@@ -119,6 +119,8 @@ if (-not $Smoke) {
     foreach ($header in 'Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy') {
         Assert ($caddyfile -match "(?m)^\s*\?$header ") "deploy/compose.stage.yaml: Caddy must set $header when the answer has none"
     }
+    # A single $ would be read by compose itself and leave Caddy a bare address in braces, its global options block.
+    Assert ($text -notmatch '(?m)^      \{\$[A-Z]') 'deploy/compose.stage.yaml: a Caddy placeholder must be written {$$NAME} (compose reads a single $)'
     foreach ($address in 'SITE_ADDRESS', 'ADMIN_ADDRESS', 'GRAFANA_ADDRESS') {
         Assert ($caddyfile -match ('\{\$' + $address + '\} \{\s*import security_headers')) "deploy/compose.stage.yaml: Caddy must import security_headers at $address"
     }
