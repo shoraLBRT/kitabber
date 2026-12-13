@@ -86,6 +86,9 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
 
     public DbSet<TelegramPostSync> TelegramPostSyncs => Set<TelegramPostSync>();
 
+    /// <summary>The automatic summaries of posts and the authors' switches (E17-11, ADR-0271).</summary>
+    public DbSet<AutoSummary> PostSummaries => Set<AutoSummary>();
+
     /// <summary>One running import per channel.</summary>
     public const string RunningImportIndex = "ux_telegram_imports_running";
 
@@ -224,6 +227,21 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             announcement.HasIndex(a => new { a.Channel, a.MessageId }).HasFilter("message_id IS NOT NULL");
             announcement.HasIndex(a => a.AccountId);
             announcement.HasOne<Post>().WithMany().HasForeignKey(a => a.PostId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<AutoSummary>(summary =>
+        {
+            summary.ToTable("post_summaries");
+            summary.HasKey(s => s.PostId);
+            summary.Property(s => s.PostId).ValueGeneratedNever();
+            summary.Property(s => s.Status).HasConversion<string>().HasMaxLength(16);
+            summary.Property(s => s.SourceHash).HasMaxLength(64);
+            summary.Property(s => s.Text).HasMaxLength(PostSummaryRules.MaxLength + 1);
+            summary.Property(s => s.Provider).HasMaxLength(64);
+            summary.Property(s => s.Version).IsConcurrencyToken();
+            // The pass takes the due ones; the budget counts the attempts of the last hour.
+            summary.HasIndex(s => new { s.Status, s.DueAt });
+            summary.HasIndex(s => s.LastAttemptAt).HasFilter("last_attempt_at IS NOT NULL");
+            summary.HasOne<Post>().WithMany().HasForeignKey(s => s.PostId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<TelegramPostSync>(sync =>
         {

@@ -85,6 +85,8 @@ public static class PostsModule
         builder.Services.AddApiEndpoints<RecommendedPostEndpoints>();
         builder.Services.AddApiEndpoints<PinEndpoints>();
         builder.Services.AddApiEndpoints<DraftListEndpoints>();
+        // The automatic summaries of long posts and the authors' switch (E17-11, ADR-0271); the workers write them.
+        builder.Services.AddApiEndpoints<PostSummaryEndpoints>();
         return builder;
     }
 
@@ -126,6 +128,12 @@ public static class PostsModule
         // The announcements of posts in the authors' channels (E19-19, ADR-0257).
         services.AddSingleton(Telegram.TelegramAnnouncementSite.Read(configuration));
         services.AddScoped<Telegram.TelegramAnnouncements>();
+        // The automatic summaries of long posts (E17-11, ADR-0271): the provider behind ISummaryProvider.
+        var summaries = PostSummarySettings.Read(configuration);
+        services.AddSingleton(summaries);
+        services.TryAddSingleton<ISummaryProvider, FakeSummaryProvider>();
+        services.AddScoped<PostSummaries>();
+        services.AddHostedService<PostSummaryService>();
         services.AddModuleConsumerOutbox<PostsDbContext>();
         services.AddHostedService<Telegram.TelegramImportService>();
         // The events of views the workers deliver to the analytics database (E16-18, ADR-0234).
@@ -147,6 +155,7 @@ public static class PostsModule
         bus.AddConsumer<Telegram.TelegramRelayConsumer, Telegram.TelegramRelayConsumerDefinition>();
         bus.AddConsumer<Telegram.ChannelUnlinkedPostsConsumer, Telegram.ChannelUnlinkedPostsConsumerDefinition>();
         bus.AddConsumer<Telegram.TelegramAnnouncementConsumer, Telegram.TelegramAnnouncementConsumerDefinition>();
+        bus.AddConsumer<PostSummaryConsumer, PostSummaryConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<PostsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();
