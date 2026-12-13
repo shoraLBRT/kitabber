@@ -679,6 +679,24 @@
   пока читается — скрытый статус, сбой — строка с «Повторить». Тесты: `PostSummaryRulesTests`, `PostSummaryApiTests`,
   `PostSummaryWorkersTests`, `tests/post/post-summary.spec.ts`, `e2e/post-summary.spec.ts` (фейковый API — пост
   `…00ea`).
+- Озвучка поста (E17-12, #255, [ADR-0272](adr/0272-post-audio.md), предложено; spec §5, §6). Модуль Posts: таблица
+  `posts.post_audio` (одна строка на пост: хеш текста, статус `None`/`Pending`/`Ready`/`Failed`, `media_id` файла,
+  поставщик, голос, попытки, срок, переключатель автора `enabled`, маркер версии). В воркерах `PostAudioConsumer` (inbox
+  схемы Posts) на `PostChanged` и `PostAudioRequested` просит озвучку один раз на текст опубликованного поста от
+  `Posts:Audio:MinLength` (3000) до `Posts:Audio:MaxLength` (30 000) символов или сбрасывает её и удаляет файл (правка,
+  снятие, удаление, очистка при удалении аккаунта, отключение автором); проход `PostAudioService` отправляет текст и голос
+  (`Posts:Audio:Voice`) в `ISpeechProvider` с таймаутом, тремя попытками, часовым бюджетом и арендой строки, а ответ
+  кладёт в хранилище медиа через новый контракт `IGeneratedAudio` (Media.Contracts, `GeneratedAudioFiles`: проверки
+  загрузки — аудио по содержимому, `Media:MaxBytes:Audio`; записан проверенным, без антивируса). `PostMediaReferences`
+  называет файлы озвучки (уборка ADR-0193 их не трогает). Поставщики: `None` (по умолчанию) и `Fake`
+  (`FakeSpeechProvider`, секунда тишины WAV, в Development); боевого нет — ждёт владельца. API:
+  `GET /api/v1/posts/{id}/audio` (публичный, видимость как у поста; читателю `ready` с `url` файла или `none`, автору ещё
+  `pending`/`failed`/`off`), `PUT /api/v1/posts/{id}/audio {enabled}` (только автор). Файл отдаёт
+  `GET /api/v1/media/{id}/audio` (диапазоны, кэш на год). Сайт: блок `PostAudio` над текстом («Послушать пост»,
+  `<audio controls preload="none">` с именем «Озвучка поста «…»», пометка «Озвучено автоматически», у автора
+  «Отключить/Включить озвучку»), читается через `/bff/post-audio`, гидратация отложена. Тесты: `PostAudioRulesTests`,
+  `PostAudioApiTests`, `PostAudioWorkersTests`, `GeneratedAudioTests`, `tests/post/post-audio.spec.ts`,
+  `e2e/post-audio.spec.ts` (фейковый API — пост `…00ea`, файл `…00eb`).
 - План приложений для iOS и Android (E17-10, #253, [ADR-0270](adr/0270-mobile-apps.md), предложено; spec §5, §6) —
   только документы, кода нет: [mobile-apps.md](mobile-apps.md) сравнивает PWA, TWA, Capacitor, React Native, Flutter,
   Kotlin Multiplatform и нативные приложения с оценками в человеко-неделях и записывает требования к API (клиенты
