@@ -542,6 +542,28 @@ oles (роли платформы, [ADR-0168](adr/0168-roles-and-permissions.md)
 | `Seed:RandomSeed` | `Seed__RandomSeed` | нет | нет | `20260115` | зерно демо-данных: одно зерно — одни и те же данные |
 | `Seed:AllowProtectedEnvironment` | `Seed__AllowProtectedEnvironment` | нет | нет | `false` | `true` разрешает писать демо-данные в `Staging` и `Production` |
 
+## Резервные копии базы (сервисы стенда `backup` и `backup-offsite`)
+
+Скрипты, а не процессы .NET: их переменные задаёт `deploy/compose.stage.yaml`, значения стенда — env-файл
+(`deploy/stage.env.example`, GitHub-окружение — `docs/DEPLOY.md`). Решение — [ADR-0267](adr/0267-backups-alerts-and-recovery.md),
+инструкция — [RUNBOOK.md](RUNBOOK.md).
+
+| Переменная стенда | Переменная скрипта | Секрет | Обязательна | По умолчанию | Что это |
+| --- | --- | --- | --- | --- | --- |
+| `BACKUP_INTERVAL_HOURS` | `BACKUP_INTERVAL_HOURS` | нет | нет | `6` | как часто `backup` делает `pg_dump` базы, в часах (RPO); неудачную попытку он повторяет через 15 минут |
+| `BACKUP_RETENTION_DAYS` | `BACKUP_RETENTION_DAYS` | нет | нет | `14` | сколько дней копии хранятся в томе `backups`; старые удаляются только после удачной копии |
+| — | `BACKUP_DIR` | нет | нет | `/backups` | каталог копий внутри контейнера |
+| — | `BACKUP_METRICS_URL` | нет | нет | `http://otel-collector:4318/v1/metrics` на стенде | куда скрипты раз в минуту шлют метрики `kitabber_backup_*` (OTLP/HTTP, JSON); пусто — не шлют |
+| — | `PGHOST`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | `PGPASSWORD` — да | да | `postgres`, `platform`, из `POSTGRES_PASSWORD`, `platform` | какую базу копировать и куда восстанавливать (стандартные переменные libpq) |
+| `BACKUP_STORAGE_BUCKET` | `BACKUP_STORAGE_BUCKET` | нет | для `backup-offsite` | — | бакет S3 для копий вне сервера; с ним выкладка включает профиль `backup-offsite`; копии лежат под `postgres/` |
+| `BACKUP_STORAGE_URL` | `RCLONE_CONFIG_OFFSITE_ENDPOINT` | нет | с бакетом | — | адрес S3 API хранилища копий |
+| `BACKUP_STORAGE_REGION` | `RCLONE_CONFIG_OFFSITE_REGION` | нет | нет | — | регион S3 |
+| `BACKUP_STORAGE_ACCESS_KEY` | `RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID` | нет | с бакетом | — | идентификатор ключа к бакету копий |
+| `BACKUP_STORAGE_SECRET_KEY` | `RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY` | да | с бакетом | — | секретный ключ к бакету копий |
+
+`postgres-exporter` стенда читает базу пользователем `platform` (`DATA_SOURCE_*` из `POSTGRES_PASSWORD`) и свой запрос
+`kitabber_outbox` из inline-конфига `postgres-exporter-queries`.
+
 ## Локальное окружение и клиенты
 
 - `.env.example` — порты и пароли инфраструктуры в `compose.yaml` (E01-04); копия `.env` в git не попадает.
