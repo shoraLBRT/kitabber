@@ -36,7 +36,14 @@ export function usePopularComments(shown: Ref<boolean>) {
       if (ids.length > 0) authors.value = new Map([...authors.value, ...(await loadAuthors($api, ids))])
       return found
     },
-    { server: false, lazy: true, default: () => null, watch: [shown] },
+    {
+      server: false,
+      lazy: true,
+      default: () => null,
+      watch: [shown],
+      // Nuxt 4 takes a stored null for a hit while the page hydrates: the read before the column showed would stick (#694).
+      getCachedData: () => undefined,
+    },
   )
   watch(
     () => account.value.signedIn,

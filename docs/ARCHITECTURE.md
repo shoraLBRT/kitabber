@@ -29,7 +29,7 @@ backend/                   решение .NET (Platform.slnx)
   tests/                   тестовые проекты: *.Tests без Docker, *.IntegrationTests на Testcontainers
   tests/ArchitectureFixtures/  модули-образцы с нарочным нарушением границ (Platform.Architecture.Tests)
   tools/Seed/              Platform.Seed — команда демо-данных: dotnet run --project backend/tools/Seed (ADR-0009)
-frontend/                  веб-клиент на Nuxt 3 (Vue 3, TypeScript); api/ — типизированный клиент API (ADR-0014)
+frontend/                  веб-клиент на Nuxt 4 (Vue 3, TypeScript; ADR-0265); api/ — типизированный клиент API (ADR-0014)
 admin/                     админ-панель на Vue 3 + Vite (TypeScript); src/api/ — клиент API (ADR-0014), src/auth/ — вход (ADR-0170)
 brand/                     временный бренд: название, знак, палитра, набор иконок — brand.json (ADR-0011);
                            дизайн-токены tokens.json → tokens.css и правила линтера стилей (ADR-0012)

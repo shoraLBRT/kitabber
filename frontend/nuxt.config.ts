@@ -86,6 +86,15 @@ export default defineNuxtConfig({
   // brand/ (ADR-0011) lies outside the app; let the dev server read it.
   vite: {
     server: { fs: { allow: [fileURLToPath(new URL('../brand', import.meta.url))] } },
-    build: { rollupOptions: { output: { experimentalMinChunkSize: 20_000 } } },
+    // Common chunks of the browser bundle under 20 KB are inlined into the chunks that import them (ADR-0261; Rolldown
+    // since Nuxt 4, #694). Inlining needs the entries' export signatures free, which only the browser bundle allows.
+    $client: {
+      build: {
+        rolldownOptions: {
+          preserveEntrySignatures: false,
+          output: { codeSplitting: { experimentalInlineCommonChunks: { maxSize: 20_000 } } },
+        },
+      },
+    },
   },
 })

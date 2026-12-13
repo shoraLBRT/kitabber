@@ -33,7 +33,14 @@ export function useInterestingBlogs(shown: Ref<boolean>) {
       void subscriptions?.offer(found.map((blog) => blog.id))
       return found
     },
-    { server: false, lazy: true, default: () => null, watch: [shown] },
+    {
+      server: false,
+      lazy: true,
+      default: () => null,
+      watch: [shown],
+      // Nuxt 4 takes a stored null for a hit while the page hydrates: the read before the column showed would stick (#694).
+      getCachedData: () => undefined,
+    },
   )
   watch(
     () => account.value.signedIn,
