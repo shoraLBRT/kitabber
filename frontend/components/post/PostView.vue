@@ -69,6 +69,7 @@ import PostCommentsPart from '../comments/PostComments.vue'
 import PostRepostsSectionPart from './PostRepostsSection.vue'
 import PostRecommendationsPart from './PostRecommendations.vue'
 import PostRepliesPart from './PostReplies.vue'
+import PostSummaryPart from './PostSummary.vue'
 import { deferHydration } from '../../utils/deferred-hydration'
 
 const props = defineProps<{
@@ -331,6 +332,7 @@ const PostBlocks = deferHydration(PostBlocksPart)
 const PostComments = deferHydration(PostCommentsPart)
 const PostRepostsSection = deferHydration(PostRepostsSectionPart)
 const PostReplies = deferHydration(PostRepliesPart)
+const PostSummary = deferHydration(PostSummaryPart)
 const PostRecommendations = deferHydration(PostRecommendationsPart)
 </script>
 
@@ -534,6 +536,12 @@ const PostRecommendations = deferHydration(PostRecommendationsPart)
     <h1 v-if="found.post.title" class="post__title" data-testid="post-title" dir="auto">
       {{ isolateRtlText(found.post.title) }}
     </h1>
+    <!-- The automatic summary of a long post (E17-11, ADR-0271), read in the browser. -->
+    <PostSummary
+      v-if="publishedId && !repostOf && !preview"
+      :key="`summary:${publishedId}`"
+      :post-id="publishedId"
+    />
     <template v-if="repostOf">
       <p v-if="found.post.repostText" class="post__repost-text" dir="auto" data-testid="post-repost-text">
         {{ found.post.repostText }}
