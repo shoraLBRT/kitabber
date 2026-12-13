@@ -776,6 +776,50 @@
         }
       }
     },
+    "/api/v1/account/sign-ins": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Lists the newest sign-ins to the account, failed ones included, and the password changes",
+        "operationId": "ListAccountSignIns",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SignInLogView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/account/identities": {
       "get": {
         "tags": [
@@ -22420,7 +22464,8 @@
           "emailConfirmedAt",
           "hasPassword",
           "signInMethods",
-          "devices"
+          "devices",
+          "signIns"
         ],
         "type": "object",
         "properties": {
@@ -22454,6 +22499,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountDeviceView"
+            }
+          },
+          "signIns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInLogView"
             }
           }
         }
@@ -24673,6 +24724,51 @@
           "resendAfterSeconds": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SignInLogView": {
+        "required": [
+          "at",
+          "event",
+          "provider",
+          "succeeded",
+          "network",
+          "device",
+          "userAgent"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string"
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "succeeded": {
+            "type": "boolean"
+          },
+          "network": {
+            "type": "string"
+          },
+          "device": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "userAgent": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

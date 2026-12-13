@@ -14,6 +14,7 @@
 // Password (E03-05): POST /api/v1/password-reset and /{id}/confirmation, PUT /api/v1/account/password.
 // Email (E03-06): GET/PUT /api/v1/account/email and POST /api/v1/account/email/confirmation; see accountEmailRoute.
 // Devices (E03-09): GET /api/v1/account/sessions, DELETE /{id}, POST /sign-out-others; see accountSessionsRoute.
+// Sign-in journal (E17-06b): GET /api/v1/account/sign-ins; see accountSignInsRoute.
 // Freezing and deletion (E03-11): GET /api/v1/account/lifecycle, PUT/DELETE /freeze and /deletion; see
 // accountLifecycleRoute.
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -1474,6 +1475,11 @@ function accountSessionsRoute(request, response, url) {
       client,
       sessions.filter((s) => s.current),
     )
+    signInsOf(request).unshift({
+      ...signInsOf(request)[0],
+      at: new Date().toISOString(),
+      event: 'sign_out_everywhere',
+    })
     return send(response, 200, { ended: sessions.length - 1 })
   }
   const id = decodeURIComponent(url.pathname.split('/').at(-1))
@@ -1484,6 +1490,42 @@ function accountSessionsRoute(request, response, url) {
     sessions.filter((s) => s.id !== id),
   )
   return send(response, 204)
+}
+
+// The account's sign-in journal (E17-06b, ADR-0266): GET /api/v1/account/sign-ins, newest first, kept per client
+// address. It starts with this sign-in and a failed password attempt from elsewhere; «Выйти со всех устройств» adds a
+// line, as the API's does.
+const accountSignIns = new Map() // client address -> lines, newest first
+
+function signInsOf(request) {
+  const client = clientOf(request)
+  if (!accountSignIns.has(client))
+    accountSignIns.set(client, [
+      {
+        at: new Date().toISOString(),
+        event: 'password',
+        provider: null,
+        succeeded: true,
+        network: client,
+        device: 'Chrome, Windows',
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36',
+      },
+      {
+        at: '2026-11-28T03:12:00Z',
+        event: 'password',
+        provider: null,
+        succeeded: false,
+        network: '198.51.100.23',
+        device: 'Firefox, Linux',
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0',
+      },
+    ])
+  return accountSignIns.get(client)
+}
+
+function accountSignInsRoute(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  return send(response, 200, signInsOf(request))
 }
 
 // Freezing and deleting the account (E03-11): GET /api/v1/account/lifecycle, PUT/DELETE /freeze and /deletion, kept per
@@ -5798,6 +5840,8 @@ createServer(async (request, response) => {
     (url.pathname.startsWith('/api/v1/account/sessions/') && request.method === 'DELETE')
   )
     return accountSessionsRoute(request, response, url)
+  if (url.pathname === '/api/v1/account/sign-ins' && request.method === 'GET')
+    return accountSignInsRoute(request, response)
   if (
     (url.pathname === '/api/v1/account/lifecycle' && request.method === 'GET') ||
     (['/api/v1/account/lifecycle/freeze', '/api/v1/account/lifecycle/deletion'].includes(url.pathname) &&

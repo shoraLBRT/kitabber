@@ -46,6 +46,9 @@ test('администратор выдаёт роль и открывает п�
   await card.getByLabel('Зачем они нужны (запишется в журнал)').fill(reason)
   await show.click()
   await expect(card.getByTestId('private-data')).toContainText('alice@example.com')
+  await expect(card.getByTestId('private-sign-ins')).toContainText(
+    'вход по паролю · неудачно · сеть 203.0.113.7',
+  )
   await expect(card.getByRole('status')).toHaveText('Просмотр записан в журнал.')
 
   await card.getByRole('tab', { name: 'Роли' }).click()

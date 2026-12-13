@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -186,6 +187,11 @@ public sealed class AdminAccountApiTests(ModerationApi api) : IClassFixture<Mode
         await api.SaveAsync<IdentityDbContext>(AccountSession.Start(
             _member, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
             api.Time.GetUtcNow()));
+        var browser = new DefaultHttpContext();
+        browser.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.7");
+        browser.Request.Headers.UserAgent = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
+        await api.SaveAsync<IdentityDbContext>(SignInLogEntry.Of(
+            browser, _member, SignInEvent.Password, succeeded: false, provider: null, api.Time.GetUtcNow()));
         var path = $"{_accounts}/{_member}/private";
 
         using (var noReason = await SendAsync(HttpMethod.Post, path, _admin, """{"reason":"  "}"""))
@@ -209,6 +215,10 @@ public sealed class AdminAccountApiTests(ModerationApi api) : IClassFixture<Mode
             Assert.Equal(["email"], data.GetProperty("signInMethods").EnumerateArray()
                 .Select(m => m.GetProperty("method").GetString()));
             Assert.Single(data.GetProperty("devices").EnumerateArray());
+            var signIn = Assert.Single(data.GetProperty("signIns").EnumerateArray());
+            Assert.Equal(("password", false, "203.0.113.7", "Firefox, Linux"), (
+                signIn.GetProperty("event").GetString(), signIn.GetProperty("succeeded").GetBoolean(),
+                signIn.GetProperty("network").GetString(), signIn.GetProperty("device").GetString()));
         }
 
         using (var missing = await SendAsync(HttpMethod.Post, $"{_accounts}/{Guid.NewGuid()}/private", _admin,

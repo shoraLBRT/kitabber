@@ -25,6 +25,15 @@ public enum SignInCodeStatus
 /// <param name="RetryAfter">How long until a new code may be sent.</param>
 public sealed record SignInCodeResult(SignInCodeStatus Status, Guid? ChallengeId, TimeSpan RetryAfter);
 
+/// <summary>How a sign-in attempt went (<see cref="SignIns"/>), for the endpoint and the sign-in journal.</summary>
+/// <param name="AccountId">The account the attempt named: the signed-in one, or the owner of the address a wrong password
+/// or code was typed for; <c>null</c> when no account has the address. Never shown to the person who tried.</param>
+/// <param name="Succeeded">Whether the person is signed in to <paramref name="AccountId"/>.</param>
+public sealed record SignInAttempt(Guid? AccountId, bool Succeeded)
+{
+    public static SignInAttempt Refused { get; } = new(null, false);
+}
+
 /// <summary>
 /// Signing in by email (FR-AUTH, E03-02, ADR-0022): with the password, or with a one-time code from a letter. Neither
 /// tells whether an address is registered: a wrong password and an unknown address cost one Argon2 verification each
@@ -41,11 +50,11 @@ public sealed class SignIns(IdentityDbContext db, AccountEmails emails, IMailer<
     private static readonly Lazy<string> _decoy = new(() => PasswordHasher.Hash(Guid.NewGuid().ToString("N")));
 
     /// <summary>
-    /// The account whose confirmed email is <paramref name="email"/> and whose password is <paramref name="password"/>;
-    /// <c>null</c> for every other case alike: no such address, no password, a registration not confirmed yet, a wrong
+    /// Signs in the account whose confirmed email is <paramref name="email"/> and whose password is <paramref name="password"/>;
+    /// refused for every other case alike: no such address, no password, a registration not confirmed yet, a wrong
     /// password.
     /// </summary>
-    public async Task<Guid?> SignInWithPasswordAsync(string? email, string? password, CancellationToken cancellationToken)
+    public async Task<SignInAttempt> SignInWithPasswordAsync(string? email, string? password, CancellationToken cancellationToken)
     {
         var normalized = EmailAddresses.Normalize(email);
         var account = normalized is null
@@ -57,7 +66,7 @@ public sealed class SignIns(IdentityDbContext db, AccountEmails emails, IMailer<
 
         var acceptable = PasswordHasher.IsAcceptable(password);
         var matches = PasswordHasher.Verify(acceptable ? password! : "-", account?.PasswordHash ?? _decoy.Value);
-        return matches && acceptable && account is not null ? account.Id : null;
+        return new SignInAttempt(account?.Id, matches && acceptable && account is not null);
     }
 
     /// <summary>Sends a one-time code to <paramref name="email"/>, once the resend timer of the last one allows.</summary>
@@ -117,21 +126,26 @@ public sealed class SignIns(IdentityDbContext db, AccountEmails emails, IMailer<
 
     /// <summary>
     /// Spends the code of the request <paramref name="challengeId"/>: the account with that confirmed address, or a new
-    /// one with it; <c>null</c> when the code is wrong, expired or spent.
+    /// one with it; refused when the code is wrong, expired or spent.
     /// </summary>
-    public async Task<Guid?> SignInWithCodeAsync(Guid challengeId, string? code, CancellationToken cancellationToken)
+    public async Task<SignInAttempt> SignInWithCodeAsync(Guid challengeId, string? code, CancellationToken cancellationToken)
     {
         var entry = await db.SignInCodes.SingleOrDefaultAsync(c => c.Id == challengeId, cancellationToken);
         var now = time.GetUtcNow();
         if (entry is null || string.IsNullOrWhiteSpace(code) || !entry.IsUsable(now))
         {
-            return null;
+            return SignInAttempt.Refused;
         }
 
         if (!entry.Accepts(code))
         {
             await db.SaveChangesAsync(cancellationToken);
-            return null;
+            // The journal names the account a wrong code was typed for, when one has the address.
+            var owner = await db.Accounts.AsNoTracking()
+                .Where(a => a.NormalizedEmail == entry.NormalizedEmail && a.EmailConfirmedAt != null)
+                .Select(a => (Guid?)a.Id)
+                .SingleOrDefaultAsync(cancellationToken);
+            return new SignInAttempt(owner, false);
         }
 
         db.SignInCodes.Remove(entry);
@@ -140,7 +154,7 @@ public sealed class SignIns(IdentityDbContext db, AccountEmails emails, IMailer<
         if (account is not null)
         {
             await db.SaveChangesAsync(cancellationToken);
-            return account.Id;
+            return new SignInAttempt(account.Id, true);
         }
 
         // Nobody has confirmed the address: the code has, so it gets an account of its own (without a password).
@@ -148,6 +162,6 @@ public sealed class SignIns(IdentityDbContext db, AccountEmails emails, IMailer<
         account = Account.Create(time);
         account.ConfirmEmail(entry.Email, entry.NormalizedEmail, now);
         db.Accounts.Add(account);
-        return await emails.SaveAsync(cancellationToken) ? account.Id : null;
+        return await emails.SaveAsync(cancellationToken) ? new SignInAttempt(account.Id, true) : SignInAttempt.Refused;
     }
 }

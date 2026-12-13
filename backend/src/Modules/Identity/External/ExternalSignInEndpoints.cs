@@ -127,7 +127,7 @@ public sealed class ExternalSignInEndpoints : IApiEndpoints
 
     private static async Task<IResult> CallbackAsync(
         string provider, HttpContext context, ExternalSignInProviders providers, ExternalSignIns signIns,
-        IConfiguration configuration, IDataProtectionProvider protection, TimeProvider time)
+        SignInJournal journal, IConfiguration configuration, IDataProtectionProvider protection, TimeProvider time)
     {
         var attempt = Read(context, protection);
         context.Response.Cookies.Delete(CookieName, CookieOptions(context, TimeSpan.Zero));
@@ -144,37 +144,49 @@ public sealed class ExternalSignInEndpoints : IApiEndpoints
         var query = context.Request.Query.ToDictionary(p => p.Key, p => p.Value.ToString(), StringComparer.Ordinal);
         if (query.ContainsKey("error"))
         {
-            return TypedResults.Redirect(WithError(failure, Errors.Denied));
+            return await FailAsync(Errors.Denied);
         }
 
         if (signIn.ReturnsState && !(query.TryGetValue("state", out var state)
             && CryptographicOperations.FixedTimeEquals(
                 System.Text.Encoding.UTF8.GetBytes(state), System.Text.Encoding.UTF8.GetBytes(attempt.State))))
         {
-            return TypedResults.Redirect(WithError(failure, Errors.Expired));
+            return await FailAsync(Errors.Expired);
         }
 
         var challenge = attempt.Challenge(Callback(context, configuration, provider));
         if (await signIn.CompleteAsync(query, challenge, context.RequestAborted) is not { } profile)
         {
-            return TypedResults.Redirect(WithError(failure, Errors.Failed));
+            return await FailAsync(Errors.Failed);
         }
 
         var result = await signIns.ResolveAsync(provider, profile, attempt.LinkTo, context.RequestAborted);
         switch (result.Outcome)
         {
             case ExternalSignInOutcome.SignedIn:
+                await journal.RecordAsync(context, result.AccountId, SignInEvent.External, succeeded: true, provider);
                 await ProviderSession.SignInAsync(context, result.AccountId!.Value);
                 return TypedResults.Redirect(returnTo.AbsoluteUri);
             case ExternalSignInOutcome.Linked:
                 return TypedResults.Redirect(returnTo.AbsoluteUri);
             default:
-                return TypedResults.Redirect(WithError(failure, result.Outcome switch
+                return await FailAsync(result.Outcome switch
                 {
                     ExternalSignInOutcome.EmailRequired => Errors.EmailRequired,
                     ExternalSignInOutcome.TakenByAnotherAccount => Errors.TakenByAnotherAccount,
                     _ => Errors.ProviderAlreadyLinked,
-                }));
+                });
+        }
+
+        // A failed sign-in goes to the journal (ADR-0266); a failed link is the signed-in owner's own act, not a sign-in.
+        async Task<IResult> FailAsync(string error)
+        {
+            if (attempt.LinkTo is null)
+            {
+                await journal.RecordAsync(context, null, SignInEvent.External, succeeded: false, provider);
+            }
+
+            return TypedResults.Redirect(WithError(failure, error));
         }
     }
 

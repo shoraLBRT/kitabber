@@ -37,6 +37,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 
     public DbSet<SignIn.AccountSession> AccountSessions => Set<SignIn.AccountSession>();
 
+    public DbSet<SignIn.SignInLogEntry> SignInLog => Set<SignIn.SignInLogEntry>();
+
     public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
 
     public DbSet<ExternalIdentityLogEntry> ExternalIdentityLog => Set<ExternalIdentityLogEntry>();
@@ -109,6 +111,21 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             session.Property(s => s.Device).HasMaxLength(SignIn.AccountSession.DeviceMaxLength);
             session.HasIndex(s => new { s.AccountId, s.LastActiveAt });
             session.HasOne<Account>().WithMany().HasForeignKey(s => s.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+        // The sign-in journal (ADR-0266): numbered in the order written; a line of an unknown address has no account,
+        // the others go with theirs, and the hourly erasure deletes them by age (the index on «at»).
+        modelBuilder.Entity<SignIn.SignInLogEntry>(entry =>
+        {
+            entry.ToTable("sign_in_log");
+            entry.HasKey(e => e.Id);
+            entry.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entry.Property(e => e.Event).HasConversion<string>().HasMaxLength(24);
+            entry.Property(e => e.Provider).HasMaxLength(ExternalProviders.MaxLength);
+            entry.Property(e => e.Network).HasMaxLength(SignIn.SignInLogEntry.NetworkMaxLength);
+            entry.Property(e => e.UserAgent).HasMaxLength(SignIn.SignInLogEntry.UserAgentMaxLength);
+            entry.HasIndex(e => new { e.AccountId, e.Id });
+            entry.HasIndex(e => e.At);
+            entry.HasOne<Account>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
         // External identities (FR-ID-4, ADR-0098): a pair «provider, subject» belongs to one account, an account has
         // one identity of each provider, and both go with the account.

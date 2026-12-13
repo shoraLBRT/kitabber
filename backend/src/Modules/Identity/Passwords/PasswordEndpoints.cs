@@ -92,9 +92,17 @@ public sealed class PasswordEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> ConfirmResetAsync(
-        Guid resetId, PasswordResetConfirmation request, AccountPasswords passwords, HttpContext context, CancellationToken ct)
+        Guid resetId, PasswordResetConfirmation request, AccountPasswords passwords, SignInJournal journal,
+        HttpContext context, CancellationToken ct)
     {
         var result = await passwords.ResetAsync(resetId, request.Code, request.Password, ct);
+        // A password that breaks the rules is refused before the code is checked: not an attempt to journal.
+        if (result.Status != PasswordChangeStatus.InvalidPassword)
+        {
+            await journal.RecordAsync(
+                context, result.AccountId, SignInEvent.PasswordReset, result.Status == PasswordChangeStatus.Changed);
+        }
+
         switch (result.Status)
         {
             case PasswordChangeStatus.Changed:
@@ -109,7 +117,8 @@ public sealed class PasswordEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> ChangeAsync(
-        ChangePasswordRequest request, ClaimsPrincipal user, AccountPasswords passwords, CancellationToken ct)
+        ChangePasswordRequest request, ClaimsPrincipal user, AccountPasswords passwords, SignInJournal journal,
+        HttpContext context, CancellationToken ct)
     {
         if (AccountClaims.IdOf(user) is not { } id)
         {
@@ -117,6 +126,11 @@ public sealed class PasswordEndpoints : IApiEndpoints
         }
 
         var result = await passwords.ChangeAsync(id, request.CurrentPassword, request.NewPassword, ct);
+        if (result.Status != PasswordChangeStatus.InvalidPassword)
+        {
+            await journal.RecordAsync(context, id, SignInEvent.PasswordChange, result.Status == PasswordChangeStatus.Changed);
+        }
+
         return result.Status switch
         {
             PasswordChangeStatus.Changed => TypedResults.NoContent(),

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The user card (#167, ADR-0174): tabs «Профиль», «Санкции», «Роли». The card carries no personal data: it is asked
-// for apart, with a reason, and only by an admin (accounts.private.view); the API journals every view. Role controls
-// show only to roles.manage, ban controls only to the right of each kind; the API checks them again.
+// for apart, with a reason, and only by an admin (accounts.private.view), sign-in journal included (ADR-0266); the API
+// journals every view. Role controls show only to roles.manage, ban controls only to the right of each kind; the API
+// checks them again.
 import { computed, onMounted, ref, watch } from 'vue'
 import type { ApiClient } from '../api/client'
 import {
@@ -14,6 +15,7 @@ import {
   revokeRole,
   sanctionReasons,
   setVerification,
+  signInEventTitle,
   unban,
   type AccountCard,
   type BanKind,
@@ -290,6 +292,24 @@ watch(
                   .map((d) => `${d.device ?? 'неизвестно'} (${when(d.lastActiveAt)})`)
                   .join('; ') || '—'
               }}
+            </dd>
+            <dt>Журнал входов</dt>
+            <dd>
+              <span v-if="privateData.signIns.length === 0">—</span>
+              <ul v-else class="card__list" data-testid="private-sign-ins">
+                <li
+                  v-for="(s, index) in privateData.signIns"
+                  :key="`${s.at}-${index}`"
+                  class="card__line"
+                  :data-failed="!s.succeeded || undefined"
+                >
+                  <time :datetime="s.at">{{ when(s.at) }}</time>
+                  <span>
+                    {{ signInEventTitle(s.event, s.provider) }} · {{ s.succeeded ? 'успешно' : 'неудачно' }} ·
+                    сеть {{ s.network }} · {{ s.device ?? 'неизвестно' }}
+                  </span>
+                </li>
+              </ul>
             </dd>
           </dl>
         </template>

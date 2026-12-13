@@ -99,8 +99,8 @@ public sealed class SignInEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> PasswordAsync(
-        PasswordSignInRequest request, SignIns signIns, RateLimitCounter limits, ICaptcha captcha, HttpContext context,
-        CancellationToken ct)
+        PasswordSignInRequest request, SignIns signIns, SignInJournal journal, RateLimitCounter limits, ICaptcha captcha,
+        HttpContext context, CancellationToken ct)
     {
         var address = AddressPartition(request.Email);
         if (await limits.CountAsync(AddressAttemptPolicy, address, ct) is { } wait)
@@ -115,7 +115,9 @@ public sealed class SignInEndpoints : IApiEndpoints
             return CaptchaRequired();
         }
 
-        if (await signIns.SignInWithPasswordAsync(request.Email, request.Password, ct) is not { } accountId)
+        var attempt = await signIns.SignInWithPasswordAsync(request.Email, request.Password, ct);
+        await journal.RecordAsync(context, attempt.AccountId, SignInEvent.Password, attempt.Succeeded);
+        if (!attempt.Succeeded)
         {
             await limits.CountAsync(FailurePolicy, network, ct);
             await limits.CountAsync(AddressFailurePolicy, address, ct);
@@ -123,7 +125,7 @@ public sealed class SignInEndpoints : IApiEndpoints
                 "The email or the password is wrong.");
         }
 
-        await ProviderSession.SignInAsync(context, accountId);
+        await ProviderSession.SignInAsync(context, attempt.AccountId!.Value);
         return TypedResults.NoContent();
     }
 
@@ -151,8 +153,8 @@ public sealed class SignInEndpoints : IApiEndpoints
     }
 
     private static async Task<IResult> ConfirmCodeAsync(
-        Guid challengeId, SignInCodeConfirmation request, SignIns signIns, RateLimitCounter limits, ICaptcha captcha,
-        HttpContext context, CancellationToken ct)
+        Guid challengeId, SignInCodeConfirmation request, SignIns signIns, SignInJournal journal, RateLimitCounter limits,
+        ICaptcha captcha, HttpContext context, CancellationToken ct)
     {
         var network = NetworkPartition(context);
         if (await limits.IsSpentAsync(FailurePolicy, network, ct) && !await captcha.VerifyAsync(request.Captcha, ct))
@@ -160,14 +162,16 @@ public sealed class SignInEndpoints : IApiEndpoints
             return CaptchaRequired();
         }
 
-        if (await signIns.SignInWithCodeAsync(challengeId, request.Code, ct) is not { } accountId)
+        var attempt = await signIns.SignInWithCodeAsync(challengeId, request.Code, ct);
+        await journal.RecordAsync(context, attempt.AccountId, SignInEvent.Code, attempt.Succeeded);
+        if (!attempt.Succeeded)
         {
             await limits.CountAsync(FailurePolicy, network, ct);
             return ApiProblems.Problem(StatusCodes.Status400BadRequest, AccountEmailEndpoints.ConfirmationInvalidCode,
                 "Invalid code", "The code is wrong, expired or spent; request a new one.");
         }
 
-        await ProviderSession.SignInAsync(context, accountId);
+        await ProviderSession.SignInAsync(context, attempt.AccountId!.Value);
         return TypedResults.NoContent();
     }
 

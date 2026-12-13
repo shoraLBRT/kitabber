@@ -106,8 +106,9 @@ public sealed class AccountLifecycle(IdentityDbContext db, IModuleOutbox<Identit
 }
 
 /// <summary>
-/// Erases the accounts whose waiting period is over (ADR-0180) every <c>Identity:Erasure:IntervalSeconds</c> (an hour
-/// by default; 0 turns it off on this instance). A failed round is logged and the next one takes the same accounts.
+/// Erases the accounts whose waiting period is over (ADR-0180), and deletes the lines of the sign-in journal older than
+/// its retention period (ADR-0266), every <c>Identity:Erasure:IntervalSeconds</c> (an hour by default; 0 turns it off on
+/// this instance). A failed round is logged and the next one takes the same accounts and lines.
 /// </summary>
 internal sealed partial class AccountErasureService(
     IServiceScopeFactory scopes, TimeProvider time, IConfiguration configuration, ILogger<AccountErasureService> log)
@@ -145,6 +146,8 @@ internal sealed partial class AccountErasureService(
             var services = scope.ServiceProvider;
             await services.GetRequiredService<AccountLifecycle>()
                 .EraseDueAsync(services.GetRequiredService<AccountDeletions>(), ct);
+            // The lines of the sign-in journal past their retention period go in the same round (ADR-0266).
+            await services.GetRequiredService<SignIn.SignInJournal>().PurgeAsync(ct);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

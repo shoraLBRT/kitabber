@@ -2249,6 +2249,21 @@
   `sessions/sign-out-others.post.ts`). Тесты — `SignIn/AccountSessionTests`, `SignIn/DeviceNamesTests` (Identity),
   `frontend/tests/settings/SessionList.spec.ts`, сквозной `frontend/e2e/sessions.spec.ts` (фейк API хранит три
   устройства по адресу клиента). Не сделано: фоновая очистка строк старше 30 дней (#398).
+- Журнал входов (E17-06b, #695, находка F-07, [ADR-0266](adr/0266-sign-in-journal.md), раздел 6 ТЗ): таблица
+  `identity.sign_in_log` (миграция `AddSignInJournal`), сервис `SignIn/SignInJournal.cs`. Строка — на вход по паролю,
+  по коду и через провайдера (удачный и неудачный; привязка провайдера не пишется), сброс и смену пароля (удачные и
+  неудачные; пароль не по правилам — не попытка) и «Выйти со всех устройств»: время, аккаунт (неверный пароль или код
+  к подтверждённому адресу — на его аккаунт, неизвестный адрес — без аккаунта), событие, провайдер, результат, сеть
+  (`ClientAddress.Network`, ADR-0016) и `User-Agent` до 256 символов; почта, пароль, код и токены не пишутся, сбой
+  записи не ломает вход. API: `GET /api/v1/account/sign-ins` (до 50, по умолчанию 20, новые первыми,
+  `SignInLogView` с `device` из `DeviceNames`); в админке — поле `signIns` персональных данных
+  (`POST /api/v1/admin/accounts/{id}/private`, `accounts.private.view`, ADR-0174). Строки уходят с аккаунтом (каскад),
+  старше 180 дней удаляет ежечасный `AccountErasureService`. Сайт: «Последние входы» в `/settings/account`
+  (`components/settings/SignInHistory.vue`, `server/routes/bff/sign-ins.get.ts`); админка: «Журнал входов» в карточке
+  персональных данных (`UserCard.vue`). Тесты — `SignIn/SignInJournalTests`, `External/ExternalSignInTests`
+  (Identity), `AdminAccountApiTests` (Moderation), `frontend/tests/settings/SignInHistory.spec.ts`,
+  `frontend/e2e/sessions.spec.ts`, `admin/tests/users.spec.ts`, `admin/e2e/users.spec.ts`. Срок хранения — вопрос
+  владельцу.
 - Вход через внешних провайдеров (E03-07, #91, [ADR-0115](adr/0115-external-sign-in.md), FR-AUTH): Яндекс ID, VK ID,
   Google и Telegram Login. Браузер идёт по ссылке `GET /api/v1/sign-in/external/{provider}?returnUrl=…[&link=true]`;
   API кладёт попытку (`state`, верификатор PKCE, куда вернуться) в зашифрованную cookie `identity.external` на 10

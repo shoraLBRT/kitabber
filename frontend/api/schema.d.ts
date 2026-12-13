@@ -267,6 +267,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/sign-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the newest sign-ins to the account, failed ones included, and the password changes */
+        get: operations["ListAccountSignIns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/identities": {
         parameters: {
             query?: never;
@@ -5391,6 +5408,7 @@ export interface components {
             hasPassword: boolean;
             signInMethods: components["schemas"]["SignInMethodView"][];
             devices: components["schemas"]["AccountDeviceView"][];
+            signIns: components["schemas"]["SignInLogView"][];
         };
         PersonalDataViewLine: {
             /** Format: int64 */
@@ -5993,6 +6011,16 @@ export interface components {
             challengeId: string;
             /** Format: int32 */
             resendAfterSeconds: number;
+        };
+        SignInLogView: {
+            /** Format: date-time */
+            at: string;
+            event: string;
+            provider: null | string;
+            succeeded: boolean;
+            network: string;
+            device: null | string;
+            userAgent: null | string;
         };
         SignInMethodView: {
             method: string;
@@ -6998,6 +7026,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EndedSessions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListAccountSignIns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInLogView"][];
                 };
             };
             /** @description Unauthorized */
