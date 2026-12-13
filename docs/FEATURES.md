@@ -663,6 +663,22 @@
   7–15 дней, дашборды — JSON с настроенными источниками, алерт) и смоук `images / build` (401 без пароля; трасса,
   строка лога и метрика запроса к API через источники Grafana; снятие `/metrics`, правило, дашборды). Nuxt
   телеметрию пока не шлёт (ADR-0015).
+- Краткое содержание поста от модели (E17-11, #254, [ADR-0271](adr/0271-ai-post-summaries.md), предложено; spec §5,
+  §6). Модуль Posts: таблица `posts.post_summaries` (одна строка на пост: хеш текста, статус `None`/`Pending`/`Ready`/
+  `Failed`, текст до 600 символов, поставщик, попытки, срок, переключатель автора `enabled`, маркер версии). В воркерах
+  `PostSummaryConsumer` (inbox схемы Posts) на `PostChanged` и `PostSummaryRequested` просит выжимку один раз на текст
+  опубликованного поста длиннее `Posts:Summaries:MinLength` (3000) или убирает её; проход `PostSummaryService` (раз в
+  `Posts:Summaries:IntervalSeconds`) отправляет текст (только заголовок и текст блоков) в `ISummaryProvider` с
+  таймаутом, тремя попытками (повтор через 1 и 2 минуты), часовым бюджетом и арендой строки; ждущий модератора пост
+  откладывается. Поставщики: `None` (по умолчанию) и `Fake` (`FakeSummaryProvider`, в Development); боевого нет — ждёт
+  владельца. API: `GET /api/v1/posts/{id}/summary` (публичный, видимость как у поста; читателю `ready`/`none`, автору ещё
+  `pending`/`failed`/`off` и `manageable`), `PUT /api/v1/posts/{id}/summary {enabled}` (только автор, черновик тоже;
+  выключенная скрыта сразу, включение публикует `PostSummaryRequested`). Сайт: блок `PostSummary` над текстом поста
+  («Краткое содержание», подпись «Краткое содержание создано автоматически», у автора «Скрыть/Показать краткое
+  содержание»), читается в браузере через `/bff/post-summary` после показа страницы, гидратация отложена (ADR-0264);
+  пока читается — скрытый статус, сбой — строка с «Повторить». Тесты: `PostSummaryRulesTests`, `PostSummaryApiTests`,
+  `PostSummaryWorkersTests`, `tests/post/post-summary.spec.ts`, `e2e/post-summary.spec.ts` (фейковый API — пост
+  `…00ea`).
 - План приложений для iOS и Android (E17-10, #253, [ADR-0270](adr/0270-mobile-apps.md), предложено; spec §5, §6) —
   только документы, кода нет: [mobile-apps.md](mobile-apps.md) сравнивает PWA, TWA, Capacitor, React Native, Flutter,
   Kotlin Multiplatform и нативные приложения с оценками в человеко-неделях и записывает требования к API (клиенты
