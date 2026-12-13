@@ -51,7 +51,7 @@ module.exports = {
       assertions: {
         'largest-contentful-paint': ['error', { maxNumericValue: 2500 }],
         'cumulative-layout-shift': ['error', { maxNumericValue: 0.1 }],
-        // Today 30–105 ms on both pages (was 200–370 ms before #689).
+        // Today 30–170 ms per run on both pages, medians 50–90 ms (200–370 ms before #689).
         'total-blocking-time': ['error', { maxNumericValue: 200 }],
         // What a reader downloads (compressed): today about 410 KB on both pages.
         'total-byte-weight': ['error', { maxNumericValue: 500 * 1024 }],

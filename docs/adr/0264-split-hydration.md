@@ -41,8 +41,8 @@
    словарь прогревает их отдельной задачей после старта.
 4. **e2e**: `waitForHydration` (`e2e/fixtures.ts`) ждёт и `isHydrating === false`, и нулевого счётчика отложенных частей
    (`Symbol.for('app.pendingHydrations')`).
-5. **Бюджет** `total-blocking-time` в `frontend/lighthouserc.cjs` — 200 мс, цель ТЗ. Замер после изменений: главная
-   33–77 мс, пост 31–104 мс (медианы 50 и 59 мс).
+5. **Бюджет** `total-blocking-time` в `frontend/lighthouserc.cjs` — 200 мс, цель ТЗ. Замер после изменений (два
+   запуска `pnpm run perf` по три прогона): главная 33–170 мс, пост 31–163 мс, медианы 50–90 мс.
 
 ## Последствия
 
