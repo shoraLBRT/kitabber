@@ -663,6 +663,13 @@
   7–15 дней, дашборды — JSON с настроенными источниками, алерт) и смоук `images / build` (401 без пароля; трасса,
   строка лога и метрика запроса к API через источники Grafana; снятие `/metrics`, правило, дашборды). Nuxt
   телеметрию пока не шлёт (ADR-0015).
+- План приложений для iOS и Android (E17-10, #253, [ADR-0270](adr/0270-mobile-apps.md), предложено; spec §5, §6) —
+  только документы, кода нет: [mobile-apps.md](mobile-apps.md) сравнивает PWA, TWA, Capacitor, React Native, Flutter,
+  Kotlin Multiplatform и нативные приложения с оценками в человеко-неделях и записывает требования к API (клиенты
+  `app-ios`/`app-android` с PKCE и системным браузером, `app/config` и `426 client_outdated`, `Deprecation`/`Sunset`,
+  `…/me/devices` и `INativePushSender` с фейком, `apple-app-site-association`/`assetlinks.json`, `links/resolve`,
+  `Idempotency-Key`) и список того, чего в API нет. Предложено: целевой вариант — React Native (Expo) на `/api/v1`,
+  до него — сайт как приложение; задачи на API заводятся при решении начинать.
 - План слияния аккаунтов (E18-06, #251, [ADR-0269](adr/0269-account-merge-plan.md), предложено; FR-ID). Правила:
   сливается только аккаунт Identity, `account_id` kitabber сохраняются, никнеймы и профили не сливаются, данные
   модулей kitabber не меняются; один человек — почта, подтверждённая с обеих сторон (ADR-0020), или пара «провайдер,
