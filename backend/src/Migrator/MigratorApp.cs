@@ -5,6 +5,7 @@ using Platform.Configuration;
 using Platform.Modules.FeatureFlags;
 using Platform.Modules.Identity;
 using Platform.Modules.Identity.Access;
+using Platform.Modules.Identity.Merge;
 using Platform.Persistence;
 
 namespace Platform.Migrator;
@@ -28,7 +29,7 @@ public static class MigratorApp
         },
     ];
 
-    public const string Usage = "usage: migrate | status | rollback <schema> | flags [set <name> on|off] | roles [grant|revoke <email|account-id> <role> | audit]";
+    public const string Usage = "usage: migrate | status | rollback <schema> | flags [set <name> on|off] | roles [grant|revoke <email|account-id> <role> | audit] | merge-plan <export.json> [<report.json>]";
 
     /// <param name="addModules">The module databases to migrate; <see cref="ModuleCatalog"/> when omitted.</param>
     public static async Task<int> RunAsync(
@@ -96,6 +97,15 @@ public static class MigratorApp
                         var roles = new AccountRoles(
                             scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), TimeProvider.System);
                         return await RoleCommand.RunAsync(roles, words[1..], output, error);
+                    }
+
+                case ("merge-plan", _):
+                    // The dry run of the account merge (ADR-0269): a report of matches and conflicts, nothing written.
+                    await using (var scope = host.Services.CreateAsyncScope())
+                    {
+                        var planner = new AccountMergePlanner(
+                            scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), TimeProvider.System);
+                        return await MergePlanCommand.RunAsync(planner, words[1..], output, error);
                     }
 
                 default:
