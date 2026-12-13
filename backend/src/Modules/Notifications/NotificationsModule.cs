@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Http;
+using Platform.Http.Outbound;
 using Platform.Messaging;
 using Platform.Modules.Notifications.Mails;
 using Platform.Modules.Notifications.Push;
@@ -76,7 +77,8 @@ public static class NotificationsModule
         services.AddSingleton(settings);
         if (settings.Provider == WebPushProvider.Vapid)
         {
-            services.AddHttpClient<IWebPushSender, VapidWebPushSender>(http => http.Timeout = TimeSpan.FromSeconds(15));
+            services.AddHttpClient<IWebPushSender, VapidWebPushSender>(http => http.Timeout = TimeSpan.FromSeconds(15))
+                .ConfigurePrimaryHttpMessageHandler(() => VapidWebPushSender.CreateHandler(new SystemDnsResolver()));
         }
         else
         {

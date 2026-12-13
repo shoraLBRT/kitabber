@@ -1,5 +1,6 @@
 using System.Net.Http;
 using Microsoft.Extensions.Logging.Abstractions;
+using Platform.Http.Outbound;
 using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Media.Uploads;
 using Platform.Modules.Media.UrlImports;

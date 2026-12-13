@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Platform.Http.Outbound;
 using Platform.Modules.Media.LinkPreviews;
 
 namespace Platform.Modules.Media.IntegrationTests.UrlImports;

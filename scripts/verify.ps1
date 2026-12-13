@@ -115,6 +115,10 @@ if (In 'rest') {
         }
         & (Join-Path $PSScriptRoot 'secret-scan.ps1')
     }
+
+    # The dependency scanner (E17-06, ADR-0263): NuGet audit settings of the backend build, pnpm audit of the site and
+    # the admin panel against scripts/dependency-audit-exceptions.json. Needs the npm registry, so it runs online.
+    Step 'dependency audit' { & (Join-Path $PSScriptRoot 'dependency-audit.ps1') }
 }
 
 $solution = Get-ChildItem -Path backend -Filter *.sln* -ErrorAction SilentlyContinue | Select-Object -First 1
