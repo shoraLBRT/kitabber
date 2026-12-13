@@ -1,9 +1,1 @@
-[
-  {
-    "app": "frontend",
-    "package": "tar",
-    "reason": "Only in the build tooling of Nitro (nuxt > @nuxt/nitro-server), not in the server bundle; fixed in tar 8, which needs Nuxt 4.",
-    "issue": "#694",
-    "until": "2027-03-31"
-  }
-]
+[]

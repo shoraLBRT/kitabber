@@ -21,7 +21,8 @@ foreach ($code in 'NU1901', 'NU1902', 'NU1903', 'NU1904') {
 }
 
 # 2. pnpm audit of each app.
-$allowed = @(Get-Content -Raw -Encoding utf8 $Exceptions | ConvertFrom-Json)
+# An empty list `[]` is one empty array in Windows PowerShell; the filter enumerates it into nothing.
+$allowed = @(Get-Content -Raw -Encoding utf8 $Exceptions | ConvertFrom-Json | Where-Object { $_ })
 $today = (Get-Date).ToUniversalTime().Date
 $used = [System.Collections.Generic.HashSet[string]]::new()
 foreach ($entry in $allowed) {

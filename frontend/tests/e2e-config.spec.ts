@@ -12,7 +12,7 @@ describe('Playwright config', () => {
 
   it('has the desktop 1440 px and mobile 390 px profiles in Chromium', () => {
     expect(projects.map((p) => p.name)).toEqual(['desktop', 'mobile'])
-    const [desktop, mobile] = projects.map((p) => p.use ?? {})
+    const [desktop = {}, mobile = {}] = projects.map((p) => p.use ?? {})
     expect(desktop.viewport).toEqual({ width: 1440, height: 900 })
     expect(desktop.hasTouch ?? false).toBe(false)
     expect(mobile.viewport).toEqual({ width: 390, height: 844 })
