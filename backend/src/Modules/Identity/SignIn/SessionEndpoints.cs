@@ -16,6 +16,7 @@ public sealed record EndedSessions(int Ended);
 /// with the time each was last active and marks the one of the request; <c>DELETE …/{id}</c> signs one out;
 /// <c>POST …/sign-out-others</c> signs out every one but the current («Выйти со всех устройств»). A signed-out device
 /// loses its refresh tokens and its provider's cookie at once and its access token within a minute.
+/// <c>GET /api/v1/account/sign-ins</c> reads the account's own sign-in journal (E17-06b, ADR-0266).
 /// </summary>
 public sealed class SessionEndpoints : IApiEndpoints
 {
