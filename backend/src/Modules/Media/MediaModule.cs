@@ -50,6 +50,8 @@ public static class MediaModule
         services.AddScoped<IMediaModeration, MediaModeration>();
         services.AddScoped<ITelegramMediaCopies, TelegramMediaCopies>();
         services.AddScoped<ITelegramArchiveFiles, TelegramArchiveFiles>();
+        // The audio the platform makes itself, the reading of a post aloud (E17-12, ADR-0272).
+        services.AddScoped<IGeneratedAudio, GeneratedAudioFiles>();
         services.AddApiEndpoints<UploadEndpoints>();
         services.AddApiEndpoints<VideoEndpoints>();
         services.AddApiEndpoints<LoopEndpoints>();
@@ -175,6 +177,8 @@ public static class MediaModule
         services.AddModuleConsumerOutbox<MediaDbContext>();
         services.AddScoped<ITelegramMediaCopies, TelegramMediaCopies>();
         services.AddScoped<ITelegramArchiveFiles, TelegramArchiveFiles>();
+        // The audio the platform makes itself, the reading of a post aloud (E17-12, ADR-0272).
+        services.AddScoped<IGeneratedAudio, GeneratedAudioFiles>();
         services.TryAddSingleton(_ => MediaSettings.ReadGifVideo(configuration));
 
         // The GIFs are converted by the same FFmpeg as the videos, or by the fake with the fake transcoder (ADR-0164).

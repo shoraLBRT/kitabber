@@ -87,6 +87,8 @@ public static class PostsModule
         builder.Services.AddApiEndpoints<DraftListEndpoints>();
         // The automatic summaries of long posts and the authors' switch (E17-11, ADR-0271); the workers write them.
         builder.Services.AddApiEndpoints<PostSummaryEndpoints>();
+        // The readings of long posts aloud and the authors' switch (E17-12, ADR-0272); the workers make them.
+        builder.Services.AddApiEndpoints<PostAudioEndpoints>();
         return builder;
     }
 
@@ -134,6 +136,11 @@ public static class PostsModule
         services.TryAddSingleton<ISummaryProvider, FakeSummaryProvider>();
         services.AddScoped<PostSummaries>();
         services.AddHostedService<PostSummaryService>();
+        // The readings of long posts aloud (E17-12, ADR-0272): the provider behind ISpeechProvider, the files in Media.
+        services.AddSingleton(PostAudioSettings.Read(configuration));
+        services.TryAddSingleton<ISpeechProvider, FakeSpeechProvider>();
+        services.AddScoped<PostAudios>();
+        services.AddHostedService<PostAudioService>();
         services.AddModuleConsumerOutbox<PostsDbContext>();
         services.AddHostedService<Telegram.TelegramImportService>();
         // The events of views the workers deliver to the analytics database (E16-18, ADR-0234).
@@ -156,6 +163,7 @@ public static class PostsModule
         bus.AddConsumer<Telegram.ChannelUnlinkedPostsConsumer, Telegram.ChannelUnlinkedPostsConsumerDefinition>();
         bus.AddConsumer<Telegram.TelegramAnnouncementConsumer, Telegram.TelegramAnnouncementConsumerDefinition>();
         bus.AddConsumer<PostSummaryConsumer, PostSummaryConsumerDefinition>();
+        bus.AddConsumer<PostAudioConsumer, PostAudioConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<PostsDbContext>(outbox =>
         {
             outbox.UseModulePostgres();

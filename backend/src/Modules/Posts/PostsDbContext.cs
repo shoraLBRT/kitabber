@@ -89,6 +89,9 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
     /// <summary>The automatic summaries of posts and the authors' switches (E17-11, ADR-0271).</summary>
     public DbSet<AutoSummary> PostSummaries => Set<AutoSummary>();
 
+    /// <summary>The readings of posts aloud and the authors' switches (E17-12, ADR-0272).</summary>
+    public DbSet<PostAudio> PostAudios => Set<PostAudio>();
+
     /// <summary>One running import per channel.</summary>
     public const string RunningImportIndex = "ux_telegram_imports_running";
 
@@ -242,6 +245,22 @@ public sealed class PostsDbContext(DbContextOptions<PostsDbContext> options)
             summary.HasIndex(s => new { s.Status, s.DueAt });
             summary.HasIndex(s => s.LastAttemptAt).HasFilter("last_attempt_at IS NOT NULL");
             summary.HasOne<Post>().WithMany().HasForeignKey(s => s.PostId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<PostAudio>(audio =>
+        {
+            audio.ToTable("post_audio");
+            audio.HasKey(a => a.PostId);
+            audio.Property(a => a.PostId).ValueGeneratedNever();
+            audio.Property(a => a.Status).HasConversion<string>().HasMaxLength(16);
+            audio.Property(a => a.SourceHash).HasMaxLength(64);
+            audio.Property(a => a.Provider).HasMaxLength(64);
+            audio.Property(a => a.Voice).HasMaxLength(PostAudioSettings.VoiceMaxLength);
+            audio.Property(a => a.Version).IsConcurrencyToken();
+            // The pass takes the due ones; the budget counts the attempts of the last hour; the cleanup asks by file.
+            audio.HasIndex(a => new { a.Status, a.DueAt });
+            audio.HasIndex(a => a.LastAttemptAt).HasFilter("last_attempt_at IS NOT NULL");
+            audio.HasIndex(a => a.MediaId).HasFilter("media_id IS NOT NULL");
+            audio.HasOne<Post>().WithMany().HasForeignKey(a => a.PostId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<TelegramPostSync>(sync =>
         {

@@ -77,6 +77,7 @@ public static class PostsSettings
         },
         new(TelegramAnnouncementSiteUrlKey, "address of the site the announcements of posts in Telegram channels lead to, for example https://example.org; without it no announcement is sent"),
         .. PostSummarySettings.All,
+        .. PostAudioSettings.All,
     ];
 
     public static IReadOnlyList<Setting> All { get; } =

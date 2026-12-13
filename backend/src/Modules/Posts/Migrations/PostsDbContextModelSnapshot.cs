@@ -604,6 +604,83 @@ namespace Platform.Modules.Posts.Migrations
                     b.ToTable("posts", "posts");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Posts.PostAudio", b =>
+                {
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTimeOffset?>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generated_at");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<Guid?>("MediaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("media_id");
+
+                    b.Property<string>("Provider")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("SourceHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_hash");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Voice")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("voice");
+
+                    b.HasKey("PostId")
+                        .HasName("pk_post_audio");
+
+                    b.HasIndex("LastAttemptAt")
+                        .HasDatabaseName("ix_post_audio_last_attempt_at")
+                        .HasFilter("last_attempt_at IS NOT NULL");
+
+                    b.HasIndex("MediaId")
+                        .HasDatabaseName("ix_post_audio_media_id")
+                        .HasFilter("media_id IS NOT NULL");
+
+                    b.HasIndex("Status", "DueAt")
+                        .HasDatabaseName("ix_post_audio_status_due_at");
+
+                    b.ToTable("post_audio", "posts");
+                });
+
             modelBuilder.Entity("Platform.Modules.Posts.PostHotness", b =>
                 {
                     b.Property<Guid>("PostId")
@@ -1235,6 +1312,16 @@ namespace Platform.Modules.Posts.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_post_summaries_posts_post_id");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Posts.PostAudio", b =>
+                {
+                    b.HasOne("Platform.Modules.Posts.Post", null)
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_audio_posts_post_id");
                 });
 
             modelBuilder.Entity("Platform.Modules.Posts.Telegram.TelegramAnnouncement", b =>
