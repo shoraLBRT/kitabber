@@ -365,7 +365,8 @@ function Assert-Running([string]$Expected, [string]$When) {
     Assert ($admin.Status -eq 200 -and $admin.Body -match '<div id="app"') "${When}: the admin through Caddy is $($admin.Status), not the admin page"
     # The security headers at the edge (E17-06, ADR-0263) on the site, the API and the admin panel.
     foreach ($page in @{ Name = 'site'; Page = $site }, @{ Name = 'API'; Page = $health }, @{ Name = 'admin'; Page = $admin }) {
-        Assert ($page.Page.Headers['X-Content-Type-Options'] -eq 'nosniff' -and $page.Page.Headers['Strict-Transport-Security'] -match 'max-age=') "${When}: the $($page.Name) through Caddy lacks the security headers"
+        $h = $page.Page.Headers
+        Assert ($h['X-Content-Type-Options'] -eq 'nosniff' -and $h['Strict-Transport-Security'] -match 'max-age=') "${When}: the $($page.Name) through Caddy lacks the security headers (nosniff: '$($h['X-Content-Type-Options'])', HSTS: '$($h['Strict-Transport-Security'])', status $($page.Page.Status))"
     }
     Assert ($site.Headers['Content-Security-Policy'] -match "frame-ancestors") "${When}: the site's own CSP must pass through Caddy"
     $spa = Get-Page 'admin.localhost' '/some/client/route'
