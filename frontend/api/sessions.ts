@@ -46,3 +46,22 @@ export function sessionsApi(): SessionsApi {
     endOthers: () => bff('/bff/sessions/sign-out-others', 'POST'),
   }
 }
+
+/** GET /api/v1/account/sign-ins: one line of the account's sign-in journal (E17-06b, ADR-0266). */
+export type SignInLine = components['schemas']['SignInLogView']
+
+export interface SignInsApi {
+  load(): Promise<SessionsOutcome>
+}
+
+/** The account's sign-in journal with the person's token: the site's server reads it (server/routes/bff/sign-ins.get.ts). */
+export function ownSignIns(client: ApiClient) {
+  return {
+    load: () => outcome(() => client.GET('/api/v1/account/sign-ins')),
+  }
+}
+
+/** The sign-in journal as the browser reads it: through the site's own server. */
+export function signInsApi(): SignInsApi {
+  return { load: () => bff('/bff/sign-ins', 'GET') }
+}

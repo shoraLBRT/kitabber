@@ -69,3 +69,34 @@ test.describe('устройства', () => {
     await expect(section.getByTestId('sessions-only-this')).toBeVisible()
   })
 })
+
+// The newest sign-ins (E17-06b, ADR-0266): which events are journaled, with what, and that the lines go after half a
+// year is tested by the backend (SignInJournalTests); here the person sees them and a failed attempt stands out.
+test.describe('последние входы', () => {
+  test('видно входы с результатом, устройством и сетью; выход со всех устройств добавляет запись', async ({
+    page,
+  }) => {
+    await openAccountSettings(page)
+    const section = page.getByTestId('sign-ins')
+    const rows = section.getByTestId('sign-in')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first()).toContainText('Вход по паролю')
+    await expect(rows.first()).toContainText('Успешно')
+    await expect(rows.first()).toContainText('Chrome, Windows')
+    await expect(rows.nth(1)).toHaveAttribute('data-failed', 'true')
+    await expect(rows.nth(1)).toContainText('Неудачно')
+    await expect(rows.nth(1)).toContainText('Firefox, Linux · сеть 198.51.100.23')
+    await expect(rows.nth(1)).toContainText('28 ноября 2026')
+    await expectNoHorizontalScroll(page)
+
+    await press(page.getByTestId('sessions').getByRole('button', { name: 'Выйти со всех устройств' }))
+    await press(page.getByTestId('sign-out-others-confirm'))
+    await expect(page.getByTestId('sessions').getByTestId('session')).toHaveCount(1)
+    await page.reload()
+    await waitForHydration(page)
+    await expect(page.getByTestId('sign-ins').getByTestId('sign-in')).toHaveCount(3)
+    await expect(page.getByTestId('sign-ins').getByTestId('sign-in').first()).toContainText(
+      'Выход со всех устройств',
+    )
+  })
+})

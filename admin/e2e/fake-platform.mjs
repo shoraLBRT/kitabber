@@ -1034,6 +1034,17 @@ function users(request, url, response, who) {
         hasPassword: false,
         signInMethods: [{ method: 'email', title: 'Почта', since: null }],
         devices: [],
+        signIns: [
+          {
+            at: '2026-12-10T09:30:00Z',
+            event: 'password',
+            provider: null,
+            succeeded: false,
+            network: '203.0.113.7',
+            device: 'Firefox, Linux',
+            userAgent: null,
+          },
+        ],
       })
     })
     return true

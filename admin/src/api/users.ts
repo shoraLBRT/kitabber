@@ -122,3 +122,19 @@ export async function setVerification(
   if (data) return { ok: true, verification: data }
   return { ok: false, code: (error as { code?: string } | undefined)?.code ?? String(response.status) }
 }
+
+// The lines of the sign-in journal in the personal data (E17-06b, ADR-0266), in Russian.
+const signInEvents: Record<string, string> = {
+  password: 'вход по паролю',
+  code: 'вход по коду из письма',
+  external: 'вход через',
+  password_reset: 'сброс пароля',
+  password_change: 'смена пароля',
+  sign_out_everywhere: 'выход со всех устройств',
+}
+
+/** What a line of the sign-in journal records: «вход через yandex», «сброс пароля»; an unknown event as it came. */
+export function signInEventTitle(event: string, provider: string | null): string {
+  const title = signInEvents[event] ?? event
+  return event === 'external' ? `${title} ${provider ?? '?'}` : title
+}

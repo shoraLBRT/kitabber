@@ -135,6 +135,26 @@ describe('the user card', () => {
               hasPassword: true,
               signInMethods: [{ method: 'email', title: 'Почта', since: null }],
               devices: [],
+              signIns: [
+                {
+                  at: '2026-12-10T09:30:00Z',
+                  event: 'password',
+                  provider: null,
+                  succeeded: false,
+                  network: '203.0.113.7',
+                  device: 'Firefox, Linux',
+                  userAgent: null,
+                },
+                {
+                  at: '2026-12-09T08:00:00Z',
+                  event: 'external',
+                  provider: 'yandex',
+                  succeeded: true,
+                  network: '203.0.113.7',
+                  device: null,
+                  userAgent: null,
+                },
+              ],
             },
           }
         : undefined,
@@ -155,6 +175,11 @@ describe('the user card', () => {
     expect(post.path).toBe(`/api/v1/admin/accounts/${id}/private`)
     expect(JSON.parse(post.body)).toEqual({ reason: 'Запрос правообладателя' })
     expect(wrapper.find('[data-testid="private-data"]').text()).toContain('alice@example.com')
+    const signIns = wrapper.findAll('[data-testid="private-sign-ins"] li')
+    expect(signIns).toHaveLength(2)
+    expect(signIns[0]!.text()).toContain('вход по паролю · неудачно · сеть 203.0.113.7 · Firefox, Linux')
+    expect(signIns[0]!.attributes('data-failed')).toBe('true')
+    expect(signIns[1]!.text()).toContain('вход через yandex · успешно')
     expect(wrapper.find('[role="status"]').text()).toBe('Просмотр записан в журнал.')
   })
 
