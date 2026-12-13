@@ -70,6 +70,9 @@
   <Folder Name="/src/Modules/Moderation/">
     <Project Path="src/Modules/Moderation/Platform.Modules.Moderation.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/ProductAnalytics/">
+    <Project Path="src/Modules/ProductAnalytics/Platform.Modules.ProductAnalytics.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Notifications.Contracts/">
     <Project Path="src/Modules/Notifications.Contracts/Platform.Modules.Notifications.Contracts.csproj" />
   </Folder>
@@ -147,6 +150,7 @@
     <Project Path="tests/Platform.Modules.Moderation.IntegrationTests/Platform.Modules.Moderation.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Notifications.IntegrationTests/Platform.Modules.Notifications.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Pages.IntegrationTests/Platform.Modules.Pages.IntegrationTests.csproj" />
+    <Project Path="tests/Platform.Modules.ProductAnalytics.IntegrationTests/Platform.Modules.ProductAnalytics.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Polls.IntegrationTests/Platform.Modules.Polls.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Posts.IntegrationTests/Platform.Modules.Posts.IntegrationTests.csproj" />
     <Project Path="tests/Platform.Modules.Preferences.IntegrationTests/Platform.Modules.Preferences.IntegrationTests.csproj" />

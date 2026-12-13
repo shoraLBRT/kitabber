@@ -139,7 +139,7 @@ public sealed partial class ClickHouseSinkTests(ClickHouseFixture clickHouse)
         var columns = await clickHouse.QueryAsync(
             database, $"SELECT name, type FROM system.columns WHERE database = '{database}' ORDER BY position FORMAT TSVRaw");
         var document = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "docs", "ANALYTICS.md"), Ct);
-        var section = document[document.IndexOf("## `view_events`", StringComparison.Ordinal)..];
+        var section = Section(document, "view_events");
         var described = ColumnRow().Matches(section).Select(m => $"{m.Groups[1].Value}\t{m.Groups[2].Value}");
         Assert.Equal(columns.Split('\n'), described);
 
@@ -147,6 +147,14 @@ public sealed partial class ClickHouseSinkTests(ClickHouseFixture clickHouse)
             database, $"SELECT engine_full FROM system.tables WHERE database = '{database}' FORMAT TSVRaw");
         Assert.Contains("TTL hour + toIntervalMonth(24)", engine, StringComparison.Ordinal);
         Assert.Contains("24 месяца", section, StringComparison.Ordinal);
+    }
+
+    /// <summary>The section of the document about <paramref name="table"/>, up to the next one.</summary>
+    private static string Section(string document, string table)
+    {
+        var start = document.IndexOf($"## `{table}`", StringComparison.Ordinal);
+        var end = document.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
+        return end < 0 ? document[start..] : document[start..end];
     }
 
     private ClickHouseSink Sink(string database) =>

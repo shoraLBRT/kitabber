@@ -9,6 +9,7 @@ import type { MediaUpload } from '~/api/media'
 import { safeReturn, type OnboardingFinish, type OnboardingInput } from '~/api/onboarding'
 import { ownProfile, type Profile } from '~/api/profiles'
 import { loadTopicCatalog, type TopicCard } from '~/api/topics'
+import { trackFunnelStep } from '~/composables/useFunnels'
 import { t } from '../i18n'
 
 useHead({ title: t('onboarding.title') })
@@ -50,6 +51,8 @@ function upload(avatar: Blob, fileName: string): Promise<MediaUpload> {
 }
 
 async function onDone() {
+  // The last step of the sign-up funnel (E17-09, ADR-0268), with consent only.
+  trackFunnelStep('signup', 'onboarded')
   // The blog, the menu's topics and the own profile are asked again with the new choices.
   clearNuxtData((key) => key === 'own-profile' || key.startsWith('blog:') || key.startsWith('topic'))
   await navigateTo(returnTo, { replace: true })

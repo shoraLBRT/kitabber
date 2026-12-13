@@ -1,8 +1,9 @@
 // The cookie consent (E02-13, FR-UI, ADR-0066). A cookie is either necessary — the sign-in sessions and this choice
 // itself — or optional, and an optional one is set only after the person allows its category. The only optional
-// category is «analytics»; the site has no analytics yet, so its list of cookies is empty, and whatever brings one
-// (product analytics, client error reports with cookies) starts through whenConsented('analytics', …) of
-// composables/useCookieConsent.ts and names its cookies there, so a withdrawal removes them.
+// category is «analytics». Its cookies list is empty: the product analytics (E17-09, ADR-0268, composables/useFunnels.ts)
+// sets no cookie and sends a funnel step only while hasCookieConsent('analytics'); whatever brings a cookie (client
+// error reports with cookies) starts through whenConsented('analytics', …) of composables/useCookieConsent.ts and names
+// its cookies there, so a withdrawal removes them.
 
 /** The optional categories a person can allow. */
 export type ConsentCategory = 'analytics'

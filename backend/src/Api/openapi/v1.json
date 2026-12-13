@@ -17736,6 +17736,109 @@
           }
         }
       }
+    },
+    "/api/v1/analytics/funnel-steps": {
+      "post": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Keeps one step of the sign-up or publishing funnel reached by a random attempt id",
+        "operationId": "RecordFunnelStep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunnelStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/funnels": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Answers the sign-up and publishing funnels over a period of days",
+        "operationId": "GetFunnels",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -20987,6 +21090,102 @@
           "origin": {
             "type": "string",
             "default": "native"
+          }
+        }
+      },
+      "FunnelStepInput": {
+        "required": [
+          "funnel",
+          "step",
+          "attempt"
+        ],
+        "type": "object",
+        "properties": {
+          "funnel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "step": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attempt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "FunnelStepView": {
+        "required": [
+          "step",
+          "attempts",
+          "reached"
+        ],
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reached": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FunnelsView": {
+        "required": [
+          "from",
+          "to",
+          "available",
+          "funnels"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "funnels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelView"
+            }
+          }
+        }
+      },
+      "FunnelView": {
+        "required": [
+          "funnel",
+          "steps"
+        ],
+        "type": "object",
+        "properties": {
+          "funnel": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelStepView"
+            }
           }
         }
       },
@@ -26215,6 +26414,9 @@
     },
     {
       "name": "Messages"
+    },
+    {
+      "name": "Analytics"
     }
   ]
 }

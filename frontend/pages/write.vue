@@ -15,6 +15,7 @@ import { loadPostForEdit, type PostEditLookup } from '~/api/post-edit'
 import { commentDefaultApi, ownCommentDefault } from '~/api/comment-default'
 import { loadTopicRules } from '~/api/topic-management'
 import type { CommentPolicy } from '~/api/posts'
+import { trackFunnelStep } from '~/composables/useFunnels'
 import { t } from '../i18n'
 
 const router = useRouter()
@@ -67,6 +68,11 @@ const initial = postKey ? null : handoff.value
 handoff.value = null
 
 const editor = ref<InstanceType<typeof PostEditor>>()
+
+// The first step of the publishing funnel (E17-09, ADR-0268): the editor of a new post opened, with consent only.
+onMounted(() => {
+  if (!postKey) trackFunnelStep('publishing', 'editor-opened')
+})
 
 function close() {
   if (window.history.state?.back) router.back()

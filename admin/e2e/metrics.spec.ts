@@ -48,3 +48,28 @@ test('модератор не видит сводку метрик', async ({ pa
   await expect(page.getByRole('heading', { level: 1, name: 'Модерация' })).toBeVisible()
   expect(errors).toEqual([])
 })
+
+// The funnels below the metrics (E17-09, ADR-0268): the same period, the attempts of every step and their share of the
+// first one; a period without steps says so. That the steps are counted from the analytics database is the backend's
+// (FunnelApiTests).
+test('администратор видит воронки регистрации и публикации за тот же период', async ({ page }) => {
+  const errors = await signInAs(page, 'admin')
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('link', { name: 'Метрики' }).click()
+
+  const funnels = page.getByTestId('funnels')
+  await expect(funnels.getByRole('heading', { name: 'Воронки' })).toBeVisible()
+  const signup = funnels.getByRole('table', { name: 'Регистрация' })
+  await expect(signup.locator('tbody tr')).toHaveCount(4)
+  await expect(signup.getByRole('row', { name: /Подтвердили почту/ })).toContainText('40 %')
+  const publishing = funnels.getByRole('table', { name: 'Публикация' })
+  await expect(publishing.getByRole('row', { name: /Опубликовали пост/ })).toContainText('25 %')
+  await noSideScroll(page)
+
+  const period = page.getByRole('form', { name: 'Свой период' })
+  await period.getByLabel('С').fill('2025-11-01')
+  await period.getByLabel('По').fill('2025-11-03')
+  await period.getByRole('button', { name: 'Показать' }).click()
+  await expect(funnels.getByTestId('funnels-empty')).toHaveText('За период шагов воронок нет.')
+  await noSideScroll(page)
+  expect(errors).toEqual([])
+})

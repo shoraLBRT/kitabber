@@ -25,6 +25,7 @@ const hub = '/hubs/realtime'
 const separator = '\u001e'
 const tickets = new Map() // ticket -> bearer token it was bought with
 const connections = new Map() // connection token -> connection
+const funnelSteps = [] // E17-09: the funnel steps passed on by the site's server
 const registrations = new Map() // registration id -> { email, code, sentAt, confirmed }
 const letters = [] // { to, code }
 const resendSeconds = Number(process.env.FAKE_RESEND_SECONDS ?? 60)
@@ -1495,7 +1496,7 @@ function accountSessionsRoute(request, response, url) {
   return send(response, 204)
 }
 
-// The account's sign-in journal (E17-06b, ADR-0266): GET /api/v1/account/sign-ins, newest first, kept per client
+// The account's sign-in journal (E17-06b, ADR-0268): GET /api/v1/account/sign-ins, newest first, kept per client
 // address. It starts with this sign-in and a failed password attempt from elsewhere; «Выйти со всех устройств» adds a
 // line, as the API's does.
 const accountSignIns = new Map() // client address -> lines, newest first
@@ -5851,6 +5852,21 @@ createServer(async (request, response) => {
   }
   if (url.pathname === '/__fresh-arrival' && request.method === 'POST')
     return send(response, 201, freshArrival(client ?? '', JSON.parse((await readBody(request)) || '{}')))
+
+  // Product analytics (E17-09, ADR-0268): the funnel steps the site's server passed on, with the headers they came
+  // with, read back with GET /__funnel-steps?attempt= — so a test sees what reached the API and that no session did.
+  if (url.pathname === '/api/v1/analytics/funnel-steps' && request.method === 'POST') {
+    const step = JSON.parse((await readBody(request)) || '{}')
+    funnelSteps.push({ ...step, authorization: request.headers.authorization ?? null })
+    response.writeHead(204)
+    return response.end()
+  }
+  if (url.pathname === '/__funnel-steps' && request.method === 'GET')
+    return send(
+      response,
+      200,
+      funnelSteps.filter((step) => step.attempt === url.searchParams.get('attempt')),
+    )
 
   if (url.pathname === '/__letters' && request.method === 'GET') {
     const to = url.searchParams.get('to')
