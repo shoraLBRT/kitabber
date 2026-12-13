@@ -6,7 +6,6 @@ import SettingsNav from '~/components/settings/SettingsNav.vue'
 import { notificationsApi } from '~/api/notifications'
 import ShellSearch from '~/components/shell/ShellSearch.vue'
 import { searchApi, searchResultsPath } from '~/api/search'
-import ShellAside from '~/components/shell/ShellAside.vue'
 import PopularCommentList from '~/components/comments/PopularCommentList.vue'
 import InterestingBlogList from '~/components/blog/InterestingBlogList.vue'
 import { asideQuery } from '~/composables/useMediaQuery'
@@ -15,6 +14,8 @@ import { useMessageChanges } from '~/composables/useUnreadMessages'
 import PostToc from '~/components/post/PostToc.vue'
 import { goToHeading, postTocKey, type PostTocSlot } from '~/utils/post-toc'
 import { t } from '~/i18n'
+import ShellAsidePart from '~/components/shell/ShellAside.vue'
+import { deferHydration } from '~/utils/deferred-hydration'
 
 const route = useRoute()
 const user = useShellUser()
@@ -65,6 +66,11 @@ function onAccount(id: string) {
 }
 </script>
 
+<script lang="ts">
+// The right column (hidden on a phone) comes alive after the page (#689, ADR-0264).
+const ShellAside = deferHydration(ShellAsidePart)
+</script>
+
 <template>
   <ShellLayout
     :current-path="route.path"
@@ -79,7 +85,10 @@ function onAccount(id: string) {
     @account="onAccount"
     @write="sheetOpen = true"
   >
-    <slot />
+    <!-- The page hydrates in a task of its own, after the shell, and the mounted hooks of all of them run in one more
+      (#689, ADR-0264). -->
+    <HydrationBreak><slot /></HydrationBreak>
+    <HydrationBreak />
     <span class="visually-hidden" aria-live="polite" data-testid="notifications-arrived">{{ arrived }}</span>
     <template #search="{ close }">
       <ShellSearch

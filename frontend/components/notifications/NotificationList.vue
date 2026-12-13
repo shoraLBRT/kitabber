@@ -39,7 +39,7 @@ import { mutedOf, mutedThreadsApi, type MutedThreadsApi } from '../../api/muted-
 import type { TelegramEditsApi } from '../../api/telegram-edits'
 import type { TelegramProposalsApi } from '../../api/telegram-proposals'
 import { useToast } from '../../composables/useToast'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = withDefaults(
   defineProps<{
@@ -64,7 +64,7 @@ const cursor = ref<string | null>(null)
 const loadingMore = ref(false)
 const moreFailed = ref(false)
 
-const timeFormat = new Intl.DateTimeFormat(locale, {
+const timeFormat = dateTimeFormat({
   day: 'numeric',
   month: 'short',
   hour: '2-digit',

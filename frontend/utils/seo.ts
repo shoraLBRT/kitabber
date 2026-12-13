@@ -21,11 +21,13 @@ export const descriptionLength = 200
 /** The longest title taken from the text of a post without one. */
 export const textTitleLength = 70
 
-const graphemes = new Intl.Segmenter(locale, { granularity: 'grapheme' })
+// Made when first needed: not while the site starts (#689).
+let segmenter: Intl.Segmenter | undefined
+const graphemes = () => (segmenter ??= new Intl.Segmenter(locale, { granularity: 'grapheme' }))
 
 /** The text whole, or its beginning up to the last whole word and «…», at most `length` characters with it. */
 export function cut(text: string, length: number): string {
-  const characters = Array.from(graphemes.segment(text), (part) => part.segment)
+  const characters = Array.from(graphemes().segment(text), (part) => part.segment)
   if (characters.length <= length) return text
   const head = characters.slice(0, length - 1).join('')
   // A word is left whole unless it is longer than half of the text.

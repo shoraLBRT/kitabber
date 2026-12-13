@@ -9,6 +9,7 @@ import { createI18n, type Dictionary, type PartialDictionary } from '../../i18n/
 import {
   defaultLocale,
   dictionaries,
+  dateTimeFormat,
   formatDate,
   formatNumber,
   i18n,
@@ -57,6 +58,13 @@ describe('the dictionary of the app', () => {
     expect(formatDate('2026-03-08T10:00:00Z', { day: 'numeric', month: 'long', timeZone: 'UTC' })).toBe(
       '8 марта',
     )
+  })
+
+  it('shares one date format per options instead of making it again (#689)', () => {
+    const options = { day: 'numeric', month: 'long', timeZone: 'UTC' } as const
+    expect(dateTimeFormat({ ...options })).toBe(dateTimeFormat(options))
+    expect(dateTimeFormat(options)).not.toBe(dateTimeFormat({ ...options, year: 'numeric' }))
+    expect(dateTimeFormat(options).format(new Date('2026-03-08T10:00:00Z'))).toBe('8 марта')
   })
 
   it('has no empty text and no plural without the Russian forms', () => {

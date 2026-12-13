@@ -2,7 +2,8 @@
 // the window without making it smaller (iOS Safari, Android Chrome by default), and only the visual viewport shrinks.
 // A screen that must stay above the keyboard takes its box from here. Null on the server, until mounted, without
 // window.visualViewport and while the page is zoomed in by a pinch (then the box is the zoomed part, not the screen).
-import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+// `active` says when the box is needed; while it is false the box is null and the window is not measured.
+import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 
 export interface ViewportBox {
   /** Pixels from the top of the window to the top of what is seen. */
@@ -15,8 +16,9 @@ export interface ViewportBox {
 /** Less than this is the address bar of the browser hiding and showing, not a keyboard. */
 export const keyboardMinHeight = 120
 
-export function useVisualViewport(): Ref<ViewportBox | null> {
+export function useVisualViewport(active: () => boolean = () => true): Ref<ViewportBox | null> {
   const box = ref<ViewportBox | null>(null)
+  const mounted = ref(false)
   let viewport: VisualViewport | null = null
 
   const update = () => {
@@ -32,19 +34,31 @@ export function useVisualViewport(): Ref<ViewportBox | null> {
     box.value = next
   }
 
-  onMounted(() => {
+  const start = () => {
+    if (viewport) return
     viewport = window.visualViewport ?? null
     if (!viewport) return
     update()
     viewport.addEventListener('resize', update)
     viewport.addEventListener('scroll', update)
-  })
+  }
 
-  onBeforeUnmount(() => {
+  const stop = () => {
     viewport?.removeEventListener('resize', update)
     viewport?.removeEventListener('scroll', update)
     viewport = null
-  })
+    box.value = null
+  }
+
+  // Reading the box makes the browser lay the page out at once: a form that is closed does not, or every comment form of
+  // a post would lay the page out while it is being hydrated (#689).
+  watch(
+    () => mounted.value && active(),
+    (on) => (on ? start() : stop()),
+    { flush: 'sync' },
+  )
+  onMounted(() => (mounted.value = true))
+  onBeforeUnmount(() => (mounted.value = false))
 
   return box
 }

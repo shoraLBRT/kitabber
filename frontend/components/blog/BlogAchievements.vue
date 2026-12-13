@@ -6,13 +6,13 @@ import { Award } from 'lucide-vue-next'
 import { computed } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import type { AchievementsState } from '../../api/achievements'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = defineProps<{ state: AchievementsState }>()
 defineEmits<{ retry: [] }>()
 
 // A fixed time zone keeps the server and the browser on the same day.
-const format = new Intl.DateTimeFormat(locale, {
+const format = dateTimeFormat({
   day: 'numeric',
   month: 'long',
   year: 'numeric',

@@ -17,7 +17,6 @@
 // A post carried over from Telegram ends the line with the mark «из Telegram» leading to the original (E19-12, ADR-0244).
 import { computed, ref } from 'vue'
 import { Eye, Newspaper, Pin } from 'lucide-vue-next'
-import FeedBestComment from './FeedBestComment.vue'
 import BookmarkButton from '../bookmarks/BookmarkButton.vue'
 import SubscribeButton from '../blog/SubscribeButton.vue'
 import VerifiedMark from '../blog/VerifiedMark.vue'
@@ -25,7 +24,6 @@ import type { BlogSubscriptions } from '../../composables/useBlogSubscriptions'
 import type { Bookmarks } from '../../composables/useBookmarks'
 import { useCardImpression } from '../../composables/useViews'
 import ModerationWarning from '../post/ModerationWarning.vue'
-import PostBlocks from '../post/PostBlocks.vue'
 import TelegramMark from '../post/TelegramMark.vue'
 import UiAvatar from '../ui/UiAvatar.vue'
 import UiImage from '../ui/UiImage.vue'
@@ -34,8 +32,11 @@ import { feedCardBlog, feedCommentPath, feedItemPath, feedPreview, type FeedPost
 import { blogTitle } from '../../api/profiles'
 import { isRepost } from '../../api/reposts'
 import { subsitePath } from '../../api/posts'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
+import FeedBestCommentPart from './FeedBestComment.vue'
+import PostBlocksPart from '../post/PostBlocks.vue'
+import { deferHydration } from '../../utils/deferred-hydration'
 
 const props = withDefaults(
   defineProps<{
@@ -66,7 +67,7 @@ const bookmark = computed(() => props.bookmarks?.of('post', shownPost.value.id) 
 const bookmarkBusy = computed(() => props.bookmarks?.isBusy('post', shownPost.value.id) === true)
 
 // A fixed time zone keeps the server and the browser on the same text, so hydration does not differ.
-const dateFormat = new Intl.DateTimeFormat(locale, {
+const dateFormat = dateTimeFormat({
   day: 'numeric',
   month: 'long',
   hour: '2-digit',
@@ -90,6 +91,12 @@ const views = computed(() => t('views.count', { count: shownPost.value.viewCount
 
 const card = ref<HTMLElement | null>(null)
 useCardImpression(card, () => shownPost.value.id)
+</script>
+
+<script lang="ts">
+// The text of the card and its best comment come alive after the card, each in a task of its own (#689, ADR-0264).
+const PostBlocks = deferHydration(PostBlocksPart)
+const FeedBestComment = deferHydration(FeedBestCommentPart)
 </script>
 
 <template>

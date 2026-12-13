@@ -10,7 +10,7 @@ import UiImage from '../ui/UiImage.vue'
 import type { components } from '../../api/schema'
 import { blogTitle } from '../../api/profiles'
 import { postPath, postSegment } from '../../api/posts'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 type EmbeddedPost = components['schemas']['EmbeddedPostView']
 
@@ -23,7 +23,7 @@ const props = withDefaults(
   { card: null, imageSizes: '(min-width: 720px) 680px, 100vw' },
 )
 
-const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' })
+const dateFormat = dateTimeFormat({ day: 'numeric', month: 'long', year: 'numeric' })
 
 const shown = computed(() => (props.card?.state === 'shown' ? props.card : null))
 

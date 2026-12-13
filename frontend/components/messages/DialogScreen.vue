@@ -77,7 +77,7 @@ import { copyText } from '../../utils/clipboard'
 import { uploadMessage } from '../../utils/comment-attachments'
 import { keepFocus } from '../../utils/focus'
 import { messageMenuItems, type MessageMenuAction } from '../../utils/message-menu'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = withDefaults(
   defineProps<{
@@ -177,7 +177,7 @@ function detach(draft: Draft) {
   void keepFocus(form.value, '.dialog__attach')
 }
 
-const timeFormat = new Intl.DateTimeFormat(locale, {
+const timeFormat = dateTimeFormat({
   day: 'numeric',
   month: 'short',
   hour: '2-digit',

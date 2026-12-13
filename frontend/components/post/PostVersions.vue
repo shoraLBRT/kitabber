@@ -21,7 +21,7 @@ import {
 import { personName } from '../../api/co-author'
 import type { Post } from '../../api/posts'
 import { diffBlocks, diffWords, hasChanges } from '../../utils/version-diff'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = defineProps<{
   postId: string
@@ -38,7 +38,7 @@ const toast = useToast()
 const calls = computed(() => props.api ?? postVersionsApi())
 
 // A fixed time zone keeps the server and the browser on the same text.
-const dateFormat = new Intl.DateTimeFormat(locale, {
+const dateFormat = dateTimeFormat({
   day: 'numeric',
   month: 'long',
   year: 'numeric',

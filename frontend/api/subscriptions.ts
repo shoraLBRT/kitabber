@@ -120,11 +120,14 @@ export function subscribeAction(blogId: string): string {
   return `subscribe:${blogId}`
 }
 
-const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+// Made when first needed: not while the site starts (#689).
+let compactFormat: Intl.NumberFormat | undefined
+const compact = () =>
+  (compactFormat ??= new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }))
 
 /** A count as the header shows it: «1,2 тыс.» from a thousand on (docs/ui/blog.md). */
 export function compactCount(count: number): string {
-  return count < 1000 ? String(count) : compact.format(count)
+  return count < 1000 ? String(count) : compact().format(count)
 }
 
 // The lists behind the header's numbers (E04-06, FR-PROFILE, ADR-0099): GET /api/v1/blogs/{id}/subscribers and

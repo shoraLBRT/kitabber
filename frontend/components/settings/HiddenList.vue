@@ -7,7 +7,7 @@
 import { onMounted, ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import type { HiddenApi, HiddenKind, HiddenList, HiddenPost, HiddenTopic } from '../../api/hidden'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = defineProps<{ api: HiddenApi }>()
 
@@ -18,7 +18,7 @@ const removing = ref<string>()
 const formError = ref<string>()
 const notice = ref<string>()
 
-const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' })
+const dateFormat = dateTimeFormat({ day: 'numeric', month: 'long', year: 'numeric' })
 
 async function load() {
   state.value = 'loading'

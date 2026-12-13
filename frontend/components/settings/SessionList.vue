@@ -8,7 +8,7 @@ import { computed, onMounted, ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import UiModal from '../ui/UiModal.vue'
 import type { AccountSession, SessionsApi, SessionsOutcome } from '../../api/sessions'
-import { locale, t } from '../../i18n'
+import { dateTimeFormat, t } from '../../i18n'
 
 const props = defineProps<{ api: SessionsApi }>()
 
@@ -22,7 +22,7 @@ const notice = ref<string>()
 
 const others = computed(() => sessions.value.filter((s) => !s.current))
 
-const timeFormat = new Intl.DateTimeFormat(locale, {
+const timeFormat = dateTimeFormat({
   day: 'numeric',
   month: 'long',
   year: 'numeric',
