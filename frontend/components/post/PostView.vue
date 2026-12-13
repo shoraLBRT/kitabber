@@ -70,6 +70,7 @@ import PostRepostsSectionPart from './PostRepostsSection.vue'
 import PostRecommendationsPart from './PostRecommendations.vue'
 import PostRepliesPart from './PostReplies.vue'
 import PostSummaryPart from './PostSummary.vue'
+import PostAudioPart from './PostAudio.vue'
 import { deferHydration } from '../../utils/deferred-hydration'
 
 const props = defineProps<{
@@ -333,6 +334,7 @@ const PostComments = deferHydration(PostCommentsPart)
 const PostRepostsSection = deferHydration(PostRepostsSectionPart)
 const PostReplies = deferHydration(PostRepliesPart)
 const PostSummary = deferHydration(PostSummaryPart)
+const PostAudio = deferHydration(PostAudioPart)
 const PostRecommendations = deferHydration(PostRecommendationsPart)
 </script>
 
@@ -541,6 +543,13 @@ const PostRecommendations = deferHydration(PostRecommendationsPart)
       v-if="publishedId && !repostOf && !preview"
       :key="`summary:${publishedId}`"
       :post-id="publishedId"
+    />
+    <!-- The reading of a long post aloud (E17-12, ADR-0272), read in the browser. -->
+    <PostAudio
+      v-if="publishedId && !repostOf && !preview"
+      :key="`audio:${publishedId}`"
+      :post-id="publishedId"
+      :title="found.post.title"
     />
     <template v-if="repostOf">
       <p v-if="found.post.repostText" class="post__repost-text" dir="auto" data-testid="post-repost-text">

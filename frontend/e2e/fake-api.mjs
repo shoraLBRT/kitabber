@@ -4444,6 +4444,64 @@ async function postSummaryRoute(request, response, id) {
   return send(response, 200, view('ready', text))
 }
 
+// The readings of posts aloud (E17-12, ADR-0272): GET and PUT /api/v1/posts/{id}/audio. Only the long read
+// summaryPostId has one, made at once by the fake; every other post has none. The author's switch is kept per client
+// address, like the summary's; GET /api/v1/media/{postAudioMedia}/audio gives the fake's file — a second of silence.
+const audioSwitches = new Map() // `${client} ${post}` -> enabled
+const postAudioMedia = '0195f3a0-0000-7000-8000-0000000000eb'
+const postAudios = new Map([[summaryPostId, postAudioMedia]])
+
+function silentWav() {
+  const samples = 8000
+  const wav = Buffer.alloc(44 + samples, 0x80)
+  wav.write('RIFF', 0, 'latin1')
+  wav.writeInt32LE(wav.length - 8, 4)
+  wav.write('WAVEfmt ', 8, 'latin1')
+  wav.writeInt32LE(16, 16)
+  wav.writeInt16LE(1, 20)
+  wav.writeInt16LE(1, 22)
+  wav.writeInt32LE(samples, 24)
+  wav.writeInt32LE(samples, 28)
+  wav.writeInt16LE(1, 32)
+  wav.writeInt16LE(8, 34)
+  wav.write('data', 36, 'latin1')
+  wav.writeInt32LE(samples, 40)
+  return wav
+}
+
+async function postAudioRoute(request, response, id) {
+  const found = posts.find((item) => item.id === id) ?? written.get(id)
+  if (!found) return send(response, 404, { status: 404, code: 'posts.post_not_found' })
+  const own = Boolean(subject(request)) && found.authorAccountId === subject(request)
+  const key = `${clientOf(request)} ${id}`
+  if (request.method === 'PUT') {
+    if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+    if (!own) return send(response, 403, { status: 403, code: 'posts.not_author' })
+    const { enabled } = JSON.parse((await readBody(request)) || '{}')
+    if (typeof enabled !== 'boolean')
+      return send(response, 400, { status: 400, errors: { enabled: ['Укажите, озвучивать ли пост.'] } })
+    audioSwitches.set(key, enabled)
+  }
+  const enabled = audioSwitches.get(key) ?? true
+  const media = postAudios.get(id) ?? null
+  const view = (state, url) => ({
+    state,
+    url,
+    automatic: true,
+    enabled: own ? enabled : true,
+    manageable: own,
+    generatedAt: url ? '2026-11-20T10:06:00Z' : null,
+  })
+  if (!media) return send(response, 200, view('none', null))
+  if (!enabled) return send(response, 200, own ? view('off', null) : view('none', null))
+  return send(response, 200, view('ready', `/api/v1/media/${media}/audio`))
+}
+
+function postAudioFile(response) {
+  response.writeHead(200, { ...cors, 'content-type': 'audio/wav', 'accept-ranges': 'none' })
+  return response.end(silentWav())
+}
+
 // The announcements of the author's posts in their channels (E19-19, ADR-0257), kept per client address with the
 // channels: GET and POST /api/v1/posts/{id}/telegram-announcement. The fake gateway publishes at once: an announcement
 // asked for is «sending» in the answer and «sent» at the next look, as message 100000 of the channel.
@@ -6211,6 +6269,10 @@ createServer(async (request, response) => {
     (/^\/api\/v1\/posts\/[^/]+\/versions\/\d+\/restore$/.test(url.pathname) && request.method === 'POST')
   )
     return versionsOf(request, response, url)
+  const [, audioOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/audio$/) ?? []
+  if (audioOf && ['GET', 'PUT'].includes(request.method)) return postAudioRoute(request, response, audioOf)
+  if (url.pathname === `/api/v1/media/${postAudioMedia}/audio` && request.method === 'GET')
+    return postAudioFile(response)
   const [, summaryOf] = url.pathname.match(/^\/api\/v1\/posts\/([^/]+)\/summary$/) ?? []
   if (summaryOf && ['GET', 'PUT'].includes(request.method))
     return postSummaryRoute(request, response, summaryOf)
