@@ -222,6 +222,8 @@ public static class IdentityModule
         services.AddApiEndpoints<SignInEndpoints>();
         services.AddMemoryCache();
         services.AddScoped<AccountSessions>();
+        // The sign-in journal (E17-06b, ADR-0266), cleaned by the erasure round below.
+        services.AddScoped<SignInJournal>();
         services.AddApiEndpoints<SessionEndpoints>();
         services.AddScoped<External.ExternalIdentities>();
         services.AddApiEndpoints<External.ExternalIdentityEndpoints>();

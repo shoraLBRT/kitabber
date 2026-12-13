@@ -77,6 +77,32 @@ public sealed class ExternalSignInTests(ExternalSignInApi api) : IClassFixture<E
     }
 
     [Fact]
+    public async Task ExternalSignInsAndTheirFailuresAreJournaledButLinksAreNot()
+    {
+        var email = $"Journal.{Guid.NewGuid():N}@example.com";
+        var first = Browser();
+        await SignInAsync(first, ExternalProviders.Google, "google-journal", email);
+        var accountId = await WhoAmIAsync(first);
+        // No account has the pair and the provider vouches for no email: a failed sign-in of nobody known.
+        await SignInAsync(Browser(), ExternalProviders.Telegram, "telegram-nobody", email: null);
+        var linking = Browser();
+        await SignInAsync(linking, ExternalProviders.Google, "google-journal", email: null);
+        await LinkAsync(linking, ExternalProviders.Yandex, "yandex-journal");
+
+        await using var scope = api.Services.CreateAsyncScope();
+        var lines = await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().SignInLog.AsNoTracking()
+            .OrderBy(e => e.Id).ToListAsync(Ct);
+        Assert.Equal(
+            [
+                ((Guid?)accountId, "google", true),
+                ((Guid?)null, "telegram", false),
+                ((Guid?)accountId, "google", true),
+            ],
+            lines.Select(e => (e.AccountId, e.Provider, e.Succeeded)));
+        Assert.All(lines, e => Assert.Equal(SignInEvent.External, e.Event));
+    }
+
+    [Fact]
     public async Task ConfirmedEmailOfAnAccountLinksTheProviderToIt()
     {
         var email = $"owner.{Guid.NewGuid():N}@example.com";

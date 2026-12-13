@@ -42,6 +42,14 @@ public sealed class SessionEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("EndOtherAccountSessions")
             .WithSummary("Signs out every device of the account but the one of the request");
+
+        // The account's own sign-in journal (E17-06b, ADR-0266): the newest attempts, failed ones included.
+        v1.MapGroup("/account/sign-ins").RequireAuthorization().WithTags("Account")
+            .MapGet(string.Empty, ListSignInsAsync)
+            .Produces<SignInLogView[]>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("ListAccountSignIns")
+            .WithSummary("Lists the newest sign-ins to the account, failed ones included, and the password changes");
     }
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal user, AccountSessions sessions, CancellationToken ct) =>
@@ -64,8 +72,22 @@ public sealed class SessionEndpoints : IApiEndpoints
                 "The account has no such device signed in.");
     }
 
-    private static async Task<IResult> EndOthersAsync(ClaimsPrincipal user, AccountSessions sessions, CancellationToken ct) =>
+    private static async Task<IResult> EndOthersAsync(
+        ClaimsPrincipal user, AccountSessions sessions, SignInJournal journal, HttpContext context, CancellationToken ct)
+    {
+        if (AccountClaims.IdOf(user) is not { } id)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var ended = await sessions.EndOthersAsync(id, ProviderSession.SessionOf(user), ct);
+        await journal.RecordAsync(context, id, SignInEvent.SignOutEverywhere, succeeded: true);
+        return TypedResults.Ok(new EndedSessions(ended));
+    }
+
+    private static async Task<IResult> ListSignInsAsync(
+        ClaimsPrincipal user, SignInJournal journal, int? limit, CancellationToken ct) =>
         AccountClaims.IdOf(user) is { } id
-            ? TypedResults.Ok(new EndedSessions(await sessions.EndOthersAsync(id, ProviderSession.SessionOf(user), ct)))
+            ? TypedResults.Ok(await journal.ListAsync(id, limit ?? 20, ct))
             : TypedResults.Unauthorized();
 }

@@ -39,7 +39,8 @@ public enum PasswordChangeStatus
 }
 
 /// <param name="Status">What happened.</param>
-/// <param name="AccountId">The account whose password changed.</param>
+/// <param name="AccountId">The account whose password changed, or, when a reset code was wrong, the account it was sent for
+/// (for the sign-in journal only).</param>
 public sealed record PasswordChangeResult(PasswordChangeStatus Status, Guid? AccountId = null);
 
 /// <summary>
@@ -144,7 +145,8 @@ public sealed class AccountPasswords(
         if (!entry.Accepts(code) || entry.AccountId is not { } accountId)
         {
             await db.SaveChangesAsync(cancellationToken);
-            return new PasswordChangeResult(PasswordChangeStatus.Refused);
+            // The journal names the account the code was sent for; nothing tells the person who typed it.
+            return new PasswordChangeResult(PasswordChangeStatus.Refused, entry.AccountId);
         }
 
         db.PasswordResets.Remove(entry);

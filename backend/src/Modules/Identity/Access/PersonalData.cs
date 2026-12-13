@@ -51,13 +51,16 @@ public sealed record AccountDeviceView(string? Device, DateTimeOffset SignedInAt
 /// <param name="HasPassword">Whether the account has a password.</param>
 /// <param name="SignInMethods">How it signs in.</param>
 /// <param name="Devices">Its signed-in devices, the most recently active first.</param>
+/// <param name="SignIns">The newest lines of its sign-in journal (ADR-0266), newest first: failed attempts, password
+/// changes and sign-outs of every device too.</param>
 public sealed record PersonalDataResponse(
     Guid AccountId,
     string? Email,
     DateTimeOffset? EmailConfirmedAt,
     bool HasPassword,
     IReadOnlyList<SignInMethodView> SignInMethods,
-    IReadOnlyList<AccountDeviceView> Devices);
+    IReadOnlyList<AccountDeviceView> Devices,
+    IReadOnlyList<SignIn.SignInLogView> SignIns);
 
 /// <summary>Why the admin opens the personal data.</summary>
 public sealed record PersonalDataRequest(string? Reason);
@@ -69,7 +72,7 @@ public sealed record PersonalDataViewLine(long Id, DateTimeOffset At, Guid Actor
 /// The personal data of accounts by need (E15-11, ADR-0174): the data is read and the view is written in one save, so no
 /// one sees the data without a line in the journal saying who, whose, when and why.
 /// </summary>
-public sealed class PersonalData(IdentityDbContext db, TimeProvider time)
+public sealed class PersonalData(IdentityDbContext db, SignIn.SignInJournal journal, TimeProvider time)
 {
     /// <summary>The most lines of the journal one request returns.</summary>
     public const int MaxLines = 200;
@@ -111,10 +114,11 @@ public sealed class PersonalData(IdentityDbContext db, TimeProvider time)
         methods.AddRange(external.Select(e => new SignInMethodView(
             e.Provider, ExternalProviders.DisplayName(e.Provider), e.LinkedAt)));
 
+        var signIns = await journal.ListAsync(accountId, SignIn.SignInJournal.MaxLines, cancellationToken);
         db.PersonalDataViews.Add(PersonalDataView.Of(actor, accountId, reason, time.GetUtcNow()));
         await db.SaveChangesAsync(cancellationToken);
         return new PersonalDataResponse(
-            account.Id, account.Email, account.EmailConfirmedAt, account.PasswordHash is not null, methods, devices);
+            account.Id, account.Email, account.EmailConfirmedAt, account.PasswordHash is not null, methods, devices, signIns);
     }
 
     /// <summary>The newest lines of the journal, of one account or of all.</summary>
