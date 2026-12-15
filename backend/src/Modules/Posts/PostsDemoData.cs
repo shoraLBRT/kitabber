@@ -8,7 +8,7 @@ namespace Platform.Modules.Posts;
 
 /// <summary>
 /// The factory of posts (ADR-0009): the <c>number</c>-th post is a published native post of the demo account
-/// <c>number % 20</c>, with a title and a body of paragraphs in the current block schema (ADR-0023). An even post is
+/// <see cref="IdentityDemo.AccountOf"/> (<c>number % 20</c> in the first community), with a title and a body of paragraphs in the current block schema (ADR-0023). An even post is
 /// in its author's personal blog, an odd one in the demo topic <c>(number / 2) % BlogsDemo.TopicCount</c>, so the demo
 /// stand has posts both with and without a topic.
 /// </summary>
@@ -53,7 +53,7 @@ public sealed class PostFactory(SeedData data) : ObjectFactory<Post>(data)
 
     protected override Post Create(int number)
     {
-        var owner = number % IdentityDemo.AccountCount;
+        var owner = IdentityDemo.AccountOf(number / PostsDemo.Count, number);
         var createdAt = Data.Now - TimeSpan.FromHours(number + 1);
         var blog = number % 2 == 0
             ? Data.Id(BlogsDemo.BlogKind, owner)
@@ -70,7 +70,7 @@ public sealed class PostFactory(SeedData data) : ObjectFactory<Post>(data)
     }
 }
 
-/// <summary>The demo posts: two per demo account, added only where they are missing.</summary>
+/// <summary>The demo posts: two per demo account at any <see cref="SeedData.Scale"/>, added only where they are missing.</summary>
 public sealed class PostsDemoSeeder(PostsDbContext db) : IDemoSeeder
 {
     public const int Count = PostsDemo.Count;
@@ -78,5 +78,5 @@ public sealed class PostsDemoSeeder(PostsDbContext db) : IDemoSeeder
     public string Name => PostsDbContext.Schema;
 
     public Task<int> SeedAsync(SeedData data, CancellationToken cancellationToken) =>
-        db.AddMissingAsync(new PostFactory(data).BuildMany(Count).ToList(), p => p.Id, cancellationToken);
+        db.AddMissingAsync(new PostFactory(data).BuildMany(Count * data.Scale).ToList(), p => p.Id, cancellationToken);
 }

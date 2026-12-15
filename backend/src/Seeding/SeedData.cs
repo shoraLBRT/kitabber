@@ -15,14 +15,29 @@ public sealed class SeedData
     /// <summary>The seed of the stand and of the tests unless they choose another one.</summary>
     public const int DefaultSeed = 20260115;
 
-    public SeedData(int seed, TimeProvider time)
+    /// <summary>The scale of the stand and of the tests: the demo data as the modules describe it.</summary>
+    public const int DefaultScale = 1;
+
+    /// <summary>The largest scale: 10 000 accounts, 20 000 posts (ADR-0009).</summary>
+    public const int MaxScale = 500;
+
+    public SeedData(int seed, TimeProvider time, int scale = DefaultScale)
     {
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentOutOfRangeException.ThrowIfLessThan(scale, DefaultScale);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(scale, MaxScale);
         Seed = seed;
         Time = time;
+        Scale = scale;
     }
 
     public int Seed { get; }
+
+    /// <summary>
+    /// How many times the demo seeders repeat their community of accounts, blogs and posts, for a load stand (ADR-0009).
+    /// Objects keep their numbers, so a larger scale contains the objects of a smaller one.
+    /// </summary>
+    public int Scale { get; }
 
     /// <summary>The clock; generated timestamps are relative to its current time.</summary>
     public TimeProvider Time { get; }

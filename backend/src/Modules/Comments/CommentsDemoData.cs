@@ -1,3 +1,4 @@
+using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Identity.Contracts;
 using Platform.Modules.Posts.Contracts;
 using Platform.Seeding;
@@ -6,13 +7,13 @@ namespace Platform.Modules.Comments;
 
 /// <summary>
 /// The factory of comments (ADR-0009): the <c>number</c>-th comment is a native comment of the demo account
-/// <c>number % 20</c> under the demo post <c>number / CommentsPerPost</c>. In each post the first two comments reply to
+/// <see cref="IdentityDemo.AccountOf"/> (<c>number % 20</c> in the first community) under the demo post <c>number / CommentsPerPost</c>. In each post the first two comments reply to
 /// the post, and every next one replies to the comment two before it, so the demo trees have branches three levels deep.
 /// </summary>
 public sealed class CommentFactory(SeedData data) : ObjectFactory<Comment>(data)
 {
     /// <summary>How many comments each commented demo post has.</summary>
-    public const int CommentsPerPost = 6;
+    public const int CommentsPerPost = CommentsDemo.CommentsPerPost;
 
     private static readonly string[] _texts =
     [
@@ -22,7 +23,7 @@ public sealed class CommentFactory(SeedData data) : ObjectFactory<Comment>(data)
 
     private readonly Dictionary<int, Comment> _built = [];
 
-    public override string Kind => "comment";
+    public override string Kind => CommentsDemo.CommentKind;
 
     protected override Comment Create(int number)
     {
@@ -31,7 +32,7 @@ public sealed class CommentFactory(SeedData data) : ObjectFactory<Comment>(data)
         var parent = place >= 2 && _built.TryGetValue(number - 2, out var older) ? older : null;
         var comment = Comment.CreateNative(
             IdOf(number),
-            Data.Id(IdentityDemo.AccountKind, number % IdentityDemo.AccountCount),
+            Data.Id(IdentityDemo.AccountKind, IdentityDemo.AccountOf(post / PostsDemo.Count, number)),
             Data.Id(PostsDemo.PostKind, post),
             parent,
             _texts[Random.Next(_texts.Length)],
@@ -41,16 +42,24 @@ public sealed class CommentFactory(SeedData data) : ObjectFactory<Comment>(data)
     }
 }
 
-/// <summary>The demo comments: a small tree under each of the first ten demo posts, added only where they are missing.</summary>
+/// <summary>
+/// The demo comments: a small tree under each of the first ten demo posts, or under every post of a scaled seed
+/// (<see cref="SeedData.Scale"/>), added only where they are missing.
+/// </summary>
 public sealed class CommentsDemoSeeder(CommentsDbContext db) : IDemoSeeder
 {
     /// <summary>How many demo posts get comments.</summary>
-    public const int CommentedPosts = 10;
+    public const int CommentedPosts = CommentsDemo.CommentedPosts;
 
+    /// <summary>How many comments there are at the default scale.</summary>
     public const int Count = CommentedPosts * CommentFactory.CommentsPerPost;
+
+    /// <summary>How many comments there are at <paramref name="scale"/>.</summary>
+    public static int CountAt(int scale) =>
+        scale == SeedData.DefaultScale ? Count : PostsDemo.Count * scale * CommentFactory.CommentsPerPost;
 
     public string Name => CommentsDbContext.Schema;
 
     public Task<int> SeedAsync(SeedData data, CancellationToken cancellationToken) =>
-        db.AddMissingAsync(new CommentFactory(data).BuildMany(Count).ToList(), c => c.Id, cancellationToken);
+        db.AddMissingAsync(new CommentFactory(data).BuildMany(CountAt(data.Scale)).ToList(), c => c.Id, cancellationToken);
 }

@@ -574,6 +574,7 @@ oles (роли платформы, [ADR-0168](adr/0168-roles-and-permissions.md)
 | --- | --- | --- | --- | --- | --- |
 | `ConnectionStrings:Platform` | `ConnectionStrings__Platform` | да | да | — | PostgreSQL платформы, как у мигратора |
 | `Seed:RandomSeed` | `Seed__RandomSeed` | нет | нет | `20260115` | зерно демо-данных: одно зерно — одни и те же данные |
+| `Seed:Scale` | `Seed__Scale` | нет | нет | `1` | во сколько раз повторить демо-данные для нагрузочного стенда, 1–500: 100 — 2000 аккаунтов, 4000 постов, 24 000 комментариев и около 70 000 реакций; `1` — обычные демо-данные. В `Production` больше 1 не пишется никогда (код 3) |
 | `Seed:AllowProtectedEnvironment` | `Seed__AllowProtectedEnvironment` | нет | нет | `false` | `true` разрешает писать демо-данные в `Staging` и `Production` |
 
 ## Резервные копии базы (сервисы стенда `backup` и `backup-offsite`)

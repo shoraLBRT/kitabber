@@ -33,9 +33,14 @@ public static class DemoSeederServiceCollectionExtensions
 
 public static class SeedingDbContextExtensions
 {
+    /// <summary>How many rows one save takes: a scaled seed (<see cref="SeedData.Scale"/>) saves in batches.</summary>
+    public const int BatchSize = 1000;
+
     /// <summary>
     /// Adds the <paramref name="rows"/> whose key is not in the table yet and saves them; the rows that are already
-    /// there stay as they are. This is what makes a seeder idempotent.
+    /// there stay as they are. This is what makes a seeder idempotent. More than <see cref="BatchSize"/> rows are saved
+    /// in batches, in their order, so a row may refer to an earlier one; a run stopped between batches is finished by
+    /// the next one.
     /// </summary>
     /// <returns>The number of rows added.</returns>
     public static async Task<int> AddMissingAsync<TEntity>(
@@ -49,6 +54,30 @@ public static class SeedingDbContextExtensions
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(key);
         var keyOf = key.Compile();
+        if (rows.Count <= BatchSize)
+        {
+            return await AddMissingBatchAsync(db, rows, key, keyOf, cancellationToken);
+        }
+
+        var added = 0;
+        foreach (var batch in rows.Chunk(BatchSize))
+        {
+            added += await AddMissingBatchAsync(db, batch, key, keyOf, cancellationToken);
+            // The saved rows are not needed any more; tracking them makes every next save slower.
+            db.ChangeTracker.Clear();
+        }
+
+        return added;
+    }
+
+    private static async Task<int> AddMissingBatchAsync<TEntity>(
+        DbContext db,
+        IReadOnlyCollection<TEntity> rows,
+        Expression<Func<TEntity, Guid>> key,
+        Func<TEntity, Guid> keyOf,
+        CancellationToken cancellationToken)
+        where TEntity : class
+    {
         var ids = rows.Select(keyOf).ToList();
         var existing = await db.Set<TEntity>().Select(key).Where(id => ids.Contains(id))
             .ToListAsync(cancellationToken);
