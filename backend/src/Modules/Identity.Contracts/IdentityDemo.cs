@@ -8,4 +8,11 @@ public static class IdentityDemo
 
     /// <summary>The kind of the demo accounts' identifiers in <c>SeedData.Id</c>.</summary>
     public const string AccountKind = "account";
+
+    /// <summary>
+    /// The number of the demo account behind the <paramref name="number"/>-th object of a community. A scaled seed
+    /// (<c>SeedData.Scale</c>, ADR-0009) repeats the community of <see cref="AccountCount"/> accounts:
+    /// <paramref name="community"/> 0 is the one every stand has, the next ones write and react among themselves.
+    /// </summary>
+    public static int AccountOf(int community, int number) => (community * AccountCount) + (number % AccountCount);
 }

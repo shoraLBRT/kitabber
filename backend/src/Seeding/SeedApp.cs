@@ -11,12 +11,14 @@ namespace Platform.Seeding;
 /// <summary>
 /// The seed command (<c>tools/Seed</c>, ADR-0009): applies the migrations of every module, then runs every module's
 /// demo seeder. Options are configuration keys in the <c>--Key=value</c> form. It refuses to run in Staging and
-/// Production unless <c>Seed:AllowProtectedEnvironment=true</c>.
+/// Production unless <c>Seed:AllowProtectedEnvironment=true</c>, and never writes the scaled data of a load stand
+/// (<c>Seed:Scale</c> above 1) in Production.
 /// </summary>
 public static class SeedApp
 {
     public const string ConnectionStringName = "Platform";
     public const string RandomSeedKey = "Seed:RandomSeed";
+    public const string ScaleKey = "Seed:Scale";
     public const string AllowProtectedEnvironmentKey = "Seed:AllowProtectedEnvironment";
 
     /// <summary>Exit code when the environment does not allow demo data.</summary>
@@ -35,6 +37,10 @@ public static class SeedApp
         {
             Default = SeedData.DefaultSeed.ToString(CultureInfo.InvariantCulture),
         },
+        new(ScaleKey, $"how many times the demo data is repeated for a load stand, 1 to {SeedData.MaxScale}; never in Production")
+        {
+            Default = SeedData.DefaultScale.ToString(CultureInfo.InvariantCulture),
+        },
         new(AllowProtectedEnvironmentKey, "true lets the seeder write demo data in Staging or Production")
         {
             Default = "false",
@@ -42,7 +48,8 @@ public static class SeedApp
         },
     ];
 
-    public const string Usage = "usage: seed [--Seed:RandomSeed=<int>] [--Seed:AllowProtectedEnvironment=true]";
+    public const string Usage =
+        "usage: seed [--Seed:RandomSeed=<int>] [--Seed:Scale=<int>] [--Seed:AllowProtectedEnvironment=true]";
 
     /// <param name="addModules">The module databases and demo seeders; the tool's catalog passes its own.</param>
     public static async Task<int> RunAsync(
@@ -86,12 +93,27 @@ public static class SeedApp
             return 2;
         }
 
+        if (!int.TryParse(builder.Configuration[ScaleKey] ?? Settings[2].Default, NumberStyles.None,
+                CultureInfo.InvariantCulture, out var scale)
+            || scale is < SeedData.DefaultScale or > SeedData.MaxScale)
+        {
+            await error.WriteLineAsync(
+                $"{ScaleKey} must be an integer from {SeedData.DefaultScale} to {SeedData.MaxScale}.");
+            return 2;
+        }
+
         var environment = builder.Environment.EnvironmentName;
         if (environment is PlatformEnvironments.Staging or PlatformEnvironments.Production
             && !string.Equals(builder.Configuration[AllowProtectedEnvironmentKey], "true", StringComparison.Ordinal))
         {
             await error.WriteLineAsync(
                 $"Demo data is not written in {environment}. Pass --{AllowProtectedEnvironmentKey}=true to do it anyway.");
+            return RefusedExitCode;
+        }
+
+        if (environment is PlatformEnvironments.Production && scale > SeedData.DefaultScale)
+        {
+            await error.WriteLineAsync($"{ScaleKey} above {SeedData.DefaultScale} is for load stands, never for {environment}.");
             return RefusedExitCode;
         }
 
@@ -103,7 +125,7 @@ public static class SeedApp
         try
         {
             await host.Services.GetRequiredService<ModuleMigrator>().MigrateAsync(TextWriter.Null);
-            var data = new SeedData(seed, host.Services.GetRequiredService<TimeProvider>());
+            var data = new SeedData(seed, host.Services.GetRequiredService<TimeProvider>(), scale);
             await DemoSeedRunner.RunAsync(host.Services, data, output);
             return 0;
         }

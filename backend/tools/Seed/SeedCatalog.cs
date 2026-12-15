@@ -3,6 +3,7 @@ using Platform.Modules.Blogs;
 using Platform.Modules.Comments;
 using Platform.Modules.Identity;
 using Platform.Modules.Posts;
+using Platform.Modules.Reactions;
 using Platform.Persistence;
 using Platform.Seeding;
 
@@ -23,5 +24,6 @@ public static class SeedCatalog
         services.AddModuleDbContext<BlogsDbContext>(connectionString).AddDemoSeeder<BlogsDemoSeeder>();
         services.AddModuleDbContext<PostsDbContext>(connectionString).AddDemoSeeder<PostsDemoSeeder>();
         services.AddModuleDbContext<CommentsDbContext>(connectionString).AddDemoSeeder<CommentsDemoSeeder>();
+        services.AddModuleDbContext<ReactionsDbContext>(connectionString).AddDemoSeeder<ReactionsDemoSeeder>();
     }
 }

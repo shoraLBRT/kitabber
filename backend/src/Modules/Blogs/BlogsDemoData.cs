@@ -46,7 +46,10 @@ public sealed class PersonalBlogFactory(SeedData data) : ObjectFactory<Subsite>(
     }
 }
 
-/// <summary>The personal blogs of the demo accounts and the demo topics, added only where they are missing.</summary>
+/// <summary>
+/// The personal blogs of the demo accounts and the demo topics, added only where they are missing. The topics are the
+/// same at every <see cref="SeedData.Scale"/>.
+/// </summary>
 public sealed class BlogsDemoSeeder(BlogsDbContext db) : IDemoSeeder
 {
     public string Name => BlogsDbContext.Schema;
@@ -54,7 +57,7 @@ public sealed class BlogsDemoSeeder(BlogsDbContext db) : IDemoSeeder
     public Task<int> SeedAsync(SeedData data, CancellationToken cancellationToken) =>
         db.AddMissingAsync(
             [
-                .. new PersonalBlogFactory(data).BuildMany(IdentityDemo.AccountCount),
+                .. new PersonalBlogFactory(data).BuildMany(IdentityDemo.AccountCount * data.Scale),
                 .. new TopicFactory(data).BuildMany(BlogsDemo.TopicCount),
             ],
             s => s.Id,

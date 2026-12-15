@@ -26,6 +26,7 @@
         <ProjectReference Include="../Posts.Contracts/Platform.Modules.Posts.Contracts.csproj" />
         <ProjectReference Include="../Reactions.Contracts/Platform.Modules.Reactions.Contracts.csproj" />
         <ProjectReference Include="../../Realtime/Platform.Realtime.csproj" />
+        <ProjectReference Include="../../Seeding/Platform.Seeding.csproj" />
     </ItemGroup>
 
 </Project>

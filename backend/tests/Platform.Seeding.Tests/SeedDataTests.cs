@@ -87,11 +87,25 @@ public sealed class SeedDataTests
     [Theory]
     [InlineData("--Seed:RandomSeed=abc")]
     [InlineData("--Seed:AllowProtectedEnvironment=maybe")]
+    [InlineData("--Seed:Scale=0")]
+    [InlineData("--Seed:Scale=501")]
+    [InlineData("--Seed:Scale=many")]
     public async Task SeedCommandRejectsWrongSettings(string setting)
     {
         var (exit, _) = await RunSeed("--environment", PlatformEnvironments.Test, _connection, setting);
 
         Assert.Equal(2, exit);
+    }
+
+    [Fact]
+    public async Task ScaledDataIsNeverWrittenInProduction()
+    {
+        var (exit, error) = await RunSeed(
+            "--environment", PlatformEnvironments.Production, _connection,
+            $"--{SeedApp.AllowProtectedEnvironmentKey}=true", $"--{SeedApp.ScaleKey}=2");
+
+        Assert.Equal(SeedApp.RefusedExitCode, exit);
+        Assert.Contains(SeedApp.ScaleKey, error, StringComparison.Ordinal);
     }
 
     [Fact]

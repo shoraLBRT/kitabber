@@ -148,6 +148,7 @@ dotnet run --project backend/src/Migrator -- rollback <схема>  # откат
 ```sh
 dotnet run --project backend/tools/Seed                              # миграции, затем демо-данные всех модулей
 dotnet run --project backend/tools/Seed -- --Seed:RandomSeed=42      # другое зерно — другие данные
+dotnet run --project backend/tools/Seed -- --Seed:Scale=100          # в 100 раз больше данных для нагрузочного стенда
 ```
 
 Данные выводятся из одного зерна и часов (`SeedData`), повторный запуск ничего не добавляет. Модуль кладёт рядом с
