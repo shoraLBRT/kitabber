@@ -62,6 +62,9 @@ if ($Static) {
     $doc = Read-Text 'docs/LOAD_TESTING.md'
     Assert ($doc.Contains('scripts/load-test.ps1')) 'docs/LOAD_TESTING.md: must describe scripts/load-test.ps1'
     Assert ($doc -match '## Результаты') 'docs/LOAD_TESTING.md: must keep the results of the runs'
+    # A run on 40 demo posts measures mostly the cache (#691): the doc tells how to seed a load stand and has such a run.
+    Assert ($doc.Contains('--Seed:Scale=')) 'docs/LOAD_TESTING.md: must describe how to seed a load stand with Seed:Scale'
+    Assert ($doc -match '(?m)^### .*Seed:Scale=\d+') 'docs/LOAD_TESTING.md: must keep the result of a run on scaled data (a heading with Seed:Scale=N)'
 
     if (Get-Command docker -ErrorAction SilentlyContinue) {
         $null = & { $ErrorActionPreference = 'Continue'; docker info 2>&1 }
