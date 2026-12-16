@@ -1,6 +1,6 @@
 // Where the processing of the person's own video is (E06-14, ADR-0136): the editor's «Видео» block asks here when it is
-// drawn with a video already uploaded and after a break in the realtime channel, whose `media.video` events are lost
-// (ADR-0135). GET /media/{id}/video with the person's access token (ADR-0018); a guest or another's video is `null`.
+// drawn with a video already uploaded, right after the upload, after a break in the realtime channel, and when no
+// `media.video` event (ADR-0135) comes for long: an event may be lost. GET /media/{id}/video with the person's access token (ADR-0018); a guest or another's video is `null`.
 import { loadVideoState } from '~/api/media'
 
 export default defineEventHandler(async (event) => {

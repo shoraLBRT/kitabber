@@ -1,7 +1,8 @@
 import type { API, BlockAPI, BlockToolConstructorOptions } from '@editorjs/editorjs'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   VideoTool,
+  silenceBeforeAsking,
   videoMessages,
   type VideoData,
   type VideoProgress,
@@ -11,8 +12,8 @@ import {
 import { isEmptyDocument, toPostDocument } from '../../editor/document'
 import { isVideoState, videoProgressOf, type VideoState } from '../../api/media'
 
-// E06-14: the «Видео» block — the upload, the processing from the realtime events and from the server after a
-// reconnect, the poster of a ready video, the reasons of a failure with «Повторить», «Заменить» and «Удалить», and the
+// E06-14: the «Видео» block — the upload, the processing from the realtime events and from the server after the
+// upload, a reconnect or a long silence, the poster of a ready video, the reasons of a failure with «Повторить», «Заменить» and «Удалить», and the
 // document that keeps only a video that is not failed.
 
 const progress = (media: string, patch: Partial<VideoProgress> = {}): VideoProgress => ({
@@ -207,6 +208,124 @@ describe('VideoTool', () => {
     expect(element.dataset.state).toBe('error')
     expect(status(element).textContent).toBe(videoMessages.unknown)
     expect(instance.save().media).toBe('m-unknown')
+  })
+})
+
+// #629: the last event may be lost without a break in the channel, so the block also asks the server itself.
+describe('the processing without its last event', () => {
+  const { first, longest } = silenceBeforeAsking
+  const ready = progress('m1', { status: 'ready', progress: 100, poster: 'http://api/p.jpg' })
+  const upload = async (): Promise<VideoUpload> => ({
+    status: 'uploaded',
+    media: 'm1',
+    video: progress('m1', { status: 'pending' }),
+  })
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('a video processed before the answer to the upload is shown ready at once', async () => {
+    const state = vi.fn(async () => ready)
+    const { instance, element } = tool({ upload, state })
+    await instance.uploadFile(file())
+    await pass(0)
+    expect(element.dataset.state).toBe('ready')
+    expect(element.querySelector<HTMLImageElement>('[data-testid="video-poster"]')!.src).toBe(
+      'http://api/p.jpg',
+    )
+
+    await pass(10 * longest)
+    expect(state).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['ready', ready, 'ready', ''],
+    [
+      'failed',
+      progress('m1', { status: 'failed', failure: 'video_too_long' }),
+      'error',
+      videoMessages.video_too_long,
+    ],
+  ] as const)('finds out by itself that the video is %s', async (_, last, shown, message) => {
+    let now = progress('m1')
+    const state = vi.fn(async () => now)
+    const { instance, element, emit } = tool({ upload, state })
+    await instance.uploadFile(file())
+    await pass(0)
+    emit(progress('m1', { progress: 99 }))
+
+    now = last
+    await pass(first - 1)
+    expect(status(element).textContent).toContain('Обработка видео: 99 %')
+    await pass(1)
+    expect(element.dataset.state).toBe(shown)
+    expect(status(element).textContent).toBe(message)
+
+    await pass(10 * longest)
+    expect(state).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not ask while events come, then asks ever more rarely and survives a failed question', async () => {
+    const state = vi.fn<VideoToolConfig['state']>().mockRejectedValue(new Error('offline'))
+    const { instance, element, emit } = tool({ upload, state })
+    await instance.uploadFile(file())
+    for (let percent = 1; percent <= 10; percent++) {
+      await pass(first - 1)
+      emit(progress('m1', { progress: percent }))
+    }
+    expect(state).toHaveBeenCalledTimes(1)
+
+    const asked: number[] = []
+    const start = Date.now()
+    state.mockImplementation(async () => {
+      asked.push(Date.now() - start)
+      return null
+    })
+    await pass(first + 2 * first + 2 * longest)
+    expect(asked).toEqual([first, 3 * first, 3 * first + longest, 3 * first + 2 * longest])
+    expect(status(element).textContent).toContain('Обработка видео: 10 %')
+
+    // An event brings the short wait back.
+    emit(progress('m1', { progress: 11 }))
+    await pass(first)
+    expect(asked).toHaveLength(5)
+  })
+
+  it('an answer behind an event that came meanwhile does not take the progress back', async () => {
+    const answer = deferred<VideoProgress | null>()
+    const { instance, element, emit } = tool({ upload, state: () => answer.promise })
+    await instance.uploadFile(file())
+    emit(progress('m1', { progress: 40 }))
+    answer.resolve(progress('m1', { progress: 30 }))
+    await pass(0)
+    expect(status(element).textContent).toContain('Обработка видео: 40 %')
+  })
+
+  it('stops asking when the block is gone, also when it goes during the upload or a question', async () => {
+    const state = vi.fn<VideoToolConfig['state']>(async () => progress('m1'))
+    const waiting = tool({ upload, state })
+    await waiting.instance.uploadFile(file())
+    await pass(0)
+    expect(state).toHaveBeenCalledTimes(1)
+    waiting.instance.destroy()
+    expect(vi.getTimerCount()).toBe(0)
+
+    const asking = tool({ upload, state })
+    await asking.instance.uploadFile(file())
+    asking.instance.destroy()
+    await pass(0)
+    expect(vi.getTimerCount()).toBe(0)
+
+    const answer = deferred<VideoUpload>()
+    const uploading = tool({ upload: () => answer.promise, state })
+    const done = uploading.instance.uploadFile(file())
+    uploading.instance.destroy()
+    answer.resolve(await upload())
+    await done
+    expect(uploading.listeners).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(state).toHaveBeenCalledTimes(2)
   })
 })
 
