@@ -126,6 +126,21 @@ test.describe('блок «Видео»', () => {
     await expect(video.locator('figcaption')).toHaveText('Закат у моря')
   })
 
+  test('видео, обработанное до ответа на загрузку, показано готовым без перезагрузки', async ({
+    page,
+    request,
+  }) => {
+    // The answer to the upload waits until the processing is over: its events come before the page knows the file.
+    await page.route('**/bff/video', async (route) => {
+      const response = await route.fetch()
+      await processing(request, client, { status: 'ready', progress: 100 })
+      await route.fulfill({ response })
+    })
+    await addVideo(page)
+    await expect(block(page)).toHaveAttribute('data-state', 'ready')
+    await expect(block(page).getByTestId('video-poster')).toBeVisible()
+  })
+
   test('провал обработки показан с причиной; видео заменяют или удаляют', async ({ page, request }) => {
     await addVideo(page)
     await expect(block(page)).toHaveAttribute('data-state', 'processing')

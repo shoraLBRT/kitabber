@@ -4,9 +4,10 @@
 // data-state: `empty` (a button that opens the file picker; the picker opens by itself when the block is added from
 // the menu), `uploading` (an indicator), `processing` («Обработка видео: N %» with a progress bar), `ready` (the
 // poster) and `error` (the reason of a failed upload or of failed processing, with «Повторить» when the same file can
-// be sent again, «Заменить» and «Удалить»). The progress comes from the event; after a break in the realtime channel,
-// and when a block with a video is drawn again (a draft opened, undo), the block asks the server where the processing
-// is. A block without an uploaded file, or with a video whose processing failed, is left out of the saved document
+// be sent again, «Заменить» and «Удалить»). The progress comes from the event; right after the upload, after a break in
+// the realtime channel, and when a block with a video is drawn again (a draft opened, undo), the block asks the server
+// where the processing is, and it asks rarely while the processing goes on without events: the last one may be lost.
+// A block without an uploaded file, or with a video whose processing failed, is left out of the saved document
 // (document.ts). The player is a task of its own (#128): the editor and the post page show the poster.
 import type { API, BlockAPI, BlockTool, BlockToolConstructorOptions, ToolboxConfig } from '@editorjs/editorjs'
 import { t } from '../i18n'
@@ -87,6 +88,15 @@ export const videoAccept = 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm
 // and then ask the server.
 const known = new Map<string, VideoProgress>()
 
+/**
+ * How long a video being processed waits for an event before the block asks the server itself; each question without
+ * an event in between doubles the wait, up to the longest one.
+ */
+export const silenceBeforeAsking = { first: 30_000, longest: 120_000 } as const
+
+const isOver = (progress: VideoProgress | null) =>
+  progress?.status === 'ready' || progress?.status === 'failed'
+
 type State = 'empty' | 'uploading' | 'processing' | 'ready' | 'error'
 
 export class VideoTool implements BlockTool {
@@ -117,6 +127,10 @@ export class VideoTool implements BlockTool {
   private file: File | null = null
   private started = false
   private stop: (() => void) | null = null
+  private timer: ReturnType<typeof setTimeout> | undefined
+  /** How many events of this video came: an answer asked for before the latest one is behind it. */
+  private events = 0
+  private destroyed = false
 
   constructor({
     data,
@@ -203,54 +217,73 @@ export class VideoTool implements BlockTool {
   }
 
   destroy() {
+    this.destroyed = true
+    clearTimeout(this.timer)
     this.stop?.()
     this.stop = null
   }
 
   /** Uploads `file` into the block; called by the file picker. */
   async uploadFile(file: File): Promise<void> {
+    clearTimeout(this.timer)
     this.started = true
     this.file = file
     this.media = null
     this.progress = null
     this.show('uploading')
     const outcome = await this.config.upload(file).catch((): VideoUpload => ({ status: 'error' }))
-    if (this.file !== file) return
+    if (this.destroyed || this.file !== file) return
     if (outcome.status !== 'uploaded') return this.show('error', videoMessages[outcome.status])
     this.media = outcome.media
     this.listen()
-    // The processing may have moved on before the answer came: an event already applied is not taken back.
-    const progress = this.progress as VideoProgress | null
-    if (!progress) this.apply(outcome.video ?? { ...pending, media: outcome.media })
+    this.apply(outcome.video ?? { ...pending, media: outcome.media })
     this.block?.dispatchChange()
+    // The events sent before the answer named the file are missed, and a short video may be ready by now.
+    void this.refresh()
   }
 
   private listen() {
     if (this.stop) return
     this.stop = this.config.follow(
       (progress) => {
-        if (progress.media === this.media) this.apply(progress)
+        if (progress.media !== this.media) return
+        this.events++
+        this.apply(progress)
+        this.askAfter(silenceBeforeAsking.first)
       },
       () => void this.refresh(),
     )
   }
 
-  /** Asks the server where the processing is, unless it is over. */
-  private async refresh() {
+  /** Asks the server after `wait` without an event, unless the processing is over. */
+  private askAfter(wait: number) {
+    clearTimeout(this.timer)
+    if (this.destroyed || isOver(this.progress)) return
+    this.timer = setTimeout(() => void this.refresh(Math.min(wait * 2, silenceBeforeAsking.longest)), wait)
+  }
+
+  /** Asks the server where the processing is, unless it is over; asks again after `wait` without an event. */
+  private async refresh(wait: number = silenceBeforeAsking.first) {
     const media = this.media
-    if (!media || this.progress?.status === 'ready' || this.progress?.status === 'failed') return
+    if (this.destroyed || !media || isOver(this.progress)) return
+    this.askAfter(wait)
+    const events = this.events
     const progress = await this.config.state(media).catch(() => null)
-    if (media !== this.media) return
-    if (progress) this.apply(progress)
-    else if (!this.progress) this.show('error', videoMessages.unknown)
+    if (this.destroyed || media !== this.media) return
+    if (progress) {
+      if (events === this.events || isOver(progress)) this.apply(progress)
+    } else if (!this.progress) {
+      clearTimeout(this.timer)
+      this.show('error', videoMessages.unknown)
+    }
   }
 
   private apply(progress: VideoProgress) {
     const before = this.progress
-    const over = (p: VideoProgress | null) => p?.status === 'ready' || p?.status === 'failed'
     // A late event (or one the poll already passed) does not take a ready or failed video back to processing.
-    if (over(before) && !over(progress)) return
+    if (isOver(before) && !isOver(progress)) return
     this.progress = progress
+    if (isOver(progress)) clearTimeout(this.timer)
     known.set(progress.media, progress)
     if (progress.status === 'ready') this.show('ready')
     else if (progress.status === 'failed') this.show('error', failureText(progress.failure))

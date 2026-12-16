@@ -62,7 +62,8 @@ export function usePostPublishing() {
   }
 
   // The «Видео» block (E06-14, ADR-0136): the upload through server/routes/bff/video.post.ts, the processing from the
-  // account's `media.video` events and, after a reconnect or when a block is drawn again, from bff/video-state.
+  // account's `media.video` events and from bff/video-state: after the upload and a reconnect, when a block is drawn again,
+  // and when no event comes for long.
   const apiBase = useRuntimeConfig().public.apiBase as string
   const channel = useRealtime()
   const video: VideoToolConfig = {
