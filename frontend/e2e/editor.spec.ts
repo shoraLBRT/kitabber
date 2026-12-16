@@ -806,13 +806,10 @@ const menuPanel = (page: Page) => page.locator('.ce-toolbox .ce-popover--opened 
 async function startWithThree(page: Page) {
   await open(page)
   await press(paragraphs(page).first())
-  // Each Enter waits for the history to settle: a change Editor.js reports during the key can lose it.
   await page.keyboard.type('Первый')
-  await settled(page)
   await page.keyboard.press('Enter')
   await expect(paragraphs(page).nth(1)).toBeFocused()
   await page.keyboard.type('Второй')
-  await settled(page)
   await page.keyboard.press('Enter')
   await expect(paragraphs(page).nth(2)).toBeFocused()
   await page.keyboard.type('Третий')

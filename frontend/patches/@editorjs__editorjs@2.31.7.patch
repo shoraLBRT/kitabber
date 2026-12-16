@@ -1,0 +1,15 @@
+diff --git a/dist/editorjs.mjs b/dist/editorjs.mjs
+index 324f5a26893e596ced130b829f265afd969840e7..e34dc5474dc90fc93baaba75197acb0ac02387fb 100644
+--- a/dist/editorjs.mjs
++++ b/dist/editorjs.mjs
+@@ -7487,9 +7487,7 @@ class ra extends E {
+       readOnly: s,
+       tunesData: i
+     }, this.eventsDispatcher);
+-    return s || window.requestIdleCallback(() => {
+-      this.bindBlockEvents(a);
+-    }, { timeout: 2e3 }), a;
++    return s || this.bindBlockEvents(a), a;
+   }
+   /**
+    * Insert new block into _blocks

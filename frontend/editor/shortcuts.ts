@@ -328,15 +328,6 @@ function isTarget(name: string, data: Record<string, unknown>, target: BlockTarg
   return true
 }
 
-/** Resolves when the browser is idle: after the callbacks posted before it, such as Editor.js binding a new block. */
-function idle(): Promise<void> {
-  return new Promise((resolve) => {
-    if (typeof window.requestIdleCallback === 'function')
-      window.requestIdleCallback(() => resolve(), { timeout: 2000 })
-    else setTimeout(resolve)
-  })
-}
-
 /** What was typed while a shortcut was being applied: text, Backspace, or Enter and the block hotkeys. */
 type Typed = { text: string } | { key: 'Backspace' } | { keydown: KeyboardEventInit }
 
@@ -346,8 +337,8 @@ type Typed = { text: string } | { key: 'Backspace' } | { keydown: KeyboardEventI
  *
  * A change waits for the event to reach Editor.js's own handlers (a block replaced while they still run leaves
  * Editor.js without its current block) and for the literal text to be recorded. What is typed meanwhile is held back
- * and typed again into the changed block once Editor.js listens to its keys (it binds them to a new block when the
- * browser is idle), so a fast typist loses nothing, Enter works in the new block and the markers in it still work.
+ * and typed again into the changed block, so a fast typist loses nothing, Enter works in the new block and the markers
+ * in it still work.
  */
 export function markdownShortcuts(
   holder: HTMLElement,
@@ -381,7 +372,6 @@ export function markdownShortcuts(
       .then(beforeChange)
       .then(task)
       .catch(() => {})
-      .then(idle)
       .finally(() => {
         busy = false
         replay()
