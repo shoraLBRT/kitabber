@@ -242,8 +242,6 @@ test('пост пишется с клавиатуры: меню блоков, п
   await page.keyboard.press('Enter')
   // «/» opens the menu in an empty block: the new one must have the caret.
   await expect(blocks.nth(1).locator('[contenteditable]')).toBeFocused()
-  // Pressed at once after Enter, «/» loses its menu now and then (#597).
-  await page.waitForTimeout(800)
   await page.keyboard.press('/')
   const menu = editor.locator('.ce-toolbox .ce-popover--opened > .ce-popover__container')
   await expect(menu).toBeVisible()
