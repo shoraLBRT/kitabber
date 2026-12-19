@@ -113,6 +113,57 @@ public sealed class AntispamReview(
     public Task<ReviewOutcome> HideAsync(Guid id, Guid moderator, CancellationToken ct) =>
         DecideAsync(id, ReviewStatuses.Hidden, moderator, ct);
 
+    /// <summary>
+    /// «Вернуть» (#620, ADR-0274): undoes «Скрыть» of a held comment. The item becomes <c>approved</c> by
+    /// <paramref name="moderator"/> now, the journal gets a line <c>lifted</c>, and the comment is shown as an approval
+    /// shows it. Its author is told it came back (<see cref="PostSanctionLifted"/>, keyed by the item) only when it did:
+    /// a reply whose comment went meanwhile, or a comment deleted for good, stays gone, as a lifted sanction does
+    /// (ADR-0225). Anything else, a hidden post (lifted from its sanctions) or a pending or otherwise decided item, is
+    /// <see cref="ReviewOutcome.NotApplicable"/>; of two moderators at once one returns it.
+    /// </summary>
+    public async Task<ReviewOutcome> RestoreAsync(Guid id, Guid moderator, CancellationToken ct)
+    {
+        var item = await db.ReviewItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
+        if (item is null)
+        {
+            return ReviewOutcome.NotFound;
+        }
+
+        if (item is not { ContentKind: SpamContentKinds.Comment, Held: true, Status: ReviewStatuses.Hidden })
+        {
+            return ReviewOutcome.NotApplicable;
+        }
+
+        var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var claimed = await db.ReviewItems
+            .Where(i => i.Id == id && i.Status == ReviewStatuses.Hidden)
+            .ExecuteUpdateAsync(
+                set => set.SetProperty(i => i.Status, ReviewStatuses.Approved)
+                    .SetProperty(i => i.DecidedBy, moderator)
+                    .SetProperty(i => i.DecidedAt, now),
+                ct);
+        if (claimed == 0)
+        {
+            return ReviewOutcome.AlreadyDecided;
+        }
+
+        db.Journal.Add(JournalEntry.OfReview(item, JournalAction.Lifted, moderator, now));
+        await db.SaveChangesAsync(ct);
+        var back = await comments.ApproveAsync(item.ContentId, ct);
+        if (back && item.AuthorAccountId != SpamCheckRequest.GuestAuthor)
+        {
+            await outbox.Publish(
+                new PostSanctionLifted(
+                    item.Id, item.PostId, item.AuthorAccountId, SanctionKinds.CommentDeletion, now, item.ContentId),
+                ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        return ReviewOutcome.Done;
+    }
+
     /// <summary>The item of <paramref name="id"/>, decided or not; <c>null</c> when there is none.</summary>
     public Task<ReviewItem?> FindAsync(Guid id, CancellationToken ct) =>
         db.ReviewItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);

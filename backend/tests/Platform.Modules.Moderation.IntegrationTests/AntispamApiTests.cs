@@ -336,6 +336,88 @@ public sealed class AntispamApiTests(AntispamApi api) : IClassFixture<AntispamAp
         Assert.Equal(2, (await decided.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").GetArrayLength());
     }
 
+    // #620, ADR-0274: «Вернуть» undoes «Скрыть» of a held comment, in the journal and with a word to its author.
+    [Fact]
+    public async Task AModeratorReturnsACommentTheQueueHidAndTheAuthorIsTold()
+    {
+        var lifted = new ConcurrentQueue<PostSanctionLifted>();
+        var endpoint = api.Services.GetRequiredService<IReceiveEndpointConnector>().ConnectReceiveEndpoint(
+            $"antispam-tests-{Guid.NewGuid():N}",
+            (_, e) => e.Handler<PostSanctionLifted>(c =>
+            {
+                lifted.Enqueue(c.Message);
+                return Task.CompletedTask;
+            }));
+        await endpoint.Ready;
+        try
+        {
+            (await AddAsync(SpamLists.StopWord, "казино", _admin)).Dispose();
+            var spam = await DraftAsync(_author, "Казино", "Заходите.");
+            (await PublishAsync(spam, _author)).Dispose();
+            var post = await DraftAsync(_author, "Пост", "Текст.");
+            (await PublishAsync(post, _author)).Dispose();
+            using var held = await CommentAsync(post, _user, "Казино тут.");
+            var comment = (await held.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+            using var waiting = await CommentAsync(post, _user, "Ещё казино.");
+            var pending = (await waiting.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+            var queue = (await QueueAsync()).ToDictionary(i => i.GetProperty("contentId").GetGuid());
+            (await DecideAsync(queue[comment], "hide", _moderator)).Dispose();
+            (await DecideAsync(queue[spam], "hide", _moderator)).Dispose();
+            Assert.DoesNotContain(comment, await TreeAsync(post));
+
+            using (var refused = await DecideAsync(queue[comment], "restore", _user))
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            }
+
+            foreach (var other in new[] { queue[pending], queue[spam] })
+            {
+                using var notApplicable = await DecideAsync(other, "restore", _moderator);
+                Assert.Equal(HttpStatusCode.Conflict, notApplicable.StatusCode);
+                Assert.Equal(AntispamEndpoints.ReviewNotApplicableCode, await CodeOf(notApplicable));
+            }
+
+            using (var returned = await DecideAsync(queue[comment], "restore", _moderator))
+            {
+                Assert.Equal(HttpStatusCode.NoContent, returned.StatusCode);
+            }
+
+            using (var again = await DecideAsync(queue[comment], "restore", _moderator))
+            {
+                Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+            }
+
+            Assert.Contains(comment, await TreeAsync(post));
+            Assert.Equal(
+                [("lifted", "review_comment"), ("hidden", "review_comment")],
+                (await JournalAsync(post)).Select(e => (e.GetProperty("action").GetString(), e.GetProperty("kind").GetString())));
+            using (var approved = await SendAsync(HttpMethod.Get, "/api/v1/moderation/review?status=approved", _moderator))
+            {
+                var item = Assert.Single((await approved.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items")
+                    .EnumerateArray());
+                Assert.Equal(
+                    (comment, _moderator),
+                    (item.GetProperty("contentId").GetGuid(), item.GetProperty("decidedBy").GetGuid()));
+            }
+
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (lifted.IsEmpty && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(100, Ct);
+            }
+
+            await Task.Delay(300, Ct);
+            var told = Assert.Single(lifted);
+            Assert.Equal(
+                (queue[comment].GetProperty("id").GetGuid(), _user, post, SanctionKinds.CommentDeletion, (Guid?)comment),
+                (told.SanctionId, told.AuthorAccountId, told.PostId, told.Kind, told.CommentId));
+        }
+        finally
+        {
+            await endpoint.StopAsync(Ct);
+        }
+    }
+
     [Fact]
     public async Task TheAverageTimeToADecisionIsMeasured()
     {
