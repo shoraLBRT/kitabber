@@ -10720,7 +10720,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CursorPageOfBlogCommentView"
+                  "$ref": "#/components/schemas/CommentPageOfBlogCommentView"
                 }
               }
             }
@@ -10788,7 +10788,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CursorPageOfBookmarkedCommentView"
+                  "$ref": "#/components/schemas/CommentPageOfBookmarkedCommentView"
                 }
               }
             }
@@ -19139,7 +19139,9 @@
       "BlockedAccountView": {
         "required": [
           "accountId",
-          "blockedAt"
+          "blockedAt",
+          "name",
+          "nickname"
         ],
         "type": "object",
         "properties": {
@@ -19150,6 +19152,18 @@
           "blockedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nickname": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -20125,6 +20139,62 @@
           }
         }
       },
+      "CommentPageOfBlogCommentView": {
+        "required": [
+          "items",
+          "nextCursor",
+          "authors"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlogCommentView"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAuthorView"
+            }
+          }
+        }
+      },
+      "CommentPageOfBookmarkedCommentView": {
+        "required": [
+          "items",
+          "nextCursor",
+          "authors"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookmarkedCommentView"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAuthorView"
+            }
+          }
+        }
+      },
       "CommentPlaceView": {
         "required": [
           "id",
@@ -20496,48 +20566,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AdminTopicView"
-            }
-          },
-          "nextCursor": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "CursorPageOfBlogCommentView": {
-        "required": [
-          "items",
-          "nextCursor"
-        ],
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BlogCommentView"
-            }
-          },
-          "nextCursor": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "CursorPageOfBookmarkedCommentView": {
-        "required": [
-          "items",
-          "nextCursor"
-        ],
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BookmarkedCommentView"
             }
           },
           "nextCursor": {
@@ -23438,7 +23466,8 @@
       },
       "PopularCommentsView": {
         "required": [
-          "comments"
+          "comments",
+          "authors"
         ],
         "type": "object",
         "properties": {
@@ -23446,6 +23475,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PopularCommentView"
+            }
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentAuthorView"
             }
           }
         }

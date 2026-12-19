@@ -7,7 +7,7 @@ import type { ApiClient, components } from './client'
 export type BookmarkedPost = components['schemas']['BookmarkedPostView']
 export type BookmarkedComment = components['schemas']['BookmarkedCommentView']
 export type BookmarkedPostPage = components['schemas']['CursorPageOfBookmarkedPostView']
-export type BookmarkedCommentPage = components['schemas']['CursorPageOfBookmarkedCommentView']
+export type BookmarkedCommentPage = components['schemas']['CommentPageOfBookmarkedCommentView']
 
 /** The tabs of the section. */
 export type BookmarkSectionTab = 'posts' | 'comments'

@@ -29,6 +29,11 @@ async function signIn(page: Page): Promise<void> {
 
 test.describe('вкладка «Комментарии»', () => {
   test('в блоге — комментарии автора со ссылкой на пост, следующие по «Показать ещё»', async ({ page }) => {
+    // The names come with the list (#724): a profile read on its own answers with another name, and it is not shown.
+    await page.route('**/api/v1/profiles/by-account/**', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), name: 'Не из списка' } })
+    })
     await page.goto('/u/anna/comments')
     await expect(page.getByRole('heading', { level: 1, name: 'Анна' })).toBeVisible()
     await expect(list(page)).toHaveCount(20)
@@ -44,6 +49,7 @@ test.describe('вкладка «Комментарии»', () => {
     await press(page.getByTestId('blog-comments-more'))
     await expect(list(page)).toHaveCount(40)
     await expect(list(page).nth(20).getByTestId('blog-comment-text')).toHaveText('Комментарий 240.4')
+    await expect(list(page).getByTestId('blog-comment-author')).toHaveText(Array(40).fill('Анна'))
 
     await press(post)
     await page.waitForURL((url) => url.pathname.includes(autumnBooks))

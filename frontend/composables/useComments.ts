@@ -177,7 +177,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
   // The authors a tree or a branch carries (#367): taken at once, with no request per author. A new map, not the old
   // one changed: the tree sees a new prop and draws the names.
   function takeAuthors(tree: CommentTree) {
-    const carried = authorsOf(tree)
+    const carried = authorsOf(tree.comments, tree.authors)
     if (carried.size > 0) authors.value = new Map([...authors.value, ...carried])
   }
 

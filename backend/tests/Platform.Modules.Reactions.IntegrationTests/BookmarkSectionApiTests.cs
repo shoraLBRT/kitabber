@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Modules.Blogs;
 using Platform.Modules.Comments;
 using Platform.Modules.Identity;
 using Platform.Modules.Posts;
@@ -72,6 +73,39 @@ public sealed class BookmarkSectionApiTests(ReactionsApi api) : IClassFixture<Re
         var comment = items[0].GetProperty("comment");
         Assert.Equal("Пост с обсуждением", comment.GetProperty("postTitle").GetString());
         Assert.Equal(post.Id, comment.GetProperty("postId").GetGuid());
+    }
+
+    [Fact]
+    public async Task CommentsCarryTheirAuthorsWithoutClosedProfilesAndHiddenComments()
+    {
+        var now = api.Time.GetUtcNow();
+        var (anna, frozen, gone) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var annaBlog = Subsite.CreatePersonal(anna, now);
+        annaBlog.Rename("Анна");
+        var frozenBlog = Subsite.CreatePersonal(frozen, now);
+        frozenBlog.Freeze(now);
+        var goneBlog = Subsite.CreatePersonal(gone, now);
+        await api.SaveAsync<BlogsDbContext>(annaBlog, frozenBlog, goneBlog);
+        var post = await SavePostAsync("Пост с обсуждением");
+        var deleted = await SaveCommentAsync(post.Id, gone);
+        foreach (var comment in new[]
+        {
+            deleted, await SaveCommentAsync(post.Id, anna), await SaveCommentAsync(post.Id, anna),
+            await SaveCommentAsync(post.Id, frozen),
+        })
+        {
+            await BookmarkAsync($"/api/v1/comments/{comment.Id}/bookmark", _reader);
+        }
+
+        await DeleteCommentAsync(deleted.Id);
+
+        using var response = await SendAsync(HttpMethod.Get, _commentsPath, _reader);
+        var page = await JsonOf(response);
+
+        Assert.Equal(4, page.GetProperty("items").GetArrayLength());
+        var author = Assert.Single(page.GetProperty("authors").EnumerateArray());
+        Assert.Equal(anna, author.GetProperty("accountId").GetGuid());
+        Assert.Equal("Анна", author.GetProperty("name").GetString());
     }
 
     [Fact]

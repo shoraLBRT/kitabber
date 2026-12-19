@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Platform.Modules.Blogs;
 using Platform.Modules.Identity;
 using Platform.Modules.Posts;
 using Platform.Modules.Reactions;
@@ -108,6 +111,28 @@ public sealed class PopularCommentApiTests(CommentsApi api) : IClassFixture<Comm
     }
 
     [Fact]
+    public async Task WidgetNamesItsAuthorsAndStopsAtOnceWhenAProfileIsFrozen()
+    {
+        var post = await SavePostAsync("Пост");
+        var comment = await CreateAsync(post.Id, "Отличный разбор", _author);
+        await ReactAsync(comment, _fan);
+        await using var scope = api.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<Blogs.Contracts.IBlogDirectory>()
+            .EnsurePersonalBlogAsync(_author, Ct);
+        var named = Assert.Single(await AuthorsAsync());
+        Assert.Equal(_author, named.GetProperty("accountId").GetGuid());
+
+        var db = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+        var blog = await db.Subsites.SingleAsync(s => s.OwnerAccountId == _author, Ct);
+        blog.Freeze(api.Time.GetUtcNow());
+        await db.SaveChangesAsync(Ct);
+
+        // The choice still comes from the cache; the authors do not.
+        Assert.Equal([comment], IdsOf(await ReadAsync(account: null)));
+        Assert.Empty(await AuthorsAsync());
+    }
+
+    [Fact]
     public async Task WidgetLeavesOutTheAuthorsTheReaderBlockedOnlyForThatReader()
     {
         var post = await SavePostAsync("Пост");
@@ -163,6 +188,14 @@ public sealed class PopularCommentApiTests(CommentsApi api) : IClassFixture<Comm
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var widget = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         return [.. widget.GetProperty("comments").EnumerateArray()];
+    }
+
+    private async Task<JsonElement[]> AuthorsAsync()
+    {
+        using var response = await SendAsync(HttpMethod.Get, _path, content: null, account: null);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var widget = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        return [.. widget.GetProperty("authors").EnumerateArray()];
     }
 
     private static Guid[] IdsOf(JsonElement[] comments) => [.. comments.Select(c => c.GetProperty("id").GetGuid())];

@@ -2,16 +2,17 @@
 // The comments of the widget «Популярные комментарии» (E08-12, FR-FEED, ADR-0105): each is one link to the comment on
 // its post's page — the avatar and the name of the author's blog and the first lines of the text cut with an ellipsis —
 // and the title of the post below it as plain text, so the right column on every page adds no second link named as a
-// post. The server chooses and orders them; the names come with the authors' profiles.
+// post. The server chooses and orders them; the authors' names come with them (#724).
 import UiAvatar from '../ui/UiAvatar.vue'
 import { popularCommentPath, type PopularComment } from '../../api/popular-comments'
-import { blogTitle, type Profile } from '../../api/profiles'
+import type { CommentAuthor } from '../../api/comments'
+import { blogTitle } from '../../api/profiles'
 import { t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
 
 const props = defineProps<{
   comments: readonly PopularComment[]
-  authors: ReadonlyMap<string, Profile | null>
+  authors: ReadonlyMap<string, CommentAuthor | null>
 }>()
 
 // A profile not read yet, or one that could not be read, leaves the comment with the word «Автор».

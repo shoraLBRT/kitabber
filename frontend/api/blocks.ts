@@ -1,6 +1,6 @@
 // The black list of the account (E11-06, FR-SUB, ADR-0091): whom the person blocked, read and changed in the settings.
 // The calls need the person's access token, which only the site's server holds (ADR-0018), so the browser goes through
-// /bff/blocks (server/routes/bff/blocks*.ts). The names and avatars come from the public profiles.
+// /bff/blocks (server/routes/bff/blocks*.ts). The names of the accounts' blogs come in the list (#724).
 import type { ApiClient } from './client'
 import { outcome, type RegistrationOutcome } from './registration'
 import type { components } from './schema'

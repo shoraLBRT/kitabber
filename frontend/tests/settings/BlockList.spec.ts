@@ -2,17 +2,19 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import BlockList from '../../components/settings/BlockList.vue'
 import type { BlockedAccount, BlocksApi, BlocksOutcome } from '../../api/blocks'
-import type { Profile } from '../../api/profiles'
 
 const boris: BlockedAccount = {
   accountId: '0195f3a0-0000-7000-8000-000000000002',
   blockedAt: '2026-11-25T10:00:00Z',
+  name: 'Борис',
+  nickname: 'boris',
 }
 const nameless: BlockedAccount = {
   accountId: '0195f3a0-0000-7000-8000-000000000009',
   blockedAt: '2026-11-20T10:00:00Z',
+  name: null,
+  nickname: null,
 }
-const borisBlog = { id: 'b', name: 'Борис', nickname: 'boris' } as Profile
 
 function fakeApi(overrides: Partial<BlocksApi> = {}): BlocksApi {
   return {
@@ -23,8 +25,6 @@ function fakeApi(overrides: Partial<BlocksApi> = {}): BlocksApi {
   }
 }
 
-const profiles = vi.fn(async () => new Map<string, Profile | null>([[boris.accountId, borisBlog]]))
-
 let wrapper: VueWrapper | undefined
 
 afterEach(() => {
@@ -34,7 +34,7 @@ afterEach(() => {
 
 async function mounted(api: BlocksApi) {
   wrapper = mount(BlockList, {
-    props: { api, profiles },
+    props: { api },
     attachTo: document.body,
     global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
   })

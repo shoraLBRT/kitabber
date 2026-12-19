@@ -11,7 +11,8 @@ import UiButton from '../ui/UiButton.vue'
 import UiState from '../ui/UiState.vue'
 import { blogCommentPath, type BlogComment } from '../../api/blog-comments'
 import type { BookmarkedComment, BookmarkedPost, BookmarkSectionTab } from '../../api/bookmark-section'
-import { blogPath, blogTitle, type Profile } from '../../api/profiles'
+import type { CommentAuthor } from '../../api/comments'
+import { blogPath, blogTitle } from '../../api/profiles'
 import type { BookmarkSectionState } from '../../composables/useBookmarkSection'
 import { feedCardBlog } from '../../api/feeds'
 import { useSubscriptionMarks } from '../../composables/useBlogSubscriptions'
@@ -22,7 +23,7 @@ import { isolateRtlText } from '../../utils/bidi'
 const props = defineProps<{
   tab: BookmarkSectionTab
   state: BookmarkSectionState<BookmarkedPost | BookmarkedComment>
-  authors: ReadonlyMap<string, Profile | null>
+  authors: ReadonlyMap<string, CommentAuthor | null>
   loadingMore?: boolean
   moreFailed?: boolean
 }>()
@@ -56,7 +57,7 @@ const subscriptions = useSubscriptionMarks(() =>
   posts.value.flatMap((item) => (item.card ? (feedCardBlog(item.card)?.id ?? []) : [])),
 )
 
-function profileOf(comment: BlogComment): Profile | null {
+function profileOf(comment: BlogComment): CommentAuthor | null {
   return comment.authorAccountId ? (props.authors.get(comment.authorAccountId) ?? null) : null
 }
 

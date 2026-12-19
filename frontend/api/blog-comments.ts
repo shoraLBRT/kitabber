@@ -7,7 +7,7 @@ import { commentHash } from './comments'
 import { postSegment } from './posts'
 
 export type BlogComment = components['schemas']['BlogCommentView']
-export type BlogCommentPage = components['schemas']['CursorPageOfBlogCommentView']
+export type BlogCommentPage = components['schemas']['CommentPageOfBlogCommentView']
 
 /** A page of the tab, or a failure the tab shows with «Повторить». */
 export type BlogCommentsLookup = { status: 'found'; page: BlogCommentPage } | { status: 'error' }

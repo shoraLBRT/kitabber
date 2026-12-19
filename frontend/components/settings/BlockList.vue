@@ -1,22 +1,17 @@
 <script setup lang="ts">
 // The black list in «Приватность и блокировки» (E11-06, FR-SUB, ADR-0091, docs/ui/settings.md): the accounts the
-// person blocked, the latest first, each with the name and avatar of its blog and «Разблокировать». Until the list is
+// person blocked, the latest first, each with the name of its blog, which the list carries (#724), and «Разблокировать». Until the list is
 // read the section shows a skeleton, «Повторить» when it could not be, and a hint when it is empty. The calls come in as
-// `api` (api/blocks.ts) and the names as `profiles`, so the list is tested without a server.
+// `api` (api/blocks.ts), so the list is tested without a server.
 import { onMounted, ref } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import type { BlockedAccount, BlockList, BlocksApi } from '../../api/blocks'
-import type { Profile } from '../../api/profiles'
 import { dateTimeFormat, t } from '../../i18n'
 
-const props = defineProps<{
-  api: BlocksApi
-  profiles: (accountIds: readonly string[]) => Promise<Map<string, Profile | null>>
-}>()
+const props = defineProps<{ api: BlocksApi }>()
 
 const state = ref<'loading' | 'error' | 'ready'>('loading')
 const accounts = ref<BlockedAccount[]>([])
-const names = ref(new Map<string, Profile | null>())
 const removing = ref<string>()
 const formError = ref<string>()
 const notice = ref<string>()
@@ -32,15 +27,13 @@ async function load() {
     return
   }
   accounts.value = list.accounts
-  names.value = await props.profiles(list.accounts.map((a) => a.accountId))
   state.value = 'ready'
 }
 
 onMounted(load)
 
 function nameOf(account: BlockedAccount): string {
-  const profile = names.value.get(account.accountId)
-  return profile?.name ?? (profile?.nickname ? `@${profile.nickname}` : t('settings.blockedUnknown'))
+  return account.name ?? (account.nickname ? `@${account.nickname}` : t('settings.blockedUnknown'))
 }
 
 async function unblock(account: BlockedAccount) {
@@ -86,11 +79,7 @@ async function unblock(account: BlockedAccount) {
           data-testid="blocked-account"
         >
           <div class="blocks__info">
-            <NuxtLink
-              v-if="names.get(account.accountId)?.nickname"
-              class="blocks__name"
-              :to="`/u/${names.get(account.accountId)?.nickname}`"
-            >
+            <NuxtLink v-if="account.nickname" class="blocks__name" :to="`/u/${account.nickname}`">
               {{ nameOf(account) }}
             </NuxtLink>
             <p v-else class="blocks__name">{{ nameOf(account) }}</p>

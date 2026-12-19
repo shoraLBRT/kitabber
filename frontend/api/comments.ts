@@ -284,23 +284,26 @@ export function unknownAuthors(comments: readonly Comment[], known: ReadonlyMap<
 }
 
 /**
- * What a comment shows of its author: the name, the avatar and the address of the personal blog. A tree carries it
- * (`CommentAuthorView`, #367); a profile read on its own (`loadAuthors`) has it too.
+ * What a comment shows of its author: the name, the avatar and the address of the personal blog. A tree and the lists of
+ * comments carry it (`CommentAuthorView`, #367, #724); a profile read on its own (`loadAuthors`) has it too.
  */
 export type CommentAuthor = Pick<Profile, 'id' | 'name' | 'nickname' | 'avatarSources'> & {
   avatarUrl?: string | null
 }
 
 /**
- * The authors a tree or a branch carries (#367, ADR-0054), by account: every author of a native comment it shows, `null`
- * for one whose blog the answer leaves out (missing, frozen or erased), so no profile is asked for per author. An answer
- * without `authors` gives none: those authors are read one by one, as before.
+ * The authors an answer with comments carries (#367, #724, ADR-0054), by account: every author of a native comment it
+ * shows, `null` for one whose blog the answer leaves out (missing, frozen or erased), so no profile is asked for per
+ * author. An answer without `authors` gives none: a tree then reads those authors one by one.
  */
-export function authorsOf(tree: CommentTree): Map<string, CommentAuthor | null> {
+export function authorsOf(
+  comments: readonly { authorAccountId?: string | null }[],
+  authors: readonly components['schemas']['CommentAuthorView'][] | null | undefined,
+): Map<string, CommentAuthor | null> {
   const found = new Map<string, CommentAuthor | null>()
-  if (!tree.authors) return found
-  for (const comment of tree.comments) if (comment.authorAccountId) found.set(comment.authorAccountId, null)
-  for (const author of tree.authors) found.set(author.accountId, author)
+  if (!authors) return found
+  for (const comment of comments) if (comment.authorAccountId) found.set(comment.authorAccountId, null)
+  for (const author of authors) found.set(author.accountId, author)
   return found
 }
 

@@ -122,6 +122,40 @@ public sealed class CommentAuthorsApiTests(CommentsApi api) : IClassFixture<Comm
         Assert.Equal("Анна", tree.GetProperty("authors")[0].GetProperty("name").GetString());
     }
 
+    [Fact]
+    public async Task BlogCommentsPageCarriesTheAuthorsItShowsWithoutClosedProfiles()
+    {
+        var now = api.Time.GetUtcNow();
+        var (anna, boris, frozen) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var annaBlog = Subsite.CreatePersonal(anna, now);
+        annaBlog.Rename("Анна");
+        var borisBlog = Subsite.CreatePersonal(boris, now);
+        borisBlog.Rename("Борис");
+        var frozenBlog = Subsite.CreatePersonal(frozen, now);
+        frozenBlog.Rename("Замороженный");
+        frozenBlog.Freeze(now);
+        var topic = Subsite.CreateTopic("Игры", "games724", anna, now);
+        var post = Post.CreateDraft(anna, topic.Id, "Пост", PostFactory.Body("Текст поста."), now);
+        post.Publish(now);
+        await api.SaveAsync<BlogsDbContext>(annaBlog, borisBlog, frozenBlog, topic);
+        await api.SaveAsync<PostsDbContext>(post);
+        await api.SaveAsync<CommentsDbContext>(
+            Comment.CreateNative(boris, post.Id, null, "Старый", now),
+            Comment.CreateNative(frozen, post.Id, null, "Заморожен", now.AddSeconds(1)),
+            Comment.CreateNative(anna, post.Id, null, "Новый", now.AddSeconds(2)),
+            Comment.CreateNative(anna, post.Id, null, "Ещё новее", now.AddSeconds(3)));
+
+        var first = await GetAsync($"/api/v1/comments/blogs/{topic.Id}?limit=3");
+        var cursor = Uri.EscapeDataString(first.GetProperty("nextCursor").GetString()!);
+        var second = await GetAsync($"/api/v1/comments/blogs/{topic.Id}?limit=3&cursor={cursor}");
+
+        // The frozen author's comment stays, unnamed; Boris, whose comment is on the next page, is named only there.
+        Assert.Equal(3, first.GetProperty("items").GetArrayLength());
+        Assert.Equal([anna], AuthorsOf(first));
+        Assert.Equal("Анна", first.GetProperty("authors")[0].GetProperty("name").GetString());
+        Assert.Equal([boris], AuthorsOf(second));
+    }
+
     private static Guid[] AuthorsOf(JsonElement tree) =>
         [.. tree.GetProperty("authors").EnumerateArray().Select(a => a.GetProperty("accountId").GetGuid())];
 

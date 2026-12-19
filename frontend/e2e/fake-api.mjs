@@ -382,7 +382,15 @@ function blocksRoute(request, response, url) {
   if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
   const client = clientOf(request)
   const list = blackListOf(request)
-  if (request.method === 'GET') return send(response, 200, { accounts: list, max: 1000 })
+  if (request.method === 'GET') {
+    // Each with the name and the nickname of its blog (#724), so the page asks for no profile per account.
+    const accounts = list.map((entry) => {
+      const blog = blogs.find((item) => item.type === 'personal' && item.owner === entry.accountId)
+      const shown = blog ? edited(blog, request) : null
+      return { ...entry, name: shown?.name ?? null, nickname: shown?.nickname ?? null }
+    })
+    return send(response, 200, { accounts, max: 1000 })
+  }
   const accountId = decodeURIComponent(url.pathname.split('/').pop() ?? '')
   const rest = list.filter((entry) => entry.accountId !== accountId)
   blackLists.set(
@@ -4141,7 +4149,7 @@ function popularComments(request, response, url) {
         createdAt: comment.createdAt,
       }
     })
-  return send(response, 200, { comments: list })
+  return send(response, 200, { comments: list, authors: commentAuthors(request, list) })
 }
 
 // The tab «Комментарии» of a blog and a topic (E09-15, ADR-0114): GET /api/v1/comments/blogs/{blogId}, newest first,
@@ -4167,7 +4175,7 @@ function blogComments(request, response, url, blogId) {
     .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
   const items = list.slice(offset, offset + limit).map(blogCommentView)
   const next = offset + limit < list.length ? String(offset + limit) : null
-  return send(response, 200, { items, nextCursor: next })
+  return send(response, 200, { items, nextCursor: next, authors: commentAuthors(request, items) })
 }
 
 // A comment with its post, as BlogCommentView gives it (ADR-0114).
@@ -4350,7 +4358,9 @@ function bookmarkSection(request, response, url, kind) {
     }
   })
   const next = offset + limit < keys.length ? String(offset + limit) : null
-  return send(response, 200, { items, nextCursor: next })
+  if (kind === 'post') return send(response, 200, { items, nextCursor: next })
+  const shown = items.flatMap((item) => (item.comment ? [item.comment] : []))
+  return send(response, 200, { items, nextCursor: next, authors: commentAuthors(request, shown) })
 }
 
 function bookmarkState(request, key, account) {

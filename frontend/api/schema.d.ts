@@ -4583,6 +4583,8 @@ export interface components {
             accountId: string;
             /** Format: date-time */
             blockedAt: string;
+            name: null | string;
+            nickname: null | string;
         };
         BlockListView: {
             accounts: components["schemas"]["BlockedAccountView"][];
@@ -4827,6 +4829,16 @@ export interface components {
             name: null | string;
             nickname: null | string;
         };
+        CommentPageOfBlogCommentView: {
+            items: components["schemas"]["BlogCommentView"][];
+            nextCursor: null | string;
+            authors: components["schemas"]["CommentAuthorView"][];
+        };
+        CommentPageOfBookmarkedCommentView: {
+            items: components["schemas"]["BookmarkedCommentView"][];
+            nextCursor: null | string;
+            authors: components["schemas"]["CommentAuthorView"][];
+        };
         CommentPlaceView: {
             /** Format: uuid */
             id: string;
@@ -4928,14 +4940,6 @@ export interface components {
         };
         CursorPageOfAdminTopicView: {
             items: components["schemas"]["AdminTopicView"][];
-            nextCursor: null | string;
-        };
-        CursorPageOfBlogCommentView: {
-            items: components["schemas"]["BlogCommentView"][];
-            nextCursor: null | string;
-        };
-        CursorPageOfBookmarkedCommentView: {
-            items: components["schemas"]["BookmarkedCommentView"][];
             nextCursor: null | string;
         };
         CursorPageOfBookmarkedPostView: {
@@ -5635,6 +5639,7 @@ export interface components {
         };
         PopularCommentsView: {
             comments: components["schemas"]["PopularCommentView"][];
+            authors: components["schemas"]["CommentAuthorView"][];
         };
         PopularCommentView: {
             /** Format: uuid */
@@ -14896,7 +14901,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CursorPageOfBlogCommentView"];
+                    "application/json": components["schemas"]["CommentPageOfBlogCommentView"];
                 };
             };
             /** @description Bad Request */
@@ -14946,7 +14951,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CursorPageOfBookmarkedCommentView"];
+                    "application/json": components["schemas"]["CommentPageOfBookmarkedCommentView"];
                 };
             };
             /** @description Bad Request */

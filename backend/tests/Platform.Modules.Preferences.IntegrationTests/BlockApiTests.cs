@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Modules.Blogs;
 using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Preferences.Blocks;
 using Platform.Modules.Preferences.Contracts;
@@ -49,6 +50,32 @@ public sealed class BlockApiTests(PreferencesApi api) : IClassFixture<Preference
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, removedAgain.StatusCode);
         Assert.Equal([_vera], (await ListAsync(client, _anna)).Accounts);
+    }
+
+    [Fact]
+    public async Task BlockedAccountsAreNamedByTheirBlogsWithoutTheClosedOnes()
+    {
+        var now = api.Time.GetUtcNow();
+        var boris = Subsite.CreatePersonal(_boris, now);
+        boris.Rename("Борис");
+        var vera = Subsite.CreatePersonal(_vera, now);
+        vera.Rename("Вера");
+        vera.Freeze(now);
+        await api.SaveAsync<BlogsDbContext>(boris, vera);
+        using var client = api.CreateClient();
+        using var first = await SendAsync(client, HttpMethod.Put, $"{_blocks}/{_boris}", _anna);
+        using var second = await SendAsync(client, HttpMethod.Put, $"{_blocks}/{_vera}", _anna);
+        using var third = await SendAsync(client, HttpMethod.Put, $"{_blocks}/{Guid.CreateVersion7()}", _anna);
+
+        using var response = await SendAsync(client, HttpMethod.Get, _blocks, _anna);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var list = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var names = list.GetProperty("accounts").EnumerateArray()
+            .ToDictionary(a => a.GetProperty("accountId").GetGuid(), a => a.GetProperty("name").GetString());
+        Assert.Equal(3, names.Count);
+        Assert.Equal("Борис", names[_boris]);
+        Assert.All(names.Where(n => n.Key != _boris), n => Assert.Null(n.Value));
     }
 
     [Fact]

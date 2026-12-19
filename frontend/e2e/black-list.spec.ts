@@ -166,6 +166,11 @@ test.describe('чёрный список', () => {
   test('видно заблокированных, «Разблокировать» убирает из списка, после чего список пуст', async ({
     page,
   }) => {
+    // The names come with the list (#724): a profile read on its own answers with another name, and it is not shown.
+    await page.route('**/api/v1/profiles/by-account/**', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), name: 'Не из списка' } })
+    })
     await openPrivacySettings(page)
     await expect(page.getByRole('heading', { level: 1, name: 'Приватность и блокировки' })).toBeVisible()
     const section = page.getByTestId('block-list')
