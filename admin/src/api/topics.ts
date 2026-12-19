@@ -62,7 +62,8 @@ export function ownerName(topic: Pick<AdminTopic, 'owner'>): string {
   return owner.name ?? (owner.nickname ? `@${owner.nickname}` : owner.accountId)
 }
 
-function failure(
+/** The answer of a refused change: the problem code, the first message and the errors by field. */
+export function failure(
   response: Response,
   error: unknown,
 ): { ok: false; code: string; message?: string; errors?: Record<string, string[]> } {

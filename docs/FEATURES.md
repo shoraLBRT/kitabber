@@ -1635,6 +1635,15 @@
   личный раздел «Ачивки» в шапке своего личного блога (`BlogAchievements.vue`, `/bff/blog-achievements`) с загрузкой, «пусто» и
   ошибкой с «Повторить». Тесты: `AchievementRulesTests`, `AchievementWorkersTests`, `AchievementApiTests`,
   `tests/blog/BlogAchievements.spec.ts`, `e2e/achievements.spec.ts`.
+- Правила ачивок в админке (E16-14b, #686, [ADR-0260](adr/0260-achievements.md), п. 8, предложено): право
+  `achievements.manage` (только администратор). `GET/POST /api/v1/admin/achievements`, `PUT …/{key}`
+  (`AdminAchievementEndpoints`): название, описание, порог, место, `enabled`; новое правило — по одной из трёх
+  учитываемых метрик; ключ и метрика потом не меняются, удаления нет. Выданные ачивки остаются при любом пороге и у
+  выключенного правила; прошедшие новый порог получают ачивку со следующим своим вкладом. Правка — событие
+  `AchievementRuleEdited` (`Achievements.Contracts`) и строка журнала `dictionary_entry` с причиной `achievements`.
+  Админка: раздел «Ачивки» (`AchievementsSection.vue`, `admin/src/api/achievements.ts`). Тесты:
+  `AdminAchievementRulesTests`, `AdminAchievementApiTests`, `AchievementWorkersTests`, `JournalRulesTests`,
+  `ReactionSetEditedWorkersTests`, админка `tests/achievements.spec.ts` и `e2e/achievements.spec.ts`.
 - Отметка подлинности блога (E16-09, #242, [ADR-0259](adr/0259-blog-verification.md), предложено): бесплатная отметка
   личного блога человека или организации, без заявок и документов. Право `blogs.verify` (администратор),
   `PUT /api/v1/admin/blogs/{blogId}/verification` с `{ verified, note }` (тема — 409

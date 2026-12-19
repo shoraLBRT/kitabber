@@ -20,6 +20,10 @@ public enum AchievementMetric
 /// </summary>
 public sealed class Achievement
 {
+    public const int KeyMaxLength = 64;
+    public const int TitleMaxLength = 100;
+    public const int DescriptionMaxLength = 300;
+
     /// <summary>The stable name of the rule, such as <c>first-post</c>; the earned marks refer to it.</summary>
     public required string Key { get; init; }
 

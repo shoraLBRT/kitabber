@@ -102,6 +102,7 @@ describe('a line of the journal', () => {
       postId: null,
     })
     expect(journalLineText(dictionary)).toBe('Справочник «Реакции» изменён')
+    expect(journalLineText({ ...dictionary, reason: 'achievements' })).toBe('Справочник «Ачивки» изменён')
     expect([hasReason(dictionary), hasNote(dictionary), hasReason(line(1))]).toEqual([false, true, true])
     expect(journalObject(line(1))).toBe('пост 0195f3a0')
     // E15-04b, ADR-0225: a sanction of a comment names the comment.

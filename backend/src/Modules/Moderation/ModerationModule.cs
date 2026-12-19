@@ -96,6 +96,7 @@ public static class ModerationModule
         bus.AddConsumer<BlogVerificationJournalConsumer, BlogVerificationJournalConsumerDefinition>();
         bus.AddConsumer<CommentThreadJournalConsumer, CommentThreadJournalConsumerDefinition>();
         bus.AddConsumer<ReactionSetJournalConsumer, ReactionSetJournalConsumerDefinition>();
+        bus.AddConsumer<AchievementRuleJournalConsumer, AchievementRuleJournalConsumerDefinition>();
         bus.AddConsumer<ImageReviewConsumer, ImageReviewConsumerDefinition>();
         bus.AddEntityFrameworkOutbox<ModerationDbContext>(outbox =>
         {

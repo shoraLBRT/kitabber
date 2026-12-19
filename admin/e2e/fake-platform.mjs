@@ -55,6 +55,7 @@ const accounts = {
       'antispam.manage',
       'topics.manage',
       'dictionaries.manage',
+      'achievements.manage',
       'settings.manage',
       'posts.legal.block',
       'metrics.view',
@@ -201,6 +202,22 @@ function freshReactions() {
     ['heart', 'Тепло'],
     ['smile', 'Улыбка'],
   ].map(([code, title], i) => ({ code, title, position: i + 1, enabled: true, hasPicture: true }))
+}
+
+// The rules of the achievements (#686, ADR-0260): two of the starter set.
+function freshAchievements() {
+  return [
+    ['first-post', 'Первая статья', 'Опубликовал первый пост.', 1, 10],
+    ['posts-10', 'Серия публикаций', 'Опубликовал 10 постов.', 10, 20],
+  ].map(([key, title, description, threshold, position]) => ({
+    key,
+    title,
+    description,
+    metric: 'posts_published',
+    threshold,
+    position,
+    enabled: true,
+  }))
 }
 
 // The static pages (#169, ADR-0178): the four of the Pages module's catalog, none with a saved text yet.
@@ -578,6 +595,7 @@ function authorize(request, url, response) {
       lists: freshLists(),
       topics: freshTopics(),
       reactions: freshReactions(),
+      achievements: freshAchievements(),
       pages: freshPages(),
       legalBlocks: [],
       editorial: [],
@@ -1029,6 +1047,36 @@ function topicsAndDictionaries(request, url, response, who) {
   return true
 }
 
+// «Ачивки» (#686, ADR-0260) with the real API's right: achievements.manage for every call. Answers whether it handled
+// the request.
+function achievementRules(request, url, response, who) {
+  const root = '/api/v1/admin/achievements'
+  if (url.pathname !== root && !url.pathname.startsWith(`${root}/`)) return false
+  const rules = who.state.achievements
+  if (!who.permissions.includes('achievements.manage')) {
+    json(response, 403, { title: 'Forbidden', status: 403 })
+  } else if (request.method === 'GET') {
+    json(
+      response,
+      200,
+      [...rules].sort((a, b) => a.position - b.position),
+    )
+  } else if (request.method === 'POST') {
+    body(request, (rule) => {
+      if (rules.some((r) => r.key === rule.key)) {
+        return json(response, 409, { status: 409, code: 'achievements.key_taken' })
+      }
+      rules.push(rule)
+      json(response, 201, rule)
+    })
+  } else {
+    const rule = rules.find((r) => r.key === url.pathname.slice(root.length + 1))
+    if (rule) body(request, (edit) => json(response, 200, Object.assign(rule, edit)))
+    else json(response, 404, { status: 404, code: 'achievements.rule_not_found' })
+  }
+  return true
+}
+
 // The users section (#167, ADR-0174) with the real API's rights: accounts.view for the list and the card, roles.manage
 // for roles, accounts.private.view (and a reason) for personal data. Answers whether it handled the request.
 function users(request, url, response, who) {
@@ -1118,6 +1166,7 @@ function api(request, url, response) {
   if (users(request, url, response, who)) return
   if (antispam(request, url, response, who)) return
   if (topicsAndDictionaries(request, url, response, who)) return
+  if (achievementRules(request, url, response, who)) return
   if (staticPages(request, url, response, who)) return
   if (legalBlocks(request, url, response, who)) return
   if (editorial(request, url, response, who)) return

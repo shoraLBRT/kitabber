@@ -31,6 +31,9 @@
   <Folder Name="/src/Modules/Achievements/">
     <Project Path="src/Modules/Achievements/Platform.Modules.Achievements.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Achievements.Contracts/">
+    <Project Path="src/Modules/Achievements.Contracts/Platform.Modules.Achievements.Contracts.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Blogs.Contracts/">
     <Project Path="src/Modules/Blogs.Contracts/Platform.Modules.Blogs.Contracts.csproj" />
   </Folder>

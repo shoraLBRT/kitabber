@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      The public contracts of the Achievements module (docs/ARCHITECTURE.md, "Границы модулей"): the event of an
+      administrator's edit of a rule, which the Moderation module writes into its journal (ADR-0260, ADR-0189).
+    -->
+    <PropertyGroup>
+        <RootNamespace>Platform.Modules.Achievements.Contracts</RootNamespace>
+    </PropertyGroup>
+
+</Project>

@@ -94,6 +94,38 @@ public sealed class AchievementWorkersTests(PostgresFixture postgres) : IAsyncLi
     }
 
     [Fact]
+    public async Task AChangedThresholdTakesNothingAwayAndIsCaughtUpByTheNextContribution()
+    {
+        var holder = Id(40);
+        var late = Id(41);
+        var bus = _host.Services.GetRequiredService<IBus>();
+        await EditAsync("posts-10", threshold: 2, enabled: true);
+        await bus.Publish(new PostPublished(Id(42), Id(43), holder, _now), Ct);
+        await bus.Publish(new PostPublished(Id(44), Id(43), holder, _now), Ct);
+        await WaitForAsync(holder, ["first-post", "posts-10"]);
+
+        // Raised: the holder keeps it, and two posts are not enough for anybody else.
+        await EditAsync("posts-10", threshold: 3, enabled: true);
+        await bus.Publish(new PostPublished(Id(45), Id(46), late, _now), Ct);
+        await bus.Publish(new PostPublished(Id(47), Id(46), late, _now), Ct);
+        await WaitForCountAsync(late, 2);
+        await WaitForAsync(late, ["first-post"]);
+
+        // Turned off: nothing is given past the threshold, and the holder still has it.
+        await EditAsync("posts-10", threshold: 1, enabled: false);
+        await bus.Publish(new PostPublished(Id(48), Id(46), late, _now), Ct);
+        await WaitForCountAsync(late, 3);
+        await WaitForAsync(late, ["first-post"]);
+        await WaitForAsync(holder, ["first-post", "posts-10"]);
+
+        // Lowered and on again: those past it get it with their next post, not at the moment of the edit.
+        await EditAsync("posts-10", threshold: 2, enabled: true);
+        await WaitForAsync(late, ["first-post"]);
+        await bus.Publish(new PostPublished(Id(49), Id(46), late, _now), Ct);
+        await WaitForAsync(late, ["first-post", "posts-10"]);
+    }
+
+    [Fact]
     public async Task ADeletedAccountLosesItsAchievements()
     {
         var gone = Id(30);
@@ -114,6 +146,35 @@ public sealed class AchievementWorkersTests(PostgresFixture postgres) : IAsyncLi
     }
 
     private static Guid Id(int n) => Guid.CreateVersion7(_now.AddSeconds(-n));
+
+    private async Task EditAsync(string key, int threshold, bool enabled)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AchievementsDbContext>().Achievements
+            .Where(a => a.Key == key)
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.Threshold, threshold).SetProperty(a => a.Enabled, enabled), Ct);
+    }
+
+    private async Task WaitForCountAsync(Guid account, int expected)
+    {
+        var deadline = DateTime.UtcNow + _timeout;
+        while (true)
+        {
+            await using (var scope = _host.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AchievementsDbContext>();
+                var count = await db.Contributions.CountAsync(c => c.AccountId == account, Ct);
+                if (count == expected)
+                {
+                    return;
+                }
+
+                Assert.True(DateTime.UtcNow < deadline, $"{account} has {count} contributions, not {expected}");
+            }
+
+            await Task.Delay(100, Ct);
+        }
+    }
 
     private async Task WaitForAsync(Guid account, string[] expected)
     {

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Npgsql;
+using Platform.Modules.Achievements.Contracts;
 using Platform.Modules.Identity;
 using Platform.Modules.Identity.Contracts;
 using Platform.Modules.Reactions.Contracts;
@@ -50,6 +51,20 @@ public sealed class JournalRulesTests
         Assert.Equal(
             (admin, JournalAction.Applied, "dictionary_entry", Guid.Empty, "reactions", "like: выключена", (Guid?)null),
             (line.ActorAccountId, line.Action, line.Kind, line.AuthorAccountId, line.Reason, line.Note, line.PostId));
+    }
+
+    [Fact]
+    public void AnEditOfAnAchievementRuleIsALineOfItsOwnDirectoryAndALongNoteIsCut()
+    {
+        var admin = Guid.CreateVersion7();
+        var line = JournalEntry.OfAchievementRule(
+            new AchievementRuleEdited("posts-10", admin, new string('я', 2000), DateTimeOffset.UnixEpoch));
+
+        Assert.Equal(
+            (admin, "dictionary_entry", Guid.Empty, "achievements"),
+            (line.ActorAccountId, line.Kind, line.AuthorAccountId, line.Reason));
+        Assert.StartsWith("posts-10: яя", line.Note, StringComparison.Ordinal);
+        Assert.Equal(ModerationDbContext.NoteMaxLength, line.Note!.Length);
     }
 }
 
