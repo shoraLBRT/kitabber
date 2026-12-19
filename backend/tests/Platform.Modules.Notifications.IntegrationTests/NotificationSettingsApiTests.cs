@@ -36,12 +36,13 @@ public sealed class NotificationSettingsApiTests(PushApi api) : IClassFixture<Pu
         Assert.Equal(["site", "push", "mail"], view.GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
         Assert.Equal(
             ["comment_replies", "post_comments", "post_replies", "mentions", "co_authors", "subscription_posts", "reactions",
-                "reposts", "subscribers", "topics", "moderation", "digest", "telegram"],
+                "reposts", "subscribers", "topics", "moderation", "digest", "telegram", "achievements"],
             view.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("event").GetString()));
         Assert.Equal((true, false, false), Row(view, "reactions"));
         Assert.Equal((true, true, true), Row(view, "mentions"));
         Assert.Equal((true, true, true), Row(view, "co_authors"));
         Assert.Equal((true, true, false), Row(view, "telegram"));
+        Assert.Equal((true, false, false), Row(view, "achievements"));
         // The digest is asked for, and only by mail (E12-07, ADR-0213).
         Assert.Equal((false, false, false), Row(view, "digest"));
         Assert.Equal(

@@ -1268,6 +1268,7 @@ const notificationDefaults = {
   moderation: { site: true, push: true, mail: true },
   digest: { mail: false },
   telegram: { site: true, push: true, mail: false },
+  achievements: { site: true, push: false, mail: false },
 }
 const requiredOnSite = ['co_authors', 'topics', 'moderation', 'telegram']
 const notificationChoices = new Map() // client address -> { 'event:channel': enabled }

@@ -1,3 +1,4 @@
+using Platform.Modules.Achievements.Contracts;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Moderation.Contracts;
@@ -21,6 +22,7 @@ namespace Platform.Modules.Notifications;
 /// <param name="ReasonNote">The moderator's words, for a sanction put.</param>
 /// <param name="Until">The term of a ban.</param>
 /// <param name="Rule">The point of the rules of the reason, for a sanction put (E15-16, ADR-0190).</param>
+/// <param name="Achievement">The name of the achievement earned (E16-14c, ADR-0260).</param>
 public sealed record NotificationDraft(
     Guid RecipientAccountId,
     NotificationType Type,
@@ -35,7 +37,8 @@ public sealed record NotificationDraft(
     string? Reason = null,
     string? ReasonNote = null,
     DateTimeOffset? Until = null,
-    string? Rule = null);
+    string? Rule = null,
+    string? Achievement = null);
 
 /// <summary>
 /// Who is notified about an event, apart from the database (ADR-0092). Nobody is notified about their own action, and
@@ -339,6 +342,26 @@ public static class NotificationRules
                 offered.OccurredAt,
                 PostId: offered.PostId,
                 BlogId: offered.BlogId),
+        ];
+    }
+
+    /// <summary>
+    /// The notification of an achievement (E16-14c, ADR-0260): who earned it, with its name; they are the actor too, as for
+    /// a proposal of their channel's post, so the row leads to their own blog. The key is the rule, so an achievement
+    /// notifies a person once.
+    /// </summary>
+    public static IReadOnlyList<NotificationDraft> ForAchievement(AchievementAwarded awarded)
+    {
+        ArgumentNullException.ThrowIfNull(awarded);
+        return
+        [
+            new NotificationDraft(
+                awarded.AccountId,
+                NotificationType.AchievementAwarded,
+                awarded.AccountId,
+                $"achievement:{awarded.Key}",
+                awarded.OccurredAt,
+                Achievement: awarded.Title),
         ];
     }
 

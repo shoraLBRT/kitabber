@@ -106,6 +106,7 @@ public static class NotificationsModule
         bus.AddConsumer<TelegramPostProposalSettledNotificationsConsumer, TelegramPostProposalSettledNotificationsConsumerDefinition>();
         bus.AddConsumer<TelegramPostEditOfferedNotificationsConsumer, TelegramPostEditOfferedNotificationsConsumerDefinition>();
         bus.AddConsumer<TelegramPostEditSettledNotificationsConsumer, TelegramPostEditSettledNotificationsConsumerDefinition>();
+        bus.AddConsumer<AchievementAwardedNotificationsConsumer, AchievementAwardedNotificationsConsumerDefinition>();
         bus.AddConsumer<PostPublishedNotificationsConsumer, PostPublishedNotificationsConsumerDefinition>();
         bus.AddConsumer<PostMentionedNotificationsConsumer, PostMentionedNotificationsConsumerDefinition>();
         bus.AddConsumer<PostRepliedNotificationsConsumer, PostRepliedNotificationsConsumerDefinition>();

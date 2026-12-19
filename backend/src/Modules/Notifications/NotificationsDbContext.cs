@@ -49,6 +49,9 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
 
     public const int RuleMaxLength = 32;
 
+    /// <summary>As long as the name of a rule may be (the Achievements module, ADR-0260).</summary>
+    public const int AchievementMaxLength = 100;
+
     public const int ReasonNoteMaxLength = 1000;
 
     public static string Schema => "notifications";
@@ -87,6 +90,7 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             notification.Property(n => n.Sanction).HasMaxLength(ReactionKindMaxLength);
             notification.Property(n => n.Reason).HasMaxLength(ReasonMaxLength);
             notification.Property(n => n.Rule).HasMaxLength(RuleMaxLength);
+            notification.Property(n => n.Achievement).HasMaxLength(AchievementMaxLength);
             notification.Property(n => n.ReasonNote).HasMaxLength(ReasonNoteMaxLength);
             notification.Property(n => n.GroupKey).HasMaxLength(GroupKeyMaxLength)
                 .HasComputedColumnSql(GroupKeySql, stored: true);

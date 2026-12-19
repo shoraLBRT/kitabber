@@ -5587,6 +5587,7 @@ export interface components {
             actorCount: number;
             moderation?: null | components["schemas"]["NotificationModerationView"];
             threadMuted?: null | boolean;
+            achievement?: null | string;
         };
         OnboardingInput: {
             name?: null | string;

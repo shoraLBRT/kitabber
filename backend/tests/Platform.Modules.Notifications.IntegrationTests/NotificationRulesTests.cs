@@ -1,3 +1,4 @@
+using Platform.Modules.Achievements.Contracts;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Posts.Contracts;
@@ -288,6 +289,25 @@ public sealed class NotificationRulesTests
         Assert.NotEqual(
             draft.SourceKey,
             Assert.Single(NotificationRules.ForTelegramPostProposal(proposed with { PostId = Guid.NewGuid() })).SourceKey);
+    }
+
+    // E16-14c, ADR-0260: who earned an achievement is told once, with its name at that moment, as if from themselves, so
+    // that the row leads to their own blog.
+    [Fact]
+    public void AnAchievementNotifiesWhoEarnedItOnceWithItsName()
+    {
+        var awarded = new AchievementAwarded(_postAuthor, "first-post", "Первая статья", _at);
+
+        var draft = Assert.Single(NotificationRules.ForAchievement(awarded));
+
+        Assert.Equal(
+            (_postAuthor, NotificationType.AchievementAwarded, _postAuthor, "Первая статья", _at),
+            (draft.RecipientAccountId, draft.Type, draft.ActorAccountId, draft.Achievement, draft.OccurredAt));
+        Assert.Null(draft.PostId);
+        Assert.Equal(
+            draft.SourceKey, Assert.Single(NotificationRules.ForAchievement(awarded with { Title = "Дебют" })).SourceKey);
+        Assert.NotEqual(
+            draft.SourceKey, Assert.Single(NotificationRules.ForAchievement(awarded with { Key = "posts-10" })).SourceKey);
     }
 
     // E09-13, ADR-0184: a thread the post's author deleted tells each author of its comments once, from the post's

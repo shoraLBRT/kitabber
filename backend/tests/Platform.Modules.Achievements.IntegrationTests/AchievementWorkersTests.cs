@@ -37,6 +37,7 @@ public sealed class AchievementWorkersTests(PostgresFixture postgres) : IAsyncLi
             {
                 await scope.ServiceProvider.GetRequiredService<AchievementsDbContext>().Database.MigrateAsync(Ct);
                 await scope.ServiceProvider.GetRequiredService<Blogs.BlogsDbContext>().Database.MigrateAsync(Ct);
+                await scope.ServiceProvider.GetRequiredService<Notifications.NotificationsDbContext>().Database.MigrateAsync(Ct);
             }
 
             await _host.StartAsync(Ct);
@@ -125,6 +126,31 @@ public sealed class AchievementWorkersTests(PostgresFixture postgres) : IAsyncLi
         await WaitForAsync(late, ["first-post", "posts-10"]);
     }
 
+    // E16-14c (ADR-0260): the award leaves through the module's outbox and the Notifications module tells the person, once
+    // per achievement; the name stays as it was when the achievement was given.
+    [Fact]
+    public async Task ANewAchievementIsNotifiedOnceUnderItsNameAtThatMoment()
+    {
+        var author = Id(50);
+        var post = Id(51);
+        var bus = _host.Services.GetRequiredService<IBus>();
+        await EditAsync("posts-10", threshold: 2, enabled: true);
+        await bus.Publish(new PostPublished(post, Id(52), author, _now), Ct);
+        await WaitForNotificationsAsync(author, ["Первая статья"]);
+
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AchievementsDbContext>().Achievements
+                .Where(a => a.Key == "first-post")
+                .ExecuteUpdateAsync(set => set.SetProperty(a => a.Title, "Дебют"), Ct);
+        }
+
+        await bus.Publish(new PostPublished(post, Id(52), author, _now.AddMinutes(1)), Ct);
+        await bus.Publish(new PostPublished(Id(53), Id(52), author, _now.AddMinutes(2)), Ct);
+
+        await WaitForNotificationsAsync(author, ["Первая статья", "Серия публикаций"]);
+    }
+
     [Fact]
     public async Task ADeletedAccountLosesItsAchievements()
     {
@@ -153,6 +179,34 @@ public sealed class AchievementWorkersTests(PostgresFixture postgres) : IAsyncLi
         await scope.ServiceProvider.GetRequiredService<AchievementsDbContext>().Achievements
             .Where(a => a.Key == key)
             .ExecuteUpdateAsync(set => set.SetProperty(a => a.Threshold, threshold).SetProperty(a => a.Enabled, enabled), Ct);
+    }
+
+    private async Task WaitForNotificationsAsync(Guid account, string[] expected)
+    {
+        var deadline = DateTime.UtcNow + _timeout;
+        while (true)
+        {
+            await using (var scope = _host.Services.CreateAsyncScope())
+            {
+                var titles = await scope.ServiceProvider.GetRequiredService<Notifications.NotificationsDbContext>()
+                    .Notifications.AsNoTracking()
+                    .Where(n => n.RecipientAccountId == account
+                        && n.Type == Notifications.NotificationType.AchievementAwarded)
+                    .OrderBy(n => n.CreatedAt)
+                    .Select(n => n.Achievement)
+                    .ToListAsync(Ct);
+                if (titles.SequenceEqual(expected, StringComparer.Ordinal))
+                {
+                    return;
+                }
+
+                Assert.True(
+                    DateTime.UtcNow < deadline,
+                    $"{account} was told of [{string.Join(", ", titles)}], not [{string.Join(", ", expected)}]");
+            }
+
+            await Task.Delay(100, Ct);
+        }
     }
 
     private async Task WaitForCountAsync(Guid account, int expected)

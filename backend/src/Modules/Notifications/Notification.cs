@@ -110,6 +110,12 @@ public enum NotificationType
     /// ADR-0254): the edit waits for them to apply or dismiss it. From «Telegram»; goes when the offer ends.
     /// </summary>
     TelegramPostEdit = 24,
+
+    /// <summary>
+    /// The recipient earned an achievement (E16-14c, ADR-0260), named in <see cref="Notification.Achievement"/>. The actor
+    /// is the recipient: the row leads to their own blog, where the achievements are.
+    /// </summary>
+    AchievementAwarded = 25,
 }
 
 /// <summary>
@@ -159,6 +165,12 @@ public sealed class Notification
     /// written before it and for the other types.
     /// </summary>
     public string? Rule { get; init; }
+
+    /// <summary>
+    /// The name of the achievement earned, as it was when it was given (E16-14c, ADR-0260): a later rename of the rule does
+    /// not rewrite it. <c>null</c> for the other types.
+    /// </summary>
+    public string? Achievement { get; init; }
 
     /// <summary>The term of a ban (E15-05, ADR-0171); <c>null</c> for a ban for good and the other types.</summary>
     public DateTimeOffset? Until { get; init; }

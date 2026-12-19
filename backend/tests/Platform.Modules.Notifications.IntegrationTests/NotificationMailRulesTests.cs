@@ -44,6 +44,17 @@ public sealed class NotificationMailRulesTests
             "Пользователь подписался на ваш блог",
             NotificationMailText.Line(Row(NotificationType.NewSubscriber) with { ActorTitle = null }));
 
+    // E16-14c, ADR-0260: the person is the actor, but the line is not about them; it leads to their own blog.
+    [Fact]
+    public void AnAchievementIsNamedAndLeadsToTheOwnBlog()
+    {
+        var row = Row(NotificationType.AchievementAwarded, achievement: "Первая статья");
+
+        Assert.Equal("Новая ачивка «Первая статья» появилась в вашем блоге", NotificationMailText.Line(row));
+        Assert.Equal($"/u/{_id}", NotificationMailText.Path(row with { ActorBlogId = _id }));
+        Assert.Equal("/notifications", NotificationMailText.Path(row with { ActorBlogId = null }));
+    }
+
     [Fact]
     public void ABanNamesItsTerm() =>
         Assert.Equal(
@@ -94,9 +105,18 @@ public sealed class NotificationMailRulesTests
             StringComparison.Ordinal);
 
     private static MailRowSource Row(
-        NotificationType type, string? sanction = null, DateTimeOffset? until = null, Guid? postId = null) =>
+        NotificationType type, string? sanction = null, DateTimeOffset? until = null, Guid? postId = null,
+        string? achievement = null) =>
         new(
-            new Notification { Id = _id, Type = type, Sanction = sanction, Until = until, PostId = postId },
+            new Notification
+            {
+                Id = _id,
+                Type = type,
+                Sanction = sanction,
+                Until = until,
+                PostId = postId,
+                Achievement = achievement,
+            },
             1, "Аня", null, null, false, null);
 
     private static IConfiguration Config(string? site) =>
