@@ -54,6 +54,22 @@ internal sealed class BlogDirectory(
         return await CardsOfAsync(blogs, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<BlogCard>> AuthorCardsAsync(
+        IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken)
+    {
+        if (accountIds.Count == 0)
+        {
+            return [];
+        }
+
+        var blogs = await db.Subsites.AsNoTracking()
+            .Where(s => s.Type == SubsiteType.Personal && s.OwnerAccountId != null
+                && accountIds.Contains(s.OwnerAccountId.Value)
+                && s.FrozenAt == null && s.ErasedAt == null)
+            .ToListAsync(cancellationToken);
+        return await CardsOfAsync(blogs, cancellationToken);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, BlogAddress>> OpenAddressesAsync(
         IReadOnlyCollection<Guid> blogIds, CancellationToken cancellationToken) =>
         await db.Subsites.AsNoTracking()

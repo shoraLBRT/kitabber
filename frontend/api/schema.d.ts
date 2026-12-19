@@ -4768,6 +4768,16 @@ export interface components {
             preview: null | components["schemas"]["ImagePreview"];
             loop?: null | components["schemas"]["ImageLoop"];
         };
+        CommentAuthorView: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: uuid */
+            id: string;
+            name: null | string;
+            nickname: null | string;
+            avatarSources: components["schemas"]["ImageSource"][];
+            verified: boolean;
+        };
         CommentEditInput: {
             text: null | string;
         };
@@ -4822,6 +4832,7 @@ export interface components {
             maxDepth: number;
             comments: components["schemas"]["CommentView"][];
             closed?: null | string;
+            authors?: null | components["schemas"]["CommentAuthorView"][];
         };
         CommentView: {
             /** Format: uuid */

@@ -19905,6 +19905,48 @@
           }
         }
       },
+      "CommentAuthorView": {
+        "required": [
+          "accountId",
+          "id",
+          "name",
+          "nickname",
+          "avatarSources",
+          "verified"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nickname": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "avatarSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageSource"
+            }
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      },
       "CommentEditInput": {
         "required": [
           "text"
@@ -20116,6 +20158,15 @@
               "null",
               "string"
             ]
+          },
+          "authors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CommentAuthorView"
+            }
           }
         }
       },

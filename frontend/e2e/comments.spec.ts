@@ -150,6 +150,12 @@ test.describe('дерево комментариев', () => {
       })
       ;(window as unknown as { __opening: Promise<number> }).__opening = opening
     })
+    // The authors' names come with the tree (#367): Анна's profile read on its own (another part of the wide page may
+    // ask for it) answers with another name, and her comments are still signed with the name the tree carries.
+    await page.route('**/api/v1/profiles/by-account/0195f3a0-0000-7000-8000-000000000001', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), name: 'Не из дерева' } })
+    })
     await page.goto(big, { waitUntil: 'commit' })
     const longest = await page.evaluate(() => (window as unknown as { __opening: Promise<number> }).__opening)
     await waitForHydration(page)
@@ -158,6 +164,8 @@ test.describe('дерево комментариев', () => {
     expect(await comments.getByTestId('comment').count()).toBeGreaterThanOrEqual(750)
     // The tree comes in parts (ADR-0235), so the page answers all along; drawn at once it took about 2000 ms in CI.
     measured('the longest task while the page opens', longest, 1000)
+    await expect(comments.getByTestId('comment-author').filter({ hasText: 'Анна' }).first()).toBeVisible()
+    await expect(comments.getByTestId('comment-author').filter({ hasText: 'Не из дерева' })).toHaveCount(0)
 
     // The fold is timed inside the page, from the first touch or press of the button to the frame after the tree
     // changed (#449): the time of the Playwright step mostly measured Playwright itself walking ~23 000 nodes.

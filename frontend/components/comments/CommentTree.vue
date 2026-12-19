@@ -26,12 +26,12 @@ import {
   commentSorts,
   commentsOfOrigin,
   hasGuestComments,
+  type CommentAuthor,
   type CommentOrigin,
   type CommentSort,
   type CommentsState,
 } from '../../api/comments'
 import type { CommentModerationKind } from '../../api/comment-moderation'
-import type { Profile } from '../../api/profiles'
 import type { Likes } from '../../composables/useLikes'
 import { useGradualTree } from '../../composables/useGradualTree'
 import { phoneQuery, useMediaQuery } from '../../composables/useMediaQuery'
@@ -51,7 +51,7 @@ const props = withDefaults(
     postId: string
     signedIn: boolean
     state: CommentsState
-    authors: ReadonlyMap<string, Profile | null>
+    authors: ReadonlyMap<string, CommentAuthor | null>
     branches: Readonly<Record<string, BranchStatus>>
     pending?: Readonly<Record<string, true>>
     failures?: Readonly<Record<FormTarget, CommentFailure>>
