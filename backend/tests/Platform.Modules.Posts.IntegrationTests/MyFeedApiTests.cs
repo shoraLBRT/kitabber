@@ -167,7 +167,7 @@ public sealed class MyFeedApiTests(MyFeedApi api) : IClassFixture<MyFeedApi>, IA
         api.Exclusions.Set(_reader, new FeedExclusions([hidden], [_topic.Id], [blocked]));
 
         Assert.Equal([inOther, shown], (await PageAsync(_reader)).Items);
-        await ScoreAsync((shown, 9));
+        await ScoreAsync((shown, 9), (inOther, 1));
         Assert.Equal([shown, inOther], (await PageAsync(_reader, "?sort=popular")).Items);
     }
 
