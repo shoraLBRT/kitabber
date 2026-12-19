@@ -2351,7 +2351,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The published posts of the reader's subscriptions, newest first, page by page with a cursor */
+        /** The published posts of the reader's subscriptions, newest first or by hotness, page by page with a cursor */
         get: operations["GetMyFeed"];
         put?: never;
         post?: never;
@@ -2908,6 +2908,23 @@ export interface paths {
         get?: never;
         /** Changes the section «Ленты» of the signed-in account's settings */
         put: operations["PutOwnFeedPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/preferences/me/feeds/my": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Remembers the order of «Моя лента»; the other settings of the feeds stay */
+        put: operations["PutOwnMyFeedPreferences"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5127,6 +5144,7 @@ export interface components {
             homeFeed: string;
             autoplayVideo: boolean;
             hideViewed: boolean;
+            myFeedSort: string;
         };
         FoundBlogsPage: {
             items: components["schemas"]["FoundBlogView"][];
@@ -5430,6 +5448,9 @@ export interface components {
             queued: number;
             /** Format: int32 */
             decided: number;
+        };
+        MyFeedPreferencesInput: {
+            sort: null | string;
         };
         NicknameCheck: {
             available: boolean;
@@ -13554,6 +13575,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                sort?: string;
             };
             header?: never;
             path?: never;
@@ -15642,6 +15664,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FeedPreferencesInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferencesView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PutOwnMyFeedPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyFeedPreferencesInput"];
             };
         };
         responses: {

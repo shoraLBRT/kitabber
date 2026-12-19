@@ -8970,7 +8970,7 @@
         "tags": [
           "Feeds"
         ],
-        "summary": "The published posts of the reader's subscriptions, newest first, page by page with a cursor",
+        "summary": "The published posts of the reader's subscriptions, newest first or by hotness, page by page with a cursor",
         "operationId": "GetMyFeed",
         "parameters": [
           {
@@ -8986,6 +8986,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -11712,6 +11719,57 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/FeedPreferencesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/preferences/me/feeds/my": {
+      "put": {
+        "tags": [
+          "Preferences"
+        ],
+        "summary": "Remembers the order of «Моя лента»; the other settings of the feeds stay",
+        "operationId": "PutOwnMyFeedPreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyFeedPreferencesInput"
               }
             }
           },
@@ -21372,7 +21430,8 @@
           "freshMinRating",
           "homeFeed",
           "autoplayVideo",
-          "hideViewed"
+          "hideViewed",
+          "myFeedSort"
         ],
         "type": "object",
         "properties": {
@@ -21391,6 +21450,9 @@
           },
           "hideViewed": {
             "type": "boolean"
+          },
+          "myFeedSort": {
+            "type": "string"
           }
         }
       },
@@ -22609,6 +22671,20 @@
           "decided": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "MyFeedPreferencesInput": {
+        "required": [
+          "sort"
+        ],
+        "type": "object",
+        "properties": {
+          "sort": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

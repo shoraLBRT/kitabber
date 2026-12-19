@@ -27,7 +27,9 @@ public sealed record GeneralPreferencesView(string Theme, string ReadingFont, st
 /// <param name="HomeFeed">The feed the home page opens: <c>popular</c>, <c>fresh</c> or <c>my</c>.</param>
 /// <param name="AutoplayVideo">Whether videos in a feed start playing without sound.</param>
 /// <param name="HideViewed">Whether the posts the person opened are left out of the feeds (E08-10, ADR-0195).</param>
-public sealed record FeedPreferencesView(int? FreshMinRating, string HomeFeed, bool AutoplayVideo, bool HideViewed);
+/// <param name="MyFeedSort">The order of «Моя лента»: <c>date</c> or <c>popular</c> (E08-04a, ADR-0089).</param>
+public sealed record FeedPreferencesView(
+    int? FreshMinRating, string HomeFeed, bool AutoplayVideo, bool HideViewed, string MyFeedSort);
 
 /// <summary>The section «Сообщения» of the settings (E13-08, ADR-0204).</summary>
 /// <param name="Incoming">
@@ -78,6 +80,10 @@ public sealed record GeneralPreferencesInput(
 public sealed record FeedPreferencesInput(
     int? FreshMinRating, string? HomeFeed = null, bool? AutoplayVideo = null, bool? HideViewed = null);
 
+/// <summary>A new order of «Моя лента» (E08-04a, ADR-0089), chosen on the feed itself.</summary>
+/// <param name="Sort"><c>date</c> or <c>popular</c>.</param>
+public sealed record MyFeedPreferencesInput(string? Sort);
+
 /// <summary>
 /// The settings of the signed-in account (E04-08, ADR-0070): read on every device and changed by section. An account
 /// that never changed anything gets the defaults. Any signed-in account may change its own settings; no one reads or
@@ -107,6 +113,13 @@ public sealed class PreferenceEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("PutOwnFeedPreferences")
             .WithSummary("Changes the section «Ленты» of the signed-in account's settings");
+        own.MapPut("/me/feeds/my", PutMyFeedAsync)
+            .AllowedWhileRestricted("Preferences are the account's own settings.")
+            .Produces<PreferencesView>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("PutOwnMyFeedPreferences")
+            .WithSummary("Remembers the order of «Моя лента»; the other settings of the feeds stay");
         own.MapPut("/me/messages", PutMessagesAsync)
             .AllowedWhileRestricted("Preferences are the account's own settings.")
             .Produces<PreferencesView>()
@@ -220,6 +233,29 @@ public sealed class PreferenceEndpoints : IApiEndpoints
             ct);
     }
 
+    private static async Task<IResult> PutMyFeedAsync(
+        MyFeedPreferencesInput input,
+        ClaimsPrincipal user,
+        PreferencesDbContext db,
+        TimeProvider time,
+        CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } account)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (MyFeedSorts.Parse(input.Sort) is not { } sort)
+        {
+            return ApiProblems.Validation(new Dictionary<string, string[]>
+            {
+                ["sort"] = ["Сортировка «Моей ленты» — date или popular."],
+            });
+        }
+
+        return await SaveAsync(account, saved => saved.MyFeedSort = sort, db, time, ct);
+    }
+
     private static async Task<IResult> PutMessagesAsync(
         MessagePreferencesInput input,
         ClaimsPrincipal user,
@@ -287,7 +323,8 @@ public sealed class PreferenceEndpoints : IApiEndpoints
                 preferences.FreshMinRating,
                 PreferenceRules.NameOf(preferences.HomeFeed),
                 preferences.AutoplayVideo,
-                preferences.HideViewed),
+                preferences.HideViewed,
+                MyFeedSorts.NameOf(preferences.MyFeedSort)),
             new MessagePreferencesView(PreferenceRules.NameOf(preferences.IncomingMessages)));
 
     // The account of a signed-in request: the sub claim of the access token (FR-ID-2).

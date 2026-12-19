@@ -2,6 +2,7 @@
 // the reading font and size of «Основные» among them. They need the person's access token, which only the site's server holds (ADR-0018), so the server calls
 // the API (server/routes/bff/preferences) and the browser asks the server.
 import type { ApiClient, components } from './client'
+import { isMyFeedSort, type MyFeedSort } from './feeds'
 import type { Reading } from '../composables/useReading'
 import type { ThemeChoice } from '../composables/useTheme'
 
@@ -87,6 +88,25 @@ export async function saveOwnFeeds(
 ): Promise<number> {
   try {
     const { response } = await client.PUT('/api/v1/preferences/me/feeds', { body: feeds })
+    return response.status
+  } catch {
+    return 0
+  }
+}
+
+/** The saved order of «Моя лента» (E08-04a, ADR-0089); by date when the settings could not be read. */
+export function accountMyFeedSort(preferences: Preferences | null): MyFeedSort {
+  const saved = preferences?.feeds?.myFeedSort
+  return isMyFeedSort(saved) ? saved : 'date'
+}
+
+/**
+ * PUT /api/v1/preferences/me/feeds/my with the person's token (E08-04a, ADR-0089): only the order of «Моя лента»
+ * changes. The API's status, 0 when it could not be reached.
+ */
+export async function saveOwnMyFeedSort(client: ApiClient, sort: string | null): Promise<number> {
+  try {
+    const { response } = await client.PUT('/api/v1/preferences/me/feeds/my', { body: { sort } })
     return response.status
   } catch {
     return 0

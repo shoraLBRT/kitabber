@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Blogs;
 using Platform.Modules.Blogs.Subscriptions;
@@ -43,7 +44,7 @@ public sealed class MyFeedApi : IntegrationApiFactory
 /// E08-04: «Моя лента» <c>/api/v1/feeds/my</c> (ADR-0089) gives the signed-in reader the published posts of the blogs
 /// and topics they are subscribed to and every post of the people they follow, newest first, page by page with the
 /// cursor of the fresh feed; hidden posts and topics and blocked authors are left out; one reader's feed is never
-/// another's.
+/// another's. E08-04a: with <c>sort=popular</c> the same posts come by hotness, with a cursor of its own.
 /// </summary>
 public sealed class MyFeedApiTests(MyFeedApi api) : IClassFixture<MyFeedApi>, IAsyncLifetime
 {
@@ -97,6 +98,51 @@ public sealed class MyFeedApiTests(MyFeedApi api) : IClassFixture<MyFeedApi>, IA
     }
 
     [Fact]
+    public async Task PopularSortGivesTheSamePostsByHotnessPageByPage()
+    {
+        var hottest = await SaveAsync(_author, _authorBlog.Id);
+        var cold = await SaveAsync(_stranger, _topic.Id);
+        var warm = await SaveAsync(_author, _otherTopic.Id);
+        var tied = await SaveAsync(_author, _authorBlog.Id);
+        await SaveAsync(_stranger, _otherTopic.Id);
+        await ScoreAsync((hottest, 9), (cold, -1), (warm, 2.5), (tied, 2.5));
+
+        var pages = new List<Guid>();
+        string? cursor = null;
+        do
+        {
+            var next = cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}";
+            var (items, after) = await PageAsync(_reader, $"?sort=popular&limit=1{next}");
+            pages.AddRange(items);
+            cursor = after;
+        }
+        while (cursor is not null);
+
+        // Equal scores go by the id, the later post first.
+        Assert.Equal([hottest, tied, warm, cold], pages);
+        Assert.Equal([tied, warm, cold, hottest], (await PageAsync(_reader, "?sort=date")).Items);
+    }
+
+    [Theory]
+    [InlineData("date", "popular")]
+    [InlineData("popular", "date")]
+    public async Task CursorOfOneSortIsRefusedByTheOther(string sort, string other)
+    {
+        await SaveAsync(_author, _authorBlog.Id);
+        await SaveAsync(_author, _authorBlog.Id);
+        await ScoreAsync();
+        var (_, cursor) = await PageAsync(_reader, $"?sort={sort}&limit=1");
+
+        using var response = await SendAsync(
+            $"/api/v1/feeds/my?sort={other}&cursor={Uri.EscapeDataString(cursor!)}", _reader);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            "invalid_cursor",
+            (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
+    }
+
+    [Fact]
     public async Task DraftsAndDeletedPostsAreNotInIt()
     {
         var shown = await SaveAsync(_author, _authorBlog.Id);
@@ -121,6 +167,8 @@ public sealed class MyFeedApiTests(MyFeedApi api) : IClassFixture<MyFeedApi>, IA
         api.Exclusions.Set(_reader, new FeedExclusions([hidden], [_topic.Id], [blocked]));
 
         Assert.Equal([inOther, shown], (await PageAsync(_reader)).Items);
+        await ScoreAsync((shown, 9), (inOther, 1));
+        Assert.Equal([shown, inOther], (await PageAsync(_reader, "?sort=popular")).Items);
     }
 
     [Fact]
@@ -159,6 +207,9 @@ public sealed class MyFeedApiTests(MyFeedApi api) : IClassFixture<MyFeedApi>, IA
     [Theory]
     [InlineData("?limit=0", "validation_failed")]
     [InlineData("?cursor=not-a-cursor", "invalid_cursor")]
+    [InlineData("?sort=rating", "validation_failed")]
+    [InlineData("?sort=popular&limit=0", "validation_failed")]
+    [InlineData("?sort=popular&cursor=not-a-cursor", "invalid_cursor")]
     public async Task WrongPageIsABadRequest(string query, string code)
     {
         using var response = await SendAsync($"/api/v1/feeds/my{query}", _reader);
@@ -196,6 +247,19 @@ public sealed class MyFeedApiTests(MyFeedApi api) : IClassFixture<MyFeedApi>, IA
 
         await api.SaveAsync<PostsDbContext>(post);
         return post.Id;
+    }
+
+    // A hotness pass, then the scores the test names in place of the computed ones.
+    private async Task ScoreAsync(params (Guid Post, double Score)[] scores)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        Assert.NotNull(await scope.ServiceProvider.GetRequiredService<HotnessCalculator>().RunAsync(Ct));
+        var db = scope.ServiceProvider.GetRequiredService<PostsDbContext>();
+        foreach (var (post, score) in scores)
+        {
+            await db.Hotness.Where(h => h.PostId == post)
+                .ExecuteUpdateAsync(s => s.SetProperty(h => h.Score, score), Ct);
+        }
     }
 
     private async Task<(List<Guid> Items, string? Cursor)> PageAsync(Guid reader, string query = "")

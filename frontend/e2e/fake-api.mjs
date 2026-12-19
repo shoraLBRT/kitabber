@@ -3742,14 +3742,16 @@ function myFeed(request, response, url) {
   const followed = new Set(
     blogs.filter((blog) => blog.type === 'personal' && own.has(blog.id)).map((blog) => blog.owner),
   )
-  return freshFeed(
-    request,
-    response,
-    url,
-    (post) => own.has(post.blogId) || followed.has(post.authorAccountId),
-    [...repostsBy(request), ...publishedHere(request)],
-  )
+  const only = (post) => own.has(post.blogId) || followed.has(post.authorAccountId)
+  const arrived = [...repostsBy(request), ...publishedHere(request)]
+  const sort = url.searchParams.get('sort') ?? 'date'
+  if (!myFeedSorts.includes(sort))
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { sort: ['invalid'] } })
+  if (sort === 'date') return freshFeed(request, response, url, only, arrived)
+  // By hotness (E08-04a): the order of «Популярное», then what the test itself published or reposted.
+  return orderedFeed(request, response, url, [posts[2], posts[0], posts[1], ...arrived].filter(only))
 }
+const myFeedSorts = ['date', 'popular']
 
 // The posts published from the editor by a test with its own client address (E17-07, e2e/journeys.spec.ts): «Свежее»
 // and «Моя лента» of that address show them as the API's would; other addresses and the tests without one never do.
@@ -5106,9 +5108,16 @@ async function manageTopic(request, response, topicId, path) {
 const preferences = new Map() // account or client address -> { theme, readingFont, readingSize }
 const generalKey = (request) => (subject(request) === owner ? clientOf(request) : subject(request))
 const generalDefaults = { theme: 'system', readingFont: 'sans', readingSize: 'medium' }
-// client address -> { freshMinRating, homeFeed, autoplayVideo } (E08-07, E08-13, PUT /api/v1/preferences/me/feeds)
+// client address -> { freshMinRating, homeFeed, autoplayVideo, hideViewed } (E08-07, E08-13, PUT …/preferences/me/feeds)
+// and myFeedSort (E08-04a, PUT …/preferences/me/feeds/my)
 const feedPreferences = new Map()
-const feedDefaults = { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false }
+const feedDefaults = {
+  freshMinRating: null,
+  homeFeed: 'popular',
+  autoplayVideo: true,
+  hideViewed: false,
+  myFeedSort: 'date',
+}
 const homeFeeds = ['popular', 'fresh', 'my']
 // client address -> who may write (E13-08, ADR-0204, PUT /api/v1/preferences/me/messages)
 const messagePreferences = new Map()
@@ -5156,11 +5165,22 @@ async function saveFeeds(request, response) {
   // The home feed and the autoplay keep their saved values when left out (ADR-0110).
   const saved = feedPreferences.get(clientOf(request)) ?? feedDefaults
   feedPreferences.set(clientOf(request), {
+    ...saved,
     freshMinRating: rating,
     homeFeed: input.homeFeed ?? saved.homeFeed,
     autoplayVideo: typeof input.autoplayVideo === 'boolean' ? input.autoplayVideo : saved.autoplayVideo,
     hideViewed: typeof input.hideViewed === 'boolean' ? input.hideViewed : saved.hideViewed,
   })
+  return send(response, 200, preferencesOf(request))
+}
+
+async function saveMyFeedSort(request, response) {
+  if (!subject(request)) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const { sort } = JSON.parse((await readBody(request)) || '{}')
+  if (!myFeedSorts.includes(sort))
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { sort: ['invalid'] } })
+  const saved = feedPreferences.get(clientOf(request)) ?? feedDefaults
+  feedPreferences.set(clientOf(request), { ...saved, myFeedSort: sort })
   return send(response, 200, preferencesOf(request))
 }
 
@@ -6188,6 +6208,8 @@ createServer(async (request, response) => {
     return ownPreferences(request, response)
   if (url.pathname === '/api/v1/preferences/me/general' && request.method === 'PUT')
     return saveGeneral(request, response)
+  if (url.pathname === '/api/v1/preferences/me/feeds/my' && request.method === 'PUT')
+    return saveMyFeedSort(request, response)
   if (url.pathname === '/api/v1/preferences/me/feeds' && request.method === 'PUT')
     return saveFeeds(request, response)
   if (url.pathname === '/api/v1/preferences/me/messages' && request.method === 'PUT')

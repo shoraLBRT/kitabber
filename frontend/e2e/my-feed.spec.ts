@@ -4,7 +4,7 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 // «Моя лента» (E08-04, FR-FEED, ADR-0089) at /my in both profiles against the fake API (e2e/fake-api.mjs, which keeps
 // the person's subscriptions per client address): a guest is asked to sign in; a person with no subscriptions is
 // offered topics and the fresh feed; after subscribing to a topic its posts are in the feed; loading and a failure
-// with «Повторить». Which posts the feed holds — subscribed blogs, followed authors, hidden and blocked ones left out —
+// with «Повторить»; the order by date or by hotness (E08-04a), remembered in the account. Which posts the feed holds — subscribed blogs, followed authors, hidden and blocked ones left out —
 // is the backend's and is tested there (MyFeedApiTests).
 
 async function asOwnClient(page: Page): Promise<void> {
@@ -28,12 +28,29 @@ async function signIn(page: Page): Promise<void> {
 async function openInApp(page: Page): Promise<void> {
   await page.goto('/new')
   await waitForHydration(page)
-  await page.evaluate(() => {
-    type Mounted = { __vue_app__: { $nuxt: { $router: { push: (to: string) => Promise<unknown> } } } }
-    return (document.querySelector('#__nuxt') as unknown as Mounted).__vue_app__.$nuxt.$router.push('/my')
-  })
-  await page.waitForURL((url) => url.pathname === '/my')
+  await pushInApp(page, '/my')
 }
+
+async function pushInApp(page: Page, path: string): Promise<void> {
+  await page.evaluate((to) => {
+    type Mounted = { __vue_app__: { $nuxt: { $router: { push: (to: string) => Promise<unknown> } } } }
+    return (document.querySelector('#__nuxt') as unknown as Mounted).__vue_app__.$nuxt.$router.push(to)
+  }, path)
+  await page.waitForURL((url) => url.pathname === path)
+}
+
+async function subscribe(page: Page, path: string): Promise<void> {
+  await page.goto(path)
+  await waitForHydration(page)
+  const answered = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/bff/subscription',
+  )
+  await press(page.getByTestId('subscription').getByRole('button', { name: 'Подписаться' }))
+  await answered
+}
+
+const sortOption = (page: Page, sort: 'date' | 'popular') =>
+  page.getByTestId('my-feed-sort').locator(`[data-sort="${sort}"]`)
 
 test.use({ actionTimeout: 10_000 })
 
@@ -88,6 +105,51 @@ test.describe('«Моя лента»', () => {
     await expectNoHorizontalScroll(page)
   })
 
+  test('сортировка по популярности читает ленту заново, запоминается в аккаунте и переживает «назад»', async ({
+    page,
+  }) => {
+    await signIn(page)
+    // Boris wrote «Книги осени» and later reposted another post: the repost is newer, the post is hotter.
+    await subscribe(page, '/u/boris')
+    await openInApp(page)
+    const items = page.getByTestId('feed-item')
+    const repost = 'Хороший пост, почитайте.'
+    await expect(sortOption(page, 'date')).toHaveAttribute('aria-pressed', 'true')
+    await expect(items.nth(0)).toContainText(repost)
+    await expect(items.nth(1)).toContainText('Книги осени')
+    await expectNoHorizontalScroll(page)
+
+    const saved = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/bff/preferences/feeds/my',
+    )
+    await press(sortOption(page, 'popular'))
+    expect((await saved).status()).toBe(204)
+    await expect(sortOption(page, 'popular')).toHaveAttribute('aria-pressed', 'true')
+    await expect(items.nth(0)).toContainText('Книги осени')
+    await expect(items.nth(1)).toContainText(repost)
+
+    // The site's server reads the saved order before it renders the feed.
+    const html = await (await page.goto('/my'))!.text()
+    expect(html).toMatch(
+      /aria-pressed="true"[^>]*data-sort="popular"|data-sort="popular"[^>]*aria-pressed="true"/,
+    )
+    await waitForHydration(page)
+    await expect(items.nth(0)).toContainText('Книги осени')
+
+    // A later visit changes the order; «назад» to the visit left in the other one shows the order in use.
+    await pushInApp(page, '/new')
+    await pushInApp(page, '/my')
+    await expect(items.nth(0)).toContainText('Книги осени')
+    await press(sortOption(page, 'date'))
+    await expect(items.nth(0)).toContainText(repost)
+    await page.goBack()
+    await page.waitForURL((url) => url.pathname === '/new')
+    await page.goBack()
+    await page.waitForURL((url) => url.pathname === '/my')
+    await expect(sortOption(page, 'date')).toHaveAttribute('aria-pressed', 'true')
+    await expect(items.nth(0)).toContainText(repost)
+  })
+
   test('пока лента читается, видна заглушка; сбой предлагает «Повторить»', async ({ page }) => {
     await signIn(page)
     let fail = true
@@ -109,5 +171,20 @@ test.describe('«Моя лента»', () => {
     fail = false
     await press(error.getByRole('button', { name: 'Повторить' }))
     await expect(page.getByTestId('feed-empty')).toBeVisible()
+  })
+})
+
+test.describe('сбой сохранения сортировки «Моей ленты»', () => {
+  test.use({ missingResources: ['/bff/preferences/feeds/my'] })
+  test.beforeEach(async ({ page }) => asOwnClient(page))
+
+  test('несохранённая сортировка действует до конца визита, тост говорит о сбое', async ({ page }) => {
+    await signIn(page)
+    await page.goto('/my')
+    await waitForHydration(page)
+    await page.route('**/bff/preferences/feeds/my', (route) => route.abort())
+    await press(sortOption(page, 'popular'))
+    await expect(page.getByText('Сортировка применена, но не сохранилась в настройках.')).toBeVisible()
+    await expect(sortOption(page, 'popular')).toHaveAttribute('aria-pressed', 'true')
   })
 })

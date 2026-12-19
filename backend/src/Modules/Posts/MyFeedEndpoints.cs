@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Platform.Http;
 using Platform.Http.Pagination;
+using Platform.Http.Problems;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Comments.Contracts;
 using Platform.Modules.Media.Contracts;
@@ -15,8 +16,9 @@ namespace Platform.Modules.Posts;
 /// <summary>
 /// <c>/api/v1/feeds/my</c> (FR-FEED, E08-04, ADR-0089): «Моя лента» of the signed-in reader — the published posts of
 /// the blogs and topics they are subscribed to (asked of <see cref="IBlogSubscriptions"/>, ADR-0085) and every post of
-/// the people whose personal blogs they follow, wherever it is published; newest first, page by page with the cursor
-/// of the fresh feed (ADR-0043). What any <see cref="IFeedExclusionSource"/> names for the reader is left out. The feed
+/// the people whose personal blogs they follow, wherever it is published; page by page, newest first with the
+/// cursor of the fresh feed (ADR-0043) or, with <c>?sort=popular</c> (E08-04a), by hotness with the cursor of the popular
+/// feed (ADR-0086). What any <see cref="IFeedExclusionSource"/> names for the reader is left out. The feed
 /// is one reader's, so it is never put in the shared page cache (ADR-0080) and its answer is not to be cached.
 /// </summary>
 public sealed class MyFeedEndpoints : IApiEndpoints
@@ -31,11 +33,12 @@ public sealed class MyFeedEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithName("GetMyFeed")
-            .WithSummary("The published posts of the reader's subscriptions, newest first, page by page with a cursor");
+            .WithSummary("The published posts of the reader's subscriptions, newest first or by hotness, page by page with a cursor");
     }
 
     private static async Task<IResult> GetAsync(
         [AsParameters] PageQuery query,
+        string? sort,
         ClaimsPrincipal user,
         HttpContext http,
         PostsDbContext db,
@@ -52,7 +55,17 @@ public sealed class MyFeedEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var page = query.ToRequest<FreshFeedCursor>();
+        if ((sort is null ? MyFeedSort.Date : MyFeedSorts.Parse(sort)) is not { } order)
+        {
+            var problem = new ApiProblemException(
+                StatusCodes.Status400BadRequest, ApiErrorCodes.ValidationFailed, "Validation failed");
+            problem.Extensions["errors"] = new Dictionary<string, string[]> { ["sort"] = [MyFeedSorts.Refusal] };
+            throw problem;
+        }
+
+        // Each order has its own cursor; one of the other order is refused (invalid_cursor), as its values are missing.
+        var byDate = order == MyFeedSort.Date ? query.ToRequest<FreshFeedCursor>() : null;
+        var byHotness = order == MyFeedSort.Popular ? query.ToRequest<PopularFeedCursor>() : null;
         http.Response.Headers.CacheControl = "private, no-store";
 
         var subscribed = await subscriptions.SubscribedBlogsAsync(reader, ct);
@@ -90,6 +103,19 @@ public sealed class MyFeedEndpoints : IApiEndpoints
                 && (v.PostId == p.Id || v.PostId == p.RepostOfPostId)));
         }
 
+        var result = byHotness is null
+            ? await NewestAsync(posts, byDate!, ct)
+            : await HottestAsync(posts, byHotness, db, ct);
+        // The posts are already left out by the query; this drops a blocked author's best comment from a card.
+        return TypedResults.Ok(ReaderExclusions.Apply(
+            new CursorPage<FeedPostView>(
+                await FeedPostViews.BuildAsync(result.Items, db, media, blogs, comments, ct), result.NextCursor),
+            excluded));
+    }
+
+    private static async Task<CursorPage<Post>> NewestAsync(
+        IQueryable<Post> posts, PageRequest<FreshFeedCursor> page, CancellationToken ct)
+    {
         if (page.After is { } after)
         {
             posts = posts.Where(p => EF.Functions.LessThan(
@@ -100,11 +126,25 @@ public sealed class MyFeedEndpoints : IApiEndpoints
             .OrderByDescending(p => p.PublishedAt).ThenByDescending(p => p.Id)
             .Take(page.FetchCount)
             .ToListAsync(ct);
-        var result = page.ToPage(rows, p => new FreshFeedCursor(p.PublishedAt!.Value, p.Id));
-        // The posts are already left out by the query; this drops a blocked author's best comment from a card.
-        return TypedResults.Ok(ReaderExclusions.Apply(
-            new CursorPage<FeedPostView>(
-                await FeedPostViews.BuildAsync(result.Items, db, media, blogs, comments, ct), result.NextCursor),
-            excluded));
+        return page.ToPage(rows, p => new FreshFeedCursor(p.PublishedAt!.Value, p.Id));
+    }
+
+    // As in the popular feed, a post enters this order with the first hotness pass after its publication (ADR-0086).
+    private static async Task<CursorPage<Post>> HottestAsync(
+        IQueryable<Post> posts, PageRequest<PopularFeedCursor> page, PostsDbContext db, CancellationToken ct)
+    {
+        var ranked = db.Hotness.AsNoTracking().Join(posts, h => h.PostId, p => p.Id, (h, p) => new { h.Score, Post = p });
+        if (page.After is { } after)
+        {
+            ranked = ranked.Where(r => EF.Functions.LessThan(
+                ValueTuple.Create(r.Score, r.Post.Id), ValueTuple.Create(after.Score, after.Id)));
+        }
+
+        var rows = await ranked
+            .OrderByDescending(r => r.Score).ThenByDescending(r => r.Post.Id)
+            .Take(page.FetchCount)
+            .ToListAsync(ct);
+        var result = page.ToPage(rows, r => new PopularFeedCursor(r.Score, r.Post.Id));
+        return new CursorPage<Post>([.. result.Items.Select(r => r.Post)], result.NextCursor);
     }
 }

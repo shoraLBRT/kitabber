@@ -169,6 +169,14 @@ describe('loadMyFeed', () => {
     )
   })
 
+  it('asks for the order by hotness with every page (E08-04a)', async () => {
+    const { client, fetch } = clientAnswering(200, { items: [], nextCursor: null })
+    await loadMyFeed(client, 'abc', 'popular')
+    expect((fetch.mock.calls[0] as unknown as [Request])[0].url).toBe(
+      'http://api.test/api/v1/feeds/my?cursor=abc&sort=popular',
+    )
+  })
+
   it('is an error when the person is signed out or the API fails', async () => {
     expect(await loadMyFeed(clientAnswering(401, {}).client)).toEqual({ status: 'error' })
     expect(await loadMyFeed(clientAnswering(500, {}).client)).toEqual({ status: 'error' })

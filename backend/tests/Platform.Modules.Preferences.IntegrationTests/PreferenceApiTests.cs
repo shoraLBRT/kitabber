@@ -246,6 +246,60 @@ public sealed class PreferenceApiTests(PreferencesApi api) : IClassFixture<Prefe
     }
 
     [Fact]
+    public async Task MyFeedSortIsRememberedForEveryDeviceAndLeavesTheOtherSettings()
+    {
+        using var laptop = api.CreateClient();
+        using var phone = api.CreateClient();
+        using var initial = await SendAsync(phone, HttpMethod.Get, _own, _anna);
+        Assert.Equal("date", (await FeedsOf(initial)).GetProperty("myFeedSort").GetString());
+        using var feeds = await SendAsync(
+            laptop, HttpMethod.Put, _feeds, _anna, new { freshMinRating = 5, homeFeed = "my" });
+
+        using var saved = await SendAsync(laptop, HttpMethod.Put, $"{_feeds}/my", _anna, new { sort = "popular" });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        using var read = await SendAsync(phone, HttpMethod.Get, _own, _anna);
+        var section = await FeedsOf(read);
+        Assert.Equal("popular", section.GetProperty("myFeedSort").GetString());
+        Assert.Equal(5, section.GetProperty("freshMinRating").GetInt32());
+        Assert.Equal("my", section.GetProperty("homeFeed").GetString());
+
+        // The section saved as a whole says nothing of the order, so it stays.
+        using var filter = await SendAsync(phone, HttpMethod.Put, _feeds, _anna, new { freshMinRating = 10 });
+        Assert.Equal("popular", (await FeedsOf(filter)).GetProperty("myFeedSort").GetString());
+        using var back = await SendAsync(phone, HttpMethod.Put, $"{_feeds}/my", _anna, new { sort = "date" });
+        Assert.Equal("date", (await FeedsOf(back)).GetProperty("myFeedSort").GetString());
+        Assert.Equal(1, await RowsAsync());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("rating")]
+    public async Task UnknownMyFeedSortIsAValidationError(string? sort)
+    {
+        using var client = api.CreateClient();
+
+        using var response = await SendAsync(client, HttpMethod.Put, $"{_feeds}/my", _anna, new { sort });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("validation_failed", problem.GetProperty("code").GetString());
+        Assert.True(problem.GetProperty("errors").TryGetProperty("sort", out _));
+        Assert.Equal(0, await RowsAsync());
+    }
+
+    [Fact]
+    public async Task GuestHasNoMyFeedSortToSave()
+    {
+        using var client = api.CreateClient();
+
+        using var response = await SendAsync(client, HttpMethod.Put, $"{_feeds}/my", null, new { sort = "popular" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(0, await RowsAsync());
+    }
+
+    [Fact]
     public async Task UnknownHomeFeedIsAValidationError()
     {
         using var client = api.CreateClient();

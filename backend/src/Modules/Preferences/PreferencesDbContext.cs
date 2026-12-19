@@ -37,6 +37,7 @@ public sealed class PreferencesDbContext(DbContextOptions<PreferencesDbContext> 
             preferences.Property(p => p.ReadingFont).HasConversion<string>().HasMaxLength(16);
             preferences.Property(p => p.ReadingSize).HasConversion<string>().HasMaxLength(16);
             preferences.Property(p => p.HomeFeed).HasConversion<string>().HasMaxLength(16);
+            preferences.Property(p => p.MyFeedSort).HasConversion<string>().HasMaxLength(16);
             preferences.Property(p => p.IncomingMessages).HasConversion<string>().HasMaxLength(16);
         });
         modelBuilder.Entity<BlockedAccount>(blocked =>

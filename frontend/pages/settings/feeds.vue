@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // «Ленты» of the settings (E04-08, E08-13, FR-FEED, docs/ui/settings.md, ADR-0110) at /settings/feeds: the feed on the
-// home page, the rating threshold of «Свежее» and the video autoplay, kept in the account. Hiding what was seen comes
-// with E08-10 (#184); the sorting of «Моя лента» with #412. A guest signs in first and comes back here.
+// home page, the rating threshold of «Свежее» and the video autoplay, kept in the account. The order of
+// «Моя лента» is chosen on the feed itself (E08-04a, ADR-0089). A guest signs in first and comes back here.
 import type { FeedPreferences } from '~/api/preferences'
 import { preferencesApi } from '~/api/preferences'
 import type { FreshRating } from '~/api/feeds'

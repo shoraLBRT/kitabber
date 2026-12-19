@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -21,7 +22,8 @@ namespace Platform.Modules.Posts;
 /// </summary>
 /// <param name="PublishedAt">When the last post of the page was published.</param>
 /// <param name="Id">Its id, which breaks ties between posts published at the same moment.</param>
-public sealed record FreshFeedCursor(DateTimeOffset PublishedAt, Guid Id);
+public sealed record FreshFeedCursor(
+    [property: JsonRequired] DateTimeOffset PublishedAt, [property: JsonRequired] Guid Id);
 
 /// <summary>
 /// <c>/api/v1/feeds/fresh</c> (FR-FEED, E08-01, ADR-0043): every published post, newest first, page by page with a

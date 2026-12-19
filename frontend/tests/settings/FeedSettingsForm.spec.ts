@@ -25,6 +25,7 @@ const defaults: FeedPreferences = {
   homeFeed: 'popular',
   autoplayVideo: true,
   hideViewed: false,
+  myFeedSort: 'date',
 }
 
 function fakeAccount(feeds: Partial<FeedPreferences> = {}, options: { load?: boolean; save?: boolean } = {}) {
@@ -109,9 +110,15 @@ describe('FeedSettingsForm', () => {
     await flushPromises()
 
     expect(saved).toEqual([
-      { freshMinRating: 10, homeFeed: 'fresh', autoplayVideo: true, hideViewed: false },
-      { freshMinRating: null, homeFeed: 'fresh', autoplayVideo: true, hideViewed: false },
-      { freshMinRating: null, homeFeed: 'fresh', autoplayVideo: false, hideViewed: false },
+      { freshMinRating: 10, homeFeed: 'fresh', autoplayVideo: true, hideViewed: false, myFeedSort: 'date' },
+      { freshMinRating: null, homeFeed: 'fresh', autoplayVideo: true, hideViewed: false, myFeedSort: 'date' },
+      {
+        freshMinRating: null,
+        homeFeed: 'fresh',
+        autoplayVideo: false,
+        hideViewed: false,
+        myFeedSort: 'date',
+      },
     ])
     expect(messages()).toEqual(['Изменения сохранены', 'Изменения сохранены', 'Изменения сохранены'])
     expect(wrapper.emitted('saved')).toHaveLength(3)

@@ -272,6 +272,12 @@ namespace Platform.Modules.Preferences.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("incoming_messages");
 
+                    b.Property<string>("MyFeedSort")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("my_feed_sort");
+
                     b.Property<string>("ReadingFont")
                         .IsRequired()
                         .HasMaxLength(16)
