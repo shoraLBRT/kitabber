@@ -133,8 +133,32 @@ public sealed record CommentView(
 /// <c>subscribers</c> — only from the subscribers of their blog; <c>null</c> when the reader may (or would after signing
 /// in). The comments already written are shown all the same.
 /// </param>
+/// <param name="Authors">
+/// The personal blogs of the authors of the native comments shown, each once (#367, ADR-0054): the page draws their names
+/// and avatars from the answer, with no request per author. An author whose blog is missing, frozen or erased is not
+/// here, and the comment is signed «Автор».
+/// </param>
 public sealed record CommentTreeView(
-    Guid PostId, int MaxDepth, IReadOnlyList<CommentView> Comments, string? Closed = null);
+    Guid PostId,
+    int MaxDepth,
+    IReadOnlyList<CommentView> Comments,
+    string? Closed = null,
+    IReadOnlyList<CommentAuthorView>? Authors = null);
+
+/// <summary>The author of a comment, as the comment shows it (#367, ADR-0054): the author's personal blog.</summary>
+/// <param name="AccountId">The author's account, the <c>authorAccountId</c> of the comments.</param>
+/// <param name="Id">The personal blog's identifier: the address of a blog without a nickname.</param>
+/// <param name="Name">The blog's name; <c>null</c> until the owner sets it.</param>
+/// <param name="Nickname">The short address without <c>@</c>; <c>null</c> until the owner sets it.</param>
+/// <param name="AvatarSources">The avatar for every screen density, narrowest first; empty without an avatar.</param>
+/// <param name="Verified">The administration marked the blog as authentic (E16-09, ADR-0259).</param>
+public sealed record CommentAuthorView(
+    Guid AccountId,
+    Guid Id,
+    string? Name,
+    string? Nickname,
+    IReadOnlyList<ImageSource> AvatarSources,
+    bool Verified);
 
 /// <summary>
 /// Where a comment stands in its post's tree (E09-07, ADR-0107): what a link to the comment needs to read the branch
@@ -271,8 +295,12 @@ public sealed class CommentEndpoints : IApiEndpoints
         var attachments = await AttachmentsAsync(db, media, shown, ct);
         var mentions = await MentionsAsync(blogs, shown, ct);
         var closed = await CommentPermissions.ClosedAsync(post, AccountOf(user), blogs, subscriptions, ct);
-        return TypedResults.Ok(
-            new CommentTreeView(postId, limits.MaxDepth, Views(shown, limits, blocked, attachments, mentions), closed));
+        return TypedResults.Ok(new CommentTreeView(
+            postId,
+            limits.MaxDepth,
+            Views(shown, limits, blocked, attachments, mentions),
+            closed,
+            await AuthorsAsync(blogs, shown, ct)));
     }
 
     private static async Task<IResult> GetBranchAsync(
@@ -310,7 +338,11 @@ public sealed class CommentEndpoints : IApiEndpoints
         var mentions = await MentionsAsync(blogs, shown, ct);
         var closed = await CommentPermissions.ClosedAsync(post, AccountOf(user), blogs, subscriptions, ct);
         return TypedResults.Ok(new CommentTreeView(
-            branch[0].PostId, limits.MaxDepth, Views(shown, limits, blocked, attachments, mentions), closed));
+            branch[0].PostId,
+            limits.MaxDepth,
+            Views(shown, limits, blocked, attachments, mentions),
+            closed,
+            await AuthorsAsync(blogs, shown, ct)));
     }
 
     private static async Task<IResult> GetPlaceAsync(
@@ -723,6 +755,27 @@ public sealed class CommentEndpoints : IApiEndpoints
     private static Task<IReadOnlyDictionary<Guid, CommentMentionView>> MentionsAsync(
         IBlogDirectory blogs, IReadOnlyList<ShownComment> shown, CancellationToken ct) =>
         CommentMentions.ViewsAsync(blogs, shown.Where(s => !s.Comment.IsDeleted).Select(s => s.Comment.Text), ct);
+
+    // The authors of the shown comments, read at once (#367): a stub and a guest comment name no account.
+    private static async Task<IReadOnlyList<CommentAuthorView>> AuthorsAsync(
+        IBlogDirectory blogs, IReadOnlyList<ShownComment> shown, CancellationToken ct)
+    {
+        var accounts = shown
+            .Where(s => !s.Comment.IsDeleted && s.Comment.AuthorAccountId is not null)
+            .Select(s => s.Comment.AuthorAccountId!.Value)
+            .ToHashSet();
+        if (accounts.Count == 0)
+        {
+            return [];
+        }
+
+        var cards = await blogs.AuthorCardsAsync(accounts, ct);
+        return
+        [
+            .. cards.Where(c => c.OwnerAccountId is not null).Select(c => new CommentAuthorView(
+                c.OwnerAccountId!.Value, c.Id, c.Name, c.Nickname, c.AvatarSources, c.Verified)),
+        ];
+    }
 
     // The attachments of the shown comments that are not deleted: a stub shows none (ADR-0139).
     private static Task<IReadOnlyDictionary<Guid, IReadOnlyList<CommentAttachmentView>>> AttachmentsAsync(
