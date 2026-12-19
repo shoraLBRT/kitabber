@@ -18,6 +18,22 @@ async function connections(request: APIRequestContext, client: string): Promise<
   return state.connections as Connection[]
 }
 
+// A header name only the SignalR client holds: whether a script the page loaded has it tells if the chunk was loaded.
+const signalrMarker = 'X-SignalR-User-Agent'
+
+/** Collects the text of every script the page loads from now on. */
+function scripts(page: Page): Promise<string>[] {
+  const bodies: Promise<string>[] = []
+  page.on('response', (response) => {
+    if (response.request().resourceType() === 'script') bodies.push(response.text().catch(() => ''))
+  })
+  return bodies
+}
+
+async function loadedSignalr(bodies: Promise<string>[]): Promise<boolean> {
+  return (await Promise.all(bodies)).some((body) => body.includes(signalrMarker))
+}
+
 async function signIn(page: Page): Promise<void> {
   await page.goto(isTouch() ? '/menu' : '/')
   const login = isTouch()
@@ -28,23 +44,28 @@ async function signIn(page: Page): Promise<void> {
 }
 
 test.describe('канал реального времени', () => {
-  test('гость не подключается', async ({ page, request }) => {
+  test('гость не подключается и не загружает SignalR (#697)', async ({ page, request }) => {
     const client = randomUUID()
     await page.setExtraHTTPHeaders({ 'x-e2e-client': client })
+    const bodies = scripts(page)
     await page.goto('/')
     await page.waitForTimeout(500)
     expect(await connections(request, client)).toEqual([])
+    expect(bodies.length).toBeGreaterThan(0)
+    expect(await loadedSignalr(bodies)).toBe(false)
   })
 
   test('вошедший подключается по билету и переподключается после обрыва', async ({ page, request }) => {
     const client = randomUUID()
     await page.setExtraHTTPHeaders({ 'x-e2e-client': client })
+    const bodies = scripts(page)
     await signIn(page)
 
     await expect
       .poll(async () => (await connections(request, client)).filter((c) => c.open && c.handshake).length)
       .toBe(1)
     const [first] = await connections(request, client)
+    expect(await loadedSignalr(bodies)).toBe(true)
 
     // Nothing a script can read holds the ticket's source, the access token; the ticket itself is short-lived. The
     // only cookie a script sees is the cookie choice (E02-13, ADR-0066), which holds no secret.
