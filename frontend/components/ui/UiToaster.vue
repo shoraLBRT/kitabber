@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Toast area (FR-UI, E02-04, ADR-0013), mounted once in app.vue. Two live regions exist from the start so screen
 // readers announce new toasts: errors in an assertive one (role="alert"), the rest in a polite one (role="status").
+// The live regions wrap the lists rather than being them: a role on the <ol> would take its list role away and leave
+// each <li> outside a list, which axe reports (#658).
 // Bottom-right on the desktop, across the bottom on a phone, over a form pinned there (E09-16, useBottomForm).
 import { computed } from 'vue'
 import { useBottomFormState } from '../../composables/useBottomForm'
@@ -20,12 +22,16 @@ const others = computed(() => toasts.filter((toast) => toast.tone !== 'error'))
     :style="cover > 0 ? { bottom: `calc(${cover}px + var(--space-2))` } : undefined"
     :aria-label="t('common.notifications')"
   >
-    <ol role="status" aria-live="polite" class="ui-toaster__list" data-testid="toasts-polite">
-      <UiToast v-for="toast in others" :key="toast.id" :toast="toast" @dismiss="dismiss" />
-    </ol>
-    <ol role="alert" aria-live="assertive" class="ui-toaster__list" data-testid="toasts-assertive">
-      <UiToast v-for="toast in errors" :key="toast.id" :toast="toast" @dismiss="dismiss" />
-    </ol>
+    <div role="status" aria-live="polite" class="ui-toaster__region" data-testid="toasts-polite">
+      <ol class="ui-toaster__list">
+        <UiToast v-for="toast in others" :key="toast.id" :toast="toast" @dismiss="dismiss" />
+      </ol>
+    </div>
+    <div role="alert" aria-live="assertive" class="ui-toaster__region" data-testid="toasts-assertive">
+      <ol class="ui-toaster__list">
+        <UiToast v-for="toast in errors" :key="toast.id" :toast="toast" @dismiss="dismiss" />
+      </ol>
+    </div>
   </section>
 </template>
 
