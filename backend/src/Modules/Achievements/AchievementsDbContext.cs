@@ -13,6 +13,9 @@ namespace Platform.Modules.Achievements;
 public sealed class AchievementsDbContext(DbContextOptions<AchievementsDbContext> options)
     : ModuleDbContext<AchievementsDbContext>(options), IModuleDbContext
 {
+    /// <summary>The primary key of the rules: a second rule with the same key breaks it.</summary>
+    public const string RuleKeyConstraint = "pk_achievements";
+
     public static string Schema => "achievements";
 
     public DbSet<Achievement> Achievements => Set<Achievement>();
@@ -29,9 +32,9 @@ public sealed class AchievementsDbContext(DbContextOptions<AchievementsDbContext
         modelBuilder.Entity<Achievement>(rule =>
         {
             rule.HasKey(a => a.Key);
-            rule.Property(a => a.Key).HasMaxLength(64);
-            rule.Property(a => a.Title).HasMaxLength(100);
-            rule.Property(a => a.Description).HasMaxLength(300);
+            rule.Property(a => a.Key).HasMaxLength(Achievement.KeyMaxLength);
+            rule.Property(a => a.Title).HasMaxLength(Achievement.TitleMaxLength);
+            rule.Property(a => a.Description).HasMaxLength(Achievement.DescriptionMaxLength);
             rule.Property(a => a.Metric).HasConversion<string>().HasMaxLength(40);
             rule.ToTable(t => t.HasCheckConstraint("ck_achievements_threshold", "threshold >= 1"));
             rule.HasData(Achievement.Defaults);
@@ -46,7 +49,7 @@ public sealed class AchievementsDbContext(DbContextOptions<AchievementsDbContext
         {
             // One achievement once per account (ADR-0260).
             award.HasKey(w => new { w.AccountId, w.AchievementKey });
-            award.Property(w => w.AchievementKey).HasMaxLength(64);
+            award.Property(w => w.AchievementKey).HasMaxLength(Achievement.KeyMaxLength);
             award.HasOne<Achievement>().WithMany().HasForeignKey(w => w.AchievementKey).OnDelete(DeleteBehavior.Cascade);
         });
     }

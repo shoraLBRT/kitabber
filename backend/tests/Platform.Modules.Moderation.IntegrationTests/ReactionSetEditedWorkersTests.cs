@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Platform.Configuration;
+using Platform.Modules.Achievements.Contracts;
 using Platform.Modules.Reactions.Contracts;
 using Platform.Testing.Containers;
 using Platform.Testing.Hosting;
@@ -12,7 +13,7 @@ namespace Platform.Modules.Moderation.IntegrationTests;
 
 /// <summary>
 /// E15-13 (ADR-0189): the real workers host (in-memory bus) receives an administrator's edit of the directory of
-/// reactions and writes it into the moderators' journal.
+/// reactions, or of a rule of the achievements (E16-14b, ADR-0260), and writes it into the moderators' journal.
 /// </summary>
 public sealed class ReactionSetEditedWorkersTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -49,9 +50,29 @@ public sealed class ReactionSetEditedWorkersTests(PostgresFixture postgres) : IA
     {
         var now = DateTimeOffset.UtcNow;
         var admin = Guid.CreateVersion7(now);
-        var bus = _host.Services.GetRequiredService<IBus>();
-        await bus.Publish(new ReactionSetEdited("like", admin, "название «Нравится» → «Класс»", now), Ct);
+        await _host.Services.GetRequiredService<IBus>()
+            .Publish(new ReactionSetEdited("like", admin, "название «Нравится» → «Класс»", now), Ct);
 
+        var line = await SingleLineAsync();
+        Assert.Equal(
+            (admin, "reactions", "like: название «Нравится» → «Класс»"),
+            (line.ActorAccountId, line.Reason, line.Note));
+    }
+
+    [Fact]
+    public async Task AnEditOfAnAchievementRuleIsJournaled()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var admin = Guid.CreateVersion7(now);
+        await _host.Services.GetRequiredService<IBus>()
+            .Publish(new AchievementRuleEdited("posts-10", admin, "порог 10 → 20", now), Ct);
+
+        var line = await SingleLineAsync();
+        Assert.Equal((admin, "achievements", "posts-10: порог 10 → 20"), (line.ActorAccountId, line.Reason, line.Note));
+    }
+
+    private async Task<JournalEntry> SingleLineAsync()
+    {
         var deadline = DateTime.UtcNow + _timeout;
         while (true)
         {
@@ -61,11 +82,7 @@ public sealed class ReactionSetEditedWorkersTests(PostgresFixture postgres) : IA
                 .ToListAsync(Ct);
             if (lines.Count > 0)
             {
-                var line = Assert.Single(lines);
-                Assert.Equal(
-                    (admin, "reactions", "like: название «Нравится» → «Класс»"),
-                    (line.ActorAccountId, line.Reason, line.Note));
-                return;
+                return Assert.Single(lines);
             }
 
             Assert.True(DateTime.UtcNow < deadline, $"the edit was not journaled after {_timeout.TotalSeconds:0}s");

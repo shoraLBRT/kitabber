@@ -3,6 +3,7 @@
 // account's rights open, and the open section. On a phone the navigation is a row of tabs above the section.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
+  Award,
   BookOpen,
   ChartColumn,
   ClipboardCheck,
@@ -19,6 +20,7 @@ import {
   Users,
 } from 'lucide-vue-next'
 import BrandLogo from './BrandLogo.vue'
+import AchievementsSection from './AchievementsSection.vue'
 import AntispamSection from './AntispamSection.vue'
 import DictionariesSection from './DictionariesSection.vue'
 import PagesSection from './PagesSection.vue'
@@ -51,6 +53,7 @@ const icons = {
   users: Users,
   topics: Hash,
   dictionaries: BookOpen,
+  achievements: Award,
   pages: FileText,
   legal: Landmark,
   editorial: Newspaper,
@@ -104,6 +107,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
       <AntispamSection v-else-if="current.id === 'antispam'" :api="api" />
       <TopicsSection v-else-if="current.id === 'topics'" :api="api" />
       <DictionariesSection v-else-if="current.id === 'dictionaries'" :api="api" />
+      <AchievementsSection v-else-if="current.id === 'achievements'" :api="api" />
       <PagesSection v-else-if="current.id === 'pages'" :api="api" />
       <LegalBlocksSection v-else-if="current.id === 'legal'" :api="api" />
       <EditorialSection v-else-if="current.id === 'editorial'" :api="api" />

@@ -48,7 +48,7 @@ builder.AddProductAnalyticsModule();
 builder.Services.AddPlatformMessaging(
     builder.Configuration,
     bus => bus.AddIdentityOutbox().AddBlogsOutbox().AddCommentsOutbox().AddReactionsOutbox().AddPostsOutbox()
-        .AddMediaOutbox().AddModerationOutbox());
+        .AddMediaOutbox().AddModerationOutbox().AddAchievementsOutbox());
 builder.Services.AddPlatformRealtime(builder.Configuration);
 
 var app = builder.Build();

@@ -24,6 +24,7 @@ const admin = [
   'audit.read',
   'topics.manage',
   'dictionaries.manage',
+  'achievements.manage',
   'settings.manage',
   'antispam.manage',
   'posts.legal.block',
@@ -61,6 +62,7 @@ describe('access to the panel', () => {
       'users',
       'topics',
       'dictionaries',
+      'achievements',
       'pages',
       'legal',
       'editorial',
@@ -71,6 +73,7 @@ describe('access to the panel', () => {
     expect(ids(visibleSections(['audit.read']))).toEqual(['journal'])
     expect(ids(visibleSections(['metrics.view']))).toEqual(['metrics'])
     expect(ids(visibleSections(['settings.manage']))).toEqual(['pages'])
+    expect(ids(visibleSections(['achievements.manage']))).toEqual(['achievements'])
     expect(ids(visibleSections(['posts.legal.block']))).toEqual(['legal'])
     expect(ids(visibleSections(['home.pin']))).toEqual(['editorial'])
     expect(ids(visibleSections(['posts.warn']))).toEqual(['moderation', 'warnings'])
@@ -140,6 +143,7 @@ describe('AppShell', () => {
       'Пользователи',
       'Темы',
       'Справочники',
+      'Ачивки',
       'Страницы',
       'Требования закона',
       'Редакция',

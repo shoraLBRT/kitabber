@@ -112,8 +112,11 @@ export async function journalPage(
 const title = (list: { code: string; title: string }[], code: string) =>
   list.find((x) => x.code === code)?.title ?? code
 
-/** The directories an administrator edits (ADR-0176), as a line of `dictionary_entry` names them in its reason. */
-const dictionaries: Record<string, string> = { reactions: 'Реакции' }
+/** The directories an administrator edits (ADR-0176, ADR-0260), as a line of `dictionary_entry` names them in its reason. */
+const dictionaries: Record<string, string> = {
+  reactions: 'Реакции',
+  achievements: 'Ачивки',
+}
 
 /** Whether the reason of a line is a reason of the moderator, not the list or the directory it is about. */
 export const hasReason = (line: ModerationJournalLine) =>

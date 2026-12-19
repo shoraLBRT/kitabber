@@ -444,6 +444,9 @@ public sealed class JournalEntry
     /// <summary>The directory of reactions, as the reason of <see cref="DictionaryEntryKind"/> names it.</summary>
     public const string ReactionsDictionary = "reactions";
 
+    /// <summary>The rules of the achievements, as the reason of <see cref="DictionaryEntryKind"/> names them (ADR-0260).</summary>
+    public const string AchievementsDictionary = "achievements";
+
     /// <summary>
     /// The line of an administrator's edit of the directory of reactions (E15-13, ADR-0189): the reason is the
     /// directory, the note the code of the entry and what changed; the author is empty, as for a list of the antispam.
@@ -451,15 +454,27 @@ public sealed class JournalEntry
     public static JournalEntry OfReactionSet(Reactions.Contracts.ReactionSetEdited edited)
     {
         ArgumentNullException.ThrowIfNull(edited);
-        var note = $"{edited.Code}: {edited.Note}";
+        return OfDictionary(ReactionsDictionary, edited.Code, edited.Note, edited.ActorAccountId, edited.OccurredAt);
+    }
+
+    /// <summary>The line of an administrator's edit of a rule of the achievements (E16-14b, ADR-0260), in the same form.</summary>
+    public static JournalEntry OfAchievementRule(Achievements.Contracts.AchievementRuleEdited edited)
+    {
+        ArgumentNullException.ThrowIfNull(edited);
+        return OfDictionary(AchievementsDictionary, edited.Key, edited.Note, edited.ActorAccountId, edited.OccurredAt);
+    }
+
+    private static JournalEntry OfDictionary(string dictionary, string entry, string change, Guid actor, DateTimeOffset at)
+    {
+        var note = $"{entry}: {change}";
         return new()
         {
-            At = edited.OccurredAt,
-            ActorAccountId = edited.ActorAccountId,
+            At = at,
+            ActorAccountId = actor,
             Action = JournalAction.Applied,
             Kind = DictionaryEntryKind,
             AuthorAccountId = Guid.Empty,
-            Reason = ReactionsDictionary,
+            Reason = dictionary,
             Note = note.Length > ModerationDbContext.NoteMaxLength ? note[..ModerationDbContext.NoteMaxLength] : note,
         };
     }

@@ -9,8 +9,8 @@ using Platform.Persistence;
 namespace Platform.Modules.Achievements;
 
 /// <summary>
-/// The Achievements module (E16-14, ADR-0260). In the API host: the showcase of a profile and its database. In the
-/// workers host: the consumers of the other modules' events that count contributions and give the achievements, and
+/// The Achievements module (E16-14, ADR-0260). In the API host: the showcase of a profile, the
+/// administration of the rules and the database. In the workers host: the consumers of the other modules' events that count contributions and give the achievements, and
 /// the erasure of a deleted account (ADR-0087).
 /// </summary>
 public static class AchievementsModule
@@ -23,7 +23,18 @@ public static class AchievementsModule
         ArgumentNullException.ThrowIfNull(builder);
         AddDatabase(builder.Services, builder.Configuration);
         builder.Services.AddApiEndpoints<AchievementEndpoints>();
+        builder.Services.AddApiEndpoints<AdminAchievementEndpoints>();
         return builder;
+    }
+
+    /// <summary>
+    /// The module's outbox in the API host (ADR-0005): an edit of a rule publishes <c>AchievementRuleEdited</c> through
+    /// <c>IModuleOutbox&lt;AchievementsDbContext&gt;</c> for the moderators' journal (ADR-0189).
+    /// </summary>
+    public static IBusRegistrationConfigurator AddAchievementsOutbox(this IBusRegistrationConfigurator bus)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        return bus.AddModuleOutbox<AchievementsDbContext>();
     }
 
     /// <summary>The module's database in the workers host; its consumers come from <see cref="AddAchievementsConsumers"/>.</summary>
@@ -36,7 +47,7 @@ public static class AchievementsModule
         return services;
     }
 
-    /// <summary>The module's consumers with the inbox in its schema (ADR-0005); the module publishes nothing.</summary>
+    /// <summary>The module's consumers with the inbox in its schema (ADR-0005); in the workers the module publishes nothing.</summary>
     public static IBusRegistrationConfigurator AddAchievementsConsumers(this IBusRegistrationConfigurator bus)
     {
         ArgumentNullException.ThrowIfNull(bus);
