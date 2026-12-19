@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Platform.Modules.Identity.Lifecycle;
 using Platform.Modules.Identity.SignIn;
 using static Platform.Modules.Identity.IntegrationTests.SignIn.OidcFlow;
 
@@ -179,17 +181,15 @@ public sealed class AccountSessionTests(IdentityApi api) : IClassFixture<Identit
         var account = await api.CreateAccountAsync();
         var session = AccountSession.Start(account.Id, _chrome, api.Time.GetUtcNow());
         await api.SaveAsync<IdentityDbContext>(session);
-        api.Time.Advance(IdentityModule.RefreshTokenLifetime);
+        var service = api.Services.GetServices<IHostedService>().OfType<AccountErasureService>().Single();
+        // The timer of the round ticks as the fake clock moves: a live session survives its rounds.
+        api.Time.Advance(IdentityModule.RefreshTokenLifetime - TimeSpan.FromHours(1));
+        await service.RunRoundAsync(Ct);
         Assert.Contains(session.Id, await StoredSessionsAsync());
 
-        // The erasure round ticks every hour of the fake clock; it runs in the background, so wait for its result.
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
-        do
-        {
-            api.Time.Advance(TimeSpan.FromHours(1));
-            await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
-        }
-        while ((await StoredSessionsAsync()).Contains(session.Id) && DateTime.UtcNow < deadline);
+        api.Time.Advance(TimeSpan.FromHours(1));
+        // One round, as the timer runs it (it may already have run on its own as the clock moved).
+        await service.RunRoundAsync(Ct);
 
         Assert.DoesNotContain(session.Id, await StoredSessionsAsync());
     }

@@ -130,7 +130,7 @@ internal sealed partial class AccountErasureService(
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                await EraseAsync(stoppingToken);
+                await RunRoundAsync(stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -139,7 +139,8 @@ internal sealed partial class AccountErasureService(
         }
     }
 
-    private async Task EraseAsync(CancellationToken ct)
+    /// <summary>One round: what the timer runs every interval; a failure is logged, not thrown.</summary>
+    internal async Task RunRoundAsync(CancellationToken ct)
     {
         try
         {
