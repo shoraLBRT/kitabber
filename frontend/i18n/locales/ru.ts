@@ -281,11 +281,12 @@ export default {
     permalink: 'Ссылка на комментарий, {time}',
     fresh: 'новый',
     nextNew: 'К следующему новому · {count}',
+    // The name read out starts with the visible text, so voice control finds the button by it (WCAG 2.5.3, #619).
     nextNewLabel: {
-      one: 'К следующему новому комментарию, остался {count}',
-      few: 'К следующему новому комментарию, осталось {count}',
-      many: 'К следующему новому комментарию, осталось {count}',
-      other: 'К следующему новому комментарию, осталось {count}',
+      one: 'К следующему новому · {count}: остался {count} новый комментарий',
+      few: 'К следующему новому · {count}: осталось {count} новых комментария',
+      many: 'К следующему новому · {count}: осталось {count} новых комментариев',
+      other: 'К следующему новому · {count}: осталось {count} новых комментария',
     },
     arrived: {
       one: '{count} новый',

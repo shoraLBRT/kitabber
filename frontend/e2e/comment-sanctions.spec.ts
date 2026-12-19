@@ -37,11 +37,6 @@ async function openMenu(page: Page, comment: Locator) {
     : page.getByRole('menu', { name: 'Меню комментария' }).getByRole('menuitem')
 }
 
-/** axe, besides «К следующему новому» of a repeated opening, which has its own task (#619). */
-async function problems(page: Page): Promise<string[]> {
-  return (await axeProblems(page)).filter((problem) => !problem.endsWith('.comments__next-new'))
-}
-
 test.use({ actionTimeout: 10_000 })
 
 test('модератор удаляет комментарий и скрывает ветку с причиной, затем возвращает их', async ({
@@ -72,7 +67,7 @@ test('модератор удаляет комментарий и скрывае
   const dialog = page.getByRole('dialog', { name: 'Удалить комментарий как модератор?' })
   await expect(dialog).toBeVisible()
   await expectNoHorizontalScroll(page)
-  expect(await problems(page), 'axe').toEqual([])
+  expect(await axeProblems(page), 'axe').toEqual([])
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(
@@ -112,7 +107,7 @@ test('модератор удаляет комментарий и скрывае
   const deleted = list.getByTestId('comment-sanction').filter({ hasText: 'Вторая ветка' })
   await expect(deleted).toContainText('Причина: Спам и обман. Реклама')
   await expectNoHorizontalScroll(page)
-  expect(await problems(page), 'axe').toEqual([])
+  expect(await axeProblems(page), 'axe').toEqual([])
 
   await press(deleted.getByRole('button', { name: 'Вернуть' }))
   await expect(page.getByText('Решение отменено')).toBeVisible()
@@ -151,7 +146,7 @@ test('модератор платформы удаляет гостевой ко
   await press(dialog.getByRole('button', { name: 'Удалить насовсем' }))
   await expect(dialog.getByText('Напишите, откуда пришёл запрос.')).toBeVisible()
   await expectNoHorizontalScroll(page)
-  expect(await problems(page), 'axe').toEqual([])
+  expect(await axeProblems(page), 'axe').toEqual([])
   await dialog
     .getByRole('textbox', { name: 'Откуда пришёл запрос' })
     .fill('Письмо на адрес для запросов, автор подтвердил аккаунт')

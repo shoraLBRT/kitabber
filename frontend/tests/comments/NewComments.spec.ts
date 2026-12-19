@@ -60,9 +60,25 @@ describe('CommentTree: new since the previous opening', () => {
 
     const next = wrapper.get('[data-testid="comments-next-new"]')
     expect(next.text()).toBe('К следующему новому · 3')
-    expect(next.attributes('aria-label')).toBe('К следующему новому комментарию, осталось 3')
+    expect(next.attributes('aria-label')).toBe('К следующему новому · 3: осталось 3 новых комментария')
+    // The name read out holds the visible text (WCAG 2.5.3).
+    expect(next.attributes('aria-label')).toContain(next.text())
     await next.trigger('click')
     expect(wrapper.emitted('next-new')).toHaveLength(1)
+  })
+
+  it('names «К следующему новому» by its visible text for one left and for many', async () => {
+    for (const [left, name] of [
+      [1, 'К следующему новому · 1: остался 1 новый комментарий'],
+      [5, 'К следующему новому · 5: осталось 5 новых комментариев'],
+    ] as const) {
+      mountTree(found([comment('1', null, 1)]), { fresh: { '1': true }, freshLeft: left })
+      await flushPromises()
+      const next = wrapper.get('[data-testid="comments-next-new"]')
+      expect(next.attributes('aria-label')).toBe(name)
+      expect(next.attributes('aria-label')).toContain(next.text())
+      wrapper.unmount()
+    }
   })
 
   it('has no button when nothing new is left, and none while loading, on a failure or with no comments', async () => {

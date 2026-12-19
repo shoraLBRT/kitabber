@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { axeProblems } from './accessibility'
 import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
 
 // The comments new since the previous opening (E09-08, #105, FR-COMMENT, ADR-0109) in both profiles against the fake
@@ -64,6 +65,9 @@ test.describe('новые с прошлого визита', () => {
     await expectNoHorizontalScroll(page)
 
     const next = page.getByTestId('comments-next-new')
+    // Its name read out holds the visible text, so voice control finds it (WCAG 2.5.3, #619).
+    await expect(next).toBeVisible()
+    expect(await axeProblems(page), 'axe').toEqual([])
     for (const [at, id] of fresh.entries()) {
       await expect(next).toHaveText(`К следующему новому · ${fresh.length - at}`)
       await press(next)
