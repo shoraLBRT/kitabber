@@ -134,6 +134,9 @@ OpenTelemetry: SDK читает и остальные (`OTEL_EXPORTER_OTLP_PROTO
 | `RateLimiting:Policies:comments.participants:PermitLimit` | `RateLimiting__Policies__comments.participants__PermitLimit` | нет | нет | `60` | политика `comments.participants` — подсказка упоминаний в форме комментария `GET /api/v1/posts/{id}/participants` (E09-11, [ADR-0165](adr/0165-comment-mentions.md)): сколько запросов за окно делает один аккаунт |
 | `RateLimiting:Policies:comments.participants:WindowSeconds` | `RateLimiting__Policies__comments.participants__WindowSeconds` | нет | нет | `60` | длина окна политики `comments.participants` в секундах |
 | `RateLimiting:Policies:comments.participants:Partition` | `RateLimiting__Policies__comments.participants__Partition` | нет | нет | `Account` | кого считает один счётчик `comments.participants`: `Account` — аккаунт |
+| `RateLimiting:Policies:blogs.nickname-check:PermitLimit` | `RateLimiting__Policies__blogs.nickname-check__PermitLimit` | нет | нет | `30` | политика `blogs.nickname-check` — проверка никнейма по мере ввода `GET /api/v1/profiles/me/nickname/check` (#415, [ADR-0090](adr/0090-nickname-change-and-old-address.md)): сколько запросов за окно делает один аккаунт |
+| `RateLimiting:Policies:blogs.nickname-check:WindowSeconds` | `RateLimiting__Policies__blogs.nickname-check__WindowSeconds` | нет | нет | `60` | длина окна политики `blogs.nickname-check` в секундах |
+| `RateLimiting:Policies:blogs.nickname-check:Partition` | `RateLimiting__Policies__blogs.nickname-check__Partition` | нет | нет | `Account` | кого считает один счётчик `blogs.nickname-check`: `Account` — аккаунт |
 | `Http:TrustedProxies` | `Http__TrustedProxies` | нет | нет | — | сети обратных прокси, чьему `X-Forwarded-For` верим, через запятую в CIDR: `10.0.0.0/8,172.16.0.0/12`; без настройки доверяем только прокси на той же машине (loopback) |
 
 Политику модуля задают в коде (`AddRateLimitPolicy`), её ключи — `RateLimiting:Policies:<имя>:...` — модуль

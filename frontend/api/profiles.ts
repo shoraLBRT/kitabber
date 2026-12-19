@@ -148,6 +148,22 @@ export async function saveOwnNickname(client: ApiClient, nickname: string): Prom
   }
 }
 
+/** The answer to a check of a nickname as the person types it (#415): `error` leaves the question to the save. */
+export type NicknameCheck = { status: 'free' } | { status: 'refused'; message: string } | { status: 'error' }
+
+/** Asks whether the own blog may take a nickname (GET /profiles/me/nickname/check), by the rules of the save. */
+export async function checkOwnNickname(client: ApiClient, nickname: string): Promise<NicknameCheck> {
+  try {
+    const { data } = await client.GET('/api/v1/profiles/me/nickname/check', {
+      params: { query: { nickname } },
+    })
+    if (!data) return { status: 'error' }
+    return data.available ? { status: 'free' } : { status: 'refused', message: data.message ?? '' }
+  } catch {
+    return { status: 'error' }
+  }
+}
+
 // The cover (E04-04, ADR-0079): an uploaded image and the vertical position, in percent, of the band the header shows.
 export type ProfileCover = components['schemas']['ProfileCover']
 export type CoverInput = components['schemas']['CoverInput']

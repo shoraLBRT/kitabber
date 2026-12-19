@@ -4868,6 +4868,24 @@ async function editProfile(request, response) {
 // The nickname (E04-05, ADR-0090): PUT /api/v1/profiles/me/nickname, kept per client address like the edits. A
 // nickname of another blog or topic and `settings` are refused, `outage` fails as an unavailable API would; the second
 // change of one client is too soon (30 days). The old nickname keeps answering with the blog, so the site redirects.
+function nicknameRefusal(nickname, own) {
+  if (nickname === 'settings') return 'Такой никнейм выбрать нельзя.'
+  if ([...blogs, ...createdTopics].some((blog) => blog.nickname === nickname && blog.id !== own.id))
+    return 'Этот никнейм уже занят блогом или темой.'
+  return null
+}
+
+// The check as the person types (#415): GET /api/v1/profiles/me/nickname/check?nickname=, by the same rules.
+function checkNickname(request, response, url) {
+  const reader = subject(request)
+  const own = blogs.find((blog) => reader && blog.owner === reader)
+  if (!own) return send(response, 401, { status: 401, code: 'unauthorized' })
+  const nickname = (url.searchParams.get('nickname') ?? '').replace(/^@/, '').toLowerCase()
+  if (nickname === 'outage') return send(response, 500, { status: 500, code: 'internal' })
+  const message = nicknameRefusal(nickname, own)
+  return send(response, 200, { available: message === null, message })
+}
+
 async function changeNickname(request, response) {
   const reader = subject(request)
   const own = blogs.find((blog) => reader && blog.owner === reader)
@@ -4876,11 +4894,9 @@ async function changeNickname(request, response) {
     .replace(/^@/, '')
     .toLowerCase()
   if (nickname === 'outage') return send(response, 500, { status: 500, code: 'internal' })
-  const invalid = (message) =>
-    send(response, 400, { status: 400, code: 'validation_failed', errors: { nickname: [message] } })
-  if (nickname === 'settings') return invalid('Такой никнейм выбрать нельзя.')
-  if ([...blogs, ...createdTopics].some((blog) => blog.nickname === nickname && blog.id !== own.id))
-    return invalid('Этот никнейм уже занят блогом или темой.')
+  const refusal = nicknameRefusal(nickname, own)
+  if (refusal)
+    return send(response, 400, { status: 400, code: 'validation_failed', errors: { nickname: [refusal] } })
   const edit = edits.get(clientOf(request)) ?? {}
   if (edit.nicknameChangeableFrom)
     return send(response, 409, {
@@ -6201,6 +6217,8 @@ createServer(async (request, response) => {
     edits.set(client, { ...edits.get(client), name: null })
     return send(response, 204)
   }
+  if (url.pathname === '/api/v1/profiles/me/nickname/check' && request.method === 'GET')
+    return checkNickname(request, response, url)
   if (url.pathname === '/api/v1/profiles/me/nickname' && request.method === 'PUT')
     return changeNickname(request, response)
   if (url.pathname === '/api/v1/profiles/me/cover' && ['PUT', 'DELETE'].includes(request.method))

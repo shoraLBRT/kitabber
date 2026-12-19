@@ -3204,6 +3204,56 @@
         }
       }
     },
+    "/api/v1/profiles/me/nickname/check": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Whether the signed-in account may take a nickname, by the rules of the change; changes nothing",
+        "operationId": "CheckOwnNickname",
+        "parameters": [
+          {
+            "name": "nickname",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NicknameCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/me/cover": {
       "put": {
         "tags": [
@@ -22559,6 +22609,24 @@
           "decided": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "NicknameCheck": {
+        "required": [
+          "available",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

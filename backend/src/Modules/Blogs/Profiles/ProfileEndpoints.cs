@@ -1,10 +1,13 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Platform.Http;
 using Platform.Http.Problems;
+using Platform.Http.RateLimiting;
 using Platform.Messaging;
 using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Blogs.Subscriptions;
@@ -143,6 +146,13 @@ public sealed record BlogPresenceSettings(bool ShowOnline);
 /// </param>
 public sealed record NicknameInput(string? Nickname);
 
+/// <summary>Whether the signed-in account may take a nickname for the personal blog (#415, ADR-0090).</summary>
+/// <param name="Available">
+/// It has the right form, is not reserved and belongs to no other blog or topic. The 30 days between changes are not counted.
+/// </param>
+/// <param name="Message">Why it is not available, in the words the change refuses it with; <c>null</c> when it is.</param>
+public sealed record NicknameCheck(bool Available, string? Message);
+
 /// <summary>The owner of a topic as its page shows it (ADR-0082): the owner's personal blog.</summary>
 /// <param name="Id">The owner's personal blog.</param>
 /// <param name="Name">Its name; <c>null</c> until the owner sets it.</param>
@@ -192,6 +202,12 @@ public sealed class ProfileEndpoints : IApiEndpoints
 
     /// <summary>The problem code of a nickname change sooner than 30 days after the last one (ADR-0090).</summary>
     public const string NicknameChangeTooSoonCode = "blogs.nickname_change_too_soon";
+
+    /// <summary>The rate limit of <c>GET /api/v1/profiles/me/nickname/check</c>: per account.</summary>
+    public const string NicknameCheckPolicy = "blogs.nickname-check";
+
+    /// <summary>Thirty checks a minute per account: typing with the form's pause asks fewer, and lists are slow to probe.</summary>
+    public static RateLimitPolicy NicknameCheckPolicyDefaults { get; } = new(30, TimeSpan.FromMinutes(1));
 
     private const string _nicknameForm = "Никнейм — от 3 до 32 латинских букв, цифр и _, начинается с буквы.";
 
@@ -249,6 +265,14 @@ public sealed class ProfileEndpoints : IApiEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("ChangeOwnNickname")
             .WithSummary("Changes the nickname of the signed-in account's personal blog: free, not reserved, once in 30 days");
+        profiles.MapGet("/me/nickname/check", CheckOwnNicknameAsync)
+            .RequireAuthorization()
+            .WithRateLimit(NicknameCheckPolicy)
+            .Produces<NicknameCheck>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .WithName("CheckOwnNickname")
+            .WithSummary("Whether the signed-in account may take a nickname, by the rules of the change; changes nothing");
         profiles.MapPut("/me/cover", SetOwnCoverAsync)
             .RequiresUnrestrictedAccount()
             .RequireAuthorization()
@@ -539,15 +563,9 @@ public sealed class ProfileEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var nickname = SubsiteRules.NormalizeNickname(input.Nickname);
-        if (nickname is null)
+        if (!TryReadNickname(input.Nickname, limits, out var nickname, out var refusal))
         {
-            return NicknameProblem(string.IsNullOrWhiteSpace(input.Nickname) ? "Укажите никнейм." : _nicknameForm);
-        }
-
-        if (BlogAddresses.IsRefused(nickname, limits))
-        {
-            return NicknameProblem("Такой никнейм выбрать нельзя.");
+            return NicknameProblem(refusal);
         }
 
         var blog = await blogs.EnsureAsync(accountId, ct);
@@ -588,6 +606,49 @@ public sealed class ProfileEndpoints : IApiEndpoints
         }
 
         return TypedResults.Ok(await ViewAsync(blog, accountId, db, media, ct));
+    }
+
+    // #415, ADR-0090: the rules of the change without the 30 days, for the form to ask as the person types. It only reads:
+    // an account whose personal blog is not made yet is compared with every blog.
+    private static async Task<IResult> CheckOwnNicknameAsync(
+        [FromQuery] string? nickname,
+        ClaimsPrincipal user,
+        BlogsDbContext db,
+        TopicLimits limits,
+        TimeProvider time,
+        CancellationToken ct)
+    {
+        if (AccountOf(user) is not { } accountId)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!TryReadNickname(nickname, limits, out var wanted, out var refusal))
+        {
+            return TypedResults.Ok(new NicknameCheck(false, refusal));
+        }
+
+        var blogId = await db.Subsites
+            .Where(s => s.OwnerAccountId == accountId && s.Type == SubsiteType.Personal)
+            .Select(s => (Guid?)s.Id)
+            .SingleOrDefaultAsync(ct);
+        return TypedResults.Ok(await BlogAddresses.IsTakenAsync(db, wanted, blogId, time.GetUtcNow(), ct)
+            ? new NicknameCheck(false, _nicknameTaken)
+            : new NicknameCheck(true, null));
+    }
+
+    /// <summary>The nickname in the stored form, or why its form, the reserved addresses or the stop list refuse it.</summary>
+    private static bool TryReadNickname(
+        string? input,
+        TopicLimits limits,
+        [NotNullWhen(true)] out string? nickname,
+        [NotNullWhen(false)] out string? refusal)
+    {
+        nickname = SubsiteRules.NormalizeNickname(input);
+        refusal = nickname is null
+            ? string.IsNullOrWhiteSpace(input) ? "Укажите никнейм." : _nicknameForm
+            : BlogAddresses.IsRefused(nickname, limits) ? "Такой никнейм выбрать нельзя." : null;
+        return refusal is null;
     }
 
     private const string _nicknameTaken = "Этот никнейм уже занят блогом или темой.";
