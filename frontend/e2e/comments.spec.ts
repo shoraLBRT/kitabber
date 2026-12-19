@@ -150,13 +150,11 @@ test.describe('дерево комментариев', () => {
       })
       ;(window as unknown as { __opening: Promise<number> }).__opening = opening
     })
-    // The authors' names come with the tree (#367): Анна, who wrote half of the comments and not the post, is never read
-    // on her own. A listener, not a step: it leaves the opening alone.
-    const authorReads: string[] = []
-    page.on('request', (request) => {
-      if (request.url().includes('/api/v1/profiles/by-account/0195f3a0-0000-7000-8000-000000000001'))
-        authorReads.push(request.url())
-    })
+    // The authors' names come with the tree (#367): Анна, who wrote half of the comments and not the post, cannot be
+    // read on her own here (another part of the wide page may ask), yet her comments are signed with her name.
+    await page.route('**/api/v1/profiles/by-account/0195f3a0-0000-7000-8000-000000000001', (route) =>
+      route.fulfill({ status: 500, json: { status: 500, code: 'internal' } }),
+    )
     await page.goto(big, { waitUntil: 'commit' })
     const longest = await page.evaluate(() => (window as unknown as { __opening: Promise<number> }).__opening)
     await waitForHydration(page)
@@ -166,7 +164,6 @@ test.describe('дерево комментариев', () => {
     // The tree comes in parts (ADR-0235), so the page answers all along; drawn at once it took about 2000 ms in CI.
     measured('the longest task while the page opens', longest, 1000)
     await expect(comments.getByTestId('comment-author').filter({ hasText: 'Анна' }).first()).toBeVisible()
-    expect(authorReads).toEqual([])
 
     // The fold is timed inside the page, from the first touch or press of the button to the frame after the tree
     // changed (#449): the time of the Playwright step mostly measured Playwright itself walking ~23 000 nodes.
