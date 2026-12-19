@@ -106,4 +106,31 @@ describe('useFeed', () => {
 
     expect(feed.ids()).toEqual(['p9', 'p1', 'p2', 'p3'])
   })
+
+  // That «назад» brings back the posts of the order in use is in e2e/my-feed.spec.ts: it needs the browser's history.
+  describe('with several orders (E08-04a)', () => {
+    const order = ref('date')
+    const openOrdered = async () => {
+      const feed = await useFeed('my', load, () => order.value)
+      return { ...feed, ids: () => feed.posts.value?.map((item) => item.post.id) ?? null }
+    }
+
+    beforeEach(() => {
+      order.value = 'date'
+    })
+
+    it('drops the next page of the order left, before the first page of the new one comes', async () => {
+      const feed = await openOrdered()
+      const more = feed.loadMore()
+      order.value = 'popular'
+      answers[0]!(found(['p3'], 'after-p3'))
+      await more
+      expect(feed.ids()).toEqual(['p1', 'p2'])
+
+      first.value = found(['p2', 'p1'], 'hot-p1')
+      await nextTick()
+      expect(feed.ids()).toEqual(['p2', 'p1'])
+      expect(feed.loadingMore.value).toBe(false)
+    })
+  })
 })

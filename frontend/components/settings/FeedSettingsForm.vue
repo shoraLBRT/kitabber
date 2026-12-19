@@ -27,6 +27,7 @@ const feeds = ref<FeedPreferences>({
   homeFeed: 'popular',
   autoplayVideo: true,
   hideViewed: false,
+  myFeedSort: 'date',
 })
 const toast = useToast()
 const id = useId()

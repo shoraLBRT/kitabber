@@ -42,7 +42,13 @@ function fakeAccount(
         ? null
         : {
             general: { theme, readingFont: 'sans', readingSize: 'medium', ...options.reading },
-            feeds: { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false },
+            feeds: {
+              freshMinRating: null,
+              homeFeed: 'popular',
+              autoplayVideo: true,
+              hideViewed: false,
+              myFeedSort: 'date',
+            },
             messages: { incoming: 'everyone' },
           },
     ),
@@ -130,7 +136,13 @@ describe('GeneralSettingsForm', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe('Проверьте соединение и попробуйте ещё раз.')
     vi.mocked(api.load).mockResolvedValueOnce({
       general: { theme: 'dark', readingFont: 'sans', readingSize: 'medium' },
-      feeds: { freshMinRating: null, homeFeed: 'popular', autoplayVideo: true, hideViewed: false },
+      feeds: {
+        freshMinRating: null,
+        homeFeed: 'popular',
+        autoplayVideo: true,
+        hideViewed: false,
+        myFeedSort: 'date',
+      },
       messages: { incoming: 'everyone' },
     })
     await wrapper.get('button').trigger('click')

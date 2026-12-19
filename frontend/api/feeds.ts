@@ -112,15 +112,29 @@ export async function loadTagFeed(
   }
 }
 
+/** The orders of «Моя лента» (E08-04a, FR-FEED, ADR-0089), in the order of the switch; by date until chosen otherwise. */
+export const myFeedSorts = ['date', 'popular'] as const
+
+export type MyFeedSort = (typeof myFeedSorts)[number]
+
+/** Whether a value is an order of «Моя лента». */
+export function isMyFeedSort(value: unknown): value is MyFeedSort {
+  return (myFeedSorts as readonly unknown[]).includes(value)
+}
+
 /**
  * One page of «Моя лента» (E08-04, ADR-0089): GET /api/v1/feeds/my, the posts of the reader's subscriptions newest
- * first with the cursor of the fresh feed. It needs the person's access token, so only the site's server calls it
+ * first or by hotness (E08-04a); the cursor of one order is refused by the other. It needs the person's access token, so only the site's server calls it
  * (server/routes/bff/my-feed.get.ts, ADR-0018).
  */
-export async function loadMyFeed(client: ApiClient, cursor?: string | null): Promise<FeedLookup> {
+export async function loadMyFeed(
+  client: ApiClient,
+  cursor?: string | null,
+  sort: MyFeedSort = 'date',
+): Promise<FeedLookup> {
   try {
     const { data } = await client.GET('/api/v1/feeds/my', {
-      params: { query: cursor ? { cursor } : {} },
+      params: { query: { ...(cursor ? { cursor } : {}), ...(sort === 'date' ? {} : { sort }) } },
     })
     return data ? { status: 'found', page: data } : { status: 'error' }
   } catch {

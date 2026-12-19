@@ -106,6 +106,7 @@ Chromium) — в `e2e/` и `playwright.config.ts` каждого пакета; �
 «Моя лента» (E08-04, ADR-0089): `GET /api/v1/feeds/my` берёт подписки читателя через `Blogs.Contracts.IBlogSubscriptions`
 и отбрасывает то, что называют источники `Posts.Contracts.IFeedExclusionSource` (чёрный список, скрытое) — их реализуют
 и регистрируют модули, которые ведут эти списки. Лента у каждого своя и в общий кэш лент (ADR-0080) не попадает.
+Порядок — по дате или по `post_hotness` (`?sort=popular`); выбор хранит Preferences (`my_feed_sort`).
 
 Каркас сайта (E02-05) — `frontend/components/shell/Shell*.vue`: `ShellLayout` собирает шапку, левое меню, центральную
 колонку (`<main id="content">`) и правую колонку виджетов и переключает раскладки по точкам перелома из токенов.

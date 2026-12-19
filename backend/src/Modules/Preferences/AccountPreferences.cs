@@ -1,3 +1,4 @@
+using Platform.Modules.Posts.Contracts;
 using Platform.Modules.Preferences.Contracts;
 
 namespace Platform.Modules.Preferences;
@@ -68,6 +69,9 @@ public sealed class AccountPreferences
     /// Whether the posts the person opened are left out of the feeds (E08-10, ADR-0195); off until turned on.
     /// </summary>
     public bool HideViewed { get; set; }
+
+    /// <summary>The order of «Моя лента» (E08-04a, ADR-0089); by date until the person picks the other.</summary>
+    public MyFeedSort MyFeedSort { get; set; } = MyFeedSort.Date;
 
     /// <summary>
     /// Who may write to the person in private messages (E13-08, ADR-0204); everyone until the person narrows it.

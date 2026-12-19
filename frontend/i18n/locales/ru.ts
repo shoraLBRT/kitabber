@@ -592,6 +592,11 @@ export default {
     topEmpty: 'За этот период постов пока нет. Загляните в другой период или в «Свежее».',
     popularEmpty: 'Популярных постов пока нет. Загляните в «Свежее».',
     topFresh: 'Открыть «Свежее»',
+    // The order of «Моя лента» (E08-04a, ADR-0089).
+    mySort: 'Сортировка',
+    mySortDate: 'По дате',
+    mySortPopular: 'По популярности',
+    mySortNotSaved: 'Сортировка применена, но не сохранилась в настройках.',
     // The rating filter of «Свежее» (E08-07, ADR-0106).
     freshRating: 'Рейтинг',
     freshRatingAll: 'Все',

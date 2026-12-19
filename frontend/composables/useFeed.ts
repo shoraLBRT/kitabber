@@ -13,10 +13,20 @@ import {
   type FeedState,
 } from '../api/feeds'
 
-export async function useFeed(name: string, load: (cursor?: string | null) => Promise<FeedLookup>) {
+/**
+ * @param variant What the cursors of the feed belong to when one feed has several orders (E08-04a): each order keeps its
+ * own snapshot, so «назад» never continues one order with the cursor of another. The page calls `retry` on a change.
+ */
+export async function useFeed(
+  name: string,
+  load: (cursor?: string | null) => Promise<FeedLookup>,
+  variant?: () => string,
+) {
   const snapshots = useState<Record<string, FeedSnapshot>>('feed:snapshots', () => ({}))
-  const entry = import.meta.client ? `${name}:${feedEntryKey(window.history)}` : null
-  const saved = entry ? snapshots.value[entry] : undefined
+  const key = import.meta.client ? feedEntryKey(window.history) : null
+  const entryNow = () => (key ? `${variant ? `${name}:${variant()}` : name}:${key}` : null)
+  const opened = entryNow()
+  const saved = opened ? snapshots.value[opened] : undefined
 
   const { data, status, refresh } = await useAsyncData(`feed:${name}`, () => load(), {
     lazy: true,
@@ -46,6 +56,7 @@ export async function useFeed(name: string, load: (cursor?: string | null) => Pr
   watch(
     [posts, cursor],
     ([shown, next]) => {
+      const entry = entryNow()
       if (entry && shown)
         snapshots.value = rememberFeed(snapshots.value, entry, { posts: shown, cursor: next })
     },
@@ -63,9 +74,11 @@ export async function useFeed(name: string, load: (cursor?: string | null) => Pr
     if (!cursor.value || !posts.value || loadingMore.value) return
     const asked = generation
     const after = cursor.value
+    const order = variant?.()
     loadingMore.value = true
     const next = await load(after)
-    if (asked !== generation) return
+    // Dropped as well once another order is chosen: its first page is on the way.
+    if (asked !== generation || order !== variant?.()) return
     loadingMore.value = false
     // «Показать новые» put another feed in place of this one: the page does not follow its posts.
     if (cursor.value !== after) return

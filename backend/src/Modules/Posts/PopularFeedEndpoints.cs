@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -20,7 +21,7 @@ namespace Platform.Modules.Posts;
 /// </summary>
 /// <param name="Score">The score of the last post of the page.</param>
 /// <param name="Id">Its id, which breaks ties between equal scores.</param>
-public sealed record PopularFeedCursor(double Score, Guid Id);
+public sealed record PopularFeedCursor([property: JsonRequired] double Score, [property: JsonRequired] Guid Id);
 
 /// <summary>
 /// <c>/api/v1/feeds/popular</c> (FR-FEED, E08-05, ADR-0086): published posts by hotness, highest first, page by page
