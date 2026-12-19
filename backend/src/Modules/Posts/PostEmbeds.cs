@@ -175,6 +175,7 @@ internal static class PostEmbeds
         PostView view, IReadOnlySet<Guid> hiddenAuthors, IReadOnlySet<Guid>? unavailable = null)
     {
         ArgumentNullException.ThrowIfNull(view);
+        view = WithoutBlockedLinks(view, unavailable);
         if (view.EmbeddedPosts is not { Count: > 0 } embedded || !embedded.Any(IsHidden))
         {
             return view;
@@ -202,10 +203,93 @@ internal static class PostEmbeds
     {
         var embedded = views.SelectMany(v => v.EmbeddedPosts ?? new Dictionary<Guid, EmbeddedPostView>())
             .SelectMany(e => new[] { e.Key, e.Value.Id })
+            .Concat(views.SelectMany(v => LinkedIdsOf(v.Body)))
             .Distinct()
             .ToList();
         var blocked = await legalBlocks.AmongAsync(embedded, ct);
         return blocked.Count == 0 ? views : [.. views.Select(v => ForReader(v, new HashSet<Guid>(), blocked))];
+    }
+
+    /// <summary>
+    /// The post of the platform a link card names (#624): the block <c>link</c> (ADR-0144) or an <c>embed</c> shown as a
+    /// card (ADR-0140) whose address ends with a post's <c>&lt;id&gt;</c> or <c>&lt;id&gt;-&lt;slug&gt;</c>, as the
+    /// editor recognises the address of a post (ADR-0160). The host is not checked: the server does not know the site's
+    /// public origin, and an id of 128 random bits names no other site's page by chance.
+    /// </summary>
+    public static Guid? LinkedPostOf(JsonNode? block)
+    {
+        var type = block?["type"]?.GetValue<string>();
+        var data = block?["data"];
+        if (data is null || (type != "link" && (type != "embed" || data["service"]?.GetValue<string>() != "link"))
+            || data["url"]?.GetValue<string>() is not { } url
+            || !Uri.TryCreate(url, UriKind.Absolute, out var link))
+        {
+            return null;
+        }
+
+        var last = link.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+        return last is { Length: >= 36 } && (last.Length == 36 || last[36] == '-')
+            && Guid.TryParseExact(last.AsSpan(0, 36), "D", out var id)
+                ? id
+                : null;
+    }
+
+    /// <summary>The posts of the platform the link cards of <paramref name="body"/> name (#624).</summary>
+    public static IEnumerable<Guid> LinkedIdsOf(JsonObject body) =>
+        body["blocks"] is JsonArray blocks ? blocks.Select(LinkedPostOf).OfType<Guid>() : [];
+
+    // A link card keeps the title, the text and the picture of the page it leads to as they were when it was saved
+    // (ADR-0144). When it leads to a post that is unavailable to everyone (blocked on a request of an authority,
+    // ADR-0191, #624), the reader gets the block as an embedded post with the card «Пост недоступен» instead, and the
+    // pictures only that card had leave the answer. The stored body is not changed, so lifting the block brings the card
+    // back; the body of a cached view is copied, never changed.
+    private static PostView WithoutBlockedLinks(PostView view, IReadOnlySet<Guid>? unavailable)
+    {
+        if (unavailable is not { Count: > 0 } || view.Body["blocks"] is not JsonArray stored
+            || !stored.Any(b => LinkedPostOf(b) is { } id && unavailable.Contains(id)))
+        {
+            return view;
+        }
+
+        var body = view.Body.DeepClone().AsObject();
+        var blocks = (JsonArray)body["blocks"]!;
+        var hidden = new HashSet<Guid>();
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (LinkedPostOf(blocks[i]) is { } id && unavailable.Contains(id))
+            {
+                hidden.Add(id);
+                blocks[i] = new JsonObject
+                {
+                    ["id"] = blocks[i]!["id"]?.DeepClone(),
+                    ["type"] = "embeddedPost",
+                    ["data"] = new JsonObject { ["post"] = id.ToString("D") },
+                };
+            }
+        }
+
+        var kept = PostImages.MediaIds(body).Select(m => m.MediaId).ToHashSet();
+        var first = PostImages.MediaIds(view.Body).Select(m => (Guid?)m.MediaId).FirstOrDefault();
+        var embedded = new Dictionary<Guid, EmbeddedPostView>(
+            view.EmbeddedPosts ?? new Dictionary<Guid, EmbeddedPostView>());
+        foreach (var id in hidden)
+        {
+            embedded[id] = new EmbeddedPostView(id, Hidden);
+        }
+
+        return view with
+        {
+            Body = body,
+            Images = view.Images.Where(e => kept.Contains(e.Key)).ToDictionary(),
+            ImagePreviews = view.ImagePreviews.Where(e => kept.Contains(e.Key)).ToDictionary(),
+            ImageLoops = view.ImageLoops?.Where(e => kept.Contains(e.Key)).ToDictionary(),
+            EmbeddedPosts = embedded,
+
+            // Without a cover, the picture of the post's link is its first picture (ADR-0207): it may be the card's.
+            OpenGraphImage = view.Cover is null && first is { } picture && !kept.Contains(picture)
+                ? null
+                : view.OpenGraphImage,
+        };
     }
 
     // The beginning of the text, cut as the best comment of a card is (ADR-0062).

@@ -9,6 +9,7 @@ using Npgsql;
 using Platform.Modules.Blogs;
 using Platform.Modules.Identity;
 using Platform.Modules.Identity.Contracts;
+using Platform.Modules.Media.LinkPreviews;
 using Platform.Modules.Moderation.Contracts;
 using Platform.Modules.Posts;
 using Platform.Testing.Api;
@@ -19,8 +20,8 @@ namespace Platform.Modules.Moderation.IntegrationTests;
 /// E15-07 (FR-MOD, ADR-0191) on a real database: an admin blocks a post on a request of an authority with its ground;
 /// the post answers 451 with a placeholder that names who asked to everyone, its author too, and leaves the feeds and
 /// the search; the ground is written to the journal and told to the author; lifting brings the post back; its
-/// comments, its cards embedded in other posts, its reposts and its bookmarks go with it and come back (#563); the right is
-/// an admin's, and a ground without who asked or the document is refused.
+/// comments, its cards embedded in other posts and the link cards that lead to it (#624), its reposts and its bookmarks go
+/// with it and come back (#563); the right is an admin's, and a ground without who asked or the document is refused.
 /// </summary>
 public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<ModerationApi>, IAsyncLifetime
 {
@@ -29,6 +30,7 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
 
     private const string _title = "Материал о птицах";
     private const string _commentText = "Комментарий о воронах";
+    private const string _description = "Описание материала о птицах";
 
     private HttpClient _client = null!;
     private Guid _author;
@@ -264,6 +266,68 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
         }
     }
 
+    // #624: a link card that leads to a post of the platform keeps the post's title from when it was saved; while the post
+    // is blocked the reader gets the block as the embedded card «Пост недоступен», on the page, in a feed cached before the
+    // block, in a draft and in the bookmarks; lifting the block brings the card back.
+    [Fact]
+    public async Task ALinkCardOfABlockedPostIsHiddenUntilLifted()
+    {
+        var id = await PublishedAsync();
+        var url = $"http://localhost:3000/@legal-author/{id}-material-o-pticah";
+        api.Services.GetRequiredService<FakeLinkPreviewFetcher>().Set(
+            new(url, "localhost", _title, _description, "Сайт", null, null, null, null));
+        var host = await PublishedAsync(_user, "Хост", LinkBody(url));
+        await OkAsync(HttpMethod.Put, $"/api/v1/posts/{host}/bookmark", _moderator);
+        await AssertCardsAsync(blocked: false);
+
+        (await BlockAsync(id, _admin, _authority, _document)).Dispose();
+        await AssertCardsAsync(blocked: true);
+
+        (await SendAsync(HttpMethod.Delete, BlockPath(id), _admin)).Dispose();
+        await AssertCardsAsync(blocked: false);
+
+        async Task AssertCardsAsync(bool blocked)
+        {
+            using var draft = await SendAsync(
+                HttpMethod.Post, "/api/v1/posts", _user,
+                $$"""{"blogId": null, "title": "Черновик", "body": {{LinkBody(url)}}}""");
+            foreach (var view in new[]
+            {
+                await JsonAsync($"/api/v1/posts/{host}", null),
+                await JsonAsync($"/api/v1/posts/{host}", _user),
+                (await JsonAsync("/api/v1/feeds/fresh?limit=50", null)).GetProperty("items").EnumerateArray()
+                    .Select(i => i.GetProperty("post")).Single(p => p.GetProperty("id").GetGuid() == host),
+                (await JsonAsync("/api/v1/feeds/bookmarks", _moderator)).GetProperty("items")[0]
+                    .GetProperty("card").GetProperty("post"),
+                await draft.Content.ReadFromJsonAsync<JsonElement>(Ct),
+            })
+            {
+                var blocks = view.GetProperty("body").GetProperty("blocks");
+                if (blocked)
+                {
+                    Assert.All(blocks.EnumerateArray(), b => Assert.Equal(
+                        ("embeddedPost", id),
+                        (b.GetProperty("type").GetString(), b.GetProperty("data").GetProperty("post").GetGuid())));
+                    Assert.Equal(
+                        "hidden",
+                        view.GetProperty("embeddedPosts").GetProperty(id.ToString()).GetProperty("state").GetString());
+                    var text = JsonSerializer.Serialize(view, _readable);
+                    Assert.DoesNotContain(_title, text, StringComparison.Ordinal);
+                    Assert.DoesNotContain(_description, text, StringComparison.Ordinal);
+                }
+                else
+                {
+                    Assert.Equal(
+                        ("link", _title, "embed", _title),
+                        (blocks[0].GetProperty("type").GetString(),
+                            blocks[0].GetProperty("data").GetProperty("title").GetString(),
+                            blocks[1].GetProperty("type").GetString(),
+                            blocks[1].GetProperty("data").GetProperty("title").GetString()));
+                }
+            }
+        }
+    }
+
     // #563: what carries the post or stands for it — its reposts, its bookmark, the reader's list of hidden posts — and
     // what is written to it.
     [Fact]
@@ -429,6 +493,17 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
     {
         version = 1,
         blocks = posts.Select((post, i) => new { id = $"e{i}", type = "embeddedPost", data = new { post } }),
+    });
+
+    // A link card (ADR-0144) and an embed shown as a card (ADR-0140), both leading to the post at the address.
+    private static string LinkBody(string url) => JsonSerializer.Serialize(new
+    {
+        version = 1,
+        blocks = new object[]
+        {
+            new { id = "l0", type = "link", data = new { url, title = "", description = "", siteName = "", image = "" } },
+            new { id = "l1", type = "embed", data = new { service = "link", id = "", url, title = _title, caption = "" } },
+        },
     });
 
     private async Task<Guid> CommentedAsync(Guid post, Guid by, string text)
