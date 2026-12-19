@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Configuration;
 using Platform.Http;
+using Platform.Http.RateLimiting;
 using Platform.Messaging;
 using Platform.Modules.Blogs.Channels;
 using Platform.Modules.Blogs.Contracts;
@@ -48,6 +49,8 @@ public static class BlogsModule
         // The realtime channel asks them in the API host alone, where the hub is (ADR-0231).
         builder.Services.AddScoped<IPresenceRules, PresenceRules>();
         builder.Services.AddApiEndpoints<ProfileEndpoints>();
+        builder.Services.AddRateLimitPolicy(
+            ProfileEndpoints.NicknameCheckPolicy, ProfileEndpoints.NicknameCheckPolicyDefaults);
         builder.Services.AddApiEndpoints<OnboardingEndpoints>();
         builder.Services.TryAddSingleton(BlogsSettings.ReadLimits(builder.Configuration));
         builder.Services.AddApiEndpoints<TopicEndpoints>();

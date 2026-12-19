@@ -2,7 +2,7 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 import type { Page } from '@playwright/test'
 
 // The nickname of the own blog (E04-05, FR-PROFILE, ADR-0090) in both profiles against the fake API
-// (e2e/fake-api.mjs): a taken or reserved nickname is refused under the field, a new one is saved and the old address
+// (e2e/fake-api.mjs): whether a nickname is free shows as it is typed (#415), a taken or reserved one is refused under the field, a new one is saved and the old address
 // leads to the new one, a second change is locked for 30 days, and a failure keeps what was typed. The fake keeps a
 // change per client address, so every test sends its own `x-forwarded-for`. The real rules (taken, reserved, 30 and 90
 // days) are tested by the backend (ProfileNicknameApiTests, NicknameChangeRulesTests).
@@ -39,6 +39,29 @@ test.describe('никнейм блога', () => {
     await press(submit(page))
     await expect(page.getByTestId('nickname-form')).toContainText('Такой никнейм выбрать нельзя.')
     await expectNoHorizontalScroll(page)
+  })
+
+  test('занятость видна под полем до нажатия «Сменить никнейм»', async ({ page }) => {
+    await openSettings(page)
+    const saves: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('/bff/own-nickname')) saves.push(request.url())
+    })
+    const form = page.getByTestId('nickname-form')
+    const check = page.getByTestId('nickname-check')
+
+    await field(page).fill('boris')
+    await expect(form).toContainText('Этот никнейм уже занят блогом или темой.')
+    await expect(field(page)).toHaveAttribute('aria-invalid', 'true')
+
+    await field(page).fill('anna_free')
+    await expect(check).toContainText('свободен')
+    await expect(form).not.toContainText('уже занят')
+    await expectNoHorizontalScroll(page)
+
+    await field(page).fill('outage')
+    await expect(check).toContainText('Не удалось проверить')
+    expect(saves).toEqual([])
   })
 
   test('новый никнейм сохраняется, старый адрес ведёт на новый, вторая смена закрыта', async ({ page }) => {

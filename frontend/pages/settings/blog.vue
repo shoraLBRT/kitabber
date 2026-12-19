@@ -17,6 +17,7 @@ import type { MediaUpload } from '~/api/media'
 import {
   blogPath,
   ownProfile,
+  type NicknameCheck,
   type NicknameSave,
   type Profile,
   type ProfileInput,
@@ -54,6 +55,11 @@ const saveNickname = (nickname: string) =>
       status: 'error',
     }),
   )
+
+const checkNickname = (nickname: string) =>
+  $fetch<NicknameCheck>('/bff/nickname-check', { query: { nickname } }).catch((): NicknameCheck => ({
+    status: 'error',
+  }))
 
 function upload(avatar: Blob, fileName: string): Promise<MediaUpload> {
   const form = new FormData()
@@ -122,6 +128,7 @@ function onUnauthorized() {
         :key="data.id"
         :profile="data"
         :save="saveNickname"
+        :check="checkNickname"
         @saved="onSaved"
         @unauthorized="onUnauthorized"
       />

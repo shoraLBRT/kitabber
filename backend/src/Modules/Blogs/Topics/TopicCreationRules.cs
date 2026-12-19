@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Platform.Configuration;
+using Platform.Http.RateLimiting;
+using Platform.Modules.Blogs.Profiles;
 
 namespace Platform.Modules.Blogs.Topics;
 
@@ -46,6 +48,10 @@ public static class BlogsSettings
         {
             Default = TopicLimits.DefaultStopWords,
         },
+        .. RateLimitingSettings.Policy(
+            ProfileEndpoints.NicknameCheckPolicy,
+            ProfileEndpoints.NicknameCheckPolicyDefaults,
+            "the nickname form's check as the person types"),
     ];
 
     /// <summary>

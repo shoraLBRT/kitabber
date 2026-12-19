@@ -185,6 +185,88 @@ public sealed class ProfileNicknameApiTests(ProfilesApi api) : IClassFixture<Pro
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    // #415: the check as the person types goes by the rules of the change.
+    [Theory]
+    [InlineData("Taken_Blog", "Этот никнейм уже занят блогом или темой.")]
+    [InlineData("taken_topic", "Этот никнейм уже занят блогом или темой.")]
+    [InlineData("held_name", "Этот никнейм уже занят блогом или темой.")]
+    [InlineData("settings", "Такой никнейм выбрать нельзя.")]
+    [InlineData("admin_anna", "Такой никнейм выбрать нельзя.")]
+    [InlineData("id123", "Никнейм — от 3 до 32 латинских букв, цифр и _, начинается с буквы.")]
+    [InlineData("", "Укажите никнейм.")]
+    [InlineData("@Free_Name", null)]
+    [InlineData("anna_check", null)]
+    public async Task TheCheckAnswersAsTheChangeWould(string nickname, string? message)
+    {
+        var now = api.Time.GetUtcNow();
+        await SaveBlogAsync("taken_blog");
+        await api.SaveAsync<BlogsDbContext>(Subsite.CreateTopic("Наука", "taken_topic", Guid.CreateVersion7(now), now));
+        var former = await SaveBlogAsync("held_name");
+        (await PutAsync(former.OwnerAccountId!.Value, "held_new")).Dispose();
+        var blog = await SaveBlogAsync("anna_check");
+
+        using var checkedNickname = await CheckAsync(blog.OwnerAccountId!.Value, nickname);
+        using var changed = await PutAsync(blog.OwnerAccountId!.Value, nickname);
+
+        Assert.Equal(HttpStatusCode.OK, checkedNickname.StatusCode);
+        var answer = await checkedNickname.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(message is null, answer.GetProperty("available").GetBoolean());
+        Assert.Equal(message, answer.GetProperty("message").GetString());
+        Assert.Equal(message is null ? HttpStatusCode.OK : HttpStatusCode.BadRequest, changed.StatusCode);
+        if (message is not null)
+        {
+            Assert.Equal(message, await NicknameErrorOf(changed));
+        }
+    }
+
+    [Fact]
+    public async Task TheCheckChangesNothingAndMakesNoBlog()
+    {
+        var account = Guid.CreateVersion7(api.Time.GetUtcNow());
+
+        using var response = await CheckAsync(account, "free_name");
+
+        var answer = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.True(answer.GetProperty("available").GetBoolean());
+        await using var scope = api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlogsDbContext>();
+        Assert.False(await db.Subsites.AnyAsync(s => s.OwnerAccountId == account || s.Nickname == "free_name", Ct));
+    }
+
+    [Fact]
+    public async Task OnlyASignedInAccountChecksANickname()
+    {
+        using var response = await _client.GetAsync(
+            new Uri("/api/v1/profiles/me/nickname/check?nickname=guest_name", UriKind.Relative), Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TheCheckIsLimitedPerAccount()
+    {
+        var (anna, boris) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        for (var i = 0; i < ProfileEndpoints.NicknameCheckPolicyDefaults.PermitLimit; i++)
+        {
+            using var allowed = await CheckAsync(anna, "free_name");
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        }
+
+        using var over = await CheckAsync(anna, "free_name");
+        using var other = await CheckAsync(boris, "free_name");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, over.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+    }
+
+    private async Task<HttpResponseMessage> CheckAsync(Guid account, string nickname)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get, $"/api/v1/profiles/me/nickname/check?nickname={Uri.EscapeDataString(nickname)}");
+        request.As(account.ToString("D"));
+        return await _client.SendAsync(request, Ct);
+    }
+
     private async Task<Subsite> SaveBlogAsync(string? nickname)
     {
         var now = api.Time.GetUtcNow();
