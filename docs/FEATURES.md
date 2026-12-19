@@ -1040,7 +1040,8 @@
   Клиент: числа в `BlogSubscription.vue` — кнопки, открывают `SubscriptionListDialog.vue` (модальное окно, на телефоне
   лист) со `SubscriptionList.vue`: заглушки, пусто, ошибка с «Повторить», «Показать ещё», «Подписаться» в строке с
   откатом и тостом; чтение через `/bff/subscription-list`. Тесты: `SubscriptionListApiTests`,
-  `tests/blog/SubscriptionList.spec.ts`, `e2e/subscription-lists.spec.ts`.
+  `tests/blog/SubscriptionList.spec.ts`, `e2e/subscription-lists.spec.ts`. Страница, запрошенная до того, как окно
+  закрыли и открыли снова, отбрасывается (#642, `tests/blog/list-dialog-readings.spec.ts`).
 - Создание темы пользователем (E11-11, #77, [ADR-0084](adr/0084-topic-creation-by-people.md), FR-TOPIC): модуль Blogs,
   `POST /api/v1/topics` (`TopicInput`: `name`, `nickname`, `description`) — вход и подтверждённая почта (иначе 401 и
   403 `email_not_confirmed`), 201 с `TopicSummary`, создавший — владелец. Лимит тем на аккаунт — настройка
@@ -1763,8 +1764,9 @@
   «Показывать посты всем» гостю — 403 `reactions.sign_in_required` (через `GuestPrivacyAsync`). Чёрный список строк не
   скрывает (как ADR-0099 §5). Клиент: в `ReactionRow.vue` после ряда — общее число («Кто оценил: N»), оно открывает
   `ReactorListDialog.vue` (модальное окно, на телефоне нижний лист) со списком `ReactorList.vue` и «Показать ещё» через
-  `/bff/reactors`. Тесты: `ReactorListApiTests`, `tests/reactions/reactors.spec.ts`, `e2e/reactors.spec.ts`. Не сделано:
-  вкладки по видам реакций и «Подписаться» в строке.
+  `/bff/reactors`. Тесты: `ReactorListApiTests`, `tests/reactions/reactors.spec.ts`, `e2e/reactors.spec.ts`. Страница, запрошенная
+  до того, как окно закрыли и открыли снова, отбрасывается (#642, `tests/blog/list-dialog-readings.spec.ts`). Не
+  сделано: вкладки по видам реакций и «Подписаться» в строке.
 - Набор реакций (E02-12, #86, [ADR-0095](adr/0095-reaction-set.md), FR-REACT, FR-UI), **частично**: справочник  `reactions.reaction_set` (`code`, `title`, `position`, `enabled`; `ReactionSetEntry` в
   `backend/src/Modules/Reactions/ReactionSet.cs`), набор по умолчанию — справочные данные миграции `AddReactionSet`:
   «Нравится» (`like`), «Тепло», «Улыбка», «Браво», «Полезно», «Удивительно», «Грустно». Коды с картинками — закрытый

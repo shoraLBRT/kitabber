@@ -34,10 +34,16 @@ function read(cursor: string | null): Promise<ReactorListLookup> {
   }).catch((): ReactorListLookup => ({ status: 'error' }))
 }
 
+// Every opening starts a new reading: a page an older one still brings is dropped, so a next page asked for before the
+// dialog was closed and opened again does not join the new list (#642).
+let reading = 0
 async function loadFirst() {
+  const current = ++reading
   status.value = 'loading'
+  loadingMore.value = false
   moreFailed.value = false
   const lookup = await read(null)
+  if (current !== reading) return
   if (lookup.status !== 'found') {
     status.value = 'error'
     return
@@ -49,8 +55,10 @@ async function loadFirst() {
 
 async function loadMore() {
   if (loadingMore.value || !nextCursor.value) return
+  const current = reading
   loadingMore.value = true
   const lookup = await read(nextCursor.value)
+  if (current !== reading) return
   loadingMore.value = false
   if (lookup.status !== 'found') {
     moreFailed.value = true
