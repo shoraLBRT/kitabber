@@ -6,13 +6,19 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Platform.Http;
 using Platform.Http.Problems;
+using Platform.Modules.Blogs.Contracts;
 
 namespace Platform.Modules.Preferences.Blocks;
 
 /// <summary>An account in the black list.</summary>
 /// <param name="AccountId">The blocked account.</param>
 /// <param name="BlockedAt">When it was blocked.</param>
-public sealed record BlockedAccountView(Guid AccountId, DateTimeOffset BlockedAt);
+/// <param name="Name">
+/// The name of its personal blog (#724); <c>null</c> while the owner has not set it and for a missing, frozen or erased
+/// blog.
+/// </param>
+/// <param name="Nickname">The short address of that blog without <c>@</c>; <c>null</c> in the same cases.</param>
+public sealed record BlockedAccountView(Guid AccountId, DateTimeOffset BlockedAt, string? Name, string? Nickname);
 
 /// <summary>The black list of the signed-in account (E11-06).</summary>
 /// <param name="Accounts">The blocked accounts, the latest blocked first.</param>
@@ -50,7 +56,8 @@ public sealed class BlockEndpoints : IApiEndpoints
             .WithSummary("Removes an account from the black list of the signed-in account");
     }
 
-    private static async Task<IResult> GetAsync(ClaimsPrincipal user, PreferencesDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetAsync(
+        ClaimsPrincipal user, PreferencesDbContext db, IBlogDirectory blogs, CancellationToken ct)
     {
         if (AccountOf(user) is not { } owner)
         {
@@ -60,9 +67,21 @@ public sealed class BlockEndpoints : IApiEndpoints
         var accounts = await db.BlockedAccounts.AsNoTracking()
             .Where(b => b.OwnerAccountId == owner)
             .OrderByDescending(b => b.BlockedAt).ThenBy(b => b.AccountId)
-            .Select(b => new BlockedAccountView(b.AccountId, b.BlockedAt))
+            .Select(b => new { b.AccountId, b.BlockedAt })
             .ToListAsync(ct);
-        return TypedResults.Ok(new BlockListView(accounts, BlockRules.MaxBlocked));
+        // The names of the whole list with one call (#724, ADR-0054), closed profiles left out.
+        var cards = (await blogs.AuthorCardsAsync([.. accounts.Select(b => b.AccountId)], ct))
+            .Where(c => c.OwnerAccountId is not null)
+            .ToDictionary(c => c.OwnerAccountId!.Value);
+        return TypedResults.Ok(new BlockListView(
+            [
+                .. accounts.Select(b =>
+                {
+                    var card = cards.GetValueOrDefault(b.AccountId);
+                    return new BlockedAccountView(b.AccountId, b.BlockedAt, card?.Name, card?.Nickname);
+                }),
+            ],
+            BlockRules.MaxBlocked));
     }
 
     private static async Task<IResult> BlockAsync(

@@ -36,7 +36,7 @@ public sealed class BookmarkCommentEndpoints : IApiEndpoints
         v1.MapGroup("/comments").WithTags("Comments")
             .MapGet("/bookmarks", GetAsync)
             .RequireAuthorization()
-            .Produces<CursorPage<BookmarkedCommentView>>()
+            .Produces<CommentPage<BookmarkedCommentView>>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -82,11 +82,13 @@ public sealed class BookmarkCommentEndpoints : IApiEndpoints
             }
         }
 
-        return TypedResults.Ok(new CursorPage<BookmarkedCommentView>(
+        var authors = await CommentAuthors.ViewsAsync(blogs, views.Values.Select(v => v.AuthorAccountId), ct);
+        return TypedResults.Ok(new CommentPage<BookmarkedCommentView>(
             [
                 .. result.Items.Select(e =>
                     new BookmarkedCommentView(e.TargetId, e.PostId, e.BookmarkedAt, views.GetValueOrDefault(e.TargetId))),
             ],
-            result.NextCursor));
+            result.NextCursor,
+            authors));
     }
 }

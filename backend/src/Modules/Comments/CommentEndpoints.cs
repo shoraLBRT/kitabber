@@ -757,25 +757,10 @@ public sealed class CommentEndpoints : IApiEndpoints
         CommentMentions.ViewsAsync(blogs, shown.Where(s => !s.Comment.IsDeleted).Select(s => s.Comment.Text), ct);
 
     // The authors of the shown comments, read at once (#367): a stub and a guest comment name no account.
-    private static async Task<IReadOnlyList<CommentAuthorView>> AuthorsAsync(
-        IBlogDirectory blogs, IReadOnlyList<ShownComment> shown, CancellationToken ct)
-    {
-        var accounts = shown
-            .Where(s => !s.Comment.IsDeleted && s.Comment.AuthorAccountId is not null)
-            .Select(s => s.Comment.AuthorAccountId!.Value)
-            .ToHashSet();
-        if (accounts.Count == 0)
-        {
-            return [];
-        }
-
-        var cards = await blogs.AuthorCardsAsync(accounts, ct);
-        return
-        [
-            .. cards.Where(c => c.OwnerAccountId is not null).Select(c => new CommentAuthorView(
-                c.OwnerAccountId!.Value, c.Id, c.Name, c.Nickname, c.AvatarSources, c.Verified)),
-        ];
-    }
+    private static Task<IReadOnlyList<CommentAuthorView>> AuthorsAsync(
+        IBlogDirectory blogs, IReadOnlyList<ShownComment> shown, CancellationToken ct) =>
+        CommentAuthors.ViewsAsync(
+            blogs, shown.Where(s => !s.Comment.IsDeleted).Select(s => s.Comment.AuthorAccountId), ct);
 
     // The attachments of the shown comments that are not deleted: a stub shows none (ADR-0139).
     private static Task<IReadOnlyDictionary<Guid, IReadOnlyList<CommentAttachmentView>>> AttachmentsAsync(

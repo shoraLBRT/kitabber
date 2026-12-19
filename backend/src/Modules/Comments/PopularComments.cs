@@ -30,7 +30,11 @@ public sealed record PopularCommentView(
 
 /// <summary>The widget «Популярные комментарии»: the highest rated first.</summary>
 /// <param name="Comments">At most the asked number; empty when no comment of the day has a rating.</param>
-public sealed record PopularCommentsView(IReadOnlyList<PopularCommentView> Comments);
+/// <param name="Authors">
+/// The personal blogs of the comments' authors, each once (#724, ADR-0054); a missing, frozen or erased one is not here.
+/// </param>
+public sealed record PopularCommentsView(
+    IReadOnlyList<PopularCommentView> Comments, IReadOnlyList<CommentAuthorView> Authors);
 
 /// <summary>
 /// The rules of the widget «Популярные комментарии» (E08-12, ADR-0105), with no database: the comments written in the

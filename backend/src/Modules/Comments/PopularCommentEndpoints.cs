@@ -62,9 +62,11 @@ public sealed class PopularCommentEndpoints : IApiEndpoints
         var blocked = CommentEndpoints.AccountOf(user) is { } reader
             ? await blocks.BlockedByAsync(reader, ct)
             : new HashSet<Guid>();
-        return TypedResults.Ok(new PopularCommentsView(
-            PopularComments.ForReader(
-                [.. stock.Where(c => !unavailable.Contains(c.PostId))], blocked, time.GetUtcNow(), limit ?? PopularComments.DefaultLimit)));
+        var shown = PopularComments.ForReader(
+            [.. stock.Where(c => !unavailable.Contains(c.PostId))], blocked, time.GetUtcNow(), limit ?? PopularComments.DefaultLimit);
+        // Read after the cache, not kept in it: a profile frozen or erased a moment ago is not named (#724).
+        var authors = await CommentAuthors.ViewsAsync(blogs, shown.Select(c => (Guid?)c.AuthorAccountId), ct);
+        return TypedResults.Ok(new PopularCommentsView(shown, authors));
     }
 
     // Four queries: the native comments of the day without their texts, the posts among theirs that are published, the

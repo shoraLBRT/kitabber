@@ -124,7 +124,7 @@ describe('counts and words', () => {
       verified: false,
     }))
 
-    const known = authorsOf({ postId: 'p1', maxDepth: 8, comments: list, authors })
+    const known = authorsOf(list, authors)
 
     expect(known.size).toBe(1000)
     expect(known.get('a7')?.name).toBe('Автор a7')
@@ -135,7 +135,26 @@ describe('counts and words', () => {
 
   it('leaves the authors to be read one by one when the answer carries none', () => {
     const list = [comment('1', null, 1, 0, 'a1')]
-    expect(authorsOf({ postId: 'p1', maxDepth: 8, comments: list }).size).toBe(0)
+    expect(authorsOf(list, undefined).size).toBe(0)
+  })
+
+  it('names the authors of a list and leaves a guest comment to its guest (#724)', () => {
+    const anna = {
+      accountId: 'a1',
+      id: 'b1',
+      name: 'Анна',
+      nickname: 'anna',
+      avatarSources: [],
+      verified: false,
+    }
+    const known = authorsOf(
+      [{ authorAccountId: 'a1' }, { authorAccountId: null }, { authorAccountId: 'closed' }],
+      [anna],
+    )
+    expect([...known]).toEqual([
+      ['a1', anna],
+      ['closed', null],
+    ])
   })
 })
 

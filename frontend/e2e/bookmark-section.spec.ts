@@ -92,6 +92,11 @@ test.describe('раздел «Закладки»', () => {
     await waitForHydration(page)
     await bookmarkComment(page, 'Вторая ветка')
 
+    // The names come with the list (#724): a profile read on its own answers with another name, and it is not shown.
+    await page.route('**/api/v1/profiles/by-account/**', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), name: 'Не из списка' } })
+    })
     await page.goto('/bookmarks')
     await waitForHydration(page)
     await press(
@@ -102,6 +107,7 @@ test.describe('раздел «Закладки»', () => {
     const items = page.getByTestId('bookmarked-comment')
     await expect(items).toHaveCount(2)
     await expect(items.nth(0).getByTestId('bookmarked-comment-text')).toHaveText('Вторая ветка')
+    await expect(items.nth(0)).toContainText('Борис')
     await expect(items.nth(0).getByTestId('bookmarked-comment-post')).toHaveAttribute(
       'href',
       /\/0195f3a0-0000-7000-8000-0000000000c1-privet-mir#comment-/,

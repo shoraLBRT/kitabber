@@ -26,6 +26,11 @@ async function signIn(page: Page): Promise<void> {
 test.describe('виджет «Популярные комментарии»', () => {
   test('десктоп: лучшие комментарии за сутки ведут к комментарию', async ({ page }) => {
     test.skip(isTouch(), 'На телефоне правой колонки нет')
+    // The names come with the list (#724): a profile read on its own answers with another name, and it is not shown.
+    await page.route('**/api/v1/profiles/by-account/**', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), name: 'Не из списка' } })
+    })
     await page.goto('/')
     const comments = widget(page).getByTestId('popular-comment')
     await expect(comments).toHaveCount(2)

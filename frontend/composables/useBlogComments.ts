@@ -1,12 +1,11 @@
 // The tab «Комментарии» of a blog and a topic (E09-15, ADR-0114): read in the browser through
 // server/routes/bff/blog-comments.get.ts, so every read — after a reload too — carries the reader's token and leaves
 // out the authors they blocked; the header of the page is already on the screen meanwhile. «Показать ещё» reads the
-// next page with the cursor of the one before. The authors' names and avatars follow, as in the comments under a post;
+// next page with the cursor of the one before. The authors' names and avatars come in each page (#724, ADR-0054);
 // a guest comment from Telegram is named by its guest.
 import { computed, ref, shallowRef } from 'vue'
 import { appendBlogComments, type BlogComment, type BlogCommentPage } from '../api/blog-comments'
-import { loadAuthors } from '../api/comments'
-import type { Profile } from '../api/profiles'
+import { authorsOf, type CommentAuthor } from '../api/comments'
 
 /** What the tab shows: a skeleton, the error with «Повторить», «Пока нет комментариев», or the comments. */
 export type BlogCommentsState =
@@ -16,8 +15,7 @@ export type BlogCommentsState =
   | { status: 'found'; comments: BlogComment[]; hasMore: boolean }
 
 export function useBlogComments(blogId: () => string) {
-  const { $api } = useNuxtApp()
-  const authors = shallowRef(new Map<string, Profile | null>())
+  const authors = shallowRef(new Map<string, CommentAuthor | null>())
   const shown = ref<BlogComment[] | null>(null)
   const cursor = ref<string | null>(null)
   const loadingMore = ref(false)
@@ -28,19 +26,16 @@ export function useBlogComments(blogId: () => string) {
       query: { blog: blogId(), ...(after ? { cursor: after } : {}) },
     })
 
-  async function withAuthors(page: BlogCommentPage): Promise<BlogCommentPage> {
-    const ids = [
-      ...new Set(page.items.flatMap((comment) => (comment.authorAccountId ? [comment.authorAccountId] : []))),
-    ].filter((id) => !authors.value.has(id))
-    // A new map, not the old one changed: the list sees a new prop and draws the names.
-    if (ids.length > 0) authors.value = new Map([...authors.value, ...(await loadAuthors($api, ids))])
-    return page
+  // A new map, not the old one changed: the list sees a new prop and draws the names.
+  function takeAuthors(page: BlogCommentPage) {
+    authors.value = new Map([...authors.value, ...authorsOf(page.items, page.authors)])
   }
 
   const { status, refresh } = useAsyncData(
     () => `blog-comments:${blogId()}`,
     async () => {
-      const page = await withAuthors(await read())
+      const page = await read()
+      takeAuthors(page)
       shown.value = page.items
       cursor.value = page.nextCursor ?? null
       moreFailed.value = false
@@ -61,7 +56,8 @@ export function useBlogComments(blogId: () => string) {
     loadingMore.value = true
     moreFailed.value = false
     try {
-      const page = await withAuthors(await read(cursor.value))
+      const page = await read(cursor.value)
+      takeAuthors(page)
       shown.value = appendBlogComments(shown.value, page.items)
       cursor.value = page.nextCursor ?? null
     } catch {

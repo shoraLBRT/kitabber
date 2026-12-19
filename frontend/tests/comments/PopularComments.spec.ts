@@ -77,8 +77,8 @@ describe('popularCommentsState', () => {
   })
 
   it('is empty without comments and ready with them', () => {
-    expect(popularCommentsState('success', { comments: [] })).toBe('empty')
-    expect(popularCommentsState('success', { comments: [comment()] })).toBe('ready')
+    expect(popularCommentsState('success', { comments: [], authors: [] })).toBe('empty')
+    expect(popularCommentsState('success', { comments: [comment()], authors: [] })).toBe('ready')
   })
 })
 

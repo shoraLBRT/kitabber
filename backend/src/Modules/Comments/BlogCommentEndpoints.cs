@@ -31,7 +31,7 @@ public sealed class BlogCommentEndpoints : IApiEndpoints
     {
         v1.MapGroup("/comments").WithTags("Comments")
             .MapGet("/blogs/{blogId:guid}", GetAsync)
-            .Produces<CursorPage<BlogCommentView>>()
+            .Produces<CommentPage<BlogCommentView>>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -67,7 +67,7 @@ public sealed class BlogCommentEndpoints : IApiEndpoints
         var source = await SourceAsync(blog, db, posts, blocked, ct);
         if (source is null)
         {
-            return TypedResults.Ok(new CursorPage<BlogCommentView>([], null));
+            return TypedResults.Ok(new CommentPage<BlogCommentView>([], null, []));
         }
 
         // Batch after batch until the page is full, the comments run out or MaxBatches were looked through.
@@ -103,7 +103,9 @@ public sealed class BlogCommentEndpoints : IApiEndpoints
 
         var mentions = await CommentMentions.ViewsAsync(blogs, kept.Select(v => v.Text), ct);
         var named = kept.ConvertAll(v => v with { Text = CommentMentions.PlainText(v.Text, mentions) });
-        return TypedResults.Ok(BlogComments.Page(named, page.Limit, position, exhausted));
+        var result = BlogComments.Page(named, page.Limit, position, exhausted);
+        var authors = await CommentAuthors.ViewsAsync(blogs, result.Items.Select(v => v.AuthorAccountId), ct);
+        return TypedResults.Ok(new CommentPage<BlogCommentView>(result.Items, result.NextCursor, authors));
     }
 
     // The comments the tab reads, not deleted; null when there are none to read: a personal blog without an owner or

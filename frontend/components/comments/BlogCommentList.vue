@@ -8,14 +8,15 @@ import UiAvatar from '../ui/UiAvatar.vue'
 import UiButton from '../ui/UiButton.vue'
 import UiState from '../ui/UiState.vue'
 import { blogCommentPath, type BlogComment } from '../../api/blog-comments'
-import { blogPath, blogTitle, type Profile } from '../../api/profiles'
+import type { CommentAuthor } from '../../api/comments'
+import { blogPath, blogTitle } from '../../api/profiles'
 import type { BlogCommentsState } from '../../composables/useBlogComments'
 import { dateTimeFormat, t } from '../../i18n'
 import { isolateRtlText } from '../../utils/bidi'
 
 const props = defineProps<{
   state: BlogCommentsState
-  authors: ReadonlyMap<string, Profile | null>
+  authors: ReadonlyMap<string, CommentAuthor | null>
   loadingMore?: boolean
   moreFailed?: boolean
 }>()
@@ -30,7 +31,7 @@ const timeFormat = dateTimeFormat({
   minute: '2-digit',
 })
 
-function profileOf(comment: BlogComment): Profile | null {
+function profileOf(comment: BlogComment): CommentAuthor | null {
   return comment.authorAccountId ? (props.authors.get(comment.authorAccountId) ?? null) : null
 }
 
