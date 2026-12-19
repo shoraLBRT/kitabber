@@ -29,6 +29,22 @@ describe('UiToast and UiToaster', () => {
     expect(texts('toasts-assertive')).toEqual(['Нет сети'])
   })
 
+  it('keeps each toast inside a list, the live region around it (#658)', async () => {
+    expect(wrapper.get('[data-testid="toasts-polite"]').attributes('role')).toBe('status')
+    expect(wrapper.get('[data-testid="toasts-assertive"]').attributes('aria-live')).toBe('assertive')
+    toast.show('Ссылка скопирована')
+    toast.show('Нет сети', { tone: 'error' })
+    await flushPromises()
+    const items = wrapper.findAll('li')
+    expect(items).toHaveLength(2)
+    for (const item of items) {
+      const list = item.element.parentElement!
+      expect(list.tagName).toBe('OL')
+      expect(list.hasAttribute('role')).toBe(false)
+      expect(list.parentElement!.getAttribute('aria-live')).toMatch(/^(polite|assertive)$/)
+    }
+  })
+
   it('hides a toast after its duration', async () => {
     toast.show('Пост опубликован', { tone: 'success' })
     await flushPromises()

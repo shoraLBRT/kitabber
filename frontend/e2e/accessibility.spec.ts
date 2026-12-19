@@ -121,3 +121,28 @@ for (const { name, path, shows, guest } of screens) {
     expect(await tabWalk(page, caretOnly), 'the walk with Tab').toEqual([])
   })
 }
+
+// A toast on the screen is part of the page too (#658): the live region wraps its list, so axe finds nothing while it
+// is visible.
+test('доступность экрана с тостом', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.addInitScript(() => {
+    delete (Navigator.prototype as { share?: unknown }).share
+  })
+  await page.goto(`${post('c1')}-privet-mir`)
+  await waitForHydration(page)
+  await page
+    .getByRole('toolbar', { name: 'Действия с постом' })
+    .getByRole('button', { name: 'Поделиться' })
+    .click()
+  await page
+    .getByRole('menu', { name: 'Поделиться' })
+    .getByRole('menuitem', { name: 'Скопировать ссылку' })
+    .click()
+  await expect(page.getByTestId('toasts-polite').getByRole('listitem')).toContainText(['Ссылка скопирована'])
+  // A hovered toast waits, so it is still there when axe has looked at both themes.
+  await page.getByTestId('toasts-polite').getByRole('listitem').hover()
+
+  expect(await axeProblems(page), 'axe').toEqual([])
+  await expect(page.getByTestId('toasts-polite').getByRole('listitem')).toHaveCount(1)
+})
