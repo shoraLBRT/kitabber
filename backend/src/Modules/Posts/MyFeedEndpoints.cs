@@ -107,10 +107,10 @@ public sealed class MyFeedEndpoints : IApiEndpoints
             ? await NewestAsync(posts, byDate!, ct)
             : await HottestAsync(posts, byHotness, db, ct);
         // The posts are already left out by the query; this drops a blocked author's best comment from a card.
-        return TypedResults.Ok(ReaderExclusions.Apply(
+        return TypedResults.Ok(await ReaderExclusions.ApplyAsync(
             new CursorPage<FeedPostView>(
                 await FeedPostViews.BuildAsync(result.Items, db, media, blogs, comments, ct), result.NextCursor),
-            excluded));
+            excluded, db, ct));
     }
 
     private static async Task<CursorPage<Post>> NewestAsync(

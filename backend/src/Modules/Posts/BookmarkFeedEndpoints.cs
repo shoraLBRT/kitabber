@@ -78,7 +78,7 @@ public sealed class BookmarkFeedEndpoints : IApiEndpoints
             [.. published.Select(p => p.Id).Concat(published.Select(p => p.RepostOfPostId).OfType<Guid>()).Distinct()], ct);
         published.RemoveAll(p => blocked.Contains(p.Id) || (p.RepostOfPostId is { } of && blocked.Contains(of)));
         var views = await PostEmbeds.WithoutBlockedAsync(
-            await PostEndpoints.ViewsAsync(published, db, media, blogs, ct), legalBlocks, ct);
+            await PostEndpoints.ViewsAsync(published, db, media, blogs, ct), db, legalBlocks, ct);
         var cards = (await FeedPostViews.BuildAsync(views, blogs, comments, ct)).ToDictionary(c => c.Post.Id);
         return TypedResults.Ok(new CursorPage<BookmarkedPostView>(
             [

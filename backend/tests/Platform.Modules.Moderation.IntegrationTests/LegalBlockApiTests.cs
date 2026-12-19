@@ -20,7 +20,7 @@ namespace Platform.Modules.Moderation.IntegrationTests;
 /// E15-07 (FR-MOD, ADR-0191) on a real database: an admin blocks a post on a request of an authority with its ground;
 /// the post answers 451 with a placeholder that names who asked to everyone, its author too, and leaves the feeds and
 /// the search; the ground is written to the journal and told to the author; lifting brings the post back; its
-/// comments, its cards embedded in other posts and the link cards that lead to it (#624), its reposts and its bookmarks go
+/// comments, its cards embedded in other posts and the link cards that lead to it (#624, #721), its reposts and its bookmarks go
 /// with it and come back (#563); the right is an admin's, and a ground without who asked or the document is refused.
 /// </summary>
 public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<ModerationApi>, IAsyncLifetime
@@ -268,11 +268,22 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
 
     // #624: a link card that leads to a post of the platform keeps the post's title from when it was saved; while the post
     // is blocked the reader gets the block as the embedded card «Пост недоступен», on the page, in a feed cached before the
-    // block, in a draft and in the bookmarks; lifting the block brings the card back.
-    [Fact]
-    public async Task ALinkCardOfABlockedPostIsHiddenUntilLifted()
+    // block, in a draft and in the bookmarks; lifting the block brings the card back. #721: so does a link card that leads
+    // to a repost of the blocked post, a deleted one too.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ALinkCardOfABlockedPostIsHiddenUntilLifted(bool toRepost)
     {
-        var id = await PublishedAsync();
+        var original = await PublishedAsync();
+        var id = original;
+        if (toRepost)
+        {
+            using var reposted = await SendAsync(HttpMethod.Post, $"/api/v1/posts/{original}/reposts", _user, "{}");
+            Assert.Equal(HttpStatusCode.Created, reposted.StatusCode);
+            id = (await reposted.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        }
+
         var url = $"https://kitabber.test/@legal-author/{id}-material-o-pticah";
         api.Services.GetRequiredService<FakeLinkPreviewFetcher>().Set(
             new(url, "kitabber.test", _title, _description, "Сайт", null, null, null, null));
@@ -280,10 +291,15 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
         await OkAsync(HttpMethod.Put, $"/api/v1/posts/{host}/bookmark", _moderator);
         await AssertCardsAsync(blocked: false);
 
-        (await BlockAsync(id, _admin, _authority, _document)).Dispose();
+        (await BlockAsync(original, _admin, _authority, _document)).Dispose();
         await AssertCardsAsync(blocked: true);
+        if (toRepost)
+        {
+            await OkAsync(HttpMethod.Delete, $"/api/v1/posts/{id}", _user);
+            await AssertCardsAsync(blocked: true);
+        }
 
-        (await SendAsync(HttpMethod.Delete, BlockPath(id), _admin)).Dispose();
+        (await SendAsync(HttpMethod.Delete, BlockPath(original), _admin)).Dispose();
         await AssertCardsAsync(blocked: false);
 
         async Task AssertCardsAsync(bool blocked)
@@ -325,6 +341,74 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
                             blocks[1].GetProperty("data").GetProperty("title").GetString()));
                 }
             }
+        }
+    }
+
+    // #721: the author who edits the host post during the block gets the placeholders, never the card, and what is saved from
+    // them is the link cards as they were, in a published post and in a draft, even when the block is lifted before the save.
+    [Fact]
+    public async Task SavingAPostDuringABlockKeepsItsHiddenLinkCards()
+    {
+        var id = await PublishedAsync();
+        var url = $"https://kitabber.test/@legal-author/{id}-material-o-pticah";
+        api.Services.GetRequiredService<FakeLinkPreviewFetcher>().Set(
+            new(url, "kitabber.test", _title, _description, "Сайт", null, null, null, null));
+        var published = await PublishedAsync(_user, "Хост", LinkBody(url));
+        using var created = await SendAsync(
+            HttpMethod.Post, "/api/v1/posts", _user,
+            $$"""{"blogId": null, "title": "Черновик", "body": {{LinkBody(url)}}}""");
+        var draft = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        Guid[] hosts = [published, draft];
+        var before = new Dictionary<Guid, List<string>>();
+        foreach (var host in hosts)
+        {
+            before[host] = await BlocksAsync(host);
+            Assert.Equal(2, before[host].Count);
+        }
+
+        (await BlockAsync(id, _admin, _authority, _document)).Dispose();
+        var opened = new Dictionary<Guid, List<string>>();
+        foreach (var host in hosts)
+        {
+            opened[host] = await BlocksAsync(host);
+            var answer = await SaveAsync(host, opened[host], "Правка во время блокировки.");
+            Assert.All(
+                answer.GetProperty("body").GetProperty("blocks").EnumerateArray().Take(2),
+                b => Assert.Equal("embeddedPost", b.GetProperty("type").GetString()));
+            var text = JsonSerializer.Serialize(answer, _readable);
+            Assert.DoesNotContain(_title, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(_description, text, StringComparison.Ordinal);
+        }
+
+        (await SendAsync(HttpMethod.Delete, BlockPath(id), _admin)).Dispose();
+        foreach (var host in hosts)
+        {
+            Assert.Equal(before[host], (await BlocksAsync(host)).Take(2));
+
+            // The editor was opened during the block and saves after it.
+            await SaveAsync(host, opened[host], "Правка после снятия.");
+            var after = await BlocksAsync(host);
+            Assert.Equal(before[host], after.Take(2));
+            Assert.Contains("Правка после снятия.", JsonDocument.Parse(after[2]).RootElement
+                .GetProperty("data").GetProperty("text").GetString(), StringComparison.Ordinal);
+
+            // A card the author removed stays removed.
+            await SaveAsync(host, [opened[host][1]], "Без первой карточки.");
+            Assert.Equal(before[host][1], (await BlocksAsync(host))[0]);
+        }
+
+        async Task<List<string>> BlocksAsync(Guid host) =>
+            [.. (await JsonAsync($"/api/v1/posts/{host}", _user)).GetProperty("body").GetProperty("blocks")
+                .EnumerateArray().Select(b => b.GetRawText())];
+
+        async Task<JsonElement> SaveAsync(Guid host, IEnumerable<string> blocks, string added)
+        {
+            var paragraph = $$$"""{"id": "p0", "type": "paragraph", "data": {"text": "{{{added}}}"}}""";
+            var body = $$"""{"version": 1, "blocks": [{{string.Join(", ", blocks.Append(paragraph))}}]}""";
+            using var saved = await SendAsync(
+                HttpMethod.Put, $"/api/v1/posts/{host}", _user, $$"""{"blogId": null, "title": "Хост", "body": {{body}}}""");
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            return await saved.Content.ReadFromJsonAsync<JsonElement>(Ct);
         }
     }
 
