@@ -2404,7 +2404,7 @@
   Клиент: пункты «Удалить как модератор» и «Скрыть ветку» в `comment-menu.ts`, окно причины `TopicRemoveDialog` со своими
   словами, список «Скрыто модерацией» `CommentSanctions.vue`, `api/comment-moderation.ts`, BFF `comment-sanctions`. Админка:
   виды в журнале и обжалованиях, текст комментария. Тесты: `CommentSanctionApiTests`, `CommentSanctions.spec.ts`,
-  `e2e/comment-sanctions.spec.ts`. Не сделано: отмена решений очереди проверки (#620).
+  `e2e/comment-sanctions.spec.ts`. Отмена «Скрыть» очереди проверки по комментарию — #620 ниже.
 - Админ-панель: каркас и вход (E15-10, #160, [ADR-0170](adr/0170-admin-panel-sign-in.md), FR-MOD, предложено):
   панель — публичный клиент `admin` провайдера, сама проходит authorization code flow с PKCE S256 (`admin/src/auth/session.ts`),
   токены только в памяти вкладки, обновление refresh-токеном с ротацией, выход отзывает его и заканчивает сессию
@@ -2496,7 +2496,13 @@
   J/K и стрелки, A/H/D, Enter, Esc (`decisionOfKey` по `KeyboardEvent.code`), после решения открывается следующий
   элемент. Тесты: `AntispamApiTests` (карточка, «Скрыть», темп), `AntispamRulesTests`, `tests/antispam.spec.ts`,
   `e2e/antispam.spec.ts`. Источники «премодерация» (#176) и «изображения» (#175) — ниже. Не сделано:
-  копия текста в очереди не стирается окончательным удалением поста; вернуть скрытый комментарий — #620.
+  копия текста в очереди не стирается окончательным удалением поста.
+- Отмена «Скрыть» очереди проверки по комментарию (E15-11b, #620, [ADR-0274](adr/0274-review-queue-comment-restore.md),
+  FR-MOD, предложено): `POST /api/v1/moderation/review/{id}/restore` (`review.queue`) показывает скрытый очередью
+  комментарий как одобрение, элемент становится `approved`, в журнале — строка `lifted` вида `review_comment`, автор
+  получает «Модерация вернула ваш комментарий» (`PostSanctionLifted`, вид `comment_deletion`). Админка: в «Проверке»
+  переключатель «Очередь» / «Скрытые», у скрытого комментария — «Вернуть» с подтверждением. Тесты: `AntispamApiTests`,
+  `tests/antispam.spec.ts`. Не сделано (предложено не делать): отмена «Удалить» — текст стирается.
 - Проверка изображений на откровенный контент (E15-19, #175, [ADR-0187](adr/0187-image-classifier.md), FR-MOD,
   предложено): модуль Media — `IImageClassifier` (`Media:ImageCheck:Provider`: `Off` по умолчанию, `Fake` —
   `FakeImageClassifier` с меткой `KITABBER-RISK=NN`), порог `Media:ImageCheck:Threshold` (0,8), столбцы

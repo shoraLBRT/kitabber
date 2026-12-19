@@ -124,7 +124,8 @@ public sealed record SpamListActionRequest(string? Action);
 
 /// <summary>
 /// The API of the antispam (E15-08, ADR-0172), in the group of the moderation API. The review queue
-/// (<c>GET /api/v1/moderation/review</c>, <c>POST …/review/{id}/approve</c> and <c>…/reject</c>) is behind
+/// (<c>GET /api/v1/moderation/review</c>, <c>POST …/review/{id}/approve</c>, <c>…/hide</c>, <c>…/reject</c> and
+/// <c>…/restore</c>) is behind
 /// <c>review.queue</c>; the lists (<c>GET /api/v1/moderation/antispam</c>, <c>POST</c> and <c>DELETE</c> of
 /// <c>…/antispam/{list}/entries</c>, <c>PUT …/antispam/settings/{list}</c>) behind <c>antispam.manage</c>, an admin's.
 /// </summary>
@@ -190,6 +191,17 @@ public static class AntispamEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("HideReviewItem")
             .WithSummary("Hides an item of the review queue: a post goes to the author's drafts, a held comment stays hidden");
+        moderation.MapPost("/review/{id:guid}/restore", (
+                Guid id, ClaimsPrincipal user, AntispamReview queue, CancellationToken ct) =>
+                RestoreAsync(queue.RestoreAsync(id, AccountOf(user), ct)))
+            .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("RestoreReviewItem")
+            .WithSummary("Returns a comment the review queue hid: it is shown, the journal records it and the author is told");
         moderation.MapGet("/review/{id:guid}", CardAsync)
             .RequireAuthorization(Permissions.Policy(Permissions.ReviewQueue))
             .Produces<ReviewItemCardView>()
@@ -341,6 +353,15 @@ public static class AntispamEndpoints
         ReviewOutcome.NotApplicable => ApiProblems.Conflict(
             ReviewNotApplicableCode, "The item cannot be hidden: a flagged comment is deleted, an image or a mailing is approved or rejected."),
         _ => ApiProblems.Conflict(ReviewDecidedCode, "The item was decided already."),
+    };
+
+    private static async Task<IResult> RestoreAsync(Task<ReviewOutcome> restoring) => await restoring switch
+    {
+        ReviewOutcome.Done => TypedResults.NoContent(),
+        ReviewOutcome.NotFound => ApiProblems.NotFound(ReviewNotFoundCode, "There is no such item in the review queue."),
+        ReviewOutcome.NotApplicable => ApiProblems.Conflict(
+            ReviewNotApplicableCode, "Only a comment the queue hid is returned here; a hidden post is returned from its sanctions."),
+        _ => ApiProblems.Conflict(ReviewDecidedCode, "The comment was returned already."),
     };
 
     private static async Task<IResult> ListsAsync(AntispamLists lists, CancellationToken ct)

@@ -356,6 +356,62 @@ describe('ReviewSection', () => {
     expect(wrapper.findAll('[data-testid="review-list"] li')).toHaveLength(1)
   })
 
+  // #620, ADR-0274: what the queue hid is listed apart; a comment comes back from there, a post from its sanctions.
+  it('returns a hidden comment after the confirmation and points a hidden post to its sanctions', async () => {
+    let status = 204
+    const { api, calls } = fakeApi((c) => {
+      if (c.method === 'POST') {
+        return status === 204 ? undefined : { status, body: { status, code: 'moderation.review_decided' } }
+      }
+      if (c.path.startsWith('/api/v1/moderation/review?') && c.path.includes('status=hidden')) {
+        const hidden = { status: 'hidden', decidedAt: '2026-12-01T08:00:00Z' }
+        return {
+          status: 200,
+          body: {
+            items: [
+              reviewItem(1, hidden),
+              reviewItem(2, hidden),
+              reviewItem(3, { ...hidden, contentKind: 'post' }),
+            ],
+            nextCursor: null,
+          },
+        }
+      }
+      return queue(c.path)
+    })
+    const wrapper = mount(ReviewSection, { props: { api, permissions: ['review.queue'] } })
+    await flushPromises()
+    await wrapper.find('[data-testid="review-hidden"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="review-hidden"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-testid="review-keys"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="review-list"] li')).toHaveLength(3)
+
+    await wrapper.findAll('[data-testid="review-list"] button')[2]!.trigger('click')
+    expect(wrapper.find('[data-testid="review-hidden-post"]').exists()).toBe(true)
+    expect(buttons(wrapper, 'Вернуть')).toHaveLength(0)
+
+    await wrapper.findAll('[data-testid="review-list"] button')[0]!.trigger('click')
+    expect(wrapper.find('#review-title').text()).toBe('Комментарий скрыт')
+    expect(buttons(wrapper, 'Одобрить')).toHaveLength(0)
+    await buttons(wrapper, 'Вернуть')[0]!.trigger('click')
+    expect(wrapper.text()).toContain('автор получит уведомление')
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
+    await buttons(wrapper, 'Да, вернуть')[0]!.trigger('click')
+    await flushPromises()
+    expect(calls.find((c) => c.method === 'POST')?.path).toBe('/api/v1/moderation/review/item-1/restore')
+    expect(wrapper.find('[role="status"]').text()).toBe('Комментарий возвращён.')
+    expect(wrapper.findAll('[data-testid="review-list"] li')).toHaveLength(2)
+
+    status = 409
+    await wrapper.findAll('[data-testid="review-list"] button')[0]!.trigger('click')
+    await buttons(wrapper, 'Вернуть')[0]!.trigger('click')
+    await buttons(wrapper, 'Да, вернуть')[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="status"]').text()).toBe('Этот комментарий уже вернул другой модератор.')
+    expect(wrapper.findAll('[data-testid="review-list"] li')).toHaveLength(1)
+  })
+
   it('says when the queue is empty or did not load', async () => {
     const empty = mount(ReviewSection, {
       props: {
