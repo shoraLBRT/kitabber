@@ -2330,7 +2330,9 @@
   окне; вызовы — `api/sessions.ts` через `server/routes/bff/sessions.get.ts`, `sessions/[id].delete.ts`,
   `sessions/sign-out-others.post.ts`). Тесты — `SignIn/AccountSessionTests`, `SignIn/DeviceNamesTests` (Identity),
   `frontend/tests/settings/SessionList.spec.ts`, сквозной `frontend/e2e/sessions.spec.ts` (фейк API хранит три
-  устройства по адресу клиента). Не сделано: фоновая очистка строк старше 30 дней (#398).
+  устройства по адресу клиента). Строки старше 30 дней удаляет ежечасный раунд
+  удаления аккаунтов пачками по 1000 (E03-09a, #398; `AccountSessions.PurgeExpiredAsync`, миграция
+  `IndexAccountSessionActivity`).
 - Журнал входов (E17-06b, #695, находка F-07, [ADR-0266](adr/0266-sign-in-journal.md), раздел 6 ТЗ): таблица
   `identity.sign_in_log` (миграция `AddSignInJournal`), сервис `SignIn/SignInJournal.cs`. Строка — на вход по паролю,
   по коду и через провайдера (удачный и неудачный; привязка провайдера не пишется), сброс и смену пароля (удачные и

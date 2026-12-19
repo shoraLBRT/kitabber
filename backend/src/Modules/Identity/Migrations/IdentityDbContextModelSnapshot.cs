@@ -862,6 +862,9 @@ namespace Platform.Modules.Identity.Migrations
                     b.HasKey("Id")
                         .HasName("pk_account_sessions");
 
+                    b.HasIndex("LastActiveAt")
+                        .HasDatabaseName("ix_account_sessions_last_active_at");
+
                     b.HasIndex("AccountId", "LastActiveAt")
                         .HasDatabaseName("ix_account_sessions_account_id_last_active_at");
 

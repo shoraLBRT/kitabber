@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Platform.Modules.Identity.SignIn;
 using static Platform.Modules.Identity.IntegrationTests.SignIn.OidcFlow;
 
@@ -136,6 +138,67 @@ public sealed class AccountSessionTests(IdentityApi api) : IClassFixture<Identit
 
         await AssertSignedInAsync(owner);
         Assert.Single(await ListAsync(other.AccessToken));
+    }
+
+    [Fact]
+    public async Task ExpiredSessionsAreDeletedInBatchesAndLiveOnesOfEveryAccountStay()
+    {
+        var owner = await api.CreateAccountAsync();
+        var other = await api.CreateAccountAsync();
+        var expired = new[]
+        {
+            AccountSession.Start(owner.Id, _chrome, api.Time.GetUtcNow()),
+            AccountSession.Start(owner.Id, _safari, api.Time.GetUtcNow()),
+            AccountSession.Start(owner.Id, _firefox, api.Time.GetUtcNow()),
+            AccountSession.Start(other.Id, _chrome, api.Time.GetUtcNow()),
+        };
+        await api.SaveAsync<IdentityDbContext>(expired);
+        api.Time.Advance(TimeSpan.FromDays(10));
+        var live = new[]
+        {
+            AccountSession.Start(owner.Id, _chrome, api.Time.GetUtcNow()),
+            AccountSession.Start(other.Id, _safari, api.Time.GetUtcNow()),
+        };
+        await api.SaveAsync<IdentityDbContext>(live);
+        api.Time.Advance(IdentityModule.RefreshTokenLifetime - TimeSpan.FromDays(10) + TimeSpan.FromSeconds(1));
+
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            // The hourly round may have taken some first, as the fake clock moved: either way only the live ones stay.
+            var deleted = await scope.ServiceProvider.GetRequiredService<AccountSessions>()
+                .PurgeExpiredAsync(Ct, batchSize: 2);
+            Assert.InRange(deleted, 0, expired.Length);
+        }
+
+        Assert.Equal(live.Select(s => s.Id).Order(), (await StoredSessionsAsync()).Order());
+    }
+
+    [Fact]
+    public async Task TheHourlyRoundDeletesExpiredSessions()
+    {
+        var account = await api.CreateAccountAsync();
+        var session = AccountSession.Start(account.Id, _chrome, api.Time.GetUtcNow());
+        await api.SaveAsync<IdentityDbContext>(session);
+        api.Time.Advance(IdentityModule.RefreshTokenLifetime);
+        Assert.Contains(session.Id, await StoredSessionsAsync());
+
+        // The erasure round ticks every hour of the fake clock; it runs in the background, so wait for its result.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        do
+        {
+            api.Time.Advance(TimeSpan.FromHours(1));
+            await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
+        }
+        while ((await StoredSessionsAsync()).Contains(session.Id) && DateTime.UtcNow < deadline);
+
+        Assert.DoesNotContain(session.Id, await StoredSessionsAsync());
+    }
+
+    private async Task<List<Guid>> StoredSessionsAsync()
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().AccountSessions.AsNoTracking()
+            .Select(s => s.Id).ToListAsync(Ct);
     }
 
     private sealed record Device(HttpClient Browser, string AccessToken, string RefreshToken);

@@ -110,6 +110,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             session.Property(s => s.Id).ValueGeneratedNever();
             session.Property(s => s.Device).HasMaxLength(SignIn.AccountSession.DeviceMaxLength);
             session.HasIndex(s => new { s.AccountId, s.LastActiveAt });
+            // The hourly round deletes the expired ones by age, a batch at a time (E03-09a).
+            session.HasIndex(s => s.LastActiveAt);
             session.HasOne<Account>().WithMany().HasForeignKey(s => s.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
         // The sign-in journal (ADR-0266): numbered in the order written; a line of an unknown address has no account,
