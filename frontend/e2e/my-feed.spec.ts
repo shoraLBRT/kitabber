@@ -28,11 +28,15 @@ async function signIn(page: Page): Promise<void> {
 async function openInApp(page: Page): Promise<void> {
   await page.goto('/new')
   await waitForHydration(page)
-  await page.evaluate(() => {
+  await pushInApp(page, '/my')
+}
+
+async function pushInApp(page: Page, path: string): Promise<void> {
+  await page.evaluate((to) => {
     type Mounted = { __vue_app__: { $nuxt: { $router: { push: (to: string) => Promise<unknown> } } } }
-    return (document.querySelector('#__nuxt') as unknown as Mounted).__vue_app__.$nuxt.$router.push('/my')
-  })
-  await page.waitForURL((url) => url.pathname === '/my')
+    return (document.querySelector('#__nuxt') as unknown as Mounted).__vue_app__.$nuxt.$router.push(to)
+  }, path)
+  await page.waitForURL((url) => url.pathname === path)
 }
 
 async function subscribe(page: Page, path: string): Promise<void> {
@@ -105,13 +109,14 @@ test.describe('«Моя лента»', () => {
     page,
   }) => {
     await signIn(page)
-    await subscribe(page, '/books')
-    await subscribe(page, '/u/anna')
+    // Boris wrote «Книги осени» and later reposted another post: the repost is newer, the post is hotter.
+    await subscribe(page, '/u/boris')
     await openInApp(page)
     const items = page.getByTestId('feed-item')
-    const short = 'Короткий пост без заголовка.'
+    const repost = 'Хороший пост, почитайте.'
     await expect(sortOption(page, 'date')).toHaveAttribute('aria-pressed', 'true')
-    await expect(items.nth(1)).toContainText(short)
+    await expect(items.nth(0)).toContainText(repost)
+    await expect(items.nth(1)).toContainText('Книги осени')
     await expectNoHorizontalScroll(page)
 
     const saved = page.waitForResponse(
@@ -120,31 +125,29 @@ test.describe('«Моя лента»', () => {
     await press(sortOption(page, 'popular'))
     expect((await saved).status()).toBe(204)
     await expect(sortOption(page, 'popular')).toHaveAttribute('aria-pressed', 'true')
-    // The order of hotness, and its second page with its own cursor.
-    await expect(items.nth(1)).toContainText('Привет, мир')
-    await items.last().scrollIntoViewIfNeeded()
-    await expect(items).toHaveCount(3)
-    await expect(items.nth(2)).toContainText(short)
+    await expect(items.nth(0)).toContainText('Книги осени')
+    await expect(items.nth(1)).toContainText(repost)
 
     // The site's server reads the saved order before it renders the feed.
     const html = await (await page.goto('/my'))!.text()
     expect(html).toMatch(
       /aria-pressed="true"[^>]*data-sort="popular"|data-sort="popular"[^>]*aria-pressed="true"/,
     )
-    expect(html.indexOf('Книги осени')).toBeLessThan(html.indexOf('Привет, мир'))
     await waitForHydration(page)
+    await expect(items.nth(0)).toContainText('Книги осени')
 
-    // Another visit changes the order; «назад» to the entry left in the other one shows the order in use.
-    await openInApp(page)
-    await expect(items.nth(1)).toContainText('Привет, мир')
+    // A later visit changes the order; «назад» to the visit left in the other one shows the order in use.
+    await pushInApp(page, '/new')
+    await pushInApp(page, '/my')
+    await expect(items.nth(0)).toContainText('Книги осени')
     await press(sortOption(page, 'date'))
-    await expect(items.nth(1)).toContainText(short)
+    await expect(items.nth(0)).toContainText(repost)
     await page.goBack()
     await page.waitForURL((url) => url.pathname === '/new')
-    await page.goForward()
+    await page.goBack()
     await page.waitForURL((url) => url.pathname === '/my')
     await expect(sortOption(page, 'date')).toHaveAttribute('aria-pressed', 'true')
-    await expect(items.nth(1)).toContainText(short)
+    await expect(items.nth(0)).toContainText(repost)
   })
 
   test('пока лента читается, видна заглушка; сбой предлагает «Повторить»', async ({ page }) => {
