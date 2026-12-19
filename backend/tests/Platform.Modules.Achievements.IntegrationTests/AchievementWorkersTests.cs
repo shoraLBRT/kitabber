@@ -38,6 +38,8 @@ public sealed class AchievementWorkersTests(PostgresFixture postgres) : IAsyncLi
                 await scope.ServiceProvider.GetRequiredService<AchievementsDbContext>().Database.MigrateAsync(Ct);
                 await scope.ServiceProvider.GetRequiredService<Blogs.BlogsDbContext>().Database.MigrateAsync(Ct);
                 await scope.ServiceProvider.GetRequiredService<Notifications.NotificationsDbContext>().Database.MigrateAsync(Ct);
+                // The writer of a notification asks the black list first (ADR-0092).
+                await scope.ServiceProvider.GetRequiredService<Preferences.PreferencesDbContext>().Database.MigrateAsync(Ct);
             }
 
             await _host.StartAsync(Ct);
