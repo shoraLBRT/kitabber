@@ -28,11 +28,23 @@ export interface NavItem {
   icon?: Component
   /** Other paths that show the same screen, e.g. "/" is the default feed. */
   aliases?: string[]
+  /** Sections of other paths whose pages belong to the item, e.g. the tops of a period (/top/week) to «Популярное». */
+  sections?: string[]
 }
+
+/** The top of a period (/top/<period>, ADR-0104, ADR-0224) is a part of «Популярное». */
+const topSection = '/top'
 
 /** Main menu of the left column, in the order of docs/spec.md section 5. */
 export const mainNav: NavItem[] = [
-  { id: 'popular', label: t('nav.popular'), to: '/popular', icon: Flame, aliases: ['/'] },
+  {
+    id: 'popular',
+    label: t('nav.popular'),
+    to: '/popular',
+    icon: Flame,
+    aliases: ['/'],
+    sections: [topSection],
+  },
   { id: 'new', label: t('nav.new'), to: '/new', icon: Clock },
   { id: 'my', label: t('nav.my'), to: '/my', icon: Newspaper },
   { id: 'messages', label: t('nav.messages'), to: '/messages', icon: MessageCircle },
@@ -100,12 +112,9 @@ const byId = (id: string): NavItem => mainNav.find((item) => item.id === id)!
 /** The feeds, the tabs under the header of the phone shell (E08-04b, ADR-0224): the same items as in the left menu. */
 export const feedNav: NavItem[] = [byId('popular'), byId('new'), byId('my')]
 
-/**
- * The feed a path shows, or undefined outside the feeds. The top of a period (/top/week, ADR-0104) is a part of
- * «Популярное».
- */
+/** The feed a path shows, or undefined outside the feeds; the top of a period is «Популярное» (its `sections`). */
 export function currentFeed(path: string): NavItem | undefined {
-  return path.startsWith('/top/') ? byId('popular') : feedNav.find((item) => isActive(item, path))
+  return feedNav.find((item) => isActive(item, path))
 }
 
 /**
@@ -113,7 +122,14 @@ export function currentFeed(path: string): NavItem | undefined {
  * "Лента" stands for all three feeds, which switch by tabs under the header on phones.
  */
 export const tabBarNav: NavItem[] = [
-  { id: 'feed', label: t('nav.feed'), to: '/', icon: Rss, aliases: ['/popular', '/new', '/my'] },
+  {
+    id: 'feed',
+    label: t('nav.feed'),
+    to: '/',
+    icon: Rss,
+    aliases: ['/popular', '/new', '/my'],
+    sections: [topSection],
+  },
   byId('rating'),
   { id: 'notifications', label: t('nav.notifications'), to: notificationsPath, icon: Bell },
   byId('messages'),
@@ -133,8 +149,18 @@ export const accountNav: NavItem[] = [
   { id: 'settings', label: t('nav.settings'), to: '/settings', icon: Settings },
 ]
 
-/** Whether the item is the current screen: its own path, an alias, or a page below it. */
+/** Whether the item is the current screen: its own screen or a page below one of its sections. */
 export function isActive(item: NavItem, path: string): boolean {
+  if (isOwnScreen(item, path)) return true
+  const clean = path.length > 1 ? path.replace(/\/+$/, '') : path
+  return item.sections?.some((section) => clean.startsWith(`${section}/`)) ?? false
+}
+
+/**
+ * Whether the path is the item's own screen: its path, an alias, or a page below it, not a page of its sections. A tap
+ * on the current tab scrolls its own screen to the top; from a section (the top of a period) it leads to the screen.
+ */
+export function isOwnScreen(item: NavItem, path: string): boolean {
   const clean = path.length > 1 ? path.replace(/\/+$/, '') : path
   if (clean === item.to || item.aliases?.includes(clean)) return true
   return item.to !== '/' && clean.startsWith(`${item.to}/`)

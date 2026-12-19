@@ -58,10 +58,20 @@ test('топ за период — часть «Популярного»; вне
   await page.goto('/top/week')
   await waitForHydration(page)
   if (isTouch()) {
+    // The bottom bar marks «Лента» (#617), the strip «Популярное».
+    await expect(page.getByTestId('tab-bar').locator('[aria-current="page"]')).toHaveText('Лента')
     await expect(current(page)).toHaveText('Популярное')
     await press(current(page))
     await page.waitForURL((url) => url.pathname === '/popular')
-  } else await expect(page.getByTestId('feed-tabs')).toBeHidden()
+  } else {
+    await expect(page.getByTestId('feed-tabs')).toBeHidden()
+    // The left menu marks «Популярное» (#617), and it leads to /popular.
+    const menu = page.getByRole('navigation', { name: 'Основное меню' })
+    await expect(menu.locator('[aria-current="page"]')).toHaveText('Популярное')
+    await press(menu.getByRole('link', { name: 'Популярное' }))
+    await page.waitForURL((url) => url.pathname === '/popular')
+    await expect(menu.getByRole('link', { name: 'Популярное' })).toHaveAttribute('aria-current', 'page')
+  }
 
   await page.goto('/rating')
   await expect(page.getByTestId('feed-tabs')).toHaveCount(0)
