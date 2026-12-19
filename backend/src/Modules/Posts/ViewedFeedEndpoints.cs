@@ -85,9 +85,9 @@ public sealed class ViewedFeedEndpoints : IApiEndpoints
         var result = page.ToPage(rows, r => new ViewedFeedCursor(r.ViewedAt, r.Post.Id));
         var cards = await FeedPostViews.BuildAsync(
             [.. result.Items.Select(r => r.Post)], db, media, blogs, comments, ct);
-        return TypedResults.Ok(ReaderExclusions.Apply(
+        return TypedResults.Ok(await ReaderExclusions.ApplyAsync(
             new CursorPage<FeedPostView>(cards, result.NextCursor),
-            await ReaderExclusions.ForAsync(reader, exclusionSources, ct)));
+            await ReaderExclusions.ForAsync(reader, exclusionSources, ct), db, ct));
     }
 
     private static async Task<IResult> ClearAsync(ClaimsPrincipal user, ViewedHistory history, CancellationToken ct)

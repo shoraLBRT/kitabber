@@ -346,7 +346,7 @@ public sealed class PostEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var (body, invalid) = await SavedBodyAsync(input.Body, account, account, validator, cards, media, null, ct);
+        var (body, invalid) = await SavedBodyAsync(input.Body, account, account, validator, cards, media, null, null, ct);
         if (invalid is not null)
         {
             return invalid;
@@ -552,7 +552,15 @@ public sealed class PostEndpoints : IApiEndpoints
         }
 
         var (body, invalid) = await SavedBodyAsync(
-            input.Body, account, post.AuthorAccountId, validator, cards, media, token => FilesOfAsync(db, post, token), ct);
+            input.Body,
+            account,
+            post.AuthorAccountId,
+            validator,
+            cards,
+            media,
+            token => FilesOfAsync(db, post, token),
+            restoredFrom is null ? post.Body : null,
+            ct);
         if (invalid is not null)
         {
             return invalid;
@@ -864,7 +872,8 @@ public sealed class PostEndpoints : IApiEndpoints
     }
 
     // The body to store: cleaned by the block schemas, its link cards filled by the server (ADR-0144), and only pictures
-    // of the account that saves it, or already in the post, in it; or the problem with it. The cards are the author's.
+    // of the account that saves it, or already in the post, in it; or the problem with it. The cards are the author's. `stored` is the body the edit was
+    // made from: the link cards hidden from the author by a legal block come back from it as they were (ADR-0191).
     private static async Task<(string Body, IResult? Problem)> SavedBodyAsync(
         JsonElement input,
         Guid account,
@@ -873,6 +882,7 @@ public sealed class PostEndpoints : IApiEndpoints
         ILinkCards cards,
         IMediaLibrary media,
         Func<CancellationToken, Task<IReadOnlySet<Guid>>>? alreadyThere,
+        string? stored,
         CancellationToken ct)
     {
         if (CleanBody(input, validator, out var body) is { } invalid)
@@ -882,6 +892,12 @@ public sealed class PostEndpoints : IApiEndpoints
 
         var document = JsonNode.Parse(body)!.AsObject();
         var pictures = await PostLinkCards.FillAsync(document, author, cards, ct);
+        if (stored is not null)
+        {
+            // After the cards are filled: the page of a blocked post has nothing to fill them from.
+            PostEmbeds.KeepHiddenLinks(document, JsonNode.Parse(stored)!.AsObject());
+        }
+
         body = document.ToJsonString();
         return (body, await ImageProblemAsync(
             body,
@@ -952,7 +968,7 @@ public sealed class PostEndpoints : IApiEndpoints
         IBlogDirectory blogs,
         ILegalBlocks legalBlocks,
         CancellationToken ct) =>
-        (await PostEmbeds.WithoutBlockedAsync(await ViewsAsync([post], db, media, blogs, ct), legalBlocks, ct))[0];
+        (await PostEmbeds.WithoutBlockedAsync(await ViewsAsync([post], db, media, blogs, ct), db, legalBlocks, ct))[0];
 
     /// <summary>
     /// <paramref name="view"/> with the mark «На проверке» (E15-23a, ADR-0183) when <paramref name="reader"/> wrote the

@@ -199,15 +199,69 @@ internal static class PostEmbeds
     /// asked about at once. The cached pages of the feeds do it after the cache, by <c>FeedExclusions.Unavailable</c>.
     /// </summary>
     public static async Task<IReadOnlyList<PostView>> WithoutBlockedAsync(
-        IReadOnlyList<PostView> views, ILegalBlocks legalBlocks, CancellationToken ct)
+        IReadOnlyList<PostView> views, PostsDbContext db, ILegalBlocks legalBlocks, CancellationToken ct)
     {
+        var linked = views.SelectMany(v => LinkedIdsOf(v.Body)).ToHashSet();
+        var reposts = await RepostsAmongAsync(linked, db, ct);
         var embedded = views.SelectMany(v => v.EmbeddedPosts ?? new Dictionary<Guid, EmbeddedPostView>())
             .SelectMany(e => new[] { e.Key, e.Value.Id })
-            .Concat(views.SelectMany(v => LinkedIdsOf(v.Body)))
+            .Concat(linked)
+            .Concat(reposts.Values)
             .Distinct()
             .ToList();
         var blocked = await legalBlocks.AmongAsync(embedded, ct);
-        return blocked.Count == 0 ? views : [.. views.Select(v => ForReader(v, new HashSet<Guid>(), blocked))];
+        if (blocked.Count == 0)
+        {
+            return views;
+        }
+
+        var unavailable = WithReposts(blocked, reposts);
+        return [.. views.Select(v => ForReader(v, new HashSet<Guid>(), unavailable))];
+    }
+
+    /// <summary>
+    /// The reposts among the posts <paramref name="linked"/> names, each with its original (#721). A deleted repost is one
+    /// too: the link card still keeps the title of the original.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, Guid>> RepostsAmongAsync(
+        IEnumerable<Guid> linked, PostsDbContext db, CancellationToken ct)
+    {
+        var ids = linked.Distinct().ToList();
+        return ids.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : await db.Posts.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => ids.Contains(p.Id) && p.RepostOfPostId != null)
+                .ToDictionaryAsync(p => p.Id, p => p.RepostOfPostId!.Value, ct);
+    }
+
+    /// <summary><paramref name="blocked"/> with those of <paramref name="reposts"/> whose original is in it.</summary>
+    public static HashSet<Guid> WithReposts(IReadOnlySet<Guid> blocked, IReadOnlyDictionary<Guid, Guid> reposts) =>
+        [.. blocked, .. reposts.Where(r => blocked.Contains(r.Value)).Select(r => r.Key)];
+
+    /// <summary>
+    /// Puts back into <paramref name="document"/>, an edit made from <paramref name="stored"/>, the link cards that were
+    /// hidden from the editor by a legal block (ADR-0191, #721): a block that has the id of a stored link card and comes as
+    /// the embedded post that card leads to is the replacement of <see cref="ForReader"/>, so the stored block is kept as it
+    /// was. Whether the block still holds does not matter: it may have been lifted while the editor was open.
+    /// </summary>
+    public static void KeepHiddenLinks(JsonObject document, JsonObject stored)
+    {
+        if (document["blocks"] is not JsonArray blocks || stored["blocks"] is not JsonArray before)
+        {
+            return;
+        }
+
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i]?["type"]?.GetValue<string>() == "embeddedPost"
+                && blocks[i]!["id"]?.GetValue<string>() is { } id
+                && Guid.TryParse(blocks[i]!["data"]?["post"]?.GetValue<string>(), out var post)
+                && before.FirstOrDefault(b => b?["id"]?.GetValue<string>() == id) is { } link
+                && LinkedPostOf(link) == post)
+            {
+                blocks[i] = link.DeepClone();
+            }
+        }
     }
 
     /// <summary>
@@ -240,9 +294,9 @@ internal static class PostEmbeds
 
     // A link card keeps the title, the text and the picture of the page it leads to as they were when it was saved
     // (ADR-0144). When it leads to a post that is unavailable to everyone (blocked on a request of an authority,
-    // ADR-0191, #624), the reader gets the block as an embedded post with the card «Пост недоступен» instead, and the
+    // ADR-0191, #624) or to a repost of one (#721), the reader gets the block as an embedded post with the card «Пост недоступен» instead, and the
     // pictures only that card had leave the answer. The stored body is not changed, so lifting the block brings the card
-    // back; the body of a cached view is copied, never changed.
+    // back, and so does a save made from such an answer (KeepHiddenLinks); the body of a cached view is copied, never changed.
     private static PostView WithoutBlockedLinks(PostView view, IReadOnlySet<Guid>? unavailable)
     {
         if (unavailable is not { Count: > 0 } || view.Body["blocks"] is not JsonArray stored

@@ -64,7 +64,7 @@ public sealed class TagFeedEndpoints : IApiEndpoints
             ct);
         var excluded = await ReaderExclusions.ForAsync(user, exclusionSources, ct);
         // Then the posts the reader opened, when they hide them (E08-10, ADR-0195).
-        return TypedResults.Ok(await viewed.HideViewedAsync(ReaderExclusions.Apply(result!, excluded), user, ct));
+        return TypedResults.Ok(await viewed.HideViewedAsync(await ReaderExclusions.ApplyAsync(result!, excluded, db, ct), user, ct));
     }
 
     private static async Task<CursorPage<FeedPostView>?> ReadAsync(

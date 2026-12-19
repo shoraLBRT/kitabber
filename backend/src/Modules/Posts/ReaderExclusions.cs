@@ -47,6 +47,28 @@ public static class ReaderExclusions
     }
 
     /// <summary>
+    /// <see cref="Apply"/> that also hides the link cards leading to a repost of a post blocked by law (ADR-0191, #721):
+    /// a source names only the post itself. Nothing is read when no block holds or the page has no link to a post.
+    /// </summary>
+    internal static async Task<CursorPage<FeedPostView>> ApplyAsync(
+        CursorPage<FeedPostView> page, FeedExclusions excluded, PostsDbContext db, CancellationToken ct)
+    {
+        if (excluded.Unavailable.Count > 0)
+        {
+            var linked = page.Items
+                .SelectMany(i => i.Original is { } original ? new[] { i.Post, original.Post } : [i.Post])
+                .SelectMany(p => PostEmbeds.LinkedIdsOf(p.Body));
+            var reposts = await PostEmbeds.RepostsAmongAsync(linked, db, ct);
+            excluded = excluded with
+            {
+                Unavailable = PostEmbeds.WithReposts(excluded.Unavailable.ToHashSet(), reposts),
+            };
+        }
+
+        return Apply(page, excluded);
+    }
+
+    /// <summary>
     /// <paramref name="page"/> without what <paramref name="excluded"/> names: the posts it hides, the posts of the blogs
     /// it hides and of the authors and co-authors (ADR-0232) it blocked, the best comment of a card when its author is blocked, and the cards of
     /// the embedded posts of the blocked authors and of those blocked by law (ADR-0191), which become placeholders (ADR-0160). The cursor

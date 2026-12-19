@@ -69,7 +69,7 @@ public sealed class EditorialFeedEndpoints : IApiEndpoints
         // The whole stock is cached once, so a reader whose exclusions take some out still gets up to the limit.
         var stock = await cache.GetOrReadAsync(
             CacheName, MaxLimit, null, async token => await ReadAsync(db, media, blogs, comments, token), ct);
-        var shown = ReaderExclusions.Apply(stock!, await ReaderExclusions.ForAsync(user, exclusionSources, ct));
+        var shown = await ReaderExclusions.ApplyAsync(stock!, await ReaderExclusions.ForAsync(user, exclusionSources, ct), db, ct);
         return TypedResults.Ok(new EditorialFeedView([.. shown.Items.Take(limit ?? DefaultLimit)]));
     }
 

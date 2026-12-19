@@ -82,8 +82,8 @@ public sealed class BlogFeedEndpoints : IApiEndpoints
         }
 
         var excluded = await ReaderExclusions.ForAsync(user, exclusionSources, ct);
-        return TypedResults.Ok(ReaderExclusions.Apply(
-            result, excluded with { Blogs = [.. excluded.Blogs.Where(b => b != blogId)] }));
+        return TypedResults.Ok(await ReaderExclusions.ApplyAsync(
+            result, excluded with { Blogs = [.. excluded.Blogs.Where(b => b != blogId)] }, db, ct));
     }
 
     // Null when the blog does not exist; such a read is not cached.

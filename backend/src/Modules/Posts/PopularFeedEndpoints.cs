@@ -68,7 +68,7 @@ public sealed class PopularFeedEndpoints : IApiEndpoints
         // The reader's exclusions after the shared cache (ADR-0091).
         // Then the posts the reader opened, when they hide them (E08-10, ADR-0195).
         return TypedResults.Ok(await viewed.HideViewedAsync(
-            ReaderExclusions.Apply(result!, await ReaderExclusions.ForAsync(user, exclusionSources, ct)), user, ct));
+            await ReaderExclusions.ApplyAsync(result!, await ReaderExclusions.ForAsync(user, exclusionSources, ct), db, ct), user, ct));
     }
 
     private static async Task<CursorPage<FeedPostView>> ReadAsync(
