@@ -36,6 +36,7 @@ public sealed class NotificationSettingsRulesTests
     [InlineData(NotificationEvent.Moderation, true, true)]
     [InlineData(NotificationEvent.CoAuthors, true, true)]
     [InlineData(NotificationEvent.Telegram, true, false)]
+    [InlineData(NotificationEvent.Achievements, false, false)]
     public void UntouchedAccountHasTheDefaults(NotificationEvent row, bool push, bool mail)
     {
         var untouched = new NotificationChoices([]);

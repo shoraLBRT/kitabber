@@ -104,6 +104,12 @@ export const telegramProposalType = 'telegram_post_proposal'
  */
 export const telegramEditType = 'telegram_post_edit'
 
+/**
+ * The reader earned an achievement (E16-14c, ADR-0260): the row starts with «Новая ачивка» and leads to their own blog,
+ * where the achievements are — the actor of such a row is the reader.
+ */
+const achievementType = 'achievement_awarded'
+
 const restrictionKinds = ['general', 'messages'] as const
 
 const sanctions = [
@@ -135,6 +141,7 @@ export function actorName(
   if (administrationTypes.has(notification.type ?? '')) return t('notifications.administration')
   if (notification.type === telegramProposalType || notification.type === telegramEditType)
     return t('notifications.telegram')
+  if (notification.type === achievementType) return t('notifications.achievement')
   const { name, nickname } = notification.actor
   return name ?? (nickname ? `@${nickname}` : t('notifications.someone'))
 }
@@ -150,7 +157,8 @@ export function othersText(notification: Partial<Pick<Notification, 'actorCount'
  * «оценили вашу публикацию». An unknown type is a plain row.
  */
 export function actionText(
-  notification: Pick<Notification, 'type'> & Partial<Pick<Notification, 'actorCount' | 'moderation'>>,
+  notification: Pick<Notification, 'type'> &
+    Partial<Pick<Notification, 'actorCount' | 'moderation' | 'achievement'>>,
 ): string {
   if (notification.type === 'account_restricted' || notification.type === 'account_restriction_lifted') {
     const kind = restrictionKinds.find((k) => k === notification.moderation?.sanction) ?? 'general'
@@ -213,6 +221,10 @@ export function actionText(
       return t('notifications.telegramPostProposal')
     case telegramEditType:
       return t('notifications.telegramPostEdit')
+    case achievementType:
+      return notification.achievement
+        ? t('notifications.achievementAwarded', { title: notification.achievement })
+        : t('notifications.achievementAwardedUnnamed')
     case 'co_author_invitation':
       return t('notifications.coAuthorInvitation')
     case 'post_reply':
@@ -256,7 +268,7 @@ export function isAppealable(notification: Partial<Pick<Notification, 'type' | '
 
 /**
  * Where the row leads: the post (to the comment, when there is one), the management page of a topic offered to the
- * reader (E11-12), or, for a subscriber, their blog. The id alone finds
+ * reader (E11-12), or, for a subscriber, their blog, and for an achievement, the reader's own (E16-14c). The id alone finds
  * a post and the site leads on to its canonical address (ADR-0041), so the row needs no blog of the post.
  */
 export function notificationLink(notification: Notification): string | null {

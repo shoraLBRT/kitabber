@@ -1644,6 +1644,12 @@
   Админка: раздел «Ачивки» (`AchievementsSection.vue`, `admin/src/api/achievements.ts`). Тесты:
   `AdminAchievementRulesTests`, `AdminAchievementApiTests`, `AchievementWorkersTests`, `JournalRulesTests`,
   `ReactionSetEditedWorkersTests`, админка `tests/achievements.spec.ts` и `e2e/achievements.spec.ts`.
+- Уведомление о новой ачивке (E16-14c, #687, [ADR-0260](adr/0260-achievements.md), п. 9, предложено): выдача публикует
+  `AchievementAwarded` через outbox модуля, Notifications пишет строку `achievement_awarded` с названием на момент выдачи
+  (`notifications.achievement`, поле `achievement` в `NotificationView`); строка ведёт в свой блог. В настройках — строка
+  `achievements` «Новые ачивки» (сайт включён, push и почта выключены). Прошлые вклады не пересчитываются. Тесты:
+  `AchievementWorkersTests`, `NotificationRulesTests`, `NotificationViewRulesTests`, `NotificationSettingsRulesTests`,
+  `NotificationMailRulesTests`, `tests/notifications/NotificationList.spec.ts`, `e2e/achievements.spec.ts`.
 - Отметка подлинности блога (E16-09, #242, [ADR-0259](adr/0259-blog-verification.md), предложено): бесплатная отметка
   личного блога человека или организации, без заявок и документов. Право `blogs.verify` (администратор),
   `PUT /api/v1/admin/blogs/{blogId}/verification` с `{ verified, note }` (тема — 409

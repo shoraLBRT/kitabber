@@ -46,6 +46,47 @@ test.describe('ачивки в профиле', () => {
     expect(asked).toBe(0)
   })
 
+  // E16-14c: the row of the notification; who gets it is the backend's (AchievementWorkersTests).
+  test('уведомление о новой ачивке ведёт в свой блог, где она стоит', async ({ page }) => {
+    await signIn(page)
+    await page.route('**/bff/notifications', (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id: '0195f3a0-0000-7000-8000-00000000ac01',
+              type: 'achievement_awarded',
+              actor: {
+                accountId: '0195f3a0-0000-7000-8000-000000000001',
+                blogId: null,
+                name: 'Анна',
+                nickname: 'anna',
+                avatarSources: [],
+              },
+              postId: null,
+              commentId: null,
+              reactionKind: null,
+              createdAt: '2026-12-12T12:00:00Z',
+              read: true,
+              group: '0195f3a0-0000-7000-8000-00000000ac01',
+              actorCount: 1,
+              achievement: 'Первая статья',
+            },
+          ],
+          nextCursor: null,
+        },
+      }),
+    )
+    await page.goto('/notifications')
+    await waitForHydration(page)
+    const row = page.getByTestId('notifications-page').getByTestId('notification')
+    await expect(row).toContainText('Новая ачивка «Первая статья» появилась в вашем блоге')
+    await expectNoHorizontalScroll(page)
+    await press(row.getByRole('link'))
+    await page.waitForURL((url) => url.pathname === '/u/anna')
+    await expect(page.getByTestId('blog-achievement').first()).toContainText('Первая статья')
+  })
+
   test('пусто, пока ачивок нет', async ({ page }) => {
     await signIn(page)
     await page.route('**/bff/blog-achievements**', (route) =>

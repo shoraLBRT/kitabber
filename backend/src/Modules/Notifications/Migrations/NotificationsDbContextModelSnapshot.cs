@@ -290,6 +290,11 @@ namespace Platform.Modules.Notifications.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Achievement")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("achievement");
+
                     b.Property<Guid>("ActorAccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("actor_account_id");

@@ -1,17 +1,22 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Platform.Modules.Achievements.Contracts;
 
 namespace Platform.Modules.Achievements;
 
 /// <summary>
 /// Counts a contribution and gives what it earns (E16-14, ADR-0260). Idempotent by the keys of the tables: a subject
-/// already counted counts nothing, and an achievement already held is not given again. The caller saves the changes —
-/// a consumer together with its inbox record (ADR-0005).
+/// already counted counts nothing, and an achievement already held is not given again. Each one given is announced with
+/// <see cref="AchievementAwarded"/>. The caller, a consumer, saves the changes and the events in its outbox together with
+/// its inbox record (ADR-0005).
 /// </summary>
 public sealed class AchievementAwards(AchievementsDbContext db)
 {
     public async Task CountAsync(
-        Guid accountId, AchievementMetric metric, Guid subjectId, DateTimeOffset occurredAt, CancellationToken ct)
+        ConsumeContext context, Guid accountId, AchievementMetric metric, Guid subjectId, DateTimeOffset occurredAt)
     {
+        ArgumentNullException.ThrowIfNull(context);
+        var ct = context.CancellationToken;
         if (await db.Contributions.AnyAsync(
                 c => c.AccountId == accountId && c.Metric == metric && c.SubjectId == subjectId, ct))
         {
@@ -34,6 +39,8 @@ public sealed class AchievementAwards(AchievementsDbContext db)
         foreach (var key in AchievementRules.Earned(rules, metric, count, held))
         {
             db.Awards.Add(new AccountAchievement { AccountId = accountId, AchievementKey = key, AwardedAt = occurredAt });
+            var title = rules.Single(r => r.Key == key).Title;
+            await context.Publish(new AchievementAwarded(accountId, key, title, occurredAt), ct);
         }
     }
 }

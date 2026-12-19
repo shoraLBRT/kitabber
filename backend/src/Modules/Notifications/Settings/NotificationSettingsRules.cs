@@ -38,6 +38,9 @@ public enum NotificationEvent
 
     /// <summary>The proposals to carry a new post of the person's Telegram channel over (E19-10, ADR-0243).</summary>
     Telegram = 13,
+
+    /// <summary>The achievements the person earned (E16-14c, ADR-0260).</summary>
+    Achievements = 14,
 }
 
 /// <summary>
@@ -64,6 +67,7 @@ public static class NotificationSettingsRules
         NotificationType.Mention or NotificationType.PostMention => NotificationEvent.Mentions,
         NotificationType.CoAuthorInvitation => NotificationEvent.CoAuthors,
         NotificationType.TelegramPostProposal or NotificationType.TelegramPostEdit => NotificationEvent.Telegram,
+        NotificationType.AchievementAwarded => NotificationEvent.Achievements,
         NotificationType.SubscriptionPost => NotificationEvent.SubscriptionPosts,
         NotificationType.Reaction => NotificationEvent.Reactions,
         NotificationType.Repost => NotificationEvent.Reposts,
@@ -98,7 +102,8 @@ public static class NotificationSettingsRules
 
     /// <summary>
     /// What is on until the person chooses: everything on the site; push for what is addressed to them or asked for with
-    /// the bell, not for the frequent reactions, reposts and subscribers; mail only for what they would not want to miss
+    /// the bell, not for the frequent reactions, reposts and subscribers nor for
+    /// an achievement, which waits for nothing from them; mail only for what they would not want to miss
     /// while away. The digest is off: no one gets a selection they did not ask for.
     /// </summary>
     public static bool Default(NotificationEvent row, NotificationChannel channel) => channel switch
@@ -106,7 +111,8 @@ public static class NotificationSettingsRules
         _ when !Has(row, channel) => false,
         NotificationChannel.Site => true,
         NotificationChannel.Push => row is not (
-            NotificationEvent.Reactions or NotificationEvent.Reposts or NotificationEvent.Subscribers),
+            NotificationEvent.Reactions or NotificationEvent.Reposts or NotificationEvent.Subscribers
+            or NotificationEvent.Achievements),
         NotificationChannel.Mail => row is NotificationEvent.CommentReplies
             or NotificationEvent.PostReplies
             or NotificationEvent.Mentions
@@ -132,6 +138,7 @@ public static class NotificationSettingsRules
         NotificationEvent.Digest => "digest",
         NotificationEvent.CoAuthors => "co_authors",
         NotificationEvent.Telegram => "telegram",
+        NotificationEvent.Achievements => "achievements",
         _ => throw new ArgumentOutOfRangeException(nameof(row), row, "The row has no name."),
     };
 

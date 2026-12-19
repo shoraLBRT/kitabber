@@ -386,6 +386,20 @@ describe('notification helpers', () => {
     expect(notificationLink({ ...overturned, postId: null })).toBeNull()
   })
 
+  // E16-14c, ADR-0260: the actor is the reader, so the row leads to their own blog; the name is the one it was given with.
+  it('names a new achievement and leads to the own blog', () => {
+    const earned = notification('n14', {
+      type: 'achievement_awarded',
+      postId: null,
+      commentId: null,
+      achievement: 'Первая статья',
+    })
+    expect(actorName(earned)).toBe('Новая ачивка')
+    expect(actionText(earned)).toBe('«Первая статья» появилась в вашем блоге')
+    expect(notificationLink(earned)).toBe(`/u/${boris.nickname}`)
+    expect(actionText({ ...earned, achievement: null })).toBe('появилась в вашем блоге')
+  })
+
   it('tells a ban from «Модерация» with its term and reason and its lift', () => {
     const ban = notification('n11', {
       type: 'account_restricted',

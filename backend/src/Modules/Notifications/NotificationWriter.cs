@@ -105,6 +105,7 @@ public sealed class NotificationWriter(
                 ReasonNote = draft.ReasonNote,
                 Rule = draft.Rule,
                 Until = draft.Until,
+                Achievement = draft.Achievement,
                 OnSite = onSite,
                 SourceKey = draft.SourceKey,
                 CreatedAt = draft.OccurredAt,

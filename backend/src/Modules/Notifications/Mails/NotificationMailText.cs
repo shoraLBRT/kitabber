@@ -47,6 +47,7 @@ public static class NotificationMailText
         var n = row.Newest;
         var who = IsFromModeration(n.Type) ? "Модерация"
             : n.Type is NotificationType.TelegramPostProposal or NotificationType.TelegramPostEdit ? "Telegram"
+            : n.Type == NotificationType.AchievementAwarded ? "Новая ачивка"
             : IsFromAdministration(n.Type) ? "Администрация"
             : OneLine(row.ActorTitle) ?? "Пользователь";
         var others = row.Actors > 1 ? $" и ещё {(row.Actors - 1).ToString(_culture)}" : string.Empty;
@@ -92,7 +93,8 @@ public static class NotificationMailText
                 : $"/u/-/{post}";
         }
 
-        return n.Type == NotificationType.NewSubscriber && row.ActorBlogId is { } blog ? $"/u/{blog}" : NotificationsPath;
+        // The achievements are in the recipient's own blog, and they are the actor (ADR-0260).
+        return n.Type is NotificationType.NewSubscriber or NotificationType.AchievementAwarded && row.ActorBlogId is { } blog ? $"/u/{blog}" : NotificationsPath;
     }
 
     /// <summary>A name or a title as one line of at most <see cref="TitleMaxLength"/> characters; <c>null</c> for none.</summary>
@@ -124,6 +126,9 @@ public static class NotificationMailText
         NotificationType.CoAuthorInvitation => "приглашает вас в соавторы поста",
         NotificationType.TelegramPostProposal => "в вашем канале новый пост: опубликуйте, поправьте или пропустите его",
         NotificationType.TelegramPostEdit => "пост изменён в канале после вашей правки: примените правку или оставьте свой текст",
+        NotificationType.AchievementAwarded => n.Achievement is null
+            ? "появилась в вашем блоге"
+            : $"«{OneLine(n.Achievement)}» появилась в вашем блоге",
         NotificationType.PostReply => "ответил постом на ваш пост",
         NotificationType.ModerationSanction => n.Sanction switch
         {

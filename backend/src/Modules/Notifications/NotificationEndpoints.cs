@@ -30,7 +30,7 @@ public sealed record NotificationActorView(
 /// </summary>
 /// <param name="Id">The newest notification of the row; the client marks the row read by it.</param>
 /// <param name="Type">
-/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c>, <c>post_mention</c>, <c>post_reply</c>, <c>moderation_sanction</c>, <c>moderation_sanction_lifted</c>, <c>account_restricted</c>, <c>account_restriction_lifted</c>, <c>moderation_content_rejected</c>, <c>moderation_appeal_upheld</c>, <c>moderation_appeal_overturned</c>, <c>co_author_invitation</c> <c>telegram_post_proposal</c> or <c>telegram_post_edit</c>; the set grows
+/// <c>comment_reply</c>, <c>post_comment</c>, <c>reaction</c>, <c>mention</c>, <c>new_subscriber</c>, <c>repost</c>, <c>subscription_post</c>, <c>topic_transfer_offer</c>, <c>post_mention</c>, <c>post_reply</c>, <c>moderation_sanction</c>, <c>moderation_sanction_lifted</c>, <c>account_restricted</c>, <c>account_restriction_lifted</c>, <c>moderation_content_rejected</c>, <c>moderation_appeal_upheld</c>, <c>moderation_appeal_overturned</c>, <c>co_author_invitation</c> <c>telegram_post_proposal</c>, <c>telegram_post_edit</c> or <c>achievement_awarded</c>; the set grows
 /// with the events of the spec, so a client shows an unknown type as a plain row.
 /// </param>
 /// <param name="Actor">Who acted last.</param>
@@ -55,6 +55,10 @@ public sealed record NotificationActorView(
 /// For a row of a comment, whether the account unsubscribed from the comments of its post (E12-08, ADR-0214); <c>null</c> for
 /// the rows no thread stands behind.
 /// </param>
+/// <param name="Achievement">
+/// For <c>achievement_awarded</c>, the name of the achievement as it was when it was given (E16-14c, ADR-0260); <c>null</c>
+/// for the other types. The actor of such a row is the recipient.
+/// </param>
 public sealed record NotificationView(
     Guid Id,
     string Type,
@@ -68,7 +72,8 @@ public sealed record NotificationView(
     string Group = "",
     int ActorCount = 1,
     NotificationModerationView? Moderation = null,
-    bool? ThreadMuted = null);
+    bool? ThreadMuted = null,
+    string? Achievement = null);
 
 /// <summary>What a moderation notification tells (E15-04, ADR-0169).</summary>
 /// <param name="Sanction">
@@ -173,6 +178,7 @@ public sealed class NotificationEndpoints : IApiEndpoints
         NotificationType.CoAuthorInvitation => "co_author_invitation",
         NotificationType.TelegramPostProposal => "telegram_post_proposal",
         NotificationType.TelegramPostEdit => "telegram_post_edit",
+        NotificationType.AchievementAwarded => "achievement_awarded",
         _ => type.ToString().ToLowerInvariant(),
     };
 
@@ -290,7 +296,8 @@ public sealed class NotificationEndpoints : IApiEndpoints
             actors,
             n.Sanction is { } sanction ? new NotificationModerationView(sanction, n.Reason, n.ReasonNote, n.Until, n.Rule)
                 : null,
-            MutedThreads.IsOfThread(n.Type, n.PostId) ? muted.Silence(n.RecipientAccountId, n.Type, n.PostId) : null);
+            MutedThreads.IsOfThread(n.Type, n.PostId) ? muted.Silence(n.RecipientAccountId, n.Type, n.PostId) : null,
+            n.Achievement);
 
     private static async Task<IResult> GetUnreadAsync(
         ClaimsPrincipal user, HttpContext http, NotificationsDbContext db, CancellationToken ct)

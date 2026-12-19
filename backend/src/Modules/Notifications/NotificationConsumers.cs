@@ -159,6 +159,18 @@ public sealed class TelegramPostEditSettledNotificationsConsumer(NotificationsDb
 public sealed class TelegramPostEditSettledNotificationsConsumerDefinition
     : ModuleConsumerDefinition<TelegramPostEditSettledNotificationsConsumer, NotificationsDbContext>;
 
+/// <summary>An achievement notifies the person who earned it (E16-14c, ADR-0260).</summary>
+public sealed class AchievementAwardedNotificationsConsumer(NotificationWriter writer)
+    : IConsumer<Achievements.Contracts.AchievementAwarded>
+{
+    public Task Consume(ConsumeContext<Achievements.Contracts.AchievementAwarded> context) =>
+        writer.AddAndAnnounceAsync(context, NotificationRules.ForAchievement(context.Message));
+}
+
+/// <summary>The inbox of the Notifications schema for <see cref="AchievementAwardedNotificationsConsumer"/> (ADR-0005).</summary>
+public sealed class AchievementAwardedNotificationsConsumerDefinition
+    : ModuleConsumerDefinition<AchievementAwardedNotificationsConsumer, NotificationsDbContext>;
+
 /// <summary>An offer of a topic notifies the person it is offered to (E11-12, ADR-0121).</summary>
 public sealed class TopicTransferOfferedNotificationsConsumer(NotificationWriter writer) : IConsumer<TopicTransferOffered>
 {

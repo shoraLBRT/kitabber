@@ -20,7 +20,7 @@ public sealed class AchievementsPostPublishedConsumer(AchievementAwards awards) 
         ArgumentNullException.ThrowIfNull(context);
         var post = context.Message;
         return awards.CountAsync(
-            post.AuthorAccountId, AchievementMetric.PostsPublished, post.PostId, post.OccurredAt, context.CancellationToken);
+            context, post.AuthorAccountId, AchievementMetric.PostsPublished, post.PostId, post.OccurredAt);
     }
 }
 
@@ -40,8 +40,7 @@ public sealed class AchievementsCommentPostedConsumer(AchievementAwards awards) 
         ArgumentNullException.ThrowIfNull(context);
         var comment = context.Message;
         return awards.CountAsync(
-            comment.AuthorAccountId, AchievementMetric.CommentsWritten, comment.CommentId, comment.OccurredAt,
-            context.CancellationToken);
+            context, comment.AuthorAccountId, AchievementMetric.CommentsWritten, comment.CommentId, comment.OccurredAt);
     }
 }
 
@@ -65,8 +64,7 @@ public sealed class AchievementsBlogSubscribedConsumer(AchievementAwards awards)
         var subscription = context.Message;
         return subscription is { Kind: BlogKind.Personal, OwnerAccountId: { } owner } && owner != subscription.SubscriberAccountId
             ? awards.CountAsync(
-                owner, AchievementMetric.SubscribersGained, subscription.SubscriberAccountId, subscription.OccurredAt,
-                context.CancellationToken)
+                context, owner, AchievementMetric.SubscribersGained, subscription.SubscriberAccountId, subscription.OccurredAt)
             : Task.CompletedTask;
     }
 }

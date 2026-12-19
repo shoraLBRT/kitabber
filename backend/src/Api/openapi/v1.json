@@ -23309,6 +23309,12 @@
               "null",
               "boolean"
             ]
+          },
+          "achievement": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

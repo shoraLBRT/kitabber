@@ -47,7 +47,10 @@ public static class AchievementsModule
         return services;
     }
 
-    /// <summary>The module's consumers with the inbox in its schema (ADR-0005); in the workers the module publishes nothing.</summary>
+    /// <summary>
+    /// The module's consumers with the inbox and the outbox in its schema (ADR-0005): an award leaves as
+    /// <c>AchievementAwarded</c> with its commit, for the notification.
+    /// </summary>
     public static IBusRegistrationConfigurator AddAchievementsConsumers(this IBusRegistrationConfigurator bus)
     {
         ArgumentNullException.ThrowIfNull(bus);

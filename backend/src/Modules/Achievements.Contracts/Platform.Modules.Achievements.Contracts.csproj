@@ -2,7 +2,8 @@
 
     <!--
       The public contracts of the Achievements module (docs/ARCHITECTURE.md, "Границы модулей"): the event of an
-      administrator's edit of a rule, which the Moderation module writes into its journal (ADR-0260, ADR-0189).
+      administrator's edit of a rule, which the Moderation module writes into its journal (ADR-0260, ADR-0189), and the
+      event of an achievement given, of which the Notifications module tells the person.
     -->
     <PropertyGroup>
         <RootNamespace>Platform.Modules.Achievements.Contracts</RootNamespace>
