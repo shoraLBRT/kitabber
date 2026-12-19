@@ -44,7 +44,8 @@
 ## Последствия
 
 - Строки удалённых и скрытых комментариев остаются в базе, пока их не удалят насовсем.
-- Решения очереди проверки («Скрыть», «Удалить») по-прежнему без отмены: это задача #620.
+- «Скрыть» очереди проверки по комментарию отменяется в админке ([ADR-0274](0274-review-queue-comment-restore.md), #620);
+  «Удалить» очереди — без отмены.
 - Проверяется автотестами `CommentSanctionApiTests`, `CommentThreadDeleteTests`, `AccountContentErasureTests`,
   `InstantMailTests`, `NotificationRulesTests`, `tests/comments/CommentSanctions.spec.ts`, `tests/appeals/appeals.spec.ts`, в
   админке `tests/journal.spec.ts` и `tests/appeals.spec.ts`, и Playwright `e2e/comment-sanctions.spec.ts`.
