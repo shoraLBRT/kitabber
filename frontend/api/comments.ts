@@ -283,6 +283,27 @@ export function unknownAuthors(comments: readonly Comment[], known: ReadonlyMap<
   return [...new Set(ids)].filter((id) => !known.has(id))
 }
 
+/**
+ * What a comment shows of its author: the name, the avatar and the address of the personal blog. A tree carries it
+ * (`CommentAuthorView`, #367); a profile read on its own (`loadAuthors`) has it too.
+ */
+export type CommentAuthor = Pick<Profile, 'id' | 'name' | 'nickname' | 'avatarSources'> & {
+  avatarUrl?: string | null
+}
+
+/**
+ * The authors a tree or a branch carries (#367, ADR-0054), by account: every author of a native comment it shows, `null`
+ * for one whose blog the answer leaves out (missing, frozen or erased), so no profile is asked for per author. An answer
+ * without `authors` gives none: those authors are read one by one, as before.
+ */
+export function authorsOf(tree: CommentTree): Map<string, CommentAuthor | null> {
+  const found = new Map<string, CommentAuthor | null>()
+  if (!tree.authors) return found
+  for (const comment of tree.comments) if (comment.authorAccountId) found.set(comment.authorAccountId, null)
+  for (const author of tree.authors) found.set(author.accountId, author)
+  return found
+}
+
 /** How many author profiles are asked for at the same time. */
 export const authorLookups = 6
 

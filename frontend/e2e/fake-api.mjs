@@ -2244,6 +2244,22 @@ async function commentSanctionRoute(request, response, url) {
   return send(response, 201, sanction)
 }
 
+// The personal blogs of the shown comments' authors, each once (#367, ADR-0054): the page asks for no profile per author.
+function commentAuthors(request, shown) {
+  const accounts = new Set(shown.filter((c) => !c.deleted && c.authorAccountId).map((c) => c.authorAccountId))
+  return blogs
+    .filter((blog) => blog.type === 'personal' && accounts.has(blog.owner))
+    .map((blog) => edited(blog, request))
+    .map((blog) => ({
+      accountId: blog.owner,
+      id: blog.id,
+      name: blog.name ?? null,
+      nickname: blog.nickname ?? null,
+      avatarSources: blog.avatarSources ?? [],
+      verified: false,
+    }))
+}
+
 function commentTree(request, response, url) {
   const levels = Number(url.searchParams.get('levels')) || null
   const sort = url.searchParams.get('sort') ?? 'popular'
@@ -2262,7 +2278,13 @@ function commentTree(request, response, url) {
     )
     const shown = withCommentPin(request, sortedThreads(shownComments(ordered, 0, levels), sort), postId)
     const closed = commentsClosed(written.get(postId), subject(request))
-    return send(response, 200, { postId, maxDepth: 8, comments: withBlocked(request, shown), closed })
+    return send(response, 200, {
+      postId,
+      maxDepth: 8,
+      comments: withBlocked(request, shown),
+      closed,
+      authors: commentAuthors(request, shown),
+    })
   }
   const [, id, read] = url.pathname.match(/^\/api\/v1\/comments\/([^/]+)\/(branch|place)$/) ?? []
   const arrival = arrivedComments.get(id)
@@ -2275,6 +2297,7 @@ function commentTree(request, response, url) {
       postId: arrival.postId,
       maxDepth: 8,
       comments: [{ ...arrival, replies: 0, authorBlocked: blocked }],
+      authors: commentAuthors(request, [arrival]),
     })
   }
   const at = comments.findIndex((comment) => comment.id === id)
@@ -2284,7 +2307,12 @@ function commentTree(request, response, url) {
   let end = at + 1
   while (comments[end]?.depth > root.depth) end++
   const branch = shownComments(withSanctions(request, comments.slice(at, end)), root.depth, levels)
-  return send(response, 200, { postId: root.postId, maxDepth: 8, comments: withBlocked(request, branch) })
+  return send(response, 200, {
+    postId: root.postId,
+    maxDepth: 8,
+    comments: withBlocked(request, branch),
+    authors: commentAuthors(request, branch),
+  })
 }
 
 // Writing a comment (E09-03): POST /api/v1/posts/{postId}/comments with the checks of the server (a signed-in account,

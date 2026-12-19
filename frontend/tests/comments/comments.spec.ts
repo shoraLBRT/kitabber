@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  authorsOf,
   branchPath,
   branchRootOf,
   commentCount,
@@ -110,6 +111,31 @@ describe('counts and words', () => {
       guest,
     ]
     expect(unknownAuthors(list, new Map([['a2', null]]))).toEqual(['a1'])
+  })
+
+  it('takes a thousand different authors from the tree and asks for none of them (#367)', () => {
+    const list = Array.from({ length: 1000 }, (_, n) => comment(`${n}`, null, 1, 0, `a${n}`))
+    const authors = list.slice(1).map((c) => ({
+      accountId: c.authorAccountId!,
+      id: `blog-${c.authorAccountId}`,
+      name: `Автор ${c.authorAccountId}`,
+      nickname: null,
+      avatarSources: [],
+      verified: false,
+    }))
+
+    const known = authorsOf({ postId: 'p1', maxDepth: 8, comments: list, authors })
+
+    expect(known.size).toBe(1000)
+    expect(known.get('a7')?.name).toBe('Автор a7')
+    // The one the answer left out (a frozen or erased profile) is known to have no blog: it is not asked for either.
+    expect(known.get('a0')).toBeNull()
+    expect(unknownAuthors(list, known)).toEqual([])
+  })
+
+  it('leaves the authors to be read one by one when the answer carries none', () => {
+    const list = [comment('1', null, 1, 0, 'a1')]
+    expect(authorsOf({ postId: 'p1', maxDepth: 8, comments: list }).size).toBe(0)
   })
 })
 

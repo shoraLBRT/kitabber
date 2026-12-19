@@ -1,6 +1,6 @@
 // The comments under a post (E09-02, ADR-0054), read in the browser once the page is shown: the post comes first and
 // the comments never hold up its server render. One read brings some levels of the tree (fewer on a phone); a branch
-// with replies left out is read on «Показать ещё». The authors' names and avatars follow, a few profiles at a time.
+// with replies left out is read on «Показать ещё». The authors' names and avatars come with the tree (#367).
 // A comment written (E09-03, ADR-0056) is in the tree at once, dimmed until the server keeps it; a failed send takes it
 // out again and gives its text back to its form with the reason. The server puts the threads in the order the reader
 // chose (E09-04, ADR-0058), remembered in the browser; another choice reads the tree again. The person's own comments
@@ -11,6 +11,7 @@
 // Who moderates the comments (E15-04b, ADR-0225) deletes one or hides its thread with a reason, and undoes it.
 import { onMounted, ref, shallowRef } from 'vue'
 import {
+  authorsOf,
   commentLevels,
   commentPostedType,
   loadAuthors,
@@ -33,9 +34,11 @@ import {
   type Comment,
   type CommentArrival,
   type CommentAttachmentInput,
+  type CommentAuthor,
   type CommentEdit,
   type CommentSend,
   type CommentSort,
+  type CommentTree,
   type OwnComments,
   type CommentsState,
 } from '../api/comments'
@@ -46,7 +49,6 @@ import {
   type CommentSanctionKind,
   type CommentSanctions,
 } from '../api/comment-moderation'
-import type { Profile } from '../api/profiles'
 import {
   formTarget,
   type BranchStatus,
@@ -121,7 +123,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
   const account = useAccount()
   const state = shallowRef<CommentsState>({ status: 'loading' })
   const branches = ref<Record<string, BranchStatus>>({})
-  const authors = shallowRef(new Map<string, Profile | null>())
+  const authors = shallowRef(new Map<string, CommentAuthor | null>())
   const pending = ref<Record<string, true>>({})
   const failures = ref<Record<FormTarget, CommentFailure>>({})
   const own = ref<Record<string, true>>({})
@@ -149,6 +151,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
     const root = branchId()
     if (root === null) {
       const found = await loadComments(readerApi(), postId(), levels, sort.value)
+      if (found.status === 'found') takeAuthors(found.tree)
       return found.status === 'found'
         ? {
             status: 'found',
@@ -160,6 +163,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
     }
     const found = await loadBranch(readerApi(), root, levels)
     if (found.status === 'found' && found.tree.postId !== postId()) return { status: 'not-found' }
+    if (found.status === 'found') takeAuthors(found.tree)
     return found.status === 'found'
       ? {
           status: 'found',
@@ -170,6 +174,14 @@ export function useComments(postId: () => string, branchId: () => string | null 
       : found
   }
 
+  // The authors a tree or a branch carries (#367): taken at once, with no request per author. A new map, not the old
+  // one changed: the tree sees a new prop and draws the names.
+  function takeAuthors(tree: CommentTree) {
+    const carried = authorsOf(tree)
+    if (carried.size > 0) authors.value = new Map([...authors.value, ...carried])
+  }
+
+  // The authors of comments that came on their own (a new one, one's own), read a few profiles at a time.
   async function addAuthors(comments: Comment[]) {
     const ids = unknownAuthors(comments, authors.value)
     if (ids.length === 0) return
@@ -338,6 +350,7 @@ export function useComments(postId: () => string, branchId: () => string | null 
     branches.value = found.status === 'found' ? rest : { ...rest, [commentId]: 'error' }
     if (found.status !== 'found' || state.value.status !== 'found') return
     state.value = { ...state.value, comments: withBranch(state.value.comments, found.tree.comments) }
+    takeAuthors(found.tree)
     await addAuthors(found.tree.comments)
   }
 

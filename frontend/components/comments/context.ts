@@ -5,7 +5,7 @@
 // provides it once, so the nested CommentItems do not pass it down level by level.
 import type { InjectionKey, Ref } from 'vue'
 import type { CommentModerationKind } from '../../api/comment-moderation'
-import type { Profile } from '../../api/profiles'
+import type { CommentAuthor } from '../../api/comments'
 import type { Likes } from '../../composables/useLikes'
 import type { GifOperations } from '../../utils/gifs'
 import type { CommentMentionSource } from '../../api/comment-mentions'
@@ -49,7 +49,7 @@ export type CommentTreeContext = {
   maxDepth: Readonly<Ref<number>>
   /** The post's author closed the comments to the reader (E05-24, ADR-0150): no form and no «Ответить». */
   closed: Readonly<Ref<boolean>>
-  authors: Readonly<Ref<ReadonlyMap<string, Profile | null>>>
+  authors: Readonly<Ref<ReadonlyMap<string, CommentAuthor | null>>>
   branches: Readonly<Ref<Readonly<Record<string, BranchStatus>>>>
   /** The comments shown before the server kept them, by their local id. */
   pending: Readonly<Ref<Readonly<Record<string, true>>>>

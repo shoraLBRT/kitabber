@@ -14,7 +14,7 @@ namespace Platform.Modules.Comments.IntegrationTests;
 /// </summary>
 public sealed class CommentAuthorsApiTests(CommentsApi api) : IClassFixture<CommentsApi>, IAsyncLifetime
 {
-    private const int AuthorCount = 1000;
+    private const int _authorCount = 1000;
     private HttpClient _client = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -41,7 +41,7 @@ public sealed class CommentAuthorsApiTests(CommentsApi api) : IClassFixture<Comm
         post.Publish(now);
         var blogs = new List<object> { ownerBlog };
         var comments = new List<object>();
-        for (var n = 0; n < AuthorCount; n++)
+        for (var n = 0; n < _authorCount; n++)
         {
             var author = Guid.CreateVersion7();
             var blog = Subsite.CreatePersonal(author, now);
@@ -62,10 +62,10 @@ public sealed class CommentAuthorsApiTests(CommentsApi api) : IClassFixture<Comm
 
         var tree = await GetAsync($"/api/v1/posts/{post.Id}/comments");
 
-        Assert.Equal(AuthorCount + 1, tree.GetProperty("comments").GetArrayLength());
+        Assert.Equal(_authorCount + 1, tree.GetProperty("comments").GetArrayLength());
         var authors = tree.GetProperty("authors").EnumerateArray().ToList();
-        Assert.Equal(AuthorCount, authors.Count);
-        Assert.Equal(AuthorCount, authors.Select(a => a.GetProperty("accountId").GetGuid()).Distinct().Count());
+        Assert.Equal(_authorCount, authors.Count);
+        Assert.Equal(_authorCount, authors.Select(a => a.GetProperty("accountId").GetGuid()).Distinct().Count());
         var commented = tree.GetProperty("comments").EnumerateArray()
             .Select(c => c.GetProperty("authorAccountId").GetGuid()).ToHashSet();
         Assert.All(authors, a => Assert.Contains(a.GetProperty("accountId").GetGuid(), commented));
