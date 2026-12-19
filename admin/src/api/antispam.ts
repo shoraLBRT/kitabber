@@ -113,9 +113,14 @@ function failure(response: Response, error: unknown): { ok: false; code: string;
 }
 
 /** One page of the pending items, oldest first. */
-export async function reviewQueue(api: ApiClient, cursor?: string | null): Promise<Change<ReviewPage>> {
+/** The pending items oldest first, or with `status` the decided ones newest first, such as the hidden (#620). */
+export async function reviewQueue(
+  api: ApiClient,
+  cursor?: string | null,
+  status?: 'hidden',
+): Promise<Change<ReviewPage>> {
   const { data, error, response } = await api.GET('/api/v1/moderation/review', {
-    params: { query: { cursor: cursor ?? undefined, limit: reviewPageSize } },
+    params: { query: { cursor: cursor ?? undefined, limit: reviewPageSize, status } },
   })
   return data ? { ok: true, value: data } : failure(response, error)
 }
@@ -128,6 +133,17 @@ const decisionPaths = {
 
 export async function decide(api: ApiClient, id: string, decision: Decision): Promise<Change> {
   const { error, response } = await api.POST(decisionPaths[decision], { params: { path: { id } } })
+  return response.ok ? { ok: true, value: undefined } : failure(response, error)
+}
+
+/**
+ * «Вернуть» (#620, ADR-0274): shows a comment the queue hid; the journal records it and its author is told. A hidden
+ * post is returned from its sanctions instead.
+ */
+export async function restore(api: ApiClient, id: string): Promise<Change> {
+  const { error, response } = await api.POST('/api/v1/moderation/review/{id}/restore', {
+    params: { path: { id } },
+  })
   return response.ok ? { ok: true, value: undefined } : failure(response, error)
 }
 

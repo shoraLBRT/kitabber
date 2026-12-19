@@ -9,6 +9,8 @@
 // An image the classifier held (E15-19, ADR-0187) shows the API's re-encoded copy; it is approved or deleted, never
 // hidden. A mailing in private messages (E13-09, ADR-0218) is refused already: the item has its text, its sender and how
 // many people got it, nothing of the dialogs, and the moderator only says whether it was spam.
+// «Скрытые» (#620, ADR-0274) lists what the queue hid, newest first: a comment is returned from there («Вернуть», asked
+// once more), a hidden post from its sanctions.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
 import {
@@ -20,6 +22,7 @@ import {
   reviewCard,
   reviewQueue,
   reviewStats,
+  restore,
   type Decision,
   type ReviewCard,
   type ReviewItem,
@@ -41,6 +44,8 @@ const asking = ref<Decision | null>(null)
 const card = ref<ReviewCard | null>(null)
 const stats = ref<ReviewStats | null>(null)
 const confirmButton = ref<HTMLButtonElement | null>(null)
+const view = ref<'queue' | 'hidden'>('queue')
+const restoring = ref(false)
 
 const item = computed(() => items.value?.find((i) => i.id === selected.value))
 const text = computed(() => (card.value?.item.id === selected.value ? card.value.text : item.value?.excerpt))
@@ -122,7 +127,11 @@ const doneImage: Record<Decision, string> = { approve: 'одобрено', hide:
 
 async function load(more = false) {
   busy.value = true
-  const page = await reviewQueue(props.api, more ? next.value : null)
+  const page = await reviewQueue(
+    props.api,
+    more ? next.value : null,
+    view.value === 'hidden' ? 'hidden' : undefined,
+  )
   busy.value = false
   if (!page.ok) {
     problem.value = page.code === '403' ? 'Нет права проверять очередь.' : 'Очередь не загрузилась.'
@@ -139,9 +148,20 @@ async function loadStats() {
   stats.value = result.ok ? result.value : null
 }
 
+async function show(which: 'queue' | 'hidden') {
+  if (view.value === which) return
+  view.value = which
+  close()
+  items.value = undefined
+  next.value = null
+  message.value = ''
+  await load()
+}
+
 async function open(id: string) {
   selected.value = id
   asking.value = null
+  restoring.value = false
   card.value = null
   const result = await reviewCard(props.api, id)
   // Without the card the excerpt stands for the text, and the author is a link or an id as in the list.
@@ -151,6 +171,35 @@ async function open(id: string) {
 function close() {
   selected.value = null
   asking.value = null
+  restoring.value = false
+}
+
+async function askRestore() {
+  restoring.value = true
+  await nextTick()
+  confirmButton.value?.focus()
+}
+
+async function confirmRestore() {
+  const current = item.value
+  if (!current || busy.value) return
+  busy.value = true
+  const result = await restore(props.api, current.id)
+  busy.value = false
+  restoring.value = false
+  if (
+    !result.ok &&
+    result.code !== 'moderation.review_decided' &&
+    result.code !== 'moderation.review_not_found'
+  ) {
+    message.value = 'Комментарий не вернулся. Попробуйте ещё раз.'
+    return
+  }
+  // Returned here or by another moderator meanwhile: either way it is no longer hidden.
+  items.value = items.value?.filter((i) => i.id !== current.id)
+  selected.value = null
+  message.value = result.ok ? 'Комментарий возвращён.' : 'Этот комментарий уже вернул другой модератор.'
+  void loadStats()
 }
 
 async function ask(decision: Decision) {
@@ -213,17 +262,19 @@ function onKey(event: KeyboardEvent) {
     move(-1)
   } else if (event.key === 'Escape') {
     if (asking.value) asking.value = null
+    else if (restoring.value) restoring.value = false
     else close()
   } else if (event.key === 'Enter') {
     // On a focused button Enter is its own click; elsewhere it confirms what is asked.
     if (
-      asking.value &&
+      (asking.value || restoring.value) &&
       !(event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement)
     ) {
       event.preventDefault()
-      void confirm(asking.value)
+      if (asking.value) void confirm(asking.value)
+      else void confirmRestore()
     }
-  } else if (item.value && !busy.value) {
+  } else if (item.value && !busy.value && view.value === 'queue') {
     const decision = decisionOfKey(event.code)
     if (decision && available(item.value).some((d) => d.decision === decision)) {
       event.preventDefault()
@@ -243,17 +294,40 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <template>
   <div>
     <p v-if="pace" class="review__stats" data-testid="review-stats">{{ pace }}</p>
-    <p class="review__keys" data-testid="review-keys">
+    <p v-if="view === 'queue'" class="review__keys" data-testid="review-keys">
       Клавиши: <kbd>J</kbd>/<kbd>K</kbd> — следующий и предыдущий, <kbd>A</kbd> — одобрить, <kbd>H</kbd> —
       скрыть, <kbd>D</kbd> — удалить, <kbd>Enter</kbd> — подтвердить, <kbd>Esc</kbd> — отмена.
     </p>
+    <div class="review__views" role="group" aria-label="Что показать">
+      <button
+        type="button"
+        class="review__button"
+        :aria-pressed="view === 'queue'"
+        :disabled="busy"
+        @click="show('queue')"
+      >
+        Очередь
+      </button>
+      <button
+        type="button"
+        class="review__button"
+        :aria-pressed="view === 'hidden'"
+        :disabled="busy"
+        data-testid="review-hidden"
+        @click="show('hidden')"
+      >
+        Скрытые
+      </button>
+    </div>
     <!-- Above the list and the item, so a phone, which shows one of them, shows it too. -->
     <p v-if="message" class="review__message" role="status">{{ message }}</p>
     <div class="review" :class="{ 'review--open': item }">
       <div class="review__list">
         <p v-if="problem" class="review__muted" role="alert">{{ problem }}</p>
         <p v-if="items === undefined" class="review__muted">Загружаем…</p>
-        <p v-else-if="items.length === 0 && !problem" class="review__muted">Очередь пуста.</p>
+        <p v-else-if="items.length === 0 && !problem" class="review__muted">
+          {{ view === 'hidden' ? 'Скрытых нет.' : 'Очередь пуста.' }}
+        </p>
         <ul v-else-if="items.length > 0" class="review__items" data-testid="review-list">
           <li v-for="i in items" :key="i.id">
             <button
@@ -280,8 +354,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
       <article v-if="item" class="review__card" data-testid="review-item" aria-labelledby="review-title">
         <header class="review__card-head">
-          <button type="button" class="review__back" @click="close">← К очереди</button>
-          <h2 id="review-title" class="review__title">{{ kindOf(item) }} на проверке</h2>
+          <button type="button" class="review__back" @click="close">
+            {{ view === 'hidden' ? '← К скрытым' : '← К очереди' }}
+          </button>
+          <h2 id="review-title" class="review__title">
+            {{ kindOf(item) }} {{ view === 'hidden' ? 'скрыт' : 'на проверке' }}
+          </h2>
         </header>
         <p v-if="flagged(item)" class="review__muted" data-testid="review-flagged">
           Помечен: опубликован и виден читателям, пока вы не решите.
@@ -357,7 +435,36 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <!-- Text interpolation only: the text is escaped, never parsed as HTML. -->
         <p class="review__text" data-testid="review-text">{{ text }}</p>
 
-        <div v-if="asking" class="review__confirm" role="group" aria-label="Подтверждение">
+        <template v-if="view === 'hidden'">
+          <div v-if="restoring" class="review__confirm" role="group" aria-label="Подтверждение">
+            <p class="review__question">
+              Вернуть: комментарий увидят читатели, решение попадёт в журнал, автор получит уведомление?
+            </p>
+            <div class="review__actions">
+              <button
+                ref="confirmButton"
+                type="button"
+                class="review__button review__button--primary"
+                :disabled="busy"
+                @click="confirmRestore"
+              >
+                Да, вернуть
+              </button>
+              <button type="button" class="review__button" :disabled="busy" @click="restoring = false">
+                Отмена
+              </button>
+            </div>
+          </div>
+          <div v-else-if="item.contentKind === 'comment'" class="review__actions">
+            <button type="button" class="review__button review__button--primary" @click="askRestore">
+              Вернуть
+            </button>
+          </div>
+          <p v-else class="review__muted" data-testid="review-hidden-post">
+            Скрытый пост возвращают на странице санкций поста.
+          </p>
+        </template>
+        <div v-else-if="asking" class="review__confirm" role="group" aria-label="Подтверждение">
           <p class="review__question">{{ question(item, asking) }}</p>
           <div class="review__actions">
             <button
@@ -399,6 +506,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   grid-template-columns: minmax(0, var(--size-aside)) minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
+}
+
+.review__views {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.review__views [aria-pressed='true'] {
+  font-weight: var(--font-weight-medium);
+  border-color: currentcolor;
 }
 
 .review__muted {
