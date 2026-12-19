@@ -273,9 +273,9 @@ public sealed class LegalBlockApiTests(ModerationApi api) : IClassFixture<Modera
     public async Task ALinkCardOfABlockedPostIsHiddenUntilLifted()
     {
         var id = await PublishedAsync();
-        var url = $"http://localhost:3000/@legal-author/{id}-material-o-pticah";
+        var url = $"https://kitabber.test/@legal-author/{id}-material-o-pticah";
         api.Services.GetRequiredService<FakeLinkPreviewFetcher>().Set(
-            new(url, "localhost", _title, _description, "Сайт", null, null, null, null));
+            new(url, "kitabber.test", _title, _description, "Сайт", null, null, null, null));
         var host = await PublishedAsync(_user, "Хост", LinkBody(url));
         await OkAsync(HttpMethod.Put, $"/api/v1/posts/{host}/bookmark", _moderator);
         await AssertCardsAsync(blocked: false);
