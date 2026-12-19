@@ -55,6 +55,7 @@ describe('ShellTabBar', () => {
     ['/popular', 'feed'],
     ['/new', 'feed'],
     ['/my', 'feed'],
+    ['/top/week', 'feed'],
     ['/rating', 'rating'],
     ['/notifications', 'notifications'],
     ['/messages/42', 'messages'],
@@ -95,6 +96,14 @@ describe('ShellTabBar', () => {
     const other = new MouseEvent('click', { bubbles: true, cancelable: true })
     w.get('[data-nav="messages"]').element.dispatchEvent(other)
     expect(other.defaultPrevented).toBe(false)
+    expect(scroll).not.toHaveBeenCalled()
+  })
+
+  it('leads from the top of a period to the feed by hotness instead of scrolling (#617)', () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const tap = new MouseEvent('click', { bubbles: true, cancelable: true })
+    mountBar({ currentPath: '/top/week' }).get('[data-nav="feed"]').element.dispatchEvent(tap)
+    expect(tap.defaultPrevented).toBe(false)
     expect(scroll).not.toHaveBeenCalled()
   })
 })

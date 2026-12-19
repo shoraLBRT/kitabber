@@ -6,7 +6,7 @@
 // and comes back with it (ADR-0111). What does not fit scrolls sideways, and the current feed is brought into view.
 // A tap on the feed already open scrolls the page to the top, as in the bottom bar (ShellTabBar).
 import { nextTick, onMounted, ref, watch } from 'vue'
-import { currentFeed, feedNav, isActive, type NavItem } from '../../utils/navigation'
+import { currentFeed, feedNav, isOwnScreen, type NavItem } from '../../utils/navigation'
 import { t } from '../../i18n'
 
 const props = defineProps<{
@@ -35,7 +35,7 @@ watch(
 
 function onClick(item: NavItem, event: MouseEvent) {
   // From the top of a period «Популярное» still leads to the feed by hotness; a click for a new tab stays a link.
-  if (!isActive(item, props.currentPath)) return
+  if (!isOwnScreen(item, props.currentPath)) return
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   event.preventDefault()
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false

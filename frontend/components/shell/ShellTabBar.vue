@@ -3,7 +3,7 @@
 // "Уведомления", "Сообщения", "Меню" with unread counters on the icons. Shown below breakpoint.md (925 px), where
 // the left menu is hidden. Respects the safe areas of the screen; every tab is at least --size-touch (44 px) tall.
 // A second tap on the current tab scrolls the page to the top (docs/ui/README.md, "Кнопка «наверх»").
-import { isActive, tabBarNav, type NavItem } from '../../utils/navigation'
+import { isActive, isOwnScreen, tabBarNav, type NavItem } from '../../utils/navigation'
 import { t } from '../../i18n'
 
 const props = withDefaults(
@@ -20,7 +20,7 @@ const countOf = (item: NavItem) => props.counts[item.id] ?? 0
 const badge = (count: number) => (count > 99 ? '99+' : String(count))
 
 function onClick(item: NavItem, event: MouseEvent) {
-  if (!isActive(item, props.currentPath)) return
+  if (!isOwnScreen(item, props.currentPath)) return
   event.preventDefault()
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
