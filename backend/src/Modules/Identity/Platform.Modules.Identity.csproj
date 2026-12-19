@@ -11,6 +11,8 @@
 
     <ItemGroup>
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
+        <!-- The erasure round is run once by its test (E03-09a), without waiting for the hourly timer. -->
+        <InternalsVisibleTo Include="Platform.Modules.Identity.IntegrationTests" />
     </ItemGroup>
 
     <ItemGroup>

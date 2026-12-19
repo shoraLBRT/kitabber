@@ -97,6 +97,33 @@ public sealed class AccountSessions(IdentityDbContext db, IMemoryCache cache, Ti
         return ended;
     }
 
+    /// <summary>How many expired sessions one statement of <see cref="PurgeExpiredAsync"/> deletes.</summary>
+    public const int PurgeBatchSize = 1000;
+
+    /// <summary>
+    /// Deletes the sessions whose last activity is older than <see cref="IdentityModule.RefreshTokenLifetime"/> (E03-09a,
+    /// ADR-0078): <see cref="TouchAsync"/> already refuses them and <see cref="ListAsync"/> hides them. Runs in the
+    /// hourly erasure round, <see cref="PurgeBatchSize"/> rows per statement, oldest first, so no statement holds many
+    /// row locks for long; how many were deleted.
+    /// </summary>
+    public async Task<int> PurgeExpiredAsync(CancellationToken cancellationToken, int batchSize = PurgeBatchSize)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+        var since = time.GetUtcNow() - IdentityModule.RefreshTokenLifetime;
+        var total = 0;
+        int deleted;
+        do
+        {
+            var batch = db.AccountSessions.Where(s => s.LastActiveAt <= since)
+                .OrderBy(s => s.LastActiveAt).Take(batchSize).Select(s => s.Id);
+            deleted = await db.AccountSessions.Where(s => batch.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+            total += deleted;
+        }
+        while (deleted == batchSize);
+
+        return total;
+    }
+
     // This instance stops the session at once; the others within EndedCheckInterval.
     private void Forget(Guid sessionId) => cache.Set(Key(sessionId), true, EndedCheckInterval);
 

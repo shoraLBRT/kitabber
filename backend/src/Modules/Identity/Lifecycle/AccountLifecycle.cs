@@ -107,8 +107,9 @@ public sealed class AccountLifecycle(IdentityDbContext db, IModuleOutbox<Identit
 
 /// <summary>
 /// Erases the accounts whose waiting period is over (ADR-0180), and deletes the lines of the sign-in journal older than
-/// its retention period (ADR-0266), every <c>Identity:Erasure:IntervalSeconds</c> (an hour by default; 0 turns it off on
-/// this instance). A failed round is logged and the next one takes the same accounts and lines.
+/// its retention period (ADR-0266) and the device sessions past the refresh-token lifetime (ADR-0078), every
+/// <c>Identity:Erasure:IntervalSeconds</c> (an hour by default; 0 turns it off on this instance). A failed round is
+/// logged and the next one takes the same accounts and lines.
 /// </summary>
 internal sealed partial class AccountErasureService(
     IServiceScopeFactory scopes, TimeProvider time, IConfiguration configuration, ILogger<AccountErasureService> log)
@@ -129,7 +130,7 @@ internal sealed partial class AccountErasureService(
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                await EraseAsync(stoppingToken);
+                await RunRoundAsync(stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -138,7 +139,8 @@ internal sealed partial class AccountErasureService(
         }
     }
 
-    private async Task EraseAsync(CancellationToken ct)
+    /// <summary>One round: what the timer runs every interval; a failure is logged, not thrown.</summary>
+    internal async Task RunRoundAsync(CancellationToken ct)
     {
         try
         {
@@ -148,6 +150,8 @@ internal sealed partial class AccountErasureService(
                 .EraseDueAsync(services.GetRequiredService<AccountDeletions>(), ct);
             // The lines of the sign-in journal past their retention period go in the same round (ADR-0266).
             await services.GetRequiredService<SignIn.SignInJournal>().PurgeAsync(ct);
+            // So do the device sessions no refresh token can revive any more (E03-09a, ADR-0078).
+            await services.GetRequiredService<SignIn.AccountSessions>().PurgeExpiredAsync(ct);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
