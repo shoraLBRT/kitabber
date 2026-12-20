@@ -1,13 +1,8 @@
 import { createHash } from 'node:crypto'
 import * as oidc from 'openid-client'
 import { describe, expect, it } from 'vitest'
-import {
-  finishSignIn,
-  readOidcSettings,
-  safeReturnTo,
-  startSignIn,
-  type OidcSettings,
-} from '../server/utils/oidc'
+import { finishSignIn, readOidcSettings, startSignIn, type OidcSettings } from '../server/utils/oidc'
+import { localPath } from '../utils/return-path'
 
 // The site as an OpenID Connect client (E18-02, ADR-0018): the authorization request carries PKCE with S256, the
 // callback is checked (state, nonce, verifier) before a session exists, and the return address stays on the site.
@@ -164,11 +159,15 @@ describe('sign-in of the site', () => {
     ['https://evil.example.test/', '/'],
     ['//evil.example.test/', '/'],
     ['/\\evil.example.test', '/'],
+    ['/.//evil.example.test/', '/'],
+    ['/a/..//evil.example.test/', '/'],
+    ['/%2e//evil.example.test/', '/'],
+    ['/\t/evil.example.test/', '/'],
     ['javascript:alert(1)', '/'],
     [undefined, '/'],
     [['/a', '/b'], '/'],
   ])('returns only to a page of the site: %s', (value, expected) => {
-    expect(safeReturnTo(value)).toBe(expected)
+    expect(localPath(value)).toBe(expected)
   })
 
   it('needs the provider and the callback address as absolute addresses', () => {

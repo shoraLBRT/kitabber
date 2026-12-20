@@ -6,16 +6,17 @@
 import OnboardingSteps from '~/components/onboarding/OnboardingSteps.vue'
 import UiButton from '~/components/ui/UiButton.vue'
 import type { MediaUpload } from '~/api/media'
-import { safeReturn, type OnboardingFinish, type OnboardingInput } from '~/api/onboarding'
+import type { OnboardingFinish, OnboardingInput } from '~/api/onboarding'
 import { ownProfile, type Profile } from '~/api/profiles'
 import { loadTopicCatalog, type TopicCard } from '~/api/topics'
 import { trackFunnelStep } from '~/composables/useFunnels'
+import { localPath } from '~/utils/return-path'
 import { t } from '../i18n'
 
 useHead({ title: t('onboarding.title') })
 
 const route = useRoute()
-const returnTo = safeReturn(route.query.returnTo)
+const returnTo = localPath(route.query.returnTo)
 const account = useAccount()
 if (!account.value.signedIn) {
   await navigateTo(`/auth/sign-in?returnTo=${encodeURIComponent(route.fullPath)}`, { external: true })

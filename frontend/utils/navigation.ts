@@ -103,7 +103,7 @@ export const newTopicPath = '/topics/new'
 export const writePath = '/write'
 // Sign-in starts on the Nuxt server (E18-02): a server route, not a page, so links to it leave the app router.
 export const loginPath = '/auth/sign-in'
-/** The sign-in that comes back to `returnTo`, a path of this site; the server checks it (safeReturnTo). */
+/** The sign-in that comes back to `returnTo`, a path of this site; the server checks it (localPath). */
 export function signInPath(returnTo: string): string {
   return `${loginPath}?returnTo=${encodeURIComponent(returnTo)}`
 }

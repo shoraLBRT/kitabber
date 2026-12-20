@@ -7,7 +7,6 @@ import type { MediaUpload } from '../../api/media'
 import {
   onboardingNameError,
   onboardingPath,
-  safeReturn,
   type OnboardingFinish,
   type OnboardingInput,
 } from '../../api/onboarding'
@@ -140,10 +139,8 @@ describe('onboarding rules', () => {
   })
 
   it('leads on to a local page only', () => {
-    expect(safeReturn('/my')).toBe('/my')
-    expect(safeReturn('//evil.example')).toBe('/')
-    expect(safeReturn('https://evil.example')).toBe('/')
-    expect(safeReturn(undefined)).toBe('/')
+    expect(onboardingPath('//evil.example')).toBe('/onboarding?returnTo=%2F')
+    expect(onboardingPath('/.//evil.example')).toBe('/onboarding?returnTo=%2F')
     expect(onboardingPath('/u/anna?tab=1')).toBe('/onboarding?returnTo=%2Fu%2Fanna%3Ftab%3D1')
   })
 })
