@@ -65,6 +65,10 @@ public sealed class ScanProcessingTests(PostgresFixture postgres) : IAsyncLifeti
         var owner = Guid.NewGuid();
         var (id, key) = await UploadAsync(owner, FakeMalwareScanner.Eicar);
 
+        // The consumer saves the verdict, then removes the original, then publishes: the event is the end of the work,
+        // the record alone is not (#628).
+        await _realtime.WaitForAsync(
+            e => e.Type == ScanMediaFileConsumer.EventType && e.Data is MediaScanState state && state.MediaId == id, _timeout, Ct);
         var file = await CheckedAsync(id);
 
         Assert.Equal((ScanStatus.Infected, FakeMalwareScanner.EicarThreat, 1), (file.Scan, file.Threat, file.ScanAttempts));
