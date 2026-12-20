@@ -1,20 +1,11 @@
 import type { Browser, Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The settings of publishing (E05-24, FR-EDITOR, ADR-0150) in both profiles against the fake API (e2e/fake-api.mjs):
 // the author adds the post's own cover and closes the comments in the editor; the published post's page gives the
 // cover to link previews (og:image, rendered on the server), and a reader finds the form closed with the reason while
 // the author still writes. The server's own checks are tested by the backend (PostSettingsApiTests,
 // CommentPermissionApiTests); the editor's and the card's states by PostSettings.spec and FeedCard.spec.
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function picture(page: Page) {
   const base64 = await page.evaluate(() => {

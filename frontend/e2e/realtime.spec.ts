@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, isTouch, press, test } from './fixtures'
+import { expect, signInFromShell, test } from './fixtures'
 
 // The realtime channel in the browser (E01-11, ADR-0019) in both profiles, against the fake API (e2e/fake-api.mjs):
 // a signed-in page opens the hub with a ticket from the site's server, the browser never sees the access token, and
@@ -34,15 +34,6 @@ async function loadedSignalr(bodies: Promise<string>[]): Promise<boolean> {
   return (await Promise.all(bodies)).some((body) => body.includes(signalrMarker))
 }
 
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
-
 test.describe('канал реального времени', () => {
   test('гость не подключается и не загружает SignalR (#697)', async ({ page, request }) => {
     const client = randomUUID()
@@ -59,7 +50,7 @@ test.describe('канал реального времени', () => {
     const client = randomUUID()
     await page.setExtraHTTPHeaders({ 'x-e2e-client': client })
     const bodies = scripts(page)
-    await signIn(page)
+    await signInFromShell(page)
 
     await expect
       .poll(async () => (await connections(request, client)).filter((c) => c.open && c.handshake).length)

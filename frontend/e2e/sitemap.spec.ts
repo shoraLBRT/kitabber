@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // Technical SEO (E17-02, spec.md §6, ADR-0208) in both profiles: robots.txt, the sitemap from its index to the pages, the
 // RSS feeds of a blog and a topic, and one canonical address per page. Which posts and blogs the API lists is checked by
@@ -127,11 +127,7 @@ test.describe('sitemap, RSS и канонические адреса', () => {
     const octet = () => Math.floor(Math.random() * 254) + 1
     const client = `10.${octet()}.${octet()}.${octet()}`
     await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': client })
-    await page.goto(isTouch() ? '/menu' : '/')
-    await press(
-      page.getByTestId(isTouch() ? 'menu-screen' : 'shell-header').getByRole('link', { name: 'Войти' }),
-    )
-    await page.waitForURL((url) => url.pathname === '/')
+    await signIn(page)
     expect((await page.request.get('/u/anna/rss.xml')).status()).toBe(200)
 
     await page.goto('/settings/privacy')

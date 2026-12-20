@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import type { Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // The statistics of a blog (E16-20, FR-STATS, ADR-0252) in both profiles against the fake API (e2e/fake-api.mjs): the
 // owner opens «Статистика» on their blog's page — the page shows the totals of the last 30 days, the chart and the
@@ -11,15 +10,6 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 
 const annaBlog = '0195f3a0-0000-7000-8000-0000000000b1'
 const borisBlog = '0195f3a0-0000-7000-8000-0000000000b2'
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 test.use({ actionTimeout: 10_000 })
 

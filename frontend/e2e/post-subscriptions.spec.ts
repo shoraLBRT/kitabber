@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { axeProblems, tabTo } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // «Подписаться» on the feed cards and in a post's header (E11-03a, FR-SUB, ADR-0227) in both profiles against the fake
 // API (subscriptions are kept per client address): the same state as in the header of the topic's page, both ways; one
@@ -11,15 +11,6 @@ const inTopic = '/books/0195f3a0-0000-7000-8000-0000000000c3-knigi-oseni'
 // In a blog, with few comments: axe goes through the whole page.
 const inBlog = '/u/boris/0195f3a0-0000-7000-8000-0000000000cc'
 const own = '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-privet-mir'
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function open(page: Page, path: string): Promise<void> {
   await page.goto(path)

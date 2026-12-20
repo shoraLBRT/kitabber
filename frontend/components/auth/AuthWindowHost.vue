@@ -7,6 +7,7 @@ import { registrationApi } from '../../api/registration'
 import { passwordResetApi } from '../../api/password'
 import { signInApi } from '../../api/sign-in'
 import { externalSignInApi } from '../../api/external-sign-in'
+import { signInPath } from '../../utils/navigation'
 import type { AuthWindowMode } from '../../composables/useAuthWindow'
 
 const { $api } = useNuxtApp()
@@ -18,9 +19,7 @@ const origin = useRequestURL().origin
 const state = useAuthWindow()
 const route = useRoute()
 // An external provider (#91) comes back to the site's own sign-in, to this same page.
-const externalReturnUrl = computed(
-  () => `${origin}/auth/sign-in?returnTo=${encodeURIComponent(route.fullPath)}`,
-)
+const externalReturnUrl = computed(() => origin + signInPath(route.fullPath))
 
 // The window is rendered from its first opening on, never on the server: an empty teleport of a closed window next
 // to the open editor window in #teleports made the hydration of /write mismatch. Once rendered it stays, so closing
@@ -50,7 +49,7 @@ const mode = computed({
 async function signedIn() {
   const path = route.fullPath
   rememberAuthAction(state.value.action, path)
-  await navigateTo(`/auth/sign-in?returnTo=${encodeURIComponent(path)}`, { external: true })
+  await navigateTo(signInPath(path), { external: true })
 }
 </script>
 

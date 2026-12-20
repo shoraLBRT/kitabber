@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The comments new since the previous opening (E09-08, #105, FR-COMMENT, ADR-0109) in both profiles against the fake
 // API (e2e/fake-api.mjs), which keeps the openings per client address: the first opening marks nothing, the next one
@@ -21,14 +21,9 @@ function newClient(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 async function openPost(page: Page) {
@@ -45,7 +40,7 @@ const commentOf = (page: Page, id: string) => page.locator(`[data-comment-id="${
 
 test.describe('новые с прошлого визита', () => {
   test('второе открытие подсвечивает новые, кнопка ведёт по ним', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await openPost(page)
     await expect(page.locator('[data-new="true"]')).toHaveCount(0)
     await expect(page.getByTestId('comments-next-new')).toHaveCount(0)

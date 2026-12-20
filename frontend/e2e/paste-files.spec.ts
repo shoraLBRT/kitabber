@@ -1,19 +1,10 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // Pasting and dropping files into the editor (E05-11, ADR-0142) in both profiles against the fake API (e2e/fake-api.mjs,
 // which takes JPEG pictures and MP4 videos). The browser's clipboard and drag are not used: the page builds a
 // DataTransfer with the files and gives it to the paste or drop event, as the browser does for a real one (on a phone a
 // picture pasted from the gallery app comes the same way).
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 interface Transfer {
   name: string

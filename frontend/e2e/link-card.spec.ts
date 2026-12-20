@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The «Ссылка-карточка» block (E05-13, ADR-0144) in both profiles against the fake API (e2e/fake-api.mjs): the server
 // makes the card of a link and «copies» its picture, which the editor and the post page show from the site's own image
@@ -8,18 +8,13 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 // `rel="noopener noreferrer nofollow ugc"`. That the server reads the page itself, ignores what the client sent and
 // copies the picture as the author's upload is LinkCardApiTests' and PostLinkCardApiTests'.
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({
     'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}`,
     'x-e2e-client': randomUUID(),
   })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 const blocks = (page: Page) => page.getByTestId('link-card-block')
@@ -36,7 +31,7 @@ async function addLinkCard(page: Page, link: string) {
 
 test.describe('блок «Ссылка-карточка»', () => {
   test.beforeEach(async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/write')
     await waitForHydration(page)
     await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')

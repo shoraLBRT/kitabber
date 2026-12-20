@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // A proposal of a channel's post (E19-10, FR-TG-4, ADR-0243) in both profiles against the fake API (e2e/fake-api.mjs):
 // POST /__telegram-proposal makes a new post of the signed-in person's channel their draft and puts its row from
@@ -14,14 +14,9 @@ function newAddress(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page, address: string): Promise<void> {
+async function signInAsClient(page: Page, address: string): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': address })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -49,7 +44,7 @@ test.describe('предложение переноса поста из Telegram'
     request,
   }) => {
     const address = newAddress()
-    await signIn(page, address)
+    await signInAsClient(page, address)
     await propose(request, address)
     await propose(request, address)
 
@@ -74,7 +69,7 @@ test.describe('предложение переноса поста из Telegram'
 
   test('«Править» открывает редактор с блоками поста', async ({ page, request }) => {
     const address = newAddress()
-    await signIn(page, address)
+    await signInAsClient(page, address)
     const draft = await propose(request, address)
 
     const list = await openNotifications(page)

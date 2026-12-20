@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The «…» menu of the post page (E07-05, FR-POST, ADR-0053) in both profiles against the fake API (e2e/fake-api.mjs):
 // a dropdown menu on a wide screen, a bottom sheet on a phone. What it holds depends on who reads; the items whose
@@ -8,15 +8,6 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 
 const annas = '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-privet-mir'
 const boriss = '/books/0195f3a0-0000-7000-8000-0000000000c3-knigi-oseni'
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function openPost(page: Page, address: string): Promise<void> {
   await page.goto(address)

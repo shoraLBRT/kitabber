@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // The top of blogs in the section «Рейтинг» (E14-04, FR-SEARCH, ADR-0206) in both profiles, against the fake API
 // (e2e/fake-api.mjs): the places with their change, the period in the address, «Показать ещё», «Подписаться» in the rows
@@ -9,15 +9,6 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 async function asOwnClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 async function open(page: Page, path = '/rating') {

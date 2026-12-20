@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // Reply posts (E07-10, ADR-0163) in both profiles against the fake API (e2e/fake-api.mjs, which lists a client's own
 // replies only): «Ответить постом» under a post opens the editor with the post as a card at the top, the published
@@ -11,18 +11,13 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 const original = '0195f3a0-0000-7000-8000-0000000000d0'
 const originalPath = `/u/anna/${original}`
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({
     'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}`,
     'x-e2e-client': randomUUID(),
   })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 /** Opens the post and brings its replies, under the comments, into view: the list is read only then. */
@@ -38,7 +33,7 @@ test.use({ actionTimeout: 10_000 })
 
 test.describe('пост-ответ', () => {
   test('ответ постом пишется со страницы поста и появляется в его ответах', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     let replies = await openReplies(page)
     await expect(replies.getByTestId('replies-empty')).toBeVisible()
     await expect(replies.getByTestId('replies-title')).toHaveText('Ответы')

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // Taking a post off (E07-08, FR-POST, ADR-0155) in both profiles against the fake API (e2e/fake-api.mjs): the author
 // takes their published post off from the «…» menu after a dialog confirms; the page stays as their draft marked
@@ -11,15 +11,6 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 async function asOwnClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 /** Opens the menu and gives its items: the menu items on a wide screen, the buttons of the sheet on a phone. */

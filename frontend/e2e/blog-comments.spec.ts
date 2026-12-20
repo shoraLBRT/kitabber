@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 import type { Page } from '@playwright/test'
 
 // The tab «Комментарии» of a blog and a topic (E09-15, FR-COMMENT, ADR-0114) in both profiles against the fake API
@@ -17,14 +17,9 @@ function newClient(): string {
 
 const list = (page: Page) => page.getByTestId('blog-comment')
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 test.describe('вкладка «Комментарии»', () => {
@@ -79,7 +74,7 @@ test.describe('вкладка «Комментарии»', () => {
   })
 
   test('вошедший не видит заблокированного автора и после перезагрузки', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/books/comments')
     await expect(list(page)).toHaveCount(20)
     await page.reload()

@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The pinned comment (E09-12, FR-COMMENT, ADR-0167) in both profiles against the fake API (e2e/fake-api.mjs), which
 // keeps the pins per client address: Анна wrote the titled post, pins a comment under it from its «…» menu, and the
@@ -38,12 +38,7 @@ test('автор поста закрепляет комментарий: он п
   page,
 }) => {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 
   await page.goto(titled)
   await waitForHydration(page)

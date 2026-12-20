@@ -167,6 +167,9 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 - **Фикстуры.** `frontend/e2e/fixtures.ts`: тест падает на ошибке скрипта или консоли (в том числе на ошибке
   гидратации); ожидаемо отсутствующие файлы перечисляются опцией `missingResources`. Там же помощники:
   `press` (касание в mobile, щелчок в desktop), `expectNoHorizontalScroll`, `makeScrollable`, `waitForHydration`.
+- **Вход — только общими помощниками** (`frontend/e2e/fixtures.ts`, #341). `signIn(page)` — когда тест о другом: вход
+  сайта без окна, сразу через фейкового провайдера. `signInFromShell(page)` — как человек: «Войти» в шапке (на телефоне —
+  в «Меню») и окно входа; `passSignInWindow(page)` заполняет уже открытое окно.
 - **Конец сессии — только через `endSession(page)`** (`frontend/e2e/fixtures.ts`), не голым `clearCookies()`: сайт
   продлевает токены на каждом запросе, и ответ на запрос, ушедший до очистки, ставит куку сессии заново (#247).
 - **Ключевые сценарии** и их тесты перечислены в [E2E_SCENARIOS.md](E2E_SCENARIOS.md); сквозные сценарии через

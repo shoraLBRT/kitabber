@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The statistics of a post (E16-19, FR-STATS, ADR-0251) in both profiles against the fake API (e2e/fake-api.mjs): the
 // author opens «Статистика» from the «…» menu of their post carried over from Telegram — the page marks it, shows the
@@ -11,15 +11,6 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 const carried = '/u/anna/0195f3a0-0000-7000-8000-0000000000e8'
 const carriedId = '0195f3a0-0000-7000-8000-0000000000e8'
 const othersId = '0195f3a0-0000-7000-8000-0000000000c3'
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function openMenu(page: Page) {
   await press(page.getByTestId('post-header').getByRole('button', { name: 'Меню поста' }))

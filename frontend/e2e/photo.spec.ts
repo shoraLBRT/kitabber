@@ -1,20 +1,11 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The «Фото» block (E05-06, ADR-0049) in both profiles against the fake API (e2e/fake-api.mjs, which takes JPEG and
 // refuses anything else as the media service refuses an unknown format): the picture uploads with an indicator and
 // shows in the block, a failed upload leaves the rest of the post as it was, the caption has a length limit, and the
 // published post shows the picture with its sources and the caption. On a phone the panel above the keyboard adds a
 // picture from the gallery. The pictures are drawn by the browser's canvas: there are no image files in the app.
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function openEditor(page: Page): Promise<void> {
   await page.goto('/write')

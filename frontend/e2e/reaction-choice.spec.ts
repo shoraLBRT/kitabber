@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // Choosing a reaction from the set (E10-02, FR-REACT, ADR-0101) in both profiles against the fake API (e2e/fake-api.mjs,
 // which keeps the person's reactions per client address): on a desktop the set opens by hovering «Выбрать реакцию», on
@@ -12,15 +12,6 @@ const inTopic = '/books/0195f3a0-0000-7000-8000-0000000000c3-knigi-oseni'
 async function asOwnClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 /** Holds a finger on the element long enough for the set to open, as a phone does. */

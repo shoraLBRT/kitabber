@@ -1,4 +1,4 @@
-import { expect, isTouch, press, test, waitForHydration, box } from './fixtures'
+import { box, expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 import type { Browser, Locator, Page } from '@playwright/test'
 
 // The cover of a blog (E04-04, FR-PROFILE, docs/ui/blog.md, ADR-0079) in both profiles against the fake API
@@ -12,15 +12,6 @@ async function asOwnClient(page: Page): Promise<string> {
   const client = `10.${octet()}.${octet()}.${octet()}`
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
   return client
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 // A square JPEG drawn by the browser itself: the fake media service takes JPEG only, and a square picture is taller

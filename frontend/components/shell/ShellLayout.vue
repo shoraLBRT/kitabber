@@ -22,7 +22,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { useBottomFormState } from '../../composables/useBottomForm'
 import { headerRevealTop, headerRevealTopWithTabs, useHideOnScroll } from '../../composables/useHideOnScroll'
-import { currentFeed, type NavItem } from '../../utils/navigation'
+import { currentFeed, loginPath, type NavItem } from '../../utils/navigation'
 import ShellAppBanner from './ShellAppBanner.vue'
 import ShellAside from './ShellAside.vue'
 import ShellFeedTabs from './ShellFeedTabs.vue'
@@ -53,6 +53,8 @@ const props = withDefaults(
     restrictions?: readonly AccountRestriction[]
     /** The page takes the whole screen of a phone, without the header and the bottom bar (E13-10, ADR-0205). */
     fullscreen?: boolean
+    /** The address of a guest's «Войти» in the header (#341). */
+    signInHref?: string
   }>(),
   {
     user: null,
@@ -63,9 +65,15 @@ const props = withDefaults(
     offline: false,
     restrictions: () => [],
     fullscreen: false,
+    signInHref: loginPath,
   },
 )
-const emit = defineEmits<{ search: []; account: [id: string]; write: [] }>()
+const emit = defineEmits<{
+  search: []
+  account: [id: string]
+  write: []
+  'sign-in': [event: MouseEvent]
+}>()
 
 const writeLocked = computed(() =>
   props.restrictions.some((r) => r.kind === 'general') ? t('restrictions.writeLocked') : null,
@@ -112,8 +120,10 @@ const ShellTabBar = deferHydration(ShellTabBarPart)
       :user="user"
       :unread="counts.notifications ?? 0"
       :write-locked="writeLocked"
+      :sign-in-href="signInHref"
       @search="openSearch()"
       @account="emit('account', $event)"
+      @sign-in="emit('sign-in', $event)"
     >
       <template v-if="$slots.notifications" #notifications="{ close }">
         <slot name="notifications" :close="close" />

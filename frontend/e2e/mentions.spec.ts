@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // Mentions and hashtags with the suggestion (E05-21, ADR-0148) in both profiles against the fake API
 // (e2e/fake-api.mjs): `@` and the start of a name open the list of blogs once typing pauses, `#` the list of tags; the
@@ -8,25 +8,20 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 // is now (the server keeps the id alone, PostMentionApiTests), the tag as a link to its feed. That the mentioned person
 // is notified is NotificationGenerationTests'.
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({
     'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}`,
     'x-e2e-client': randomUUID(),
   })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 test.describe('упоминания и хэштеги с подсказкой', () => {
   test('@ подсказывает блоги, # — теги; в посте упоминание ведёт в блог, тег — в ленту тега', async ({
     page,
   }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/write')
     await waitForHydration(page)
     await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')
@@ -77,7 +72,7 @@ test.describe('упоминания и хэштеги с подсказкой', 
   })
 
   test('подсказка говорит, когда ничего не нашлось и когда она не загрузилась', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/write')
     await waitForHydration(page)
     await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')

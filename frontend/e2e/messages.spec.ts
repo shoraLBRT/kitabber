@@ -1,6 +1,15 @@
 import type { Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { box, expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import {
+  box,
+  expect,
+  expectNoHorizontalScroll,
+  isTouch,
+  press,
+  signIn,
+  test,
+  waitForHydration,
+} from './fixtures'
 
 // The list of dialogs (E13-02, FR-MSG, ADR-0202) in both profiles against the fake API (e2e/fake-api.mjs), which keeps
 // three dialogs per client address, the latest activity first, two to a page: Борис with two unread messages, Вера with
@@ -8,15 +17,10 @@ import { box, expect, expectNoHorizontalScroll, isTouch, press, test, waitForHyd
 // unread counter and leads to the list. The search (E13-07) finds a person past the first page. The order by activity, the unread numbers and who may read a dialog are the
 // backend's and are tested there (DialogApiTests).
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -26,7 +30,7 @@ test.describe('сообщения', () => {
   test('счётчик непрочитанных в меню, список диалогов по активности с последним сообщением', async ({
     page,
   }) => {
-    await signIn(page)
+    await signInAsClient(page)
 
     const item = isTouch()
       ? page.getByTestId('tab-bar').locator('[data-nav="messages"]')
@@ -52,7 +56,7 @@ test.describe('сообщения', () => {
   test('поиск по собеседнику находит диалог дальше первой страницы, очистка возвращает список', async ({
     page,
   }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/messages')
     const list = page.getByTestId('dialog-list')
     const rows = list.getByTestId('dialog')
@@ -100,7 +104,7 @@ test.describe('сообщения', () => {
     test.use({ missingResources: ['/bff/dialogs?q=vera'] })
 
     test('показывает ошибку, «Повторить» ищет то же', async ({ page }) => {
-      await signIn(page)
+      await signInAsClient(page)
       await page.goto('/messages')
       const rows = page.getByTestId('dialog-list').getByTestId('dialog')
       await expect(rows).toHaveCount(2)

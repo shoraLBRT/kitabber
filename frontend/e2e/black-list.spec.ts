@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 import type { Locator, Page } from '@playwright/test'
 
 // The black list (E11-06) in both profiles, against the fake API (e2e/fake-api.mjs), which keeps the list per client
@@ -14,18 +14,13 @@ function newClient(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 async function openPrivacySettings(page: Page): Promise<void> {
-  await signIn(page)
+  await signInAsClient(page)
   await page.goto('/settings/privacy')
   await waitForHydration(page)
 }
@@ -53,7 +48,7 @@ test.describe('кнопки «Заблокировать»', () => {
   test('на чужом блоге: «Разблокировать» снимает блокировку, «Заблокировать» спрашивает и блокирует', async ({
     page,
   }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/u/boris')
     await waitForHydration(page)
     const button = page.getByTestId('blog-block-button')
@@ -87,7 +82,7 @@ test.describe('кнопки «Заблокировать»', () => {
   })
 
   test('в меню чужого поста: «Заблокировать автора» спрашивает и блокирует', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto(borisPost)
     await waitForHydration(page)
     const trigger = page.getByTestId('post-header').getByRole('button', { name: 'Меню поста' })
@@ -104,7 +99,7 @@ test.describe('кнопки «Заблокировать»', () => {
   })
 
   test('в меню чужого комментария: после блокировки его комментарии свёрнуты', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto(annasPost)
     await waitForHydration(page)
     const comments = page.getByTestId('comments')
@@ -146,7 +141,7 @@ test.describe('кнопки «Заблокировать»', () => {
   })
 
   test('форма комментария под постом того, кто заблокировал, говорит об этом', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto(borisPost)
     await waitForHydration(page)
     const comments = page.getByTestId('comments')

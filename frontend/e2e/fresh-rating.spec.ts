@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // The rating filter of «Свежее» (E08-07, FR-FEED, ADR-0106) at /new in both profiles against the fake API
 // (e2e/fake-api.mjs), whose posts are rated by the others' likes: none reaches +5, every one reaches −10. The threshold
@@ -12,14 +12,9 @@ function newClient(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page, client: string): Promise<void> {
+async function signInAsClient(page: Page, client: string): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 /** A second device of the same person: a new browser with the profile's screen and the cookie choice made. */
@@ -86,7 +81,7 @@ test.describe('фильтр «Свежего» по рейтингу', () => {
     baseURL,
   }) => {
     const client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     await page.goto('/new')
     await waitForHydration(page)
     await expect(option(page, 'all')).toHaveAttribute('aria-pressed', 'true')
@@ -101,7 +96,7 @@ test.describe('фильтр «Свежего» по рейтингу', () => {
 
     const phone = await otherDevice(browser, baseURL!)
     try {
-      await signIn(phone, client)
+      await signInAsClient(phone, client)
       // The site's server reads the account's threshold before it renders the feed, so the page comes filtered.
       const response = await phone.goto('/new')
       const html = await response!.text()

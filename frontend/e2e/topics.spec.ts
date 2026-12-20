@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The menu's topics and the catalogue (E11-02, FR-TOPIC, FR-SUB, ADR-0088) in both profiles against the fake API
 // (e2e/fake-api.mjs): a guest's menu shows the popular topics and «Показать все» leads to /topics; the catalogue lists
@@ -92,12 +92,7 @@ test.describe('темы в меню и каталог', () => {
   })
 
   test('в меню человека — темы, на которые он подписан', async ({ page }) => {
-    await page.goto(isTouch() ? '/menu' : '/')
-    const login = isTouch()
-      ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-      : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-    await press(login)
-    await page.waitForURL((url) => url.pathname === '/')
+    await signIn(page)
 
     await page.goto('/science')
     await waitForHydration(page)

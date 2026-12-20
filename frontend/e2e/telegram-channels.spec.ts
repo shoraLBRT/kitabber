@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // The channel wizard (E19-20, #225, FR-TG-1, FR-TG-2) in both profiles against the fake API and its fake gateway: the
 // blog settings lead to it; a one-time code, the channel the code was seen in appearing on its own, the confirmation,
@@ -16,15 +16,6 @@ async function asOwnAddress(page: Page): Promise<string> {
   const address = `10.${octet()}.${octet()}.${octet()}`
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': address })
   return address
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 /** The fake gateway's bot sees the open code posted in a channel. */

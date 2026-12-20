@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 import type { Page } from '@playwright/test'
 
 // Freezing and deleting the account in the settings (E03-11) in both profiles, against the fake API (e2e/fake-api.mjs),
@@ -12,12 +12,7 @@ function newClient(): string {
 
 async function openAccountSettings(page: Page): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await page.goto('/settings/account')
   await waitForHydration(page)
 }

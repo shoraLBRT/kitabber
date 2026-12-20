@@ -1,5 +1,5 @@
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
-import type { APIRequestContext, Page } from '@playwright/test'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
+import type { APIRequestContext } from '@playwright/test'
 
 // The password after registration (E03-05) in both profiles, against the fake API (e2e/fake-api.mjs) and the fake
 // provider: the reset from «Забыли пароль?» with the code from the "letter", its errors and the sign-in it ends in;
@@ -30,15 +30,6 @@ async function registered(request: APIRequestContext): Promise<string> {
   const code = await codeFor(request, email, 1)
   await request.post(`${api}/api/v1/registration/${registrationId}/confirmation`, { data: { code } })
   return email
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 test.describe('пароль', () => {

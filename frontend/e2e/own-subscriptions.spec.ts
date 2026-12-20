@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The section «Подписки» (E11-05, FR-SUB, ADR-0130) in both profiles against the fake API (e2e/fake-api.mjs, which
 // keeps the person's subscriptions per client address): the person's own blogs and topics newest first, the search by
@@ -28,15 +28,6 @@ async function follow(request: APIRequestContext, client: string, ...blogIds: st
     })
     expect(response.status()).toBe(200)
   }
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 async function openSection(page: Page) {

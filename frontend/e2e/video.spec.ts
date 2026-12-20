@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The «Видео» block (E06-14, ADR-0136) in both profiles against the fake API (e2e/fake-api.mjs): the author uploads a
 // video, sees «Обработка видео: N %» from the account's `media.video` events, and after a break in the realtime
@@ -20,14 +20,9 @@ function newClient(): Client {
   return { address: `10.${octet()}.${octet()}.${octet()}`, id: randomUUID() }
 }
 
-async function signIn(page: Page, client: Client): Promise<void> {
+async function signInAsClient(page: Page, client: Client): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client.address, 'x-e2e-client': client.id })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 // An event sent before the channel is up is lost, so the test waits for the tab's connection.
@@ -80,7 +75,7 @@ test.describe('блок «Видео»', () => {
 
   test.beforeEach(async ({ page, request }) => {
     client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     await page.goto('/write')
     await waitForHydration(page)
     await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // The comment form and the reply form (E09-03, FR-COMMENT, ADR-0056) in both profiles against the fake API
 // (e2e/fake-api.mjs, which answers a comment without keeping it): a guest gets the sign-in window, a comment sent is in
@@ -8,15 +8,6 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 
 const titled = '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-privet-mir'
 const short = '/u/anna/0195f3a0-0000-7000-8000-0000000000c2'
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function openPost(page: Page, path: string) {
   await page.goto(path)

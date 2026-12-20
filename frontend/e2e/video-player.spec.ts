@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The video player (E06-07, #128, ADR-0137) in both profiles against the fake API (e2e/fake-api.mjs), on the feed of
 // #видео: two posts, each with a ready video. In a feed the most visible video plays muted while in view, one at a
@@ -129,12 +129,7 @@ test.describe('видеоплеер', () => {
     page,
   }) => {
     await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-    await page.goto(isTouch() ? '/menu' : '/')
-    const login = isTouch()
-      ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-      : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-    await press(login)
-    await page.waitForURL((url) => url.pathname === '/')
+    await signIn(page)
     await page.goto('/settings/feeds')
     await waitForHydration(page)
     const autoplay = page.getByTestId('feed-settings-video').getByRole('checkbox')

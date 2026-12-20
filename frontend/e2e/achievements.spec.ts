@@ -1,21 +1,11 @@
 import { axeProblems } from './accessibility'
-import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // The showcase of achievements in a personal blog's header (E16-14, ADR-0260) in both profiles against the fake API. It is
 // the owner's personal section: the signed-in person is Anna (the fake sign-in), who earned the first post and the first comment; a visitor
 // of Boris's blog does not see it and the browser does not ask. The empty state, the loading and the failure with
 // «Повторить» come from answering or holding the site's own route. How achievements are given is tested by the backend
 // (AchievementWorkersTests, AchievementRulesTests).
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
-
 test.describe('ачивки в профиле', () => {
   test('владелец видит их в шапке своего блога в порядке правил', async ({ page }) => {
     await signIn(page)

@@ -19,6 +19,8 @@ import { deferHydration } from '~/utils/deferred-hydration'
 
 const route = useRoute()
 const user = useShellUser()
+// A guest's «Войти» in the header opens the sign-in window (#341, ADR-0032).
+const { href: signInHref, open: openSignIn } = useSignInLink()
 // The floating «Написать» of a phone opens the quick post (E05-29, ADR-0055); its «Развернуть» leads on to /write.
 const { sheetOpen } = useQuickPost()
 // «Нет подключения» above the content while the browser is offline (E02-07, ADR-0057).
@@ -82,7 +84,9 @@ const ShellAside = deferHydration(ShellAsidePart)
     :offline="!online"
     :restrictions="restrictions"
     :counts="counts"
+    :sign-in-href="signInHref"
     @account="onAccount"
+    @sign-in="openSignIn"
     @write="sheetOpen = true"
   >
     <!-- The page hydrates in a task of its own, after the shell, and the mounted hooks of all of them run in one more

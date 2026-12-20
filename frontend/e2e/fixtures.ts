@@ -120,6 +120,43 @@ export async function makeScrollable(page: Page): Promise<void> {
   })
 }
 
+/** A guest's «Войти»: in the header on the desktop, on the «Меню» screen (/menu) on the phone. */
+export function signInLink(page: Page): Locator {
+  return page
+    .getByTestId(isTouch() ? 'menu-screen' : 'shell-header')
+    .getByRole('link', { name: 'Войти', exact: true })
+}
+
+/**
+ * Signs in for a test about something else: the site's sign-in without its window, from the fake provider back to the
+ * home page (or where the account's settings send it). The window itself is signInFromShell.
+ */
+export async function signIn(page: Page): Promise<void> {
+  const response = await page.goto('/auth/sign-in')
+  expect(response?.ok(), 'the sign-in must end on a page of the site').toBe(true)
+}
+
+/** Fills the opened sign-in window and waits until the site has signed in and come back (#341). */
+export async function passSignInWindow(page: Page): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Вход' })
+  await dialog.getByLabel('Почта').fill('reader@example.com')
+  await dialog.getByLabel('Пароль').fill('secret-1')
+  const callback = page.waitForResponse((response) => new URL(response.url()).pathname === '/auth/callback')
+  await press(dialog.getByRole('button', { name: 'Войти', exact: true }))
+  await callback
+  // The address is the same before and after: the window is gone with the page it was opened on.
+  await expect(dialog).toHaveCount(0)
+  await waitForHydration(page)
+}
+
+/** Signs in as a person does, by «Войти» of the shell and its window; ends on the page it started on (#341). */
+export async function signInFromShell(page: Page): Promise<void> {
+  await page.goto(isTouch() ? '/menu' : '/')
+  await waitForHydration(page)
+  await press(signInLink(page))
+  await passSignInWindow(page)
+}
+
 /** "Выйти" as the person presses it; done when the guest's page is open. */
 export async function signOut(page: Page): Promise<void> {
   await page.goto(isTouch() ? '/menu' : '/')

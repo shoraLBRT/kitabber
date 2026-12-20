@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The «Опрос» block (E05-16, ADR-0146) in both profiles against the fake API (e2e/fake-api.mjs): the author writes a
 // question and options and publishes; a guest sees the options and «Войдите, чтобы проголосовать»; a reader votes, sees
@@ -9,23 +9,18 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 
 const borisPoll = '/u/boris/0195f3a0-0000-7000-8000-0000000000cc'
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({
     'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}`,
     'x-e2e-client': randomUUID(),
   })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 test.describe('блок «Опрос»', () => {
   test('автор добавляет опрос, а после публикации видит его без голосования', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/write')
     await waitForHydration(page)
     await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')
@@ -72,7 +67,7 @@ test.describe('блок «Опрос»', () => {
   })
 
   test('читатель голосует, видит результаты, меняет и отменяет голос', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto(borisPoll)
     await waitForHydration(page)
     const shown = page.getByTestId('post-block-poll')

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { googleDocsListHtml, webHtml, wordHtml, wordListHtml } from '../tests/editor/paste-samples'
-import { box, expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { box, expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // Block editor core (E05-01, #35): the window on a desktop and the full screen on a phone (docs/spec.md section 5),
 // undo and redo across blocks, and the document restored from its saved form (undo and redo render saved snapshots).
@@ -152,9 +152,7 @@ test('restores formatted text from the saved document without loss', async ({ pa
 test('opens from "Написать" and closes with "✕" back to where it was opened from', async ({ page }) => {
   if (isTouch()) {
     // On a phone «Написать» opens the quick post (E05-29), and its «Развернуть» the editor; a guest is asked to sign in.
-    await page.goto('/menu')
-    await press(page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' }))
-    await page.waitForURL((url) => url.pathname === '/')
+    await signIn(page)
   } else await page.goto('/')
   await waitForHydration(page)
 

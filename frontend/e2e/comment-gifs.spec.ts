@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // The GIF search of a comment (E06-11, ADR-0162) in both profiles against the fake API (e2e/fake-api.mjs, which
 // answers as the API's fake provider): «GIF» opens the picker on the trending GIFs, a search finds others, the star
@@ -13,16 +13,11 @@ const api = 'http://127.0.0.1:3102'
 const short = '/u/anna/0195f3a0-0000-7000-8000-0000000000c2'
 
 // Each test its own client address: the fake keeps the favourites and the switch per address.
-async function signIn(page: Page): Promise<string> {
+async function signInAsClient(page: Page): Promise<string> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   const address = `10.${octet()}.${octet()}.${octet()}`
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': address, 'x-e2e-client': randomUUID() })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   return address
 }
 
@@ -36,7 +31,7 @@ async function openForm(page: Page) {
 
 test.describe('GIF в комментарии', () => {
   test('поиск, избранное и выбранная GIF уходит в комментарий', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     const comments = await openForm(page)
 
     await press(comments.getByTestId('comment-form-gif'))
@@ -68,7 +63,7 @@ test.describe('GIF в комментарии', () => {
   })
 
   test('без ключа поставщика кнопки «GIF» нет', async ({ page, request }) => {
-    const address = await signIn(page)
+    const address = await signInAsClient(page)
     const off = await request.post(`${api}/__gifs-off`, { headers: { 'x-forwarded-for': address } })
     expect(off.status()).toBe(204)
 

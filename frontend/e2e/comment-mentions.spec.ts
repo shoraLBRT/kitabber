@@ -1,5 +1,4 @@
-import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // Mentions in comments (E09-11, ADR-0165) in both profiles against the fake API (e2e/fake-api.mjs): `@` and the start of
 // a name in the comment form offer the people of the discussion first, a picked one becomes a mention, and the comment
@@ -7,15 +6,6 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 // tests/comments/CommentMentions.spec.ts.
 
 const titled = '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-privet-mir'
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 test.describe('упоминания в комментариях', () => {
   test('подсказка предлагает участников обсуждения первыми, выбранный становится упоминанием', async ({

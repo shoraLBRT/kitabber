@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 import type { Page } from '@playwright/test'
 
 // The nickname of the own blog (E04-05, FR-PROFILE, ADR-0090) in both profiles against the fake API
@@ -13,12 +13,7 @@ async function asOwnClient(page: Page): Promise<void> {
 
 async function openSettings(page: Page): Promise<void> {
   await asOwnClient(page)
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await page.goto('/settings/blog')
   await waitForHydration(page)
 }

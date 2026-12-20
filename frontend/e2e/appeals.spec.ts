@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The appeal of a moderator's decision (E15-21, FR-MOD, ADR-0192) in both profiles against the fake API
 // (e2e/fake-api.mjs), which answers the signed-in account with one sanction of its post and keeps its appeal per client
@@ -7,14 +7,9 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 // it is sent, and an appeal sent waits for another moderator, also after a reload. Who decides and what the outcome
 // does is tested by the backend (AppealApiTests) and in the admin panel (admin/e2e/appeals.spec.ts).
 
-async function signIn(page: Page, client: string): Promise<void> {
+async function signInAsClient(page: Page, client: string): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -26,7 +21,7 @@ function newClient(): string {
 test.use({ actionTimeout: 10_000 })
 
 test('обжалование: решение с причиной, одно обжалование ждёт другого модератора', async ({ page }) => {
-  await signIn(page, newClient())
+  await signInAsClient(page, newClient())
   await page.goto('/appeals')
   await waitForHydration(page)
 

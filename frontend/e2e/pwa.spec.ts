@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import type { BrowserContext, Page } from '@playwright/test'
 import brand from '../../brand/brand.json' with { type: 'json' }
 import { installPushWorker } from '../utils/push-worker'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The site as an installed app (E17-03, #198, ADR-0209) in both profiles with its real service worker: what Android and
 // iOS need to install it, the offline page, what the worker keeps, and a new worker beside open tabs. Installing on a
@@ -32,15 +32,10 @@ const cached = (page: Page) =>
     return { names, paths }
   })
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -133,7 +128,7 @@ test.describe('без сети', () => {
     await page.goto('/')
     await workerReady(page)
     // Signing in and the person's own pages go through the worker.
-    await signIn(page)
+    await signInAsClient(page)
     for (const path of ['/notifications', '/messages', '/drafts']) {
       await page.goto(path)
       await waitForHydration(page)

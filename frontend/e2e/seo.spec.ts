@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // What search engines and link previews read (E17-01, spec.md §6, ADR-0207) in both profiles, in the HTML the server
 // renders: the markup of a post, a blog and a topic, noindex on the closed pages, and nothing of a hidden blog, a blocked
@@ -31,15 +31,6 @@ async function asOwnClient(page: Page): Promise<string> {
   // On the context: page.request sends it too.
   await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': client })
   return client
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 async function guest(browser: Browser, client: string): Promise<Page> {

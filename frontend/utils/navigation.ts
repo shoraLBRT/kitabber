@@ -103,6 +103,14 @@ export const newTopicPath = '/topics/new'
 export const writePath = '/write'
 // Sign-in starts on the Nuxt server (E18-02): a server route, not a page, so links to it leave the app router.
 export const loginPath = '/auth/sign-in'
+/** The sign-in that comes back to `returnTo`, a path of this site; the server checks it (safeReturnTo). */
+export function signInPath(returnTo: string): string {
+  return `${loginPath}?returnTo=${encodeURIComponent(returnTo)}`
+}
+/** The pages with the form itself, where the provider sends a person without a session (ADR-0018, ADR-0032). */
+export function isSignInPage(path: string): boolean {
+  return /^\/(login|register)\/*$/.test(path)
+}
 export const notificationsPath = '/notifications'
 /** Address of the phone "Меню" screen, which replaces the left column below breakpoint.md. */
 export const menuPath = '/menu'

@@ -1,18 +1,9 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // Publishing (E05-09, FR-EDITOR, ADR-0046) in both profiles against the fake API (e2e/fake-api.mjs): an empty post
 // cannot be published, the title is optional, a topic or «Без темы» is chosen, and the published post opens on its
 // page. The server's own checks are tested by the backend (PublishApiTests); the editor's states by PostEditor.spec.
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function openEditor(page: Page): Promise<void> {
   await page.goto('/write')

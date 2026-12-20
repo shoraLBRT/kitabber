@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The hidden profile (E04-10, FR-PROFILE, ADR-0128) in both profiles against the fake API (e2e/fake-api.mjs, which keeps
 // the privacy per client address): the owner hides the blog in «Приватность и блокировки», «Показывать посты всем»
@@ -13,15 +13,6 @@ async function asOwnClient(page: Page): Promise<string> {
   const client = `10.${octet()}.${octet()}.${octet()}`
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
   return client
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 // A guest with the same client address and the same screen size.

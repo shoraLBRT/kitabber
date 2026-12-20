@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // Footnotes and the list of sources (E05-27, ADR-0152) in both profiles against the fake API (e2e/fake-api.mjs): the
 // author puts a footnote from the floating panel, it is numbered by itself — a footnote put earlier in the text takes
@@ -8,18 +8,13 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 // the page's schema.org Article as `citation`, in the server's HTML with the page's nonce. The document's rules are
 // FootnoteBlockTests'; the markup of the page is tests/post/footnotes.spec.ts'.
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({
     'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}`,
     'x-e2e-client': randomUUID(),
   })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 const paragraphs = (page: Page) => page.locator('.ce-paragraph')
@@ -44,7 +39,7 @@ async function inSight(page: Page, selector: string): Promise<boolean> {
 
 test.describe('сноски и источники', () => {
   test('сноска ставится из панели, нумеруется сама, к ней и обратно можно перейти', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/write')
     await waitForHydration(page)
     await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')

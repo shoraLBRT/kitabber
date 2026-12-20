@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The «Таблица» block (E05-28, ADR-0153) in both profiles against the fake API (e2e/fake-api.mjs): the author adds a
 // table from the block menu, adds and removes rows and columns with the buttons under it and marks the heading row;
@@ -8,22 +8,17 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 // scope="col"> whose wide content scrolls inside the block, by the keyboard too, while the page never scrolls
 // sideways. That the server cleans the cells and refuses a ragged or oversized table is TableBlockTests'.
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({
     'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}`,
     'x-e2e-client': randomUUID(),
   })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 async function openEditor(page: Page) {
-  await signIn(page)
+  await signInAsClient(page)
   await page.goto('/write')
   await waitForHydration(page)
   await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')
