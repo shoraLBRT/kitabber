@@ -4,6 +4,7 @@
 import type { ApiClient, components } from './client'
 import { nameMaxLength, profileTextLength, type ProfileSave } from './profiles'
 import { t } from '../i18n'
+import { localPath } from '../utils/return-path'
 
 export type OnboardingInput = components['schemas']['OnboardingInput']
 
@@ -48,15 +49,5 @@ export async function finishOnboarding(client: ApiClient, input: OnboardingInput
 
 /** Where the onboarding leads after sign-in: the page asked for, kept as a local path only. */
 export function onboardingPath(returnTo: string): string {
-  return `/onboarding?returnTo=${encodeURIComponent(safeReturn(returnTo))}`
-}
-
-/** A local path to go on to; anything else (another site, `//host`) is the home page. */
-export function safeReturn(value: unknown): string {
-  return typeof value === 'string' &&
-    value.startsWith('/') &&
-    !value.startsWith('//') &&
-    !value.startsWith('/\\')
-    ? value
-    : '/'
+  return `/onboarding?returnTo=${encodeURIComponent(localPath(returnTo))}`
 }

@@ -3,6 +3,7 @@
 // the browser only an encrypted, HttpOnly session cookie: no token ever reaches the page, localStorage or a script.
 // This file holds the parts without a request, so the unit tests reach them; the routes are server/routes/auth/.
 import * as oidc from 'openid-client'
+import { localPath } from '../../utils/return-path'
 
 /** The client settings: runtimeConfig.oidc, set by NUXT_OIDC_* (docs/CONFIG.md). */
 export interface OidcSettings {
@@ -64,18 +65,6 @@ export function readOidcSettings(config: Partial<OidcSettings> | undefined): Oid
   return settings
 }
 
-/**
- * Where to send the person after signing in: a path of this site only. Anything else — another origin, a
- * protocol-relative `//host`, a backslash trick — falls back to the home page, so the sign-in cannot become an open
- * redirect.
- */
-export function safeReturnTo(value: unknown): string {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[\\\s]/.test(value))
-    return '/'
-  const parsed = new URL(value, 'http://site.invalid')
-  return parsed.origin === 'http://site.invalid' ? parsed.pathname + parsed.search + parsed.hash : '/'
-}
-
 /** A new authorization request: the address to send the person to and the flow to remember. */
 export async function startSignIn(
   configuration: oidc.Configuration,
@@ -87,7 +76,7 @@ export async function startSignIn(
     verifier,
     state: oidc.randomState(),
     nonce: oidc.randomNonce(),
-    returnTo: safeReturnTo(returnTo),
+    returnTo: localPath(returnTo),
   }
   const url = oidc.buildAuthorizationUrl(configuration, {
     redirect_uri: settings.redirectUri,
