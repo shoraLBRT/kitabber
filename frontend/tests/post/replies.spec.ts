@@ -70,7 +70,10 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('ответы на пост', () => {
   it('показывает скелетон, ошибку, пустой список и ответы с их числом', () => {
-    expect(mountList({ status: 'loading' }).find('[data-testid="replies-loading"]').exists()).toBe(true)
+    // The skeleton holds the place of the empty text (#735), which only its size shows.
+    const loading = mountList({ status: 'loading' }).get('[data-testid="replies-loading"]')
+    expect(loading.get('[role="status"]').text()).toBe('Загружаем ответы')
+    expect(loading.get('[aria-hidden="true"]').text()).toContain('Ответов пока нет.')
     expect(mountList({ status: 'error' }).find('[data-testid="replies-error"]').text()).toContain(
       'Не удалось загрузить ответы.',
     )

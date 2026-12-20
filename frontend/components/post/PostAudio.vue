@@ -56,7 +56,7 @@ const playerLabel = computed(() =>
 <template>
   <div
     v-if="state.status === 'loading'"
-    class="audio__status"
+    class="audio__loading"
     aria-busy="true"
     data-testid="post-audio-loading"
   >
@@ -153,6 +153,12 @@ const playerLabel = computed(() =>
   margin: 0;
   color: var(--color-muted);
   font-size: var(--font-size-sm);
+}
+
+/* Out of the flow: in it, the empty status would keep a gap of the post's column, and the text would jump up when
+  there is nothing to show, as in most posts (#735). */
+.audio__loading {
+  position: absolute;
 }
 
 .audio__status {

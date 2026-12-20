@@ -62,7 +62,10 @@ function reply() {
 
     <div v-if="state.status === 'loading'" aria-busy="true" data-testid="replies-loading">
       <span class="visually-hidden" role="status">{{ t('replies.loading') }}</span>
-      <div v-for="n in 2" :key="n" class="replies__skeleton" />
+      <!-- As high as the empty text at any width: most posts have none, and what is below then stays put (#735). -->
+      <p class="replies__muted replies__skeleton" aria-hidden="true">
+        <span>{{ t('replies.empty') }}</span>
+      </p>
     </div>
 
     <UiState v-else-if="state.status === 'error'" tone="error" data-testid="replies-error">
@@ -139,9 +142,11 @@ function reply() {
 }
 
 .replies__skeleton {
-  height: var(--space-10);
-  margin-bottom: var(--space-2);
   border-radius: var(--radius-md);
   background: var(--color-surface-subtle);
+}
+
+.replies__skeleton > span {
+  visibility: hidden;
 }
 </style>
