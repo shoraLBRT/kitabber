@@ -53,7 +53,7 @@ const found = computed(() => (state.value.status === 'found' ? state.value.summa
 <template>
   <div
     v-if="state.status === 'loading'"
-    class="summary__status"
+    class="summary__loading"
     aria-busy="true"
     data-testid="post-summary-loading"
   >
@@ -148,6 +148,12 @@ const found = computed(() => (state.value.status === 'found' ? state.value.summa
   margin: 0;
   color: var(--color-muted);
   font-size: var(--font-size-sm);
+}
+
+/* Out of the flow: in it, the empty status would keep a gap of the post's column, and the text would jump up when
+  there is nothing to show, as in most posts (#735). */
+.summary__loading {
+  position: absolute;
 }
 
 .summary__status {

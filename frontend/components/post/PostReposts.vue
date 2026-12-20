@@ -108,7 +108,10 @@ function cancel() {
 
     <div v-if="state.status === 'loading'" aria-busy="true" data-testid="reposts-loading">
       <span class="visually-hidden" role="status">{{ t('reposts.loading') }}</span>
-      <div v-for="n in 2" :key="n" class="reposts__skeleton" />
+      <!-- As high as the empty text at any width: most posts have none, and what is below then stays put (#735). -->
+      <p class="reposts__muted reposts__skeleton" aria-hidden="true">
+        <span>{{ t('reposts.empty') }}</span>
+      </p>
     </div>
 
     <UiState v-else-if="state.status === 'error'" tone="error" data-testid="reposts-error">
@@ -270,9 +273,11 @@ function cancel() {
 }
 
 .reposts__skeleton {
-  height: var(--space-10);
-  margin-bottom: var(--space-2);
   border-radius: var(--radius-md);
   background: var(--color-surface-subtle);
+}
+
+.reposts__skeleton > span {
+  visibility: hidden;
 }
 </style>

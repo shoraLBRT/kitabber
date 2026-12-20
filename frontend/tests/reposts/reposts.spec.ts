@@ -136,7 +136,11 @@ describe('PostReposts', () => {
     mount(PostReposts, { props: { state, ...props }, global: { stubs } })
 
   it('shows a skeleton while loading, «Повторить» on a failure and a quiet text when empty', async () => {
-    expect(mountList({ status: 'loading' }).find('[data-testid="reposts-loading"]').exists()).toBe(true)
+    // The skeleton holds the place of the empty text (#735), which only its size shows.
+    const loading = mountList({ status: 'loading' }).get('[data-testid="reposts-loading"]')
+    expect(loading.attributes('aria-busy')).toBe('true')
+    expect(loading.find('[role="status"]').exists()).toBe(true)
+    expect(loading.get('[aria-hidden="true"]').text()).toBe('Репостов пока нет.')
     const failed = mountList({ status: 'error' })
     expect(failed.get('[data-testid="reposts-error"]').text()).toContain('Не удалось загрузить репосты.')
     await failed.get('[data-testid="reposts-error"] button').trigger('click')
