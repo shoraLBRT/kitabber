@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 import type { Browser, Page } from '@playwright/test'
 
 // The settings sections (E04-08, #69, docs/ui/settings.md, ADR-0070) in both profiles against the fake API
@@ -14,17 +14,12 @@ function newClient(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page, client: string, account?: string): Promise<void> {
+async function signInAsClient(page: Page, client: string, account?: string): Promise<void> {
   await page.setExtraHTTPHeaders({
     'x-forwarded-for': client,
     ...(account ? { 'x-fake-account': account } : {}),
   })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 /** A second device of the same person: a new browser with the profile's screen and the cookie choice made. */
@@ -52,7 +47,7 @@ const sections = [
 
 test.describe('разделы настроек', () => {
   test('каждый раздел открывается по своему адресу', async ({ page }) => {
-    await signIn(page, newClient())
+    await signInAsClient(page, newClient())
     for (const [title, path] of sections) {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
@@ -63,7 +58,7 @@ test.describe('разделы настроек', () => {
 
   test('на десктопе разделы — в правой колонке рядом с открытым', async ({ page }) => {
     test.skip(isTouch(), 'the right column is a desktop column')
-    await signIn(page, newClient())
+    await signInAsClient(page, newClient())
     await page.goto('/settings/general')
     await waitForHydration(page)
     const nav = page.getByTestId('settings-nav-aside')
@@ -79,7 +74,7 @@ test.describe('разделы настроек', () => {
 
   test('на телефоне разделы открываются списком, раздел — отдельным экраном с «←»', async ({ page }) => {
     test.skip(!isTouch(), 'the list is the first screen of a phone')
-    await signIn(page, newClient())
+    await signInAsClient(page, newClient())
     await page.goto('/menu')
     await waitForHydration(page)
     await press(page.getByTestId('menu-screen').getByRole('link', { name: 'Настройки', exact: true }))
@@ -117,7 +112,7 @@ test.describe('разделы настроек', () => {
     const client = newClient()
     // The site's server remembers the theme per account (ADR-0210): an account of its own, away from parallel tests.
     const account = randomUUID()
-    await signIn(page, client, account)
+    await signInAsClient(page, client, account)
     await page.goto('/settings/general')
     await waitForHydration(page)
     const form = page.getByTestId('general-settings')
@@ -129,7 +124,7 @@ test.describe('разделы настроек', () => {
 
     const phone = await otherDevice(browser, baseURL!)
     try {
-      await signIn(phone, client, account)
+      await signInAsClient(phone, client, account)
       await expect(phone.locator('html')).toHaveAttribute('data-theme', 'dark')
       await phone.goto('/settings/general')
       await expect(phone.getByTestId('general-settings').getByRole('radio', { name: 'Тёмная' })).toBeChecked()

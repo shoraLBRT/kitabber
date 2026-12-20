@@ -1,20 +1,11 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The quick post (E05-29, FR-EDITOR «Быстрый пост», ADR-0055) in both profiles against the fake API (e2e/fake-api.mjs):
 // above the feed on a desktop and behind the floating «Написать» on a phone, a short post with a photo is published
 // without the full editor, an empty one is not, «Развернуть» carries the text, the photo and the topic into the full
 // editor where undo and redo work, and a guest is invited to sign in. The form's states are tested by
 // QuickPostForm.spec, the document it writes by quick-post.spec.
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 /** The form on screen: inline above the feed at `/new` on a desktop, the sheet of «Написать» on a phone. */
 async function openQuickPost(page: Page) {

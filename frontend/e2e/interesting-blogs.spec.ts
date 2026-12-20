@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { axeProblems, tabTo } from './accessibility'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The widget «Интересные блоги» of the right column (E14-07, ADR-0233) in both profiles against the fake API
 // (e2e/fake-api.mjs), which offers «Дарья» and «Егор» without the client's subscriptions (kept per client address). On
@@ -14,10 +14,8 @@ const names = (page: Page) => widget(page).getByTestId('interesting-blog-name')
 const button = (page: Page, name = 'Дарья') =>
   widget(page).getByTestId('interesting-blog').filter({ hasText: name }).getByRole('button')
 
-async function signIn(page: Page): Promise<void> {
-  await page.goto('/')
-  await press(page.getByTestId('shell-header').getByRole('link', { name: 'Войти' }))
-  await page.waitForURL((url) => url.pathname === '/')
+async function signInHydrated(page: Page): Promise<void> {
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -34,7 +32,7 @@ test.describe('виджет «Интересные блоги»', () => {
   test('подписка из виджета: строка остаётся, шапка блога согласна, после перезагрузки блога нет', async ({
     page,
   }) => {
-    await signIn(page)
+    await signInHydrated(page)
     await expect(names(page)).toHaveText(['Дарья', 'Егор'])
     await expect(button(page)).toHaveAccessibleName('Подписаться на «Дарья»')
     const answered = page.waitForResponse((r) => new URL(r.url()).pathname === '/bff/subscription')
@@ -77,7 +75,7 @@ test.describe('виджет «Интересные блоги»', () => {
   })
 
   test('с клавиатуры кнопка не теряет фокус, axe не находит ошибок', async ({ page }) => {
-    await signIn(page)
+    await signInHydrated(page)
     await page.goto('/u/egor')
     await waitForHydration(page)
     await expect(button(page)).toHaveText('Подписаться')

@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, signIn, test, waitForHydration } from './fixtures'
 
 // «Ленты» of the settings (E08-13, FR-FEED, ADR-0110) at /settings/feeds in both profiles against the fake API
 // (e2e/fake-api.mjs): the home feed chosen on one device is kept in the account, so on another device the home page
@@ -12,15 +12,9 @@ function newClient(): string {
 }
 
 /** Signs in and comes back to the home page, wherever it then leads. */
-async function signIn(page: Page, client: string): Promise<void> {
+async function signInAsClient(page: Page, client: string): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  // The home page, or «Свежее» once the account chose it for the home page.
-  await page.waitForURL((url) => url.pathname === '/' || url.pathname === '/new')
+  await signIn(page)
 }
 
 /** A second device of the same person: a new browser with the profile's screen and the cookie choice made. */
@@ -51,7 +45,7 @@ test.describe('настройки лент', () => {
     baseURL,
   }) => {
     const client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     await page.goto('/settings/feeds')
     await waitForHydration(page)
     const home = page.getByTestId('feed-settings-home')
@@ -66,7 +60,7 @@ test.describe('настройки лент', () => {
 
     const phone = await otherDevice(browser, baseURL!)
     try {
-      await signIn(phone, client)
+      await signInAsClient(phone, client)
       // The site's server reads the account's choice before it renders the home page and sends the person on.
       const response = await phone.goto('/')
       expect(new URL(response!.url()).pathname).toBe('/new')

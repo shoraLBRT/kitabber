@@ -1,20 +1,11 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The «Галерея» block (E05-12, ADR-0133) in both profiles against the fake API (e2e/fake-api.mjs, which takes JPEG and
 // refuses anything else): several pictures are added in one pick and upload each on its own, a failed one leaves the
 // others, they are reordered with the buttons, the grid follows the count, the picker takes at most ten, and the
 // published post shows the pictures in the author's order with one caption. The pictures are drawn by the browser's
 // canvas, each of its own width, so their order shows in the width of each picture.
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 /** A picture `width` pixels wide and 30 high in `type`, drawn by the page's canvas. */
 async function picture(page: Page, width: number, type: 'image/jpeg' | 'image/png' = 'image/jpeg') {

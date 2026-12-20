@@ -3,8 +3,8 @@ import {
   endSession,
   expect,
   expectNoHorizontalScroll,
-  isTouch,
   press,
+  signIn,
   test,
   waitForHydration,
 } from './fixtures'
@@ -25,14 +25,9 @@ function newClient(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page, client: string): Promise<void> {
+async function signInAsClient(page: Page, client: string): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 /** Writes a comment under the post, opening the folded field «Комментарий…» first when it is folded. */
@@ -79,7 +74,7 @@ test('автор видит «на проверке» у задержанног�
   })
   expect(held.ok()).toBe(true)
 
-  await signIn(page, client)
+  await signInAsClient(page, client)
   await page.goto(short)
   await waitForHydration(page)
   await expect(page.getByTestId('post-under-review')).toHaveText('на проверке')
@@ -114,7 +109,7 @@ test('автор видит «на проверке» у задержанног�
 test('после одобрения пометка пропадает', async ({ page, request }) => {
   const client = newClient()
   await request.post(`${api}/__held?client=${client}`, { data: { posts: [postId], comments: [heldComment] } })
-  await signIn(page, client)
+  await signInAsClient(page, client)
   await page.goto(short)
   await waitForHydration(page)
   await expect(page.getByTestId('post-under-review')).toBeVisible()
@@ -138,7 +133,7 @@ test.describe('премодерация', () => {
     await request.post(`${api}/__held?client=${client}`, {
       data: { posts: [], comments: [], premoderated: [postId] },
     })
-    await signIn(page, client)
+    await signInAsClient(page, client)
     await page.goto(short)
     await waitForHydration(page)
     await expect(page.getByTestId('post-under-review')).toHaveText('на проверке')

@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // The author's choice for search engines (#586, spec.md §6, ADR-0228) in both profiles against the fake API: a post closed
 // in the settings of publishing and a blog closed in its settings answer a guest with noindex in the HTML the server
@@ -12,15 +12,6 @@ async function asOwnClient(page: Page): Promise<string> {
   const client = `10.${octet()}.${octet()}.${octet()}`
   await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': client })
   return client
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 async function guest(browser: Browser, client: string): Promise<Page> {

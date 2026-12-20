@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 import type { Page } from '@playwright/test'
 
 // Hiding from the feeds (E11-07) in both profiles, against the fake API (e2e/fake-api.mjs), which keeps the hidden
@@ -13,14 +13,9 @@ function newClient(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 async function openPrivacySettings(page: Page): Promise<void> {
@@ -32,7 +27,7 @@ test.describe('скрытие из лент', () => {
   test.use({ actionTimeout: 10_000 })
 
   test('«Скрыть» в меню чужого поста, затем «Вернуть в ленты» в настройках', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto(borisPost)
     await waitForHydration(page)
     await press(page.getByTestId('post-header').getByRole('button', { name: 'Меню поста' }))
@@ -63,7 +58,7 @@ test.describe('скрытие из лент', () => {
   test('«Скрыть из лент» на странице темы держится после перезагрузки и видно в настройках', async ({
     page,
   }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/books')
     await waitForHydration(page)
     const button = page.getByTestId('topic-hide').getByRole('button')
@@ -117,7 +112,7 @@ test.describe('скрытое: сбой чтения', () => {
       await held
       await route.continue()
     })
-    await signIn(page)
+    await signInAsClient(page)
     await openPrivacySettings(page)
     const section = page.getByTestId('hidden-list')
     await expect(section.getByRole('alert')).toHaveText('Не удалось загрузить скрытое.')

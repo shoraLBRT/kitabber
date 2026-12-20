@@ -1,5 +1,5 @@
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The key scenarios end to end (E17-07, docs/E2E_SCENARIOS.md) in both profiles against the fakes: one person's way
 // through several features, each step reading what the step before it left in the fake API (e2e/fake-api.mjs), rather
@@ -29,15 +29,6 @@ async function newBrowser(browser: Browser, baseURL: string, headers: Record<str
   })
   await context.addCookies([{ name: 'cookie_consent', value: 'v1.analytics-0', url: baseURL }])
   return context.newPage()
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 async function open(page: Page, path: string): Promise<void> {

@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // Subscribing to blogs and topics (E11-03, FR-SUB, ADR-0085) in both profiles against the fake API (e2e/fake-api.mjs,
 // which keeps the person's subscriptions per client address): a guest sees the count and the press opens the sign-in
@@ -10,15 +10,6 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 async function asOwnClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 /** Presses the button and waits for the server's answer: the page shows the change before it. */

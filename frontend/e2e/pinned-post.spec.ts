@@ -1,4 +1,4 @@
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 import type { Page } from '@playwright/test'
 
 // The pinned post (E04-07, FR-PROFILE, ADR-0126) in both profiles against the fake API (e2e/fake-api.mjs), which keeps
@@ -23,12 +23,7 @@ test.use({ actionTimeout: 10_000 })
 
 test('автор закрепляет свой пост, и в блоге он первый с пометкой', async ({ page }) => {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 
   await page.goto(shortPost)
   await waitForHydration(page)

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // «Скрывать просмотренные» and «Просмотренные» (E08-10, FR-FEED, ADR-0195) in both profiles against the fake API
 // (e2e/fake-api.mjs): with the setting on, a post opened from «Свежее» leaves the feed and is listed in «Просмотренные»;
@@ -11,14 +11,9 @@ function newClient(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 /** The titles of the first page of «Свежее», rendered by the site's server for the signed-in person. */
@@ -32,7 +27,7 @@ test.describe('просмотренные', () => {
   test('открытый пост уходит из ленты, виден в «Просмотренных» и возвращается после очистки', async ({
     page,
   }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/settings/feeds')
     await waitForHydration(page)
     const hide = page.getByTestId('feed-settings-viewed').getByRole('checkbox', {

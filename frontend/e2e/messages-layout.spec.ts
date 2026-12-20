@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { box, expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import {
+  box,
+  expect,
+  expectNoHorizontalScroll,
+  isTouch,
+  press,
+  signIn,
+  test,
+  waitForHydration,
+} from './fixtures'
 
 // The layout of «Сообщения» (E13-10, docs/spec.md section 5, ADR-0205) in both profiles against the fake API
 // (e2e/fake-api.mjs), which keeps three dialogs per client address. A wide screen keeps the left menu and the right
@@ -10,15 +19,10 @@ function newClient() {
   return { address: `10.${octet()}.${octet()}.${octet()}`, id: randomUUID() }
 }
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const client = newClient()
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client.address, 'x-e2e-client': client.id })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -44,7 +48,7 @@ test.describe('раскладка сообщений', () => {
     page,
   }) => {
     test.skip(isTouch(), 'раскладка широкого экрана')
-    await signIn(page)
+    await signInAsClient(page)
     await openList(page)
     const menu = page.locator('[data-column="menu"]')
     const aside = page.locator('[data-column="aside"]')
@@ -78,7 +82,7 @@ test.describe('раскладка сообщений', () => {
 
   test('на телефоне диалог занимает весь экран, «назад» возвращает к списку', async ({ page }) => {
     test.skip(!isTouch(), 'раскладка телефона')
-    await signIn(page)
+    await signInAsClient(page)
     await openList(page)
     await expect(page.getByTestId('tab-bar')).toBeVisible()
 

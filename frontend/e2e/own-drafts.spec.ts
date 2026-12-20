@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The section «Черновики» (E04-11, FR-PROFILE, ADR-0132) in both profiles against the fake API (e2e/fake-api.mjs,
 // which lists the drafts written from the same client address): the person's own drafts, last edited first, a row
@@ -42,15 +42,6 @@ async function writeDraft(
 
 // The fake stamps edits in milliseconds: two writes a few milliseconds apart never share a time.
 const later = () => new Promise((resolve) => setTimeout(resolve, 5))
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function openSection(page: Page) {
   if (isTouch()) {

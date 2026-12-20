@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // A moderator's sanctions of comments (E15-04b, FR-MOD, ADR-0225) in both profiles against the fake API
 // (e2e/fake-api.mjs), which keeps them per client address: from the «…» menu a moderator deletes Борис's comment with a
@@ -11,16 +11,11 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 const api = 'http://127.0.0.1:3102'
 const titled = '/u/anna/0195f3a0-0000-7000-8000-0000000000c1-privet-mir'
 
-async function signIn(page: Page): Promise<string> {
+async function signInAsClient(page: Page): Promise<string> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   const client = `10.${octet()}.${octet()}.${octet()}`
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   return client
 }
 
@@ -43,7 +38,7 @@ test('модератор удаляет комментарий и скрывае
   page,
   request,
 }) => {
-  const client = await signIn(page)
+  const client = await signInAsClient(page)
   await page.goto(titled)
   await waitForHydration(page)
   const comments = page.getByTestId('comments')
@@ -126,7 +121,7 @@ test('модератор платформы удаляет гостевой ко
   page,
   request,
 }) => {
-  const client = await signIn(page)
+  const client = await signInAsClient(page)
   expect((await request.post(`${api}/__comment-moderator?client=${client}`)).status()).toBe(204)
   await page.goto(titled)
   await waitForHydration(page)

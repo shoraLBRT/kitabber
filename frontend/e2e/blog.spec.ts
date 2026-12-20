@@ -1,19 +1,9 @@
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
-import type { Page } from '@playwright/test'
+import { expect, expectNoHorizontalScroll, press, signInFromShell, test, waitForHydration } from './fixtures'
 
 // The blog page (E04-02, FR-PROFILE, docs/ui/blog.md) in both profiles against the fake API (e2e/fake-api.mjs): the
 // server renders it for a guest, the tabs switch without a reload and keep their addresses, the owner sees the
 // registration date and the management buttons, and the states «не найден» and «ошибка». The real profile rules
 // (who sees `registeredAt`, 404, nickname form) are tested by the backend (Platform.Modules.Blogs.IntegrationTests).
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 test.describe('страница блога', () => {
   test('сервер отдаёт гостю готовую страницу блога', async ({ page, request }) => {
@@ -62,7 +52,7 @@ test.describe('страница блога', () => {
   })
 
   test('владелец видит дату регистрации и кнопки управления, в чужом блоге — нет', async ({ page }) => {
-    await signIn(page)
+    await signInFromShell(page)
     await page.goto('/u/anna')
     await waitForHydration(page)
     const blog = page.getByTestId('blog')

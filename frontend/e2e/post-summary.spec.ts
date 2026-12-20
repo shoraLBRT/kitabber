@@ -4,8 +4,8 @@ import {
   endSession,
   expect,
   expectNoHorizontalScroll,
-  isTouch,
   press,
+  signIn,
   test,
   waitForHydration,
 } from './fixtures'
@@ -19,15 +19,6 @@ import {
 const summaryPostId = '0195f3a0-0000-7000-8000-0000000000ea'
 const summaryPost = `/u/anna/${summaryPostId}`
 const shortPost = '/u/anna/0195f3a0-0000-7000-8000-0000000000c2'
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 /** A client address of its own: the fake keeps the author's switch per address, so the profiles do not race. */
 async function ownAddress(page: Page): Promise<void> {

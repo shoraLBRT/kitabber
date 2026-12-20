@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // Editing a published post (E07-16, FR-POST, FR-EDITOR, ADR-0157) in both profiles against the fake API
 // (e2e/fake-api.mjs): the author opens the post in the editor from the «…» menu; typing sends nothing to the server,
@@ -11,15 +11,6 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 function asOwnClient(): Record<string, string> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   return { 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` }
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 async function openMenu(page: Page) {

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // Who may write (E13-08, FR-MSG, ADR-0204) in both profiles against the fake API (e2e/fake-api.mjs, which keeps the
 // setting per client address): «Личные сообщения» in «Приватность и блокировки» saves everyone, the subscriptions or no
@@ -7,16 +7,11 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 // blocked sender and holds to the recipient's setting is tested by the backend (MessagePrivacyApiTests).
 const api = 'http://127.0.0.1:3102'
 
-async function signIn(page: Page): Promise<string> {
+async function signInAsClient(page: Page): Promise<string> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   const client = `10.${octet()}.${octet()}.${octet()}`
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
   return client
 }
@@ -25,7 +20,7 @@ test.use({ actionTimeout: 10_000 })
 
 test.describe('кто может писать', () => {
   test('выбор «Никто» в настройках сохраняется', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/settings/privacy')
     await waitForHydration(page)
 
@@ -51,7 +46,7 @@ test.describe('кто может писать', () => {
       page,
       request,
     }) => {
-      const client = await signIn(page)
+      const client = await signInAsClient(page)
       await request.post(`${api}/__dialog-refusal`, {
         headers: { 'x-forwarded-for': client },
         data: { code: 'messages.recipient_blocked' },
@@ -78,7 +73,7 @@ test.describe('кто может писать', () => {
 
     // E13-09, ADR-0218; what counts as a mailing is tested by the backend (MessageAntispamApiTests).
     test('текст, отклонённый антиспамом, возвращается в поле с объяснением', async ({ page, request }) => {
-      const client = await signIn(page)
+      const client = await signInAsClient(page)
       await request.post(`${api}/__dialog-refusal`, {
         headers: { 'x-forwarded-for': client },
         data: { code: 'messages.repeated_text' },

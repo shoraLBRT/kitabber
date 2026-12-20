@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The «Формула» block (E05-26, ADR-0151) in both profiles against the fake API (e2e/fake-api.mjs): the author types
 // LaTeX and sees the formula drawn while typing, and a syntax error under the field; the published post shows the
@@ -8,25 +8,20 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 // page runs no KaTeX. That the source is kept as plain text is FormulaBlockTests'; the security of the drawing is
 // tests/post/formula-security.spec.ts'.
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({
     'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}`,
     'x-e2e-client': randomUUID(),
   })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 const formulaPost = '/u/anna/0195f3a0-0000-7000-8000-0000000000ce'
 
 test.describe('блок «Формула»', () => {
   test('предпросмотр рисуется при вводе, ошибка видна автору, пост показывает формулу', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/write')
     await waitForHydration(page)
     await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')

@@ -24,10 +24,12 @@ const props = withDefaults(
     user?: ShellUser | null
     /** The menu's topics: the person's subscribed ones or the popular ones (E11-02, ADR-0088); empty while they load. */
     topics?: NavItem[]
+    /** The address of a guest's «Войти»; its press opens the sign-in window (#341, useSignInLink). */
+    signInHref?: string
   }>(),
-  { user: null, topics: () => [] },
+  { user: null, topics: () => [], signInHref: loginPath },
 )
-const emit = defineEmits<{ logout: [] }>()
+const emit = defineEmits<{ logout: []; 'sign-in': [event: MouseEvent] }>()
 
 const profile = accountNav.find((item) => item.id === 'profile')!
 // Drafts, bookmarks, subscriptions and settings need an account; a guest sees "Войти" instead.
@@ -47,7 +49,14 @@ const accountLinks = computed(() => (props.user ? accountNav.filter((item) => it
         </span>
         <ChevronRight class="menu-screen__chevron" aria-hidden="true" />
       </NuxtLink>
-      <NuxtLink v-else :to="loginPath" external class="menu-screen__row" data-nav="login">
+      <NuxtLink
+        v-else
+        :to="signInHref"
+        external
+        class="menu-screen__row"
+        data-nav="login"
+        @click="emit('sign-in', $event)"
+      >
         <LogIn class="menu-screen__icon" aria-hidden="true" />
         {{ t('common.signIn') }}
       </NuxtLink>

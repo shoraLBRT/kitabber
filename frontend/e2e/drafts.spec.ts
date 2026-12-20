@@ -1,20 +1,11 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // Drafts with autosave (E05-22, FR-EDITOR, ADR-0131) in both profiles against the fake API (e2e/fake-api.mjs): the
 // text reaches the server within seconds, a closed tab opened again finds it, and two tabs of one draft lose nothing —
 // the later one keeps its text as a separate draft. The editor's states are tested by PostEditor.spec and
 // draft-autosave.spec, the server's revisions by PostApiTests. A closed tab "opened again" is a new page in the same
 // context, as the browser does it; a page is never reloaded.
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function openEditor(page: Page, path = '/write'): Promise<void> {
   await page.goto(path)

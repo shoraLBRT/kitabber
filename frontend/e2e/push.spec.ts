@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // Browser push (E12-06, FR-NOTIFY, ADR-0200) in both profiles against the fake API (e2e/fake-api.mjs). The browser's
 // push service is not reachable from a test, so the page gets a stand-in for the service worker's registration and
@@ -9,15 +9,10 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 
 const endpoint = 'https://push.example.test/send/e2e'
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -83,7 +78,7 @@ test.use({ actionTimeout: 10_000 })
 test.describe('push-уведомления', () => {
   test('подписка — только по нажатию «Включить», «Выключить» снимает её', async ({ page }) => {
     await fakeBrowserPush(page)
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/notifications')
     await waitForHydration(page)
 
@@ -114,7 +109,7 @@ test.describe('push-уведомления', () => {
   })
 
   test('push открывает страницу своего уведомления', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     const id = '0195f3a0-0000-7000-8000-00000000e001'
 
     // What the service worker asks the site about a push: who acted, what they did and where it leads.

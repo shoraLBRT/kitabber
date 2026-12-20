@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // Reposts (E10-08, FR-REACT, ADR-0117) in both profiles against the fake API (e2e/fake-api.mjs, which keeps the
 // person's reposts per client address): the list of a post's reposts on its page, a repost with a text from the post
@@ -13,15 +13,6 @@ const inTopic = '/books/0195f3a0-0000-7000-8000-0000000000c3-knigi-oseni'
 async function asOwnClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 /** Opens the post and brings its reposts, under the comments, into view: the list is read only then. */

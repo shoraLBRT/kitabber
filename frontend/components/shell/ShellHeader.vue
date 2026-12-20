@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Header of the desktop shell (E02-05, docs/spec.md section 5, docs/ui/README.md): logo, search, "Написать",
-// the bell and the avatar menu, or "Войти" for a guest. Search (FR-SEARCH, #85) comes later: for now it only emits an
+// the bell and the avatar menu, or "Войти" for a guest: a link to the sign-in whose press the layout takes over for the
+// window (#341, useSignInLink). Search (FR-SEARCH, #85) comes later: for now it only emits an
 // event. The bell (E12-02, docs/ui/notifications.md) carries the unread counter («99+» above 99) in its name and opens
 // the drop-down panel, whose list the layout puts in the `notifications` slot; the panel closes by Esc, by a click
 // outside it and when a row is opened, and leads on to the full page.
@@ -25,10 +26,12 @@ const props = withDefaults(
     unread?: number
     /** A general ban holds (E15-05): «Написать» is closed, with this explanation. */
     writeLocked?: string | null
+    /** The address of a guest's «Войти». */
+    signInHref?: string
   }>(),
-  { user: null, unread: 0, writeLocked: null },
+  { user: null, unread: 0, writeLocked: null, signInHref: loginPath },
 )
-const emit = defineEmits<{ search: []; account: [id: string] }>()
+const emit = defineEmits<{ search: []; account: [id: string]; 'sign-in': [event: MouseEvent] }>()
 
 // "Коллекция" has no FR yet and donations never appear (docs/ui/README.md); the theme switch lives in the left
 // menu, so this menu does not repeat it.
@@ -146,9 +149,15 @@ onBeforeUnmount(() => {
             </template>
           </UiMenu>
         </template>
-        <NuxtLink v-else :to="loginPath" external class="shell-header__login" data-nav="login">{{
-          t('common.signIn')
-        }}</NuxtLink>
+        <NuxtLink
+          v-else
+          :to="signInHref"
+          external
+          class="shell-header__login"
+          data-nav="login"
+          @click="emit('sign-in', $event)"
+          >{{ t('common.signIn') }}</NuxtLink
+        >
       </div>
     </div>
     <!-- The second row of the phone's header: the tabs of the feeds (E08-04b, ShellFeedTabs). -->

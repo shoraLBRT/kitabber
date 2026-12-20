@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // The «Эмбед» block (E05-14, ADR-0140) in both profiles against the fake API (e2e/fake-api.mjs): a YouTube link
 // becomes an embed, a link off the allow list a card, a bad link an error in the block. On the published post the
@@ -8,18 +8,13 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 // sandboxed iframe. The player's host is answered by page.route, so the test never reaches the internet. Which links
 // the server embeds (RuTube, VK Видео, Telegram, Vimeo) and that it re-checks the block on save are EmbedBlockTests'.
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({
     'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}`,
     'x-e2e-client': randomUUID(),
   })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 const blocks = (page: Page) => page.getByTestId('embed-block')
@@ -40,7 +35,7 @@ test.describe('блок «Эмбед»', () => {
     await page.route('https://www.youtube-nocookie.com/**', (route) =>
       route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>player</p>' }),
     )
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/write')
     await waitForHydration(page)
     await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')

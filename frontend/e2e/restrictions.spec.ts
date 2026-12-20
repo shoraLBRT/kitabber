@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, isTouch, signIn, test, waitForHydration } from './fixtures'
 
 // The ban of an account (E15-05, FR-MOD, ADR-0171) in both profiles against the fake API (e2e/fake-api.mjs), which
 // answers GET /api/v1/moderation/me/restrictions with the bans a test sets for its own client address
@@ -9,14 +9,9 @@ import { expect, isTouch, press, test, waitForHydration } from './fixtures'
 
 const api = 'http://127.0.0.1:3102'
 
-async function signIn(page: Page, client: string): Promise<void> {
+async function signInAsClient(page: Page, client: string): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -48,7 +43,7 @@ test('бан аккаунта: плашка со сроком и причино�
   })
   expect(ban.ok()).toBe(true)
 
-  await signIn(page, client)
+  await signInAsClient(page, client)
 
   const banner = page.getByTestId('restriction-banner')
   await expect(banner).toContainText('Аккаунт ограничен до 7 декабря 2030')
@@ -66,7 +61,7 @@ test('запрет сообщений не закрывает «Написать
     ],
   })
 
-  await signIn(page, client)
+  await signInAsClient(page, client)
 
   await expect(page.getByTestId('restriction-banner')).toHaveText(
     /Сообщения закрыты навсегда: Оскорбления и травля/,

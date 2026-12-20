@@ -7,8 +7,16 @@ useHead({ title: t('nav.menu') })
 const route = useRoute()
 const user = useShellUser()
 const { topics } = useTopicMenu()
+const { href: signInHref, open: openSignIn } = useSignInLink()
 </script>
 
 <template>
-  <ShellMenuScreen :current-path="route.path" :user="user" :topics="topics" @logout="signOut" />
+  <ShellMenuScreen
+    :current-path="route.path"
+    :user="user"
+    :topics="topics"
+    :sign-in-href="signInHref"
+    @logout="signOut"
+    @sign-in="openSignIn"
+  />
 </template>

@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The co-author of a post (E07-13, FR-POST, ADR-0232) in both profiles against the fake API (e2e/fake-api.mjs): Anna
 // invites Boris from the «…» menu, first with a nickname nobody has and through a failure; until he accepts, a guest sees
@@ -12,15 +12,6 @@ const borisAccount = '0195f3a0-0000-7000-8000-000000000002'
 function clientAddress(): string {
   const octet = () => Math.floor(Math.random() * 254) + 1
   return `10.${octet()}.${octet()}.${octet()}`
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 async function newReader(browser: Browser, baseURL: string, headers: Record<string, string>): Promise<Page> {

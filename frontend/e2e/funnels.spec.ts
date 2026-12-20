@@ -1,5 +1,5 @@
 import type { Page, Request } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, press, signIn, test, waitForHydration } from './fixtures'
 
 // Product analytics (E17-09, ADR-0268) in both profiles, against the fake API (e2e/fake-api.mjs), which keeps the
 // funnel steps the site's server passed on: with the «Аналитические» consent the sign-up and publishing funnels report
@@ -89,12 +89,7 @@ test.describe('продуктовая аналитика', () => {
 
   test('с согласием редактор сообщает об открытии и публикации поста', async ({ page, request, baseURL }) => {
     await consent(page, baseURL!, true)
-    await page.goto(isTouch() ? '/menu' : '/')
-    const login = isTouch()
-      ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-      : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-    await press(login)
-    await page.waitForURL((url) => url.pathname === '/')
+    await signIn(page)
     const seen = watch(page)
 
     await page.goto('/write')

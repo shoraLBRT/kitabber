@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // Changing, deleting and copying a message (E13-05, FR-MSG, ADR-0216) in both profiles against the fake API: the tabs of one
 // client address get `messages.edited` and `messages.deleted` as the two people do, and Борис acts through
@@ -20,14 +20,9 @@ function newClient(): Client {
   return { address: `10.${octet()}.${octet()}.${octet()}`, id: randomUUID() }
 }
 
-async function signIn(page: Page, client: Client): Promise<void> {
+async function signInAsClient(page: Page, client: Client): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client.address, 'x-e2e-client': client.id })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 // An event sent before the channel's handshake is lost (#578), so the test waits for the open connections.
@@ -94,7 +89,7 @@ test.describe('действия с сообщением', () => {
     request,
   }) => {
     const client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     await openList(page)
     await press(page.getByTestId('dialog-link').filter({ hasText: 'Борис' }))
     const screen = page.getByTestId('dialog-screen')
@@ -136,7 +131,7 @@ test.describe('действия с сообщением', () => {
 
   test('правка и удаление собеседника приходят в диалог и в открытый список', async ({ page, request }) => {
     const client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     await openList(page)
     const row = page.getByTestId('dialog').filter({ hasText: 'Борис' })
     await expect(row.getByTestId('dialog-preview')).toHaveText('Как дела?')
@@ -158,7 +153,7 @@ test.describe('действия с сообщением', () => {
 
   test('текст собеседника копируется, его сообщение не правят и не удаляют', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await signIn(page, newClient())
+    await signInAsClient(page, newClient())
     const screen = await openDialog(page)
     const message = screen.getByTestId('dialog-message').first()
     if (isTouch()) {
@@ -178,7 +173,7 @@ test.describe('действия с сообщением', () => {
   test('с клавиатуры: меню, правка и отмена; открытые меню, форма и вопрос проходят axe', async ({
     page,
   }) => {
-    await signIn(page, newClient())
+    await signInAsClient(page, newClient())
     const screen = await openDialog(page)
     const message = await write(screen, 'С клавиатуры')
     const button = menuButton(message)
@@ -214,7 +209,7 @@ test.describe('отказ в правке', () => {
 
   test('причина остаётся под полем вместе с написанным', async ({ page, request }) => {
     const client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     // Глеб's dialog ends with the person's own message.
     const screen = await openDialog(page, '/messages/0195f3a0-0000-7000-8000-00000000d003')
     const message = screen.getByTestId('dialog-message').last()

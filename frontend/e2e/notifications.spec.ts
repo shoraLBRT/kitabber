@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The notifications (E12-02, FR-NOTIFY, ADR-0093) in both profiles against the fake API (e2e/fake-api.mjs), which keeps
 // five notifications from Борис per client address, three of them unread, three to a page. On a desktop the bell in
@@ -7,15 +7,10 @@ import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydratio
 // page. Opening the list marks the shown rows read, and the next page comes by the cursor. Which notifications a person
 // gets and who may read them is the backend's and is tested there (NotificationApiTests).
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -25,7 +20,7 @@ test.describe('уведомления', () => {
   test('счётчик непрочитанных, открытие помечает показанные прочитанными, лента подгружается по курсору', async ({
     page,
   }) => {
-    await signIn(page)
+    await signInAsClient(page)
 
     if (isTouch()) {
       const tab = page.getByTestId('tab-bar').locator('[data-nav="notifications"]')
@@ -75,7 +70,7 @@ test.describe('уведомления', () => {
 
   // E12-03 (#115, ADR-0122): ten likes of one post are one row, «Прочитать все» takes the counter to zero.
   test('десять лайков одной строкой, «Прочитать все» обнуляет счётчик', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
 
     const tab = page.getByTestId('tab-bar').locator('[data-nav="notifications"]')
     const badge = isTouch() ? tab.getByTestId('tab-badge') : page.getByTestId('notifications-badge')
@@ -110,7 +105,7 @@ test.describe('уведомления', () => {
     await page.route('**/bff/notifications', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[],"nextCursor":null}' }),
     )
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/notifications')
     await waitForHydration(page)
     await expect(page.getByRole('heading', { level: 1, name: 'Уведомления' })).toBeVisible()
@@ -137,7 +132,7 @@ test.describe('уведомления: сбой чтения', () => {
       await held
       await route.continue()
     })
-    await signIn(page)
+    await signInAsClient(page)
     await page.goto('/notifications')
     await waitForHydration(page)
     const list = page.getByTestId('notification-list')

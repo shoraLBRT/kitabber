@@ -1,4 +1,4 @@
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 import type { Page } from '@playwright/test'
 
 // The widget «Популярные комментарии» of the right column (E08-12, FR-FEED, ADR-0105) in both profiles against the fake
@@ -16,11 +16,9 @@ function newClient(): string {
 const widget = (page: Page) =>
   page.getByTestId('shell-aside').getByRole('region', { name: 'Популярные комментарии' })
 
-async function signIn(page: Page): Promise<void> {
+async function signInAsClient(page: Page): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': newClient() })
-  await page.goto('/')
-  await press(page.getByTestId('shell-header').getByRole('link', { name: 'Войти' }))
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 }
 
 test.describe('виджет «Популярные комментарии»', () => {
@@ -49,7 +47,7 @@ test.describe('виджет «Популярные комментарии»', ()
 
   test('десктоп: вошедший не видит заблокированного автора', async ({ page }) => {
     test.skip(isTouch(), 'На телефоне правой колонки нет')
-    await signIn(page)
+    await signInAsClient(page)
     await expect(widget(page).getByTestId('popular-comment-text')).toHaveText(['Первый уровень'])
   })
 })

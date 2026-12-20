@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The notifications in real time (E12-04, FR-NOTIFY, ADR-0123) in both profiles against the fake API
 // (e2e/fake-api.mjs): a new notification raises the counter without a reload, and rows read in one tab lower the
@@ -24,13 +24,9 @@ async function open(page: Page, client: Client, path: string): Promise<void> {
   await page.goto(path)
 }
 
-async function signIn(page: Page, client: Client): Promise<void> {
-  await open(page, client, isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+async function signInAsClient(page: Page, client: Client): Promise<void> {
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': client.address, 'x-e2e-client': client.id })
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -57,7 +53,7 @@ test.use({ actionTimeout: 10_000 })
 test.describe('уведомления в реальном времени', () => {
   test('новое уведомление увеличивает счётчик без перезагрузки', async ({ page, request }) => {
     const client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     await expect(badge(page)).toHaveText('3')
     await connected(request, client, 1)
 
@@ -71,7 +67,7 @@ test.describe('уведомления в реальном времени', () =>
 
   test('прочитанное в одной вкладке гасит счётчик в другой', async ({ page, context, request }) => {
     const client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     const other = await context.newPage()
     await open(other, client, '/')
     await waitForHydration(other)

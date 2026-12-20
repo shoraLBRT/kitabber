@@ -7,6 +7,7 @@ import {
   isTouch,
   keyboard,
   press,
+  signIn,
   test,
   waitForHydration,
 } from './fixtures'
@@ -23,9 +24,7 @@ const visible = 508
 test.skip(() => !isTouch(), 'the form is pinned on a phone only')
 
 async function openPost(page: Page, path = titled): Promise<Locator> {
-  await page.goto('/menu')
-  await press(page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' }))
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await page.goto(path)
   await waitForHydration(page)
   const comments = page.getByTestId('comments')

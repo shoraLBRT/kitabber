@@ -2307,8 +2307,10 @@
   `onSignedInAgain(action, run)` повторяет действие один раз. Ошибка пароля — у поля «Пароль». Реакций ещё нет, поэтому
   механизм показывает кнопка «Нравится» на `/ui`; реакции (E10, #72) и подписки подключают его сами. Доступность
   форм проверяет axe (`@axe-core/playwright`, WCAG 2.1 AA) в `frontend/e2e/auth-window.spec.ts`; тесты —
-  `tests/auth/AuthWindow.spec.ts`, `tests/auth/pending-action.spec.ts`. «Войти» в шапке по-прежнему ведёт на
-  `/auth/sign-in`, а страницы `/login` и `/register` остаются для провайдера (`Identity:SignInPath`).
+  `tests/auth/AuthWindow.spec.ts`, `tests/auth/pending-action.spec.ts`. «Войти» в шапке и на экране «Меню»
+  тоже открывает окно (#341, `composables/useSignInLink.ts`), после входа человек остаётся на той же странице; до
+  гидратации и без JavaScript это ссылка на `/auth/sign-in?returnTo=<страница>`. Страницы `/login` и `/register`
+  остаются для провайдера (`Identity:SignInPath`). Тесты: `tests/shell/useSignInLink.spec.ts`, `e2e/sign-in.spec.ts`.
 - Восстановление и смена пароля (E03-05, #31, [ADR-0036](adr/0036-password-reset-and-change.md), FR-AUTH): анонимные
   `POST /api/v1/password-reset` (всегда 202 `{ resetId, resendAfterSeconds }`, таймер 60 секунд, 429 `code_too_soon`;
   письмо `password-reset` — только на подтверждённую почту аккаунта) и `POST /api/v1/password-reset/{resetId}/confirmation`

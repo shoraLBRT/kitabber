@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The announcement of a post in the author's Telegram channel (E19-19, FR-TG-8, ADR-0257) in both profiles against the
 // fake API and its fake gateway: the author links a channel and turns its announcements on in /settings/telegram, writes
@@ -13,15 +13,6 @@ const api = 'http://127.0.0.1:3102'
 /** A toast on the screen trips axe in the toaster itself (#658); the checks wait until it is gone. */
 const noToasts = (page: Page) =>
   expect(page.getByTestId('toasts-polite').locator('li')).toHaveCount(0, { timeout: 10_000 })
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function openMenu(page: Page) {
   await press(page.getByTestId('post-header').getByRole('button', { name: 'Меню поста' }))

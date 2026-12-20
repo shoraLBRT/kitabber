@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // An edit of a channel's post offered to its author (E19-11b, FR-TG-4, ADR-0254) in both profiles against the fake API
 // (e2e/fake-api.mjs): POST /__telegram-edit makes a published post of the signed-in person's channel that they already
@@ -15,14 +15,9 @@ function newAddress(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page, address: string): Promise<void> {
+async function signInAsClient(page: Page, address: string): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': address })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -51,7 +46,7 @@ test.describe('правка поста канала, предложенная а
     request,
   }) => {
     const address = newAddress()
-    await signIn(page, address)
+    await signInAsClient(page, address)
     const post = await offer(request, address)
 
     const list = await openNotifications(page)
@@ -84,7 +79,7 @@ test.describe('правка поста канала, предложенная а
       request,
     }) => {
       const address = newAddress()
-      await signIn(page, address)
+      await signInAsClient(page, address)
       const post = await offer(request, address, true)
 
       const list = await openNotifications(page)

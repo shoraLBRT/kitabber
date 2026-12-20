@@ -1,20 +1,11 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The preview of a post (E05-23, FR-EDITOR, ADR-0149) in both profiles against the fake API (e2e/fake-api.mjs):
 // «Предпросмотр» saves the draft and frames its preview page, drawn by the post page's own components; on a computer
 // «Телефон» narrows the frame to 390 px and the page inside lays out as on a phone, on a phone the preview simply takes
 // the screen. The preview page itself: the author's draft only, no menu or action panel, links held back, noindex.
 // The window's states are in tests/editor/PostPreview.spec.ts, the poll that cannot be voted in in poll-block.spec.
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
-}
 
 async function writeDraft(page: Page, title: string, text: string): Promise<void> {
   await page.goto('/write')

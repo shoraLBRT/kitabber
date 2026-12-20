@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // The dialog screen (E13-03, FR-MSG, ADR-0203) in both profiles against the fake API (e2e/fake-api.mjs), which keeps
 // three dialogs per client address — Борис with two unread messages first — and tells the tabs of the address
@@ -21,14 +21,9 @@ function newClient(): Client {
   return { address: `10.${octet()}.${octet()}.${octet()}`, id: randomUUID() }
 }
 
-async function signIn(page: Page, client: Client): Promise<void> {
+async function signInAsClient(page: Page, client: Client): Promise<void> {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client.address, 'x-e2e-client': client.id })
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
   await waitForHydration(page)
 }
 
@@ -72,7 +67,7 @@ test.describe('диалог', () => {
     request,
   }) => {
     const client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     await expect(badge(page)).toHaveText('3')
 
     const screen = await openBoris(page)
@@ -104,7 +99,7 @@ test.describe('диалог', () => {
     request,
   }) => {
     const client = newClient()
-    await signIn(page, client)
+    await signInAsClient(page, client)
     const screen = await openBoris(page)
     await connected(request, client)
     const status = (root: Locator) =>
@@ -135,7 +130,7 @@ test.describe('диалог', () => {
 
     test('при обрыве сети сообщение отправляется повторно и не дублируется', async ({ page, request }) => {
       const client = newClient()
-      await signIn(page, client)
+      await signInAsClient(page, client)
       const screen = await openBoris(page)
       await connected(request, client)
       // The next send reaches the API, but its answer is lost: the page sends it again with the same key.

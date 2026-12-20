@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { endSession, expect, isTouch, makeScrollable, press, test, waitForHydration } from './fixtures'
+import { endSession, expect, makeScrollable, press, signIn, test, waitForHydration } from './fixtures'
 
 // The reader's exclusions on every read of the public feeds (ADR-0223) in both profiles against the fake API
 // (e2e/fake-api.mjs), which applies the black list, the hidden and the opened posts by the token, as the API does: the
@@ -17,15 +17,10 @@ function newClient(): string {
   return `10.${octet()}.${octet()}.${octet()}`
 }
 
-async function signIn(page: Page): Promise<string> {
+async function signInAsClient(page: Page): Promise<string> {
   const client = newClient()
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': client })
-  await page.goto(isTouch() ? '/menu' : '/new')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/' || url.pathname === '/new')
+  await signIn(page)
   await waitForHydration(page)
   return client
 }
@@ -71,7 +66,7 @@ test.describe('исключения читателя в общих лентах'
     page,
     request,
   }) => {
-    const client = await signIn(page)
+    const client = await signInAsClient(page)
     await put(page, `/bff/hidden/posts/${shortPost}`)
     await page.goto('/settings/feeds')
     await waitForHydration(page)
@@ -112,7 +107,7 @@ test.describe('исключения читателя в общих лентах'
       const second = (await (await request.get(`${api}/api/v1/feeds/${feed}?cursor=Mg`)).json()) as {
         items: { post: { id: string } }[]
       }
-      await signIn(page)
+      await signInAsClient(page)
       await put(page, `/bff/hidden/posts/${second.items[0]!.post.id}`)
       const answered = page.waitForResponse((response) => response.url().includes(`${throughSite}${feed}`))
       await page.goto(path)
@@ -122,7 +117,7 @@ test.describe('исключения читателя в общих лентах'
     })
 
   test('лента тега, открытая внутри сайта: поста заблокированного нет', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await put(page, `/bff/blocks/${boris}`)
     await page.goto(`/books/${autumnBooks}-knigi-oseni`)
     await waitForHydration(page)
@@ -133,7 +128,7 @@ test.describe('исключения читателя в общих лентах'
   })
 
   test('первая страница, целиком скрытая у читателя, не конец ленты', async ({ page }) => {
-    await signIn(page)
+    await signInAsClient(page)
     await put(page, `/bff/blocks/${boris}`)
     await put(page, `/bff/hidden/posts/${shortPost}`)
     await page.goto('/new')
@@ -142,7 +137,7 @@ test.describe('исключения читателя в общих лентах'
   })
 
   test('«Показать новые» не считает и не ставит наверх пост заблокированного', async ({ page, request }) => {
-    const client = await signIn(page)
+    const client = await signInAsClient(page)
     await put(page, `/bff/blocks/${boris}`)
     await page.clock.install()
     await page.goto('/new')
@@ -171,7 +166,7 @@ test.describe('исключения читателя в общих лентах'
     test.use({ missingResources: [`/bff/bookmarks?ids=${hello}`] })
 
     test('сессия кончилась при открытой странице: лента идёт дальше как у гостя', async ({ page }) => {
-      await signIn(page)
+      await signInAsClient(page)
       await put(page, `/bff/hidden/posts/${hello}`)
       // The end of the first page is further below the screen than the feed reads ahead.
       await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 })

@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 // The onboarding after sign-up (E03-10, FR-AUTH, ADR-0102) in both profiles against the fake API (e2e/fake-api.mjs):
@@ -16,14 +16,6 @@ async function asNewcomer(page: Page, request: APIRequestContext): Promise<strin
   const marked = await request.post(`${fakeApi}/__newcomer?client=${client}`)
   expect(marked.status()).toBe(204)
   return client
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
 }
 
 // The person the fake OIDC provider signs in (the owner of «Анна»); the fake API reads only the token's subject.

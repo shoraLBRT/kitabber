@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
 
 // Deleting a thread (E09-13, FR-COMMENT, ADR-0184) in both profiles against the fake API (e2e/fake-api.mjs): Анна wrote
 // the titled post and deletes Борис's «Вторая ветка» with its replies from the comment's «…» menu, after a confirmation
@@ -27,12 +27,7 @@ async function openMenu(page: Page, comment: Locator) {
 test.use({ actionTimeout: 10_000 })
 
 test('автор поста удаляет ветку с ответами после подтверждения', async ({ page }) => {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
+  await signIn(page)
 
   await page.goto(titled)
   await waitForHydration(page)

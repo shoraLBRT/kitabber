@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, isTouch, press, signOut, test } from './fixtures'
+import { expect, isTouch, signInFromShell, signOut, test } from './fixtures'
 
 // The site's session (E03-03, ADR-0024) in both profiles, against the fake provider (e2e/fake-oidc-provider.mjs),
 // whose access tokens live 3 seconds, and the fake API, which refuses an expired one: the session outlives its first
@@ -15,15 +15,6 @@ interface ProviderLog {
 
 async function providerLog(page: Page): Promise<ProviderLog> {
   return (await (await page.request.get(`${provider}/__log`)).json()) as ProviderLog
-}
-
-async function signIn(page: Page) {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 async function expectSignedIn(page: Page, signedIn: boolean) {
@@ -43,7 +34,7 @@ const ticket = (page: Page) => page.request.post('/auth/realtime-ticket')
 
 test.describe('сессия', () => {
   test('истёкший токен доступа обновляется незаметно', async ({ page }) => {
-    await signIn(page)
+    await signInFromShell(page)
     const before = await providerLog(page)
 
     // The first access token is long expired; the fake API would refuse it.
@@ -56,7 +47,7 @@ test.describe('сессия', () => {
   })
 
   test('выход отзывает refresh-токен и завершает сессию у провайдера', async ({ page }) => {
-    await signIn(page)
+    await signInFromShell(page)
     const before = await providerLog(page)
 
     await signOut(page)

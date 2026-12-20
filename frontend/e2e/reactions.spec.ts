@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
 
 // The row of reactions with their counts (E10-03, FR-REACT, ADR-0072) in both profiles against the fake API
 // (e2e/fake-api.mjs): the own reaction is marked in the row, and the counts of the post and of its comments follow the
@@ -21,15 +21,6 @@ async function asOwnClient(page: Page): Promise<string> {
     'x-e2e-client': client,
   })
   return client
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 /** Waits until the page listens to the post's topic, so a pushed event is not lost. */

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { axeProblems } from './accessibility'
-import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, signIn, test, waitForHydration } from './fixtures'
 
 // «онлайн» (E04-09, #213, FR-PROFILE, ADR-0231) in both profiles against the fake API: the status comes to the open page
 // of a blog over the realtime channel and goes the same way; a guest has none; the choice in the blog settings is saved.
@@ -19,15 +19,6 @@ async function asOwnClient(page: Page): Promise<string> {
     'x-e2e-client': client,
   })
   return client
-}
-
-async function signIn(page: Page): Promise<void> {
-  await page.goto(isTouch() ? '/menu' : '/')
-  const login = isTouch()
-    ? page.getByTestId('menu-screen').getByRole('link', { name: 'Войти' })
-    : page.getByTestId('shell-header').getByRole('link', { name: 'Войти' })
-  await press(login)
-  await page.waitForURL((url) => url.pathname === '/')
 }
 
 async function watches(request: APIRequestContext, client: string): Promise<boolean> {
