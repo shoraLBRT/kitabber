@@ -19,6 +19,20 @@ async function typeText(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text)
 }
 
+/** Types the text and waits until the server keeps all of it: «Черновик сохранён» may still be about an earlier save. */
+async function typeAndSave(page: Page, text: string): Promise<void> {
+  const saved = page.waitForResponse(
+    async (response) =>
+      response.url().includes('/bff/draft') &&
+      response.request().method() === 'PUT' &&
+      (response.request().postData() ?? '').includes(text.trim()) &&
+      response.ok() &&
+      (await response.json()).status === 'saved',
+  )
+  await typeText(page, text)
+  await saved
+}
+
 const saveState = (page: Page) => page.getByTestId('editor-save-state')
 const draftAddress = /\/write\?draft=[0-9a-f-]{36}$/
 
@@ -91,18 +105,18 @@ test.describe('черновики с автосохранением', () => {
 
     // The first tab saves on; the second one was opened before that and now writes from the older revision.
     await page.bringToFront()
-    await typeText(page, ' Из первой вкладки.')
-    await expect(saveState(page)).toHaveText('Черновик сохранён')
+    await typeAndSave(page, ' Из первой вкладки.')
     await expect(saveState(page)).toHaveAttribute('data-state', 'saved')
     await second.bringToFront()
-    await typeText(second, ' Из второй вкладки.')
+    await typeAndSave(second, ' Из второй вкладки.')
 
     const notice = second.getByTestId('editor-draft-forked')
     await expect(notice).toContainText('Ваша версия сохранена отдельным черновиком')
     const original = new URL(shared).searchParams.get('draft')
     await expect(second.getByTestId('editor-draft-other')).toHaveAttribute('href', `/write?draft=${original}`)
+    // The old address is a draft's address too, so the change is waited for before the new one is read.
+    await expect(second).not.toHaveURL(shared)
     await expect(second).toHaveURL(draftAddress)
-    expect(second.url()).not.toBe(shared)
     const forked = second.url()
     await forgetBrowserCopies(second)
     await page.close()
