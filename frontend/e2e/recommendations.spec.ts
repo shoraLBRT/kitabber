@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { box, expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
+import { expect, expectNoHorizontalScroll, isTouch, press, test, waitForHydration } from './fixtures'
 
 // «Читайте также» under a post (E07-12, FR-POST, ADR-0211) in both profiles against the fake API (e2e/fake-api.mjs: six
 // of seven posts the client has not opened). Which posts are close, and that hidden topics, blocked authors and what
@@ -36,11 +36,14 @@ test.describe('«Читайте также»', () => {
     const title = block.getByTestId('embedded-post-title')
     await expect(title).toHaveText(titles(1, 2, 3, 4, 5, 6))
     await expectNoHorizontalScroll(page)
-    // Two columns on a desktop, one on a phone.
-    const cards = block.getByTestId('recommendation')
-    const [first, second] = [await box(cards.nth(0)), await box(cards.nth(1))]
-    if (isTouch()) expect(second.y).toBeGreaterThan(first.y)
-    else expect(second.y).toBe(first.y)
+    // Two columns on a desktop, one on a phone. Both cards are measured in one call: «Репосты» and «Ответы» above the
+    // block may still be loading and then move it, so two calls could see two layouts (#614).
+    const tops = await block
+      .getByTestId('recommendation')
+      .evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().y))
+    expect(tops).toHaveLength(6)
+    if (isTouch()) expect(tops[1]).toBeGreaterThan(tops[0]!)
+    else expect(tops[1]).toBe(tops[0])
 
     const opened = page.waitForResponse(
       (response) => response.url().endsWith('/bff/views') && response.request().method() === 'POST',
