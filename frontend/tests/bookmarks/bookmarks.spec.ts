@@ -321,6 +321,7 @@ describe('useBookmarks', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('/bff/bookmark', {
       method: 'POST',
       body: { target: 'post', id: 'p1', on: false },
+      keepalive: true,
     })
     expect(bookmarks.isBusy('post', 'p1')).toBe(false)
     expect(shown).toEqual([['Убрано из закладок', 'success']])

@@ -24,6 +24,8 @@ async function send(blogId: string, subscribed: boolean): Promise<SubscriptionCh
     return await $fetch<SubscriptionChange>('/bff/subscription', {
       method: 'POST',
       body: { blogId, subscribed },
+      // Shown before the server answers: leaving the page at once must not drop the request.
+      keepalive: true,
     })
   } catch {
     return { status: 'error' }
@@ -35,6 +37,8 @@ async function sendBell(blogId: string, on: boolean): Promise<SubscriptionChange
     return await $fetch<SubscriptionChange>('/bff/subscription-notifications', {
       method: 'POST',
       body: { blogId, on },
+      // Shown before the server answers: leaving the page at once must not drop the request.
+      keepalive: true,
     })
   } catch {
     return { status: 'error' }

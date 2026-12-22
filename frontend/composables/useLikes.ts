@@ -59,7 +59,12 @@ async function readOwn(postId: string): Promise<PostReactions | null> {
 
 async function send(target: ReactionTarget, id: string, kind: ReactionKind | null): Promise<ReactionChange> {
   try {
-    return await $fetch<ReactionChange>('/bff/reaction', { method: 'POST', body: { target, id, kind } })
+    return await $fetch<ReactionChange>('/bff/reaction', {
+      method: 'POST',
+      body: { target, id, kind },
+      // Shown before the server answers: leaving the page at once must not drop the request.
+      keepalive: true,
+    })
   } catch {
     return { status: 'error' }
   }

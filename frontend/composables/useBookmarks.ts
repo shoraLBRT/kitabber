@@ -28,7 +28,12 @@ export function bookmarkAction(target: BookmarkTarget, id: string): string {
 
 async function send(target: BookmarkTarget, id: string, on: boolean): Promise<BookmarkChange> {
   try {
-    return await $fetch<BookmarkChange>('/bff/bookmark', { method: 'POST', body: { target, id, on } })
+    return await $fetch<BookmarkChange>('/bff/bookmark', {
+      method: 'POST',
+      body: { target, id, on },
+      // Shown before the server answers: leaving the page at once must not drop the request.
+      keepalive: true,
+    })
   } catch {
     return { status: 'error' }
   }

@@ -79,6 +79,16 @@ export async function press(locator: Locator): Promise<void> {
   else await locator.click()
 }
 
+/**
+ * Presses and waits until the site's server has answered at `path`. For a change shown before the answer: a page read
+ * right after the press may otherwise be read before the change is stored, and shows the old state.
+ */
+export async function pressAndWait(page: Page, locator: Locator, path: string): Promise<void> {
+  const answered = page.waitForResponse((response) => new URL(response.url()).pathname === path)
+  await press(locator)
+  await answered
+}
+
 export async function box(locator: Locator) {
   const rect = await locator.boundingBox()
   expect(rect, 'the element must be laid out').not.toBeNull()

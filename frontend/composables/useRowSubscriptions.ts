@@ -32,6 +32,8 @@ export function useRowSubscriptions(
     const result = await $fetch<SubscriptionChange>('/bff/subscription', {
       method: 'POST',
       body: { blogId: row.id, subscribed: wanted },
+      // Shown before the server answers: leaving the page at once must not drop the request.
+      keepalive: true,
     }).catch((): SubscriptionChange => ({ status: 'error' }))
     busy.value = busy.value.filter((id) => id !== row.id)
     if (result.status === 'done') {

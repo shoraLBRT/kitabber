@@ -1,5 +1,14 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
+import {
+  expect,
+  expectNoHorizontalScroll,
+  isTouch,
+  press,
+  pressAndWait,
+  signIn,
+  test,
+  waitForHydration,
+} from './fixtures'
 
 // Choosing a reaction from the set (E10-02, FR-REACT, ADR-0101) in both profiles against the fake API (e2e/fake-api.mjs,
 // which keeps the person's reactions per client address): on a desktop the set opens by hovering «Выбрать реакцию», on
@@ -58,7 +67,7 @@ test.describe('выбор реакции', () => {
     // Another kind replaces the own one: one reaction per person.
     set = await openSet(row)
     await expect(set.getByRole('button', { name: 'Тепло' })).toHaveAttribute('aria-pressed', 'true')
-    await press(set.getByRole('button', { name: 'Браво' }))
+    await pressAndWait(page, set.getByRole('button', { name: 'Браво' }), '/bff/reaction')
     const clap = row.getByTestId('post-like-clap')
     await expect(clap).toHaveAttribute('aria-pressed', 'true')
     await expect(heart).toHaveCount(0)
