@@ -1,13 +1,5 @@
-import type { Locator, Page } from '@playwright/test'
-import {
-  expect,
-  expectNoHorizontalScroll,
-  press,
-  pressAndWait,
-  signIn,
-  test,
-  waitForHydration,
-} from './fixtures'
+import type { Page } from '@playwright/test'
+import { expect, expectNoHorizontalScroll, pressAndWait, signIn, test, waitForHydration } from './fixtures'
 
 // The bell of a subscription (E11-04, FR-NOTIFY, ADR-0118) in both profiles against the fake API (e2e/fake-api.mjs,
 // which keeps the subscriptions and the bells per client address): a guest and a reader who is not subscribed see no
