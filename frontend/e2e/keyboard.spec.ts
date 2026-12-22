@@ -59,10 +59,11 @@ test('переход на другую страницу объявляется, 
   const said = page.getByTestId('route-announcer')
   await expect(said).toHaveText('')
   const title = page.getByTestId('feed-card-title').first()
+  const name = await title.innerText()
   await tabTo(page, title)
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('post')).toBeVisible()
-  await expect(said).toHaveText(await page.title())
+  await expect(said).toHaveText(name)
   await expect(page.locator('#content')).toBeFocused()
 
   // A link that stays on the page keeps the focus.
@@ -72,6 +73,24 @@ test('переход на другую страницу объявляется, 
   await page.waitForURL((url) => url.pathname === '/rating')
   await expect(said).toHaveText('Рейтинг')
   await expect(item).toBeFocused()
+})
+
+// The post's title comes with its data, after the page is drawn: on a slow connection, long after (#604).
+test('название поста, который загружается медленно, объявляется, когда оно известно', async ({ page }) => {
+  await page.route('**/bff/post?*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await route.continue()
+  })
+  await open(page, '/new')
+  const said = page.getByTestId('route-announcer')
+  const title = page.getByTestId('feed-card-title').first()
+  const name = await title.innerText()
+  await tabTo(page, title)
+  await page.keyboard.press('Enter')
+  await expect(said).toHaveText('Пост')
+  await expect(page.locator('#content')).toBeFocused()
+  await expect(said).toHaveText(name)
+  await expect(page.locator('#content')).toBeFocused()
 })
 
 test('поиск, уведомления и меню профиля открываются, закрываются по Escape и возвращают фокус', async ({
