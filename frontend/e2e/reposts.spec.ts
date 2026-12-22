@@ -34,11 +34,23 @@ test.describe('репосты', () => {
     const reposts = await openPost(page, inTopic)
     await expect(reposts.getByTestId('reposts-empty')).toBeVisible()
 
+    // The list is read again after the repost; its answer is held to see what is shown meanwhile (#739).
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/bff/reposts?*', async (route) => {
+      await held
+      await route.continue()
+    })
     await press(reposts.getByTestId('repost-open'))
     await reposts.getByTestId('repost-text').fill('Обязательно к прочтению')
+    const asked = page.waitForRequest('**/bff/reposts?*')
     await press(reposts.getByTestId('repost-submit'))
+    await asked
 
     await expect(reposts.getByTestId('repost-done')).toHaveText('Репост опубликован в вашем блоге.')
+    await expect(reposts.getByTestId('reposts-empty')).toBeVisible()
+    await expect(reposts.getByTestId('reposts-loading')).toHaveCount(0)
+    release()
     const item = reposts.getByTestId('repost-item')
     await expect(item).toHaveCount(1)
     await expect(item).toContainText('Анна')

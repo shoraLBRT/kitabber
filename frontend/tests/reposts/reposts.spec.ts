@@ -1,5 +1,5 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import FeedCard from '../../components/feed/FeedCard.vue'
 import PostReposts from '../../components/post/PostReposts.vue'
 import { createApiClient } from '../../api/client'
@@ -14,7 +14,7 @@ import {
   repostTextMaxLength,
   type Repost,
 } from '../../api/reposts'
-import type { RepostsState } from '../../composables/useReposts'
+import { useReposts, type RepostsState } from '../../composables/useReposts'
 
 // Reposts (E10-08, FR-REACT, ADR-0117): the outcomes of reposting and of reading the list, the list's states and the
 // form on the post page, a repost's card in a feed with the original inside, and the notification's text. Both
@@ -150,6 +150,18 @@ describe('PostReposts', () => {
     )
   })
 
+  it('says over the kept list that it could not be read again and offers «Повторить»', async () => {
+    const wrapper = mountList(
+      { status: 'found', reposts: [repost('r1', null)], hasMore: false },
+      { reposted: true, refreshFailed: true },
+    )
+    expect(wrapper.findAll('[data-testid="repost-item"]')).toHaveLength(1)
+    const failed = wrapper.get('[data-testid="reposts-refresh-failed"]')
+    expect(failed.get('[role="alert"]').text()).toBe('Не удалось обновить список репостов.')
+    await failed.get('button').trigger('click')
+    expect(wrapper.emitted('retry')).toHaveLength(1)
+  })
+
   it('lists who reposted with their text and offers the next page', async () => {
     const wrapper = mountList({
       status: 'found',
@@ -188,6 +200,144 @@ describe('PostReposts', () => {
     const done = mountList({ status: 'empty' }, { canRepost: true, reposted: true })
     expect(done.get('[data-testid="repost-done"]').text()).toBe('Репост опубликован в вашем блоге.')
     expect(done.find('[data-testid="repost-open"]').exists()).toBe(false)
+  })
+})
+
+describe('useReposts', () => {
+  type Page = { items: Repost[]; nextCursor: string | null }
+  type Read = { cursor?: string; answer: (page: Page) => Promise<unknown>; fail: () => Promise<unknown> }
+
+  /** The list with every read held until the test answers it; a repost is accepted at once. */
+  function heldList() {
+    const reads: Read[] = []
+    vi.stubGlobal('$fetch', (path: string, options: { query?: { cursor?: string } }) => {
+      if (path === '/bff/repost') return Promise.resolve({ status: 'done', id: 'mine' })
+      return new Promise<Page>((resolve, reject) =>
+        reads.push({
+          cursor: options.query?.cursor,
+          answer: (page) => {
+            resolve(page)
+            return flushPromises()
+          },
+          fail: () => {
+            reject(new Error('offline'))
+            return flushPromises()
+          },
+        }),
+      )
+    })
+    return { list: useReposts(() => postId), reads }
+  }
+
+  const page = (ids: string[], nextCursor: string | null = null): Page => ({
+    items: ids.map((id) => repost(id, null)),
+    nextCursor,
+  })
+  const ids = (state: RepostsState) =>
+    state.status === 'found' ? state.reposts.map((item) => item.id) : state.status
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the list in place while it is read again after a repost', async () => {
+    const { list, reads } = heldList()
+    list.start()
+    expect(list.state.value.status).toBe('loading')
+    await reads[0]!.answer(page(['a', 'b']))
+
+    void list.repost('')
+    await flushPromises()
+    expect(reads).toHaveLength(2)
+    expect(ids(list.state.value)).toEqual(['a', 'b'])
+    await reads[1]!.answer(page(['mine', 'a', 'b']))
+    expect(ids(list.state.value)).toEqual(['mine', 'a', 'b'])
+  })
+
+  it('keeps «Репостов пока нет» in place while it is read again after a repost', async () => {
+    const { list, reads } = heldList()
+    list.start()
+    await reads[0]!.answer(page([]))
+
+    void list.repost('')
+    await flushPromises()
+    expect(list.state.value.status).toBe('empty')
+    await reads[1]!.answer(page(['mine']))
+    expect(ids(list.state.value)).toEqual(['mine'])
+  })
+
+  it('keeps the list when it could not be read again, says so, and «Повторить» reads it', async () => {
+    const { list, reads } = heldList()
+    list.start()
+    await reads[0]!.answer(page(['a']))
+
+    const done = list.repost('')
+    await flushPromises()
+    await reads[1]!.fail()
+    expect(await done).toBe(true)
+    expect(list.reposted.value).toBe(true)
+    expect(ids(list.state.value)).toEqual(['a'])
+    expect(list.refreshFailed.value).toBe(true)
+
+    void list.retry()
+    expect(ids(list.state.value)).toEqual(['a'])
+    expect(list.refreshing.value).toBe(true)
+    await reads[2]!.answer(page(['mine', 'a']))
+    expect(ids(list.state.value)).toEqual(['mine', 'a'])
+    expect(list.refreshFailed.value).toBe(false)
+  })
+
+  it('shows the error and then the skeleton when the first load fails and is tried again', async () => {
+    const { list, reads } = heldList()
+    list.start()
+    await reads[0]!.fail()
+    expect(list.state.value.status).toBe('error')
+
+    void list.retry()
+    expect(list.state.value.status).toBe('loading')
+    await reads[1]!.answer(page(['a']))
+    expect(ids(list.state.value)).toEqual(['a'])
+  })
+
+  it('keeps the pages read below and takes a next page that answers after the list was read again', async () => {
+    const { list, reads } = heldList()
+    list.start()
+    await reads[0]!.answer(page(['a', 'b'], 'after-b'))
+    void list.loadMore()
+    await reads[1]!.answer(page(['c', 'd'], 'after-d'))
+    void list.loadMore()
+    void list.repost('')
+    await flushPromises()
+
+    await reads[3]!.answer(page(['mine', 'a'], 'after-a'))
+    expect(ids(list.state.value)).toEqual(['mine', 'a', 'b', 'c', 'd'])
+    await reads[2]!.answer(page(['e']))
+    expect(reads[2]!.cursor).toBe('after-d')
+    expect(ids(list.state.value)).toEqual(['mine', 'a', 'b', 'c', 'd', 'e'])
+    expect(list.state.value).toMatchObject({ hasMore: false })
+  })
+
+  it('drops a next page of a list that another one has replaced', async () => {
+    const { list, reads } = heldList()
+    list.start()
+    await reads[0]!.answer(page(['a'], 'after-a'))
+    void list.loadMore()
+    void list.repost('')
+    await flushPromises()
+
+    await reads[2]!.answer(page(['mine', 'x'], 'after-x'))
+    expect(list.loadingMore.value).toBe(false)
+    await reads[1]!.answer(page(['b']))
+    expect(ids(list.state.value)).toEqual(['mine', 'x'])
+    expect(list.state.value).toMatchObject({ hasMore: true })
+  })
+
+  it('does not let a slow first load take the repost back out', async () => {
+    const { list, reads } = heldList()
+    list.start()
+    void list.repost('')
+    await flushPromises()
+    await reads[1]!.answer(page(['mine', 'a']))
+    await reads[0]!.answer(page(['a']))
+    expect(ids(list.state.value)).toEqual(['mine', 'a'])
   })
 })
 

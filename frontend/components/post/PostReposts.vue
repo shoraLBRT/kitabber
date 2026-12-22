@@ -2,7 +2,8 @@
 // The reposts of a post on its page (E10-08, FR-REACT, docs/ui/post.md, ADR-0117): «Сделать репост» for a signed-in
 // reader of someone else's post opens a form with an optional text, and the list of the post's reposts follows, newest
 // first — who reposted, when, and what they wrote. States: loading (a skeleton), a failure with «Повторить»,
-// «Репостов пока нет», and «Показать ещё» while more pages are left. A repost lands in the reader's blog and in the
+// «Репостов пока нет», and «Показать ещё» while more pages are left. A shown list that could not be read
+// again after a repost stays, under a line with «Повторить» (#739). A repost lands in the reader's blog and in the
 // «Моя лента» of their subscribers; the author of the post is notified by the server.
 import { ref } from 'vue'
 import UiAvatar from '../ui/UiAvatar.vue'
@@ -23,6 +24,10 @@ const props = withDefaults(
     sendError?: string | null
     /** The reader has just reposted the post. */
     reposted?: boolean
+    /** The shown list is being read again. */
+    refreshing?: boolean
+    /** The shown list could not be read again. */
+    refreshFailed?: boolean
     loadingMore?: boolean
     moreFailed?: boolean
   }>(),
@@ -31,6 +36,8 @@ const props = withDefaults(
     sending: false,
     sendError: null,
     reposted: false,
+    refreshing: false,
+    refreshFailed: false,
     loadingMore: false,
     moreFailed: false,
   },
@@ -105,6 +112,13 @@ function cancel() {
         </UiButton>
       </div>
     </form>
+
+    <div v-if="refreshFailed" class="reposts__stale" data-testid="reposts-refresh-failed">
+      <p class="reposts__error" role="alert">{{ t('reposts.refreshFailed') }}</p>
+      <UiButton variant="secondary" size="sm" :loading="refreshing" @click="$emit('retry')">
+        {{ t('common.retry') }}
+      </UiButton>
+    </div>
 
     <div v-if="state.status === 'loading'" aria-busy="true" data-testid="reposts-loading">
       <span class="visually-hidden" role="status">{{ t('reposts.loading') }}</span>
@@ -265,6 +279,13 @@ function cancel() {
 .reposts__done {
   margin: 0;
   color: var(--color-success);
+}
+
+.reposts__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .reposts__error {

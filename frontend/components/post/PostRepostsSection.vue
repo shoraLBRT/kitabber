@@ -9,7 +9,7 @@ import { useReposts } from '../../composables/useReposts'
 const props = defineProps<{ postId: string; canRepost: boolean }>()
 
 const reposts = useReposts(() => props.postId)
-const { state, loadingMore, moreFailed, sending, sendError, reposted } = reposts
+const { state, refreshing, refreshFailed, loadingMore, moreFailed, sending, sendError, reposted } = reposts
 
 const root = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
@@ -41,6 +41,8 @@ onBeforeUnmount(() => observer?.disconnect())
       :sending="sending"
       :send-error="sendError"
       :reposted="reposted"
+      :refreshing="refreshing"
+      :refresh-failed="refreshFailed"
       :loading-more="loadingMore"
       :more-failed="moreFailed"
       @retry="reposts.retry()"
