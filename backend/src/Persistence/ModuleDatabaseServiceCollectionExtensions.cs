@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Platform.Persistence;
@@ -42,7 +43,8 @@ public static partial class ModuleDatabaseServiceCollectionExtensions
             .UseNpgsql(connectionString, npgsql => npgsql
                 .MigrationsHistoryTable(ModuleDatabase.HistoryTable, TContext.Schema)
                 .MigrationsAssembly(typeof(TContext).Assembly.GetName().Name))
-            .UseSnakeCaseNamingConvention();
+            .UseSnakeCaseNamingConvention()
+            .ReplaceService<IModelRuntimeInitializer, EagerRelationalModelInitializer>();
     }
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$")]
