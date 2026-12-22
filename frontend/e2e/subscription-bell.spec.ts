@@ -1,5 +1,5 @@
-import type { Locator, Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration } from './fixtures'
+import type { Page } from '@playwright/test'
+import { expect, expectNoHorizontalScroll, pressAndWait, signIn, test, waitForHydration } from './fixtures'
 
 // The bell of a subscription (E11-04, FR-NOTIFY, ADR-0118) in both profiles against the fake API (e2e/fake-api.mjs,
 // which keeps the subscriptions and the bells per client address): a guest and a reader who is not subscribed see no
@@ -9,13 +9,6 @@ import { expect, expectNoHorizontalScroll, press, signIn, test, waitForHydration
 async function asOwnClient(page: Page): Promise<void> {
   const octet = () => Math.floor(Math.random() * 254) + 1
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` })
-}
-
-/** Presses the button and waits for the server's answer at `path`: the page shows the change before it. */
-async function pressAndWait(page: Page, button: Locator, path: string): Promise<void> {
-  const answered = page.waitForResponse((response) => new URL(response.url()).pathname === path)
-  await press(button)
-  await answered
 }
 
 async function open(page: Page, path: string) {

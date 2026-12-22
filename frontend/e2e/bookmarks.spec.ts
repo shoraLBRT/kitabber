@@ -1,5 +1,14 @@
 import type { Page } from '@playwright/test'
-import { expect, expectNoHorizontalScroll, isTouch, press, signIn, test, waitForHydration } from './fixtures'
+import {
+  expect,
+  expectNoHorizontalScroll,
+  isTouch,
+  press,
+  pressAndWait,
+  signIn,
+  test,
+  waitForHydration,
+} from './fixtures'
 
 // Bookmarks on posts and comments (E10-07, FR-REACT, ADR-0113) in both profiles against the fake API (e2e/fake-api.mjs,
 // which keeps the person's bookmarks per client address): put and taken out on a feed card and on the post page, kept
@@ -62,7 +71,7 @@ test.describe('закладки', () => {
     await waitForHydration(page)
     const card = cardBookmark(page, 'Книги осени')
     await expect(card).toHaveAttribute('aria-pressed', 'true')
-    await press(card)
+    await pressAndWait(page, card, '/bff/bookmark')
     await expect(card).toHaveAttribute('aria-pressed', 'false')
     await expectNoHorizontalScroll(page)
 
@@ -75,7 +84,7 @@ test.describe('закладки', () => {
     await signIn(page)
     const bookmark = await openPost(page, titled)
     await expect(bookmark.getByTestId('bookmark-count')).toHaveText('4')
-    await press(bookmark)
+    await pressAndWait(page, bookmark, '/bff/bookmark')
     await expect(bookmark).toHaveAttribute('aria-pressed', 'true')
     await expect(bookmark.getByTestId('bookmark-count')).toHaveText('5')
 

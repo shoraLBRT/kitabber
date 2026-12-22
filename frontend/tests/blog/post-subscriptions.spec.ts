@@ -136,6 +136,7 @@ describe('the shared subscriptions', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('/bff/subscription', {
       method: 'POST',
       body: { blogId: 'books', subscribed: true },
+      keepalive: true,
     })
     expect(buttons[1]!.attributes('aria-disabled')).toBeUndefined()
     expect(buttons[1]!.attributes('aria-label')).toBe('Вы подписаны на «Книги»')

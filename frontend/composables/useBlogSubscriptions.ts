@@ -70,6 +70,8 @@ export function useBlogSubscriptions() {
     const result = await $fetch<SubscriptionChange>('/bff/subscription', {
       method: 'POST',
       body: { blogId, subscribed },
+      // Shown before the server answers: leaving the page at once must not drop the request.
+      keepalive: true,
     }).catch((): SubscriptionChange => ({ status: 'error' }))
     busy.value.delete(blogId)
     if (result.status === 'done') {
