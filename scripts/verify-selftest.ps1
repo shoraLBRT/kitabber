@@ -127,6 +127,8 @@ public sealed class HangingFixture
     public HangingFixture()
     {
         var where = Environment.GetEnvironmentVariable("VERIFY_HANG");
+        var errors = Directory.CreateDirectory(Environment.GetEnvironmentVariable("TEST_SERVER_ERRORS_DIR")!);
+        File.WriteAllText(Path.Combine(errors.FullName, "sample.log"), "sample error");
         if (where == "fixture") Thread.Sleep(Timeout.Infinite);
         if (where == "docker") throw new InvalidOperationException("Docker is not responding: sample");
     }
@@ -137,14 +139,14 @@ public sealed class HangingTests
     [Xunit.Fact] public void NeverEnds()
     {
         File.WriteAllText(Environment.GetEnvironmentVariable("VERIFY_HANG_PID")!, Environment.ProcessId.ToString());
-        Thread.Sleep(Timeout.Infinite);
+        if (Environment.GetEnvironmentVariable("VERIFY_HANG") != "none") Thread.Sleep(Timeout.Infinite);
     }
 }
 '@
         $out = dotnet build $hang --nologo -v q 2>&1 | Out-String
         if ($LASTEXITCODE) { Assert $false "hang: the sample test project must build: $out" }
         else {
-            foreach ($where in 'test', 'fixture', 'docker') {
+            foreach ($where in 'test', 'fixture', 'docker', 'none') {
                 $results = Join-Path $temp "hang-$where"
                 # A job: if the timeout stopped working, the self-test must report it, not hang itself.
                 $job = Start-Job -ArgumentList $lib, $hang, $results, $where -ScriptBlock {
@@ -159,6 +161,14 @@ public sealed class HangingTests
                 $out = Receive-Job $job | Out-String
                 Remove-Job $job -Force
                 Assert $ended "hang in a ${where}: dotnet test must end by its hang timeout"
+                # The errors of the test hosts stay with the reports of a failed run only (#363).
+                $kept = Test-Path (Join-Path $results 'server-errors/sample.log')
+                if ($where -eq 'none') {
+                    Assert ($out.Contains('exit code 0')) "no hang: dotnet test must pass, got: $out"
+                    Assert (-not $kept) 'server errors: a passed run must keep none'
+                    continue
+                }
+                Assert $kept "server errors: a failed run ($where) must keep them"
                 Assert ($out.Contains('exit code 1')) "hang in a ${where}: dotnet test must fail, got: $out"
                 if ($where -eq 'test') {
                     Assert ($out.Contains('HangingTests.NeverEnds')) "hang in a test: the output must name it, got: $out"
