@@ -4,6 +4,12 @@ import QuickPostForm from '../../components/editor/QuickPostForm.vue'
 import type { PublishInput, PublishOutcome } from '../../api/publish'
 import { imageMessages, type ImageUpload } from '../../editor/image'
 import type { QuickPostHandoff } from '../../editor/quick-post'
+import {
+  silenceBeforeAsking,
+  type VideoConfig,
+  type VideoProgress,
+  type VideoUpload,
+} from '../../editor/video-processing'
 
 // The quick post above the feed (E05-29, docs/ui/editor.md, ADR-0055): plain text and photos published without the
 // full editor, the checks of publishing (E05-09: an empty post is not sent, the server's refusal is shown and the text
@@ -16,6 +22,24 @@ const published: PublishOutcome = {
 }
 
 let wrapper: VueWrapper
+const listeners = new Set<(progress: VideoProgress) => void>()
+
+const progress = (media: string, patch: Partial<VideoProgress> = {}): VideoProgress => ({
+  media,
+  status: 'processing',
+  progress: 0,
+  failure: null,
+  poster: null,
+  width: null,
+  height: null,
+  ...patch,
+})
+
+/** The `media.video` event of the account's topic. */
+async function emit(event: VideoProgress) {
+  listeners.forEach((listener) => listener(event))
+  await flushPromises()
+}
 
 function mountForm(
   options: {
@@ -23,6 +47,7 @@ function mountForm(
     publish?: (input: PublishInput) => Promise<PublishOutcome>
     uploadImage?: (file: File) => Promise<ImageUpload>
     measure?: (url: string) => Promise<{ width: number; height: number } | null>
+    video?: Partial<VideoConfig>
   } = {},
 ) {
   wrapper = mount(QuickPostForm, {
@@ -33,6 +58,19 @@ function mountForm(
       publish: options.publish ?? vi.fn(async () => published),
       uploadImage:
         options.uploadImage ?? vi.fn(async (): Promise<ImageUpload> => ({ status: 'uploaded', media: 'm1' })),
+      video: {
+        upload: async (file: File): Promise<VideoUpload> => ({
+          status: 'uploaded',
+          media: `v-${file.name}`,
+          video: progress(`v-${file.name}`, { status: 'pending' }),
+        }),
+        state: async () => null,
+        follow: (onProgress) => {
+          listeners.add(onProgress)
+          return () => listeners.delete(onProgress)
+        },
+        ...options.video,
+      },
       measure: options.measure ?? (async () => ({ width: 40, height: 30 })),
       preview: (file: File) => `blob:${file.name}`,
     },
@@ -42,9 +80,13 @@ function mountForm(
 
 async function attach(...names: string[]) {
   const input = wrapper.get<HTMLInputElement>('[data-testid="quick-post-file"]')
-  const files = names.map((name) => new File(['x'], name, { type: 'image/jpeg' }))
+  const files = names.map(
+    (name) => new File(['x'], name, { type: name.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg' }),
+  )
   Object.defineProperty(input.element, 'files', { value: files, configurable: true })
   await input.trigger('change')
+  // A video loads its code on the first use.
+  await vi.dynamicImportSettled()
   await flushPromises()
 }
 
@@ -217,5 +259,113 @@ describe('QuickPostForm', () => {
       expect.objectContaining({ type: 'paragraph', data: { text: 'Длинная мысль' } }),
       expect.objectContaining({ type: 'image', data: { media: 'm1', width: 40, height: 30, caption: '' } }),
     ])
+  })
+
+  const video = () => wrapper.get('[data-testid="quick-post-video"]')
+
+  it('uploads a video, shows its processing in percent and then the poster, and publishes it in the order attached', async () => {
+    const publish = vi.fn(async (_: PublishInput) => published)
+    let finish!: (outcome: VideoUpload) => void
+    const upload = vi.fn(() => new Promise<VideoUpload>((resolve) => (finish = resolve)))
+    mountForm({ publish, video: { upload } })
+    await wrapper.get('[data-testid="quick-post-text"]').setValue('Ролик')
+    await attach('clip.mp4', 'photo.jpg')
+    expect(video().attributes('data-state')).toBe('uploading')
+    expect(video().text()).toContain('Загружаем видео…')
+    expect(publishButton().element.disabled).toBe(true)
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="quick-post-expand"]').element.disabled).toBe(true)
+
+    finish({ status: 'uploaded', media: 'v1', video: null })
+    await flushPromises()
+    expect(video().attributes('data-state')).toBe('processing')
+    expect(video().text()).toContain('Обработка видео: 0 %')
+    await emit(progress('v1', { progress: 42 }))
+    await emit(progress('other', { progress: 90 }))
+    expect(video().text()).toContain('Обработка видео: 42 %')
+    expect(video().get('progress').attributes('value')).toBe('42')
+
+    await emit(progress('v1', { status: 'ready', progress: 100, poster: 'https://api/v1.jpg' }))
+    expect(video().attributes('data-state')).toBe('ready')
+    expect(video().get('img').attributes('src')).toBe('https://api/v1.jpg')
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(publish.mock.calls[0]![0].body.blocks.map(({ type, data }) => ({ type, data }))).toEqual([
+      { type: 'paragraph', data: { text: 'Ролик' } },
+      { type: 'video', data: { media: 'v1', caption: '' } },
+      { type: 'image', data: { media: 'm1', width: 40, height: 30, caption: '' } },
+    ])
+    expect(listeners.size).toBe(0)
+  })
+
+  it('publishes and hands over a video that is still being processed', async () => {
+    mountForm()
+    await attach('soon.mp4')
+    expect(video().attributes('data-state')).toBe('processing')
+    expect(publishButton().element.disabled).toBe(false)
+    await wrapper.get('[data-testid="quick-post-expand"]').trigger('click')
+    const [handoff] = wrapper.emitted<[QuickPostHandoff]>('expand')![0]!
+    expect(handoff.document.blocks).toEqual([
+      expect.objectContaining({ type: 'video', data: { media: 'v-soon.mp4', caption: '' } }),
+    ])
+  })
+
+  it('shows why a video failed, retries it only when that may help, and leaves it out of the post', async () => {
+    const upload = vi
+      .fn<(file: File) => Promise<VideoUpload>>()
+      .mockResolvedValueOnce({ status: 'error' })
+      .mockResolvedValueOnce({ status: 'uploaded', media: 'f1', video: null })
+      .mockResolvedValueOnce({ status: 'uploaded', media: 'f2', video: null })
+    mountForm({ video: { upload } })
+    await attach('clip.mp4')
+    expect(video().get('[role="alert"]').text()).toContain('Не удалось загрузить видео.')
+    await video().get('[data-testid="quick-post-video-retry"]').trigger('click')
+    await flushPromises()
+    expect(video().attributes('data-state')).toBe('processing')
+
+    await emit(progress('f1', { status: 'failed', failure: 'video_processing_failed' }))
+    expect(video().get('[role="alert"]').text()).toContain('Не удалось обработать видео.')
+    expect(publishButton().element.disabled).toBe(true)
+    await video().get('[data-testid="quick-post-video-retry"]').trigger('click')
+    await flushPromises()
+
+    await emit(progress('f2', { status: 'failed', failure: 'video_too_long' }))
+    expect(video().get('[role="alert"]').text()).toBe('Видео слишком длинное: можно не больше 10 минут.')
+    expect(video().find('[data-testid="quick-post-video-retry"]').exists()).toBe(false)
+    expect(publishButton().element.disabled).toBe(true)
+
+    await video().get('[data-testid="quick-post-video-remove"]').trigger('click')
+    expect(wrapper.find('[data-testid="quick-post-video"]').exists()).toBe(false)
+    expect(listeners.size).toBe(0)
+  })
+
+  it('asks the server for the state of a video when its last event is lost, and stops with the form', async () => {
+    const state = vi.fn(async (media: string) => progress(media, { progress: 10 }))
+    mountForm({ video: { state } })
+    await attach('lost.mp4')
+    expect(state).toHaveBeenCalledTimes(1)
+    vi.useFakeTimers()
+    try {
+      await emit(progress('v-lost.mp4', { progress: 60 }))
+      state.mockImplementation(async (media) =>
+        progress(media, { status: 'ready', progress: 100, poster: 'p' }),
+      )
+      await vi.advanceTimersByTimeAsync(silenceBeforeAsking.first)
+      expect(state).toHaveBeenCalledTimes(2)
+      expect(video().attributes('data-state')).toBe('ready')
+    } finally {
+      vi.useRealTimers()
+    }
+    await attach('gone.mp4')
+    wrapper.unmount()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('takes ten photos and videos together', async () => {
+    mountForm()
+    await attach('a.mp4', ...Array.from({ length: 10 }, (_, index) => `${index}.jpg`))
+    expect(wrapper.findAll('[data-testid="quick-post-video"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="quick-post-photo"]')).toHaveLength(9)
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="quick-post-attach"]').element.disabled).toBe(true)
   })
 })

@@ -1,7 +1,8 @@
 // Pasting and dropping files into the editor (E05-11, ADR-0142): which blocks the files become, the refusal of other
 // files, text pastes left alone, and where a drop lands.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { acceptFiles, filesOf, kindOf, planFiles, refusedMessage, type FileBlock } from '../../editor/files'
+import { acceptFiles, filesOf, planFiles, refusedMessage, type FileBlock } from '../../editor/files'
+import { kindOf } from '../../editor/media-kinds'
 
 const file = (name: string, type: string) => new File(['x'], name, { type })
 const jpeg = (name = 'photo.jpg') => file(name, 'image/jpeg')

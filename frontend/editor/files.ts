@@ -6,15 +6,8 @@
 // is over, with the line of the block move (move.ts) showing where; a paste goes after the caret's block. The blocks
 // upload as when the file was picked, so the size limits and their messages are the blocks' own.
 import { t } from '../i18n'
+import { kindOf } from './media-kinds'
 import { dropAttribute, dropIndex } from './move'
-
-/** The pictures the media service takes (ADR-0030); the «Фото» block says the same in its error. */
-const imageTypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
-const imageExtensions = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp'])
-
-/** The videos the media service takes (ADR-0136, video.ts videoAccept). */
-const videoTypes = new Set(['video/mp4', 'video/quicktime', 'video/webm'])
-const videoExtensions = new Set(['mp4', 'mov', 'webm'])
 
 /** A block to insert for some of the files. */
 export type FileBlock =
@@ -23,18 +16,6 @@ export type FileBlock =
 export interface FilePlan {
   blocks: FileBlock[]
   refused: File[]
-}
-
-/** What kind of block takes `file`: by its type, or by its extension when the browser gives none. */
-export function kindOf(file: Pick<File, 'name' | 'type'>): 'image' | 'video' | null {
-  const type = file.type.toLowerCase()
-  if (imageTypes.has(type)) return 'image'
-  if (videoTypes.has(type)) return 'video'
-  if (type !== '' && type !== 'application/octet-stream') return null
-  const extension = file.name.toLowerCase().split('.').pop() ?? ''
-  if (imageExtensions.has(extension)) return 'image'
-  if (videoExtensions.has(extension)) return 'video'
-  return null
 }
 
 /** The blocks for `files` in their order: pictures next to each other share a gallery; the rest is refused. */

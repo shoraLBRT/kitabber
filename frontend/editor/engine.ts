@@ -12,7 +12,8 @@ import { markdownShortcuts } from './shortcuts'
 import { moveBlocks } from './move'
 import { ImageTool, type ImageToolConfig, type ImageUpload } from './image'
 import { GalleryTool } from './gallery'
-import { VideoTool, type VideoToolConfig } from './video'
+import { VideoTool } from './video'
+import type { VideoConfig } from './video-processing'
 import { AudioTool, FileTool, type AttachmentToolConfig } from './attachment'
 import { EmbedTool } from './embed'
 import { LinkCardTool } from './link-card'
@@ -42,7 +43,7 @@ export interface EngineOptions {
   /** Uploads a picked picture for the «Фото» block (E05-06); without it the block reports every upload failed. */
   uploadImage?: (file: File) => Promise<ImageUpload>
   /** Uploads a video for the «Видео» block and follows its processing (E06-14); without it every upload fails. */
-  video?: VideoToolConfig
+  video?: VideoConfig
   /** Uploads the file of an «Аудио» or «Файл» block (E05-18); without it every upload fails. */
   attachment?: AttachmentToolConfig
   /** Says that pasted or dropped files were refused (E05-11): the editor shows it as a toast. */

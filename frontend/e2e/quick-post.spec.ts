@@ -1,10 +1,12 @@
 import type { Page } from '@playwright/test'
 import { expect, isTouch, press, signIn, test, waitForHydration } from './fixtures'
+import { api, clip, connected, newClient, processing, signInAsClient, type Client } from './video-client'
 
 // The quick post (E05-29, FR-EDITOR «Быстрый пост», ADR-0055) in both profiles against the fake API (e2e/fake-api.mjs):
 // above the feed on a desktop and behind the floating «Написать» on a phone, a short post with a photo is published
 // without the full editor, an empty one is not, «Развернуть» carries the text, the photo and the topic into the full
-// editor where undo and redo work, and a guest is invited to sign in. The form's states are tested by
+// editor where undo and redo work, and a guest is invited to sign in. A video shows its processing and then its
+// poster, and goes into the post and into the full editor (E06-15, ADR-0136). The form's states are tested by
 // QuickPostForm.spec, the document it writes by quick-post.spec.
 
 /** The form on screen: inline above the feed at `/new` on a desktop, the sheet of «Написать» on a phone. */
@@ -136,6 +138,77 @@ test.describe('быстрый пост', () => {
       await page.waitForURL(/\/books\/[0-9a-f-]{36}$/)
       await expect(page.getByTestId('post')).toContainText('Мысль, которая выросла в статью')
       await expect(page.getByTestId('post').getByTestId('post-block-image')).toHaveCount(1)
+    })
+  })
+
+  test.describe('видео', () => {
+    let client: Client
+
+    test.beforeEach(async ({ page }) => {
+      client = newClient()
+      await signInAsClient(page, client)
+    })
+
+    /** Opens the form with the tab's realtime channel up and attaches the clip to it. */
+    async function attachVideo(page: Page) {
+      const form = await openQuickPost(page)
+      // The connection of the page before may linger in the fake; a drop closes it, and only this page reconnects.
+      await page.request.post(`${api}/__realtime/drop?client=${client.id}`)
+      await connected(page.request, client)
+      await form.getByTestId('quick-post-text').fill('Смотрите')
+      const chooser = page.waitForEvent('filechooser')
+      await press(form.getByTestId('quick-post-attach'))
+      await (await chooser).setFiles(clip)
+      const video = form.getByTestId('quick-post-video')
+      await expect(video).toHaveAttribute('data-state', 'processing')
+      return { form, video }
+    }
+
+    test('автор видит прогресс обработки, затем постер, и публикует видео', async ({ page, request }) => {
+      const { form, video } = await attachVideo(page)
+      await processing(request, client, { status: 'processing', progress: 42 })
+      await expect(video.getByTestId('quick-post-video-progress')).toHaveText('Обработка видео: 42 %')
+      await processing(request, client, { status: 'ready', progress: 100 })
+      await expect(video).toHaveAttribute('data-state', 'ready')
+      await expect(video.locator('img')).toHaveAttribute(
+        'src',
+        /\/api\/v1\/media\/[0-9a-f-]{36}\/video\/poster\.jpg$/,
+      )
+
+      await press(form.getByTestId('quick-post-publish'))
+      await page.waitForURL(/\/u\/anna\/[0-9a-f-]{36}$/)
+      const post = page.getByTestId('post')
+      await expect(post).toContainText('Смотрите')
+      await expect(post.getByTestId('post-block-video').getByTestId('post-video-poster')).toBeVisible()
+    })
+
+    test('провал обработки показан с причиной, видео можно убрать', async ({ page, request }) => {
+      const { form, video } = await attachVideo(page)
+      await processing(request, client, { status: 'failed', failure: 'video_too_long' })
+      await expect(video.getByRole('alert')).toHaveText('Видео слишком длинное: можно не больше 10 минут.')
+      await press(video.getByRole('button', { name: 'Убрать видео' }))
+      await expect(video).toHaveCount(0)
+      await expect(form.getByTestId('quick-post-publish')).toBeEnabled()
+    })
+
+    test('«Развернуть» переносит видео в обработке в полный редактор, и оно там становится готовым', async ({
+      page,
+      request,
+    }) => {
+      const { form } = await attachVideo(page)
+      await press(form.getByTestId('quick-post-expand'))
+      await page.waitForURL(/\/write$/)
+      await expect(page.getByTestId('block-editor')).toHaveAttribute('data-state', 'ready')
+      await expect(page.locator('.ce-paragraph').first()).toHaveText('Смотрите')
+      const block = page.getByTestId('video-block')
+      await expect(block).toHaveAttribute('data-state', 'processing')
+      await processing(request, client, { status: 'ready', progress: 100 })
+      await expect(block).toHaveAttribute('data-state', 'ready')
+      await expect(block.getByTestId('video-poster')).toBeVisible()
+
+      await press(page.getByTestId('editor-publish'))
+      await page.waitForURL(/\/u\/anna\/[0-9a-f-]{36}$/)
+      await expect(page.getByTestId('post').getByTestId('post-block-video')).toHaveCount(1)
     })
   })
 })

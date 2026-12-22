@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import type { APIRequestContext, Page } from '@playwright/test'
-import { expect, press, signIn, test, waitForHydration } from './fixtures'
+import type { Page } from '@playwright/test'
+import { expect, press, test, waitForHydration } from './fixtures'
+import { api, clip, connected, newClient, processing, signInAsClient, type Client } from './video-client'
 
 // The «Видео» block (E06-14, ADR-0136) in both profiles against the fake API (e2e/fake-api.mjs): the author uploads a
 // video, sees «Обработка видео: N %» from the account's `media.video` events, and after a break in the realtime
@@ -8,55 +8,6 @@ import { expect, press, signIn, test, waitForHydration } from './fixtures'
 // published post. A failed processing names its reason and offers «Заменить» and «Удалить». The fake API stands in
 // for the workers host (POST /__video-progress); the processing itself and who gets the event are the backend's
 // (VideoProcessingTests, VideoApiTests), and that the block takes only the author's own video is PostApiTests'.
-const api = 'http://127.0.0.1:3102'
-
-interface Client {
-  address: string
-  id: string
-}
-
-function newClient(): Client {
-  const octet = () => Math.floor(Math.random() * 254) + 1
-  return { address: `10.${octet()}.${octet()}.${octet()}`, id: randomUUID() }
-}
-
-async function signInAsClient(page: Page, client: Client): Promise<void> {
-  await page.setExtraHTTPHeaders({ 'x-forwarded-for': client.address, 'x-e2e-client': client.id })
-  await signIn(page)
-}
-
-// An event sent before the channel is up is lost, so the test waits for the tab's connection.
-async function connected(request: APIRequestContext, client: Client): Promise<void> {
-  await expect
-    .poll(async () => {
-      const state = await (await request.get(`${api}/__realtime?client=${client.id}`)).json()
-      return (state.connections as { open: boolean; handshake: boolean }[]).filter(
-        (c) => c.open && c.handshake,
-      ).length
-    })
-    .toBe(1)
-}
-
-/** The workers host moves the client's latest video to `state` and tells its tabs, unless `silent`. */
-async function processing(request: APIRequestContext, client: Client, state: Record<string, unknown>) {
-  const response = await request.post(`${api}/__video-progress`, {
-    headers: { 'x-forwarded-for': client.address },
-    data: state,
-  })
-  expect(response.ok()).toBe(true)
-}
-
-// The start of an MP4: the media service tells a video by its `ftyp` box.
-const clip = {
-  name: 'clip.mp4',
-  mimeType: 'video/mp4',
-  buffer: Buffer.concat([
-    Buffer.from([0x00, 0x00, 0x00, 0x20]),
-    Buffer.from('ftypisom', 'latin1'),
-    Buffer.alloc(240),
-  ]),
-}
-
 const block = (page: Page) => page.getByTestId('video-block')
 
 /** Writes a line of text, adds a «Видео» block from the block menu and gives the picker that opens the clip. */

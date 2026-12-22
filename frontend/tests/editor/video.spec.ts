@@ -1,14 +1,13 @@
 import type { API, BlockAPI, BlockToolConstructorOptions } from '@editorjs/editorjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { VideoTool, type VideoData } from '../../editor/video'
 import {
-  VideoTool,
   silenceBeforeAsking,
   videoMessages,
-  type VideoData,
+  type VideoConfig,
   type VideoProgress,
-  type VideoToolConfig,
   type VideoUpload,
-} from '../../editor/video'
+} from '../../editor/video-processing'
 import { isEmptyDocument, toPostDocument } from '../../editor/document'
 import { isVideoState, videoProgressOf, type VideoState } from '../../api/media'
 
@@ -33,7 +32,7 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function tool(config: Partial<VideoToolConfig> = {}, data: Partial<VideoData> = {}) {
+function tool(config: Partial<VideoConfig> = {}, data: Partial<VideoData> = {}) {
   const dispatchChange = vi.fn()
   const remove = vi.fn()
   const listeners: { onProgress: (p: VideoProgress) => void; onReconnect: () => void }[] = []
@@ -60,7 +59,7 @@ function tool(config: Partial<VideoToolConfig> = {}, data: Partial<VideoData> = 
       },
       ...config,
     },
-  } as BlockToolConstructorOptions<Partial<VideoData>, VideoToolConfig>)
+  } as BlockToolConstructorOptions<Partial<VideoData>, VideoConfig>)
   const element = instance.render()
   document.body.append(element)
   const emit = (p: VideoProgress) => listeners.forEach((listener) => listener.onProgress(p))
@@ -179,7 +178,7 @@ describe('VideoTool', () => {
 
   it('a block drawn with a video asks the server, and asks again after a reconnect', async () => {
     const state = vi
-      .fn<VideoToolConfig['state']>()
+      .fn<VideoConfig['state']>()
       .mockResolvedValueOnce(progress('m7', { progress: 30 }))
       .mockResolvedValueOnce(progress('m7', { status: 'ready', progress: 100, poster: '/p.jpg' }))
     const { instance, element, reconnect, stop } = tool({ state }, { media: 'm7', caption: 'Закат' })
@@ -267,7 +266,7 @@ describe('the processing without its last event', () => {
   })
 
   it('does not ask while events come, then asks ever more rarely and survives a failed question', async () => {
-    const state = vi.fn<VideoToolConfig['state']>().mockRejectedValue(new Error('offline'))
+    const state = vi.fn<VideoConfig['state']>().mockRejectedValue(new Error('offline'))
     const { instance, element, emit } = tool({ upload, state })
     await instance.uploadFile(file())
     for (let percent = 1; percent <= 10; percent++) {
@@ -303,7 +302,7 @@ describe('the processing without its last event', () => {
   })
 
   it('stops asking when the block is gone, also when it goes during the upload or a question', async () => {
-    const state = vi.fn<VideoToolConfig['state']>(async () => progress('m1'))
+    const state = vi.fn<VideoConfig['state']>(async () => progress('m1'))
     const waiting = tool({ upload, state })
     await waiting.instance.uploadFile(file())
     await pass(0)

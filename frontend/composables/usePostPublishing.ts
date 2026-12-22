@@ -10,7 +10,7 @@ import type { PublishInput, PublishOutcome } from '~/api/publish'
 import type { Topic } from '~/api/topics'
 import { isVideoState, videoEventType, videoProgressOf, type MediaUpload, type VideoState } from '~/api/media'
 import type { ImageUpload } from '~/editor/image'
-import type { VideoToolConfig } from '~/editor/video'
+import type { VideoConfig } from '~/editor/video-processing'
 import type { AttachmentToolConfig } from '~/editor/attachment'
 import type { QuickPostHandoff } from '~/editor/quick-post'
 import { trackFunnelStep } from './useFunnels'
@@ -66,7 +66,7 @@ export function usePostPublishing() {
   // and when no event comes for long.
   const apiBase = useRuntimeConfig().public.apiBase as string
   const channel = useRealtime()
-  const video: VideoToolConfig = {
+  const video: VideoConfig = {
     async upload(file) {
       if (!account.value.signedIn) return { status: 'unauthorized' }
       const form = new FormData()

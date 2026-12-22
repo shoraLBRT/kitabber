@@ -11,7 +11,7 @@ import { EditorHistory, type Snapshot } from '../../editor/history'
 import { useToast } from '../../composables/useToast'
 import EditorSuggestions from './EditorSuggestions.vue'
 import type { ImageUpload } from '../../editor/image'
-import type { VideoToolConfig } from '../../editor/video'
+import type { VideoConfig } from '../../editor/video-processing'
 import type { AttachmentToolConfig } from '../../editor/attachment'
 import { t } from '../../i18n'
 
@@ -23,7 +23,7 @@ const props = withDefaults(
     /** Uploads a picture of the «Фото» block (E05-06). */
     uploadImage?: (file: File) => Promise<ImageUpload>
     /** Uploads a video of the «Видео» block and follows its processing (E06-14). */
-    video?: VideoToolConfig
+    video?: VideoConfig
     /** Uploads the file of an «Аудио» or «Файл» block (E05-18). */
     attachment?: AttachmentToolConfig
   }>(),
