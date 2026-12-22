@@ -33,8 +33,9 @@ public sealed class ServerErrorLogTests : IDisposable
         using var response = await api.CreateClient().GetAsync(new Uri("/api/v1/test/crash", UriKind.Relative), Ct);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        var entry = Assert.Single(EntriesOf(directory), e => e.Contains("/api/v1/test/crash", StringComparison.Ordinal));
-        Assert.Contains($"[{typeof(ServerErrorLogTests).FullName}]", entry, StringComparison.Ordinal);
+        // Another class calls the same address: its entry has its own name.
+        var entry = Assert.Single(EntriesOf(directory), e => e.Contains("/api/v1/test/crash", StringComparison.Ordinal)
+            && e.Contains($"[{typeof(ServerErrorLogTests).FullName}]", StringComparison.Ordinal));
         Assert.Contains("System.InvalidOperationException: secret internals", entry, StringComparison.Ordinal);
         Assert.Contains($"at {typeof(TestModule).FullName}", entry, StringComparison.Ordinal);
     }
