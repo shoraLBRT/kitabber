@@ -54,9 +54,17 @@ function New-BackendFilter([string]$Solution, [ValidateSet('backend', 'backend-c
 # locally), and in CI it leaves room inside the job's timeout-minutes. The small dump is there for its side effect too:
 # with the type none only testhost is killed, and the xUnit v3 process under it stays behind and locks the binaries.
 # -v q prints only the names of failed tests, so the reason all of them share when Docker hangs is printed here, once.
+# What the test hosts log as errors (ServerErrorLog in Platform.Testing, #363) is in server-errors next to the reports,
+# one file per test process; a passed run keeps none: tests cause errors on purpose.
 function Invoke-DotnetTest([string]$Target, [string]$ResultsDirectory, [string]$HangTimeout = $(if ($env:CI) { '5m' } else { '15m' })) {
     $began = Get-Date
+    $serverErrors = Join-Path $ResultsDirectory 'server-errors'
+    if (Test-Path $serverErrors) { Remove-Item -Recurse -Force $serverErrors }
+    $env:TEST_SERVER_ERRORS_DIR = $serverErrors
     dotnet test $Target --nologo --no-build -v q --logger trx --results-directory $ResultsDirectory --blame-hang-timeout $HangTimeout --blame-hang-dump-type mini
+    $env:TEST_SERVER_ERRORS_DIR = $null
+    if (-not $LASTEXITCODE -and (Test-Path $serverErrors)) { Remove-Item -Recurse -Force $serverErrors }
+    if ($LASTEXITCODE -and (Test-Path $serverErrors)) { Write-Output "  errors of the test hosts: $serverErrors" }
     if ($LASTEXITCODE -and (Test-Path $ResultsDirectory)) {
         Get-ChildItem -Path $ResultsDirectory -Recurse -File -Filter *.trx | Where-Object LastWriteTime -ge $began |
             ForEach-Object { [regex]::Matches([System.IO.File]::ReadAllText($_.FullName), 'Docker is not responding: [^<
