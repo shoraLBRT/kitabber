@@ -1,18 +1,28 @@
 <script setup lang="ts">
 // The quick post (E05-29, FR-EDITOR «Быстрый пост», docs/ui/editor.md, ADR-0055): a post written as easily as a tweet.
-// A text field without a title, photos attached under it, the topic or «Без темы» (the author's own blog), «Развернуть»
-// and «Опубликовать». The text and the photos become the post document of the full editor (editor/quick-post.ts), so
+// A text field without a title, photos and videos attached under it, the topic or «Без темы» (the author's own blog), «Развернуть»
+// and «Опубликовать». The text and the attachments become the post document of the full editor (editor/quick-post.ts), so
 // publishing runs the same checks (E05-09, ADR-0046): an empty post is not sent, the server checks it again, and its
 // refusal is a message in the form, which keeps what was written. «Развернуть» hands the document and the topic to the
-// full editor; while a photo is still uploading it waits. A guest sees an invitation to sign in instead of the form.
+// full editor; while a photo or a video is still uploading both wait. A video is followed as in the «Видео» block
+// (E06-15, ADR-0136, editor/video-processing.ts, loaded only once a video is attached): the processing in percent, then
+// the poster, or the reason of a failure; a post may be published while its video is processed. A guest sees an invitation to sign in instead of the form.
 // Ctrl+Enter in the text publishes. A published post is the page's to open (`published` with the post's address).
-import { ChevronDown, ImagePlus, X } from 'lucide-vue-next'
-import { computed, ref, useId } from 'vue'
+import { ChevronDown, Film, ImagePlus, X } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import UiMenu from '../ui/UiMenu.vue'
 import { isEmptyDocument } from '../../editor/document'
 import { imageMessages, measureInBrowser, rememberPreview, type ImageUpload } from '../../editor/image'
-import { quickPhotoLimit, quickPostDocument, type QuickPostHandoff } from '../../editor/quick-post'
+import { imageAccept, kindOf, videoAccept } from '../../editor/media-kinds'
+import {
+  quickAttachmentLimit,
+  quickPostDocument,
+  type QuickPhoto,
+  type QuickPostHandoff,
+  type QuickVideo,
+} from '../../editor/quick-post'
+import type { VideoConfig, VideoProcessing } from '../../editor/video-processing'
 import type { PublishInput, PublishOutcome } from '../../api/publish'
 import type { Topic } from '../../api/topics'
 import { t } from '../../i18n'
@@ -22,6 +32,8 @@ const props = defineProps<{
   signedIn: boolean
   publish: (input: PublishInput) => Promise<PublishOutcome>
   uploadImage: (file: File) => Promise<ImageUpload>
+  /** Uploads a video and follows its processing (ADR-0136). */
+  video: VideoConfig
   /** The picture's size in pixels; the browser reads it by default, tests pass their own. */
   measure?: (url: string) => Promise<{ width: number; height: number } | null>
   /** A link that shows a picked file; the browser's object URL by default. */
@@ -35,20 +47,27 @@ const emit = defineEmits<{
   'sign-in': []
 }>()
 
-interface Photo {
+interface Attachment {
   key: number
+  type: 'image' | 'video'
   file: File
-  url: string
-  state: 'uploading' | 'ready' | 'error'
+  /** What is shown: the picked photo, or the poster of a ready video. */
+  url: string | null
+  state: 'uploading' | 'processing' | 'ready' | 'error'
   message?: string
+  canRetry?: boolean
+  /** The file the post names, once there is one. */
   media?: string
   width?: number
   height?: number
+  /** How far the processing of a video is, and that as text. */
+  percent?: number
+  progress?: string
 }
 
 const noTopic = 'none'
 const text = ref('')
-const photos = ref<Photo[]>([])
+const attachments = ref<Attachment[]>([])
 const topicId = ref<string | null>(null)
 const publishing = ref(false)
 const error = ref('')
@@ -56,6 +75,7 @@ const picker = ref<HTMLInputElement>()
 const textId = useId()
 let nextKey = 1
 let draftId: string | null = null
+const videos = new Map<number, VideoProcessing>()
 
 const topicName = computed(
   () => props.topics.find((topic) => topic.id === topicId.value)?.name ?? t('editor.noTopic'),
@@ -64,14 +84,15 @@ const topicItems = computed(() => [
   { id: noTopic, label: t('editor.noTopic') },
   ...props.topics.map((topic) => ({ id: topic.id, label: topic.name })),
 ])
-const uploading = computed(() => photos.value.some((photo) => photo.state === 'uploading'))
-const readyPhotos = computed(() =>
-  photos.value
-    .filter((photo) => photo.state === 'ready')
-    .map((photo) => ({ media: photo.media!, width: photo.width!, height: photo.height! })),
+const uploading = computed(() => attachments.value.some((item) => item.state === 'uploading'))
+const attached = computed(() =>
+  attachments.value.flatMap(({ type, media, width, height }): (QuickPhoto | QuickVideo)[] => {
+    if (!media) return []
+    return type === 'video' ? [{ type, media }] : [{ type, media, width: width!, height: height! }]
+  }),
 )
-const document = () => quickPostDocument(text.value, readyPhotos.value)
-const empty = computed(() => text.value.trim() === '' && readyPhotos.value.length === 0)
+const document = () => quickPostDocument(text.value, attached.value)
+const empty = computed(() => text.value.trim() === '' && attached.value.length === 0)
 
 function chooseTopic(id: string) {
   topicId.value = id === noTopic ? null : id
@@ -83,48 +104,86 @@ function pick() {
 
 function onPicked(event: Event) {
   const input = event.target as HTMLInputElement
-  const room = quickPhotoLimit - photos.value.length
-  for (const file of [...(input.files ?? [])].slice(0, Math.max(room, 0))) void attach(file)
+  const room = quickAttachmentLimit - attachments.value.length
+  for (const file of [...(input.files ?? [])].slice(0, Math.max(room, 0))) attach(file)
   input.value = ''
 }
 
-async function attach(file: File) {
-  const photo: Photo = {
-    key: nextKey++,
-    file,
-    url: (props.preview ?? URL.createObjectURL)(file),
-    state: 'uploading',
-  }
-  photos.value = [...photos.value, photo]
-  await upload(photo.key)
+function attach(file: File) {
+  const type = kindOf(file) === 'video' ? 'video' : 'image'
+  const key = nextKey++
+  const url = type === 'image' ? (props.preview ?? URL.createObjectURL)(file) : null
+  attachments.value = [...attachments.value, { key, type, file, url, state: 'uploading' }]
+  void upload(key)
 }
 
-function update(key: number, change: Partial<Photo>) {
-  photos.value = photos.value.map((photo) => (photo.key === key ? { ...photo, ...change } : photo))
+const find = (key: number) => attachments.value.find((item) => item.key === key)
+
+function update(key: number, change: Partial<Attachment>) {
+  attachments.value = attachments.value.map((item) => (item.key === key ? { ...item, ...change } : item))
 }
 
 async function upload(key: number) {
-  const photo = photos.value.find((item) => item.key === key)
-  if (!photo) return
+  const item = find(key)
+  if (!item) return
   update(key, { state: 'uploading', message: undefined })
-  const size = await (props.measure ?? measureInBrowser)(photo.url)
-  if (!size) return update(key, { state: 'error', message: imageMessages.unreadable })
-  const outcome = await props.uploadImage(photo.file).catch((): ImageUpload => ({ status: 'error' }))
-  if (!photos.value.some((item) => item.key === key)) return
+  await (item.type === 'video' ? uploadVideo(key, item.file) : uploadPhoto(key, item.file, item.url!))
+}
+
+async function uploadPhoto(key: number, file: File, url: string) {
+  const size = await (props.measure ?? measureInBrowser)(url)
+  if (!size) return update(key, { state: 'error', message: imageMessages.unreadable, canRetry: false })
+  const outcome = await props.uploadImage(file).catch((): ImageUpload => ({ status: 'error' }))
+  if (!find(key)) return
   if (outcome.status !== 'uploaded')
-    return update(key, { state: 'error', message: imageMessages[outcome.status] })
+    return update(key, { state: 'error', message: imageMessages[outcome.status], canRetry: true })
   // The full editor shows the picture from this link after «Развернуть», without asking the server.
-  rememberPreview(outcome.media, photo.url)
+  rememberPreview(outcome.media, url)
   update(key, { state: 'ready', media: outcome.media, ...size })
 }
 
-function remove(key: number) {
-  photos.value = photos.value.filter((photo) => photo.key !== key)
+async function uploadVideo(key: number, file: File) {
+  let video = videos.get(key)
+  if (!video) {
+    const code = await import('../../editor/video-processing').catch(() => null)
+    if (!find(key)) return
+    if (!code) return update(key, { state: 'error', message: t('editor.videoFailed'), canRetry: true })
+    const started = new code.VideoProcessing(props.video, {
+      show: (stage, message) => {
+        if (stage === 'empty') return
+        const percent = started.progress?.progress ?? 0
+        update(key, {
+          state: stage,
+          message,
+          canRetry: started.canRetry,
+          media: started.saved ?? undefined,
+          url: started.progress?.poster ?? null,
+          percent,
+          progress: code.processingText(percent),
+        })
+      },
+    })
+    video = started
+    videos.set(key, video)
+  }
+  await video.upload(file)
 }
+
+function remove(key: number) {
+  attachments.value = attachments.value.filter((item) => item.key !== key)
+  videos.get(key)?.destroy()
+  videos.delete(key)
+}
+
+function removeAll() {
+  for (const { key } of attachments.value) remove(key)
+}
+
+onBeforeUnmount(removeAll)
 
 function reset() {
   text.value = ''
-  photos.value = []
+  removeAll()
   error.value = ''
   draftId = null
 }
@@ -193,27 +252,39 @@ function onTextKeydown(event: KeyboardEvent) {
         @keydown="onTextKeydown"
       />
 
-      <ul v-if="photos.length > 0" class="quick-post__photos" data-testid="quick-post-photos">
+      <ul v-if="attachments.length > 0" class="quick-post__attachments" data-testid="quick-post-attachments">
         <li
-          v-for="photo in photos"
-          :key="photo.key"
-          class="quick-post__photo"
-          :data-state="photo.state"
-          :aria-busy="photo.state === 'uploading' ? 'true' : 'false'"
-          data-testid="quick-post-photo"
+          v-for="item in attachments"
+          :key="item.key"
+          class="quick-post__attachment"
+          :data-state="item.state"
+          :aria-busy="item.state === 'uploading' || item.state === 'processing' ? 'true' : 'false'"
+          :data-testid="item.type === 'video' ? 'quick-post-video' : 'quick-post-photo'"
         >
-          <img :src="photo.url" alt="" class="quick-post__picture" />
-          <span v-if="photo.state === 'uploading'" class="quick-post__status" role="status">
-            {{ imageMessages.uploading }}
+          <img v-if="item.url" :src="item.url" alt="" class="quick-post__picture" />
+          <span v-else class="quick-post__picture quick-post__picture--video"
+            ><Film aria-hidden="true"
+          /></span>
+          <span v-if="item.state === 'uploading'" class="quick-post__status" role="status">
+            {{ item.type === 'video' ? t('editor.videoUploading') : imageMessages.uploading }}
           </span>
-          <span v-else-if="photo.state === 'error'" class="quick-post__status" role="alert">
-            {{ photo.message }}
+          <span v-else-if="item.state === 'processing'" class="quick-post__status">
+            <span data-testid="quick-post-video-progress">{{ item.progress }}</span>
+            <progress
+              class="quick-post__progress"
+              max="100"
+              :value="item.percent"
+              :aria-label="t('editor.videoProcessing')"
+            />
+          </span>
+          <span v-else-if="item.state === 'error'" class="quick-post__status" role="alert">
+            {{ item.message }}
             <button
-              v-if="photo.message !== imageMessages.unreadable"
+              v-if="item.canRetry"
               type="button"
               class="quick-post__retry"
-              data-testid="quick-post-photo-retry"
-              @click="upload(photo.key)"
+              :data-testid="item.type === 'video' ? 'quick-post-video-retry' : 'quick-post-photo-retry'"
+              @click="upload(item.key)"
             >
               {{ imageMessages.retry }}
             </button>
@@ -221,9 +292,9 @@ function onTextKeydown(event: KeyboardEvent) {
           <button
             type="button"
             class="quick-post__remove"
-            :aria-label="t('editor.removePhoto')"
-            data-testid="quick-post-photo-remove"
-            @click="remove(photo.key)"
+            :aria-label="item.type === 'video' ? t('editor.removeVideo') : t('editor.removePhoto')"
+            :data-testid="item.type === 'video' ? 'quick-post-video-remove' : 'quick-post-photo-remove'"
+            @click="remove(item.key)"
           >
             <X aria-hidden="true" />
           </button>
@@ -236,10 +307,10 @@ function onTextKeydown(event: KeyboardEvent) {
         <button
           type="button"
           class="quick-post__icon"
-          :aria-label="t('editor.attachPhoto')"
-          :title="t('editor.attachPhoto')"
+          :aria-label="t('editor.attachMedia')"
+          :title="t('editor.attachMedia')"
           data-testid="quick-post-attach"
-          :disabled="photos.length >= quickPhotoLimit"
+          :disabled="attachments.length >= quickAttachmentLimit"
           @click="pick"
         >
           <ImagePlus aria-hidden="true" />
@@ -247,7 +318,7 @@ function onTextKeydown(event: KeyboardEvent) {
         <input
           ref="picker"
           type="file"
-          accept="image/jpeg,image/png,image/gif,image/webp"
+          :accept="`${imageAccept},${videoAccept}`"
           multiple
           hidden
           data-testid="quick-post-file"
@@ -338,7 +409,7 @@ function onTextKeydown(event: KeyboardEvent) {
   outline: none;
 }
 
-.quick-post__photos {
+.quick-post__attachments {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -347,7 +418,7 @@ function onTextKeydown(event: KeyboardEvent) {
   list-style: none;
 }
 
-.quick-post__photo {
+.quick-post__attachment {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -364,8 +435,26 @@ function onTextKeydown(event: KeyboardEvent) {
   object-fit: cover;
 }
 
-.quick-post__photo[data-state='uploading'] .quick-post__picture,
-.quick-post__photo[data-state='error'] .quick-post__picture {
+.quick-post__picture--video {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-muted);
+}
+
+.quick-post__picture--video svg {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
+.quick-post__progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+
+.quick-post__attachment[data-state='uploading'] .quick-post__picture,
+.quick-post__attachment[data-state='error'] .quick-post__picture {
   opacity: 0.5;
 }
 
@@ -375,7 +464,7 @@ function onTextKeydown(event: KeyboardEvent) {
   font-size: var(--font-size-sm);
 }
 
-.quick-post__photo[data-state='error'] .quick-post__status {
+.quick-post__attachment[data-state='error'] .quick-post__status {
   color: var(--color-danger);
 }
 

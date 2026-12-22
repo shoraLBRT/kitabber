@@ -2,7 +2,7 @@
 // of a post (E05-06) and its videos (E06-14, ADR-0136). The API checks the type by content and the size; the outcome is
 // what the form tells the person.
 import type { ApiClient, components } from './client'
-import type { VideoProgress } from '../editor/video'
+import type { VideoProgress } from '../editor/video-processing'
 import type { ImageLoop } from '../types/ui'
 
 export type UploadedMedia = components['schemas']['UploadedMedia']

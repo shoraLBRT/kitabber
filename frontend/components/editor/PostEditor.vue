@@ -48,7 +48,7 @@ import { forgetPostDraft, newPostDraftTab, recoverPostDrafts, savePostDraft } fr
 import type { Topic } from '../../api/topics'
 import type { TopicRulesLookup } from '../../api/topic-management'
 import type { ImageUpload } from '../../editor/image'
-import type { VideoToolConfig } from '../../editor/video'
+import type { VideoConfig } from '../../editor/video-processing'
 import type { AttachmentToolConfig } from '../../editor/attachment'
 import type { QuickPostHandoff } from '../../editor/quick-post'
 import { useToast } from '../../composables/useToast'
@@ -61,7 +61,7 @@ const props = defineProps<{
   /** Uploads a picture of the «Фото» block (E05-06, ADR-0049). */
   uploadImage?: (file: File) => Promise<ImageUpload>
   /** Uploads a video of the «Видео» block and follows its processing (E06-14, ADR-0136). */
-  video?: VideoToolConfig
+  video?: VideoConfig
   /** Uploads the file of an «Аудио» or «Файл» block (E05-18, ADR-0158). */
   attachment?: AttachmentToolConfig
   /** What the quick post above the feed hands over with «Развернуть» (E05-29, ADR-0055): the start of the post. */

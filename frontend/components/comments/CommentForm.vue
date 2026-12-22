@@ -26,7 +26,7 @@ import {
   type AttachmentKind,
   type CommentAttachmentDraft,
 } from '../../utils/comment-attachments'
-import { videoAccept } from '../../editor/video'
+import { videoAccept } from '../../editor/media-kinds'
 import GifPicker from './GifPicker.vue'
 import CommentMentionSuggest from './CommentMentionSuggest.vue'
 import { composeMentions, splitMentions } from '../../utils/comment-mentions'
