@@ -32,8 +32,8 @@ public static class SearchModule
     public const string ProviderKey = "Search:Provider";
     public const string OpenSearchUrlKey = "Search:OpenSearch:Url";
 
-    /// <summary>The address of OpenSearch in compose.yaml.</summary>
-    public const string DefaultOpenSearchUrl = "http://localhost:9200";
+    /// <summary>The address of OpenSearch in compose.yaml: not localhost, which is slow to connect on Windows (#710).</summary>
+    public const string DefaultOpenSearchUrl = "http://127.0.0.1:9200";
 
     /// <summary>
     /// The rate limit of the suggestions (E14-02, ADR-0097): the pauses in one person's typing, counted by account or,

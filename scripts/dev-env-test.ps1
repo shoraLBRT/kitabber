@@ -61,6 +61,19 @@ if (-not $Smoke) {
     }
     Assert ($vars.Keys.Count -gt 0) '.env.example: no variables'
 
+    # The hosts reach these services by 127.0.0.1, not localhost (#710): compose publishes only IPv4, localhost is ::1
+    # first, and Windows takes 2 s to refuse it, for every new connection. Media:Images:BaseUrl is for browsers.
+    $published = ($vars.Keys | Where-Object { $_ -like '*_PORT' } | ForEach-Object { $vars[$_] }) -join '|'
+    $settings = @(Get-ChildItem -Recurse -File (Join-Path $root 'backend') -Filter 'appsettings.Development.json' |
+        Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+    Assert ($settings.Count -ge 5) "backend: found only $($settings.Count) appsettings.Development.json"
+    foreach ($file in $settings + (Get-Item (Join-Path $root 'backend/src/Modules/Search/SearchModule.cs'))) {
+        foreach ($line in Get-Content -Encoding utf8 $file.FullName) {
+            if ($line -match '"BaseUrl"') { continue }
+            Assert ($line -notmatch "(?i)localhost:($published)\b|\bHost=localhost\b|`"Host`":\s*`"localhost`"") "$($file.FullName): a service of compose.yaml must be at 127.0.0.1, not localhost: $($line.Trim())"
+        }
+    }
+
     # .env stays out of git, the template stays in.
     $ignore = Get-Content -Raw -Encoding utf8 (Join-Path $root '.gitignore')
     Assert ($ignore -match '(?m)^\.env\s*$' -and $ignore -match '(?m)^!\.env\.example\s*$') '.gitignore: must ignore .env and keep .env.example'

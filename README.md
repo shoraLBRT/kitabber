@@ -27,14 +27,17 @@ docker compose up -d --wait
 
 | Сервис | Адрес |
 | --- | --- |
-| PostgreSQL | `localhost:5432` |
-| Redis | `localhost:6379` |
-| RabbitMQ | AMQP `localhost:5672`, панель http://localhost:15672 |
-| OpenSearch | http://localhost:9200 (локально без TLS и пароля) |
-| MinIO | S3 API http://localhost:9000, консоль http://localhost:9001 |
+| PostgreSQL | `127.0.0.1:5432` |
+| Redis | `127.0.0.1:6379` |
+| RabbitMQ | AMQP `127.0.0.1:5672`, панель http://localhost:15672 |
+| OpenSearch | http://127.0.0.1:9200 (локально без TLS и пароля) |
+| MinIO | S3 API http://127.0.0.1:9000, консоль http://localhost:9001 |
 | imgproxy | http://localhost:8081 (берёт исходники из MinIO) |
-| Mailpit | SMTP `localhost:1025`, письма — http://localhost:8025 |
-| ClickHouse | HTTP http://localhost:8123, native `localhost:19000` |
+| Mailpit | SMTP `127.0.0.1:1025`, письма — http://localhost:8025 |
+| ClickHouse | HTTP http://127.0.0.1:8123, native `127.0.0.1:19000` |
+
+В строках подключения пишите `127.0.0.1`, а не `localhost`: в Windows `localhost` — сначала `::1`, где сервисов нет, и
+каждое новое соединение ждёт около 2 с ([LOAD_TESTING.md](docs/LOAD_TESTING.md#медленные-ответы-по-2-с-710)).
 
 Если порт занят, поменяйте его в `.env`. Остановить — `docker compose down`, стереть данные —
 `docker compose down -v`. Все внешние сервисы локально — фейки: почта уходит в Mailpit, файлы — в MinIO.
