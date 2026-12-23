@@ -194,7 +194,7 @@ openssl rand -base64 32                                                         
 | Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Что это |
 | --- | --- | --- | --- | --- | --- |
 | `Media:Storage:Provider` | `Media__Storage__Provider` | нет | нет | `S3` | хранилище медиа: `S3` или `InMemory` (фейк для тестов; файлы живут до перезапуска) |
-| `Media:Storage:ServiceUrl` | `Media__Storage__ServiceUrl` | нет | при `S3` | — | адрес S3 API, например `http://localhost:9000` для MinIO |
+| `Media:Storage:ServiceUrl` | `Media__Storage__ServiceUrl` | нет | при `S3` | — | адрес S3 API, например `http://127.0.0.1:9000` для MinIO |
 | `Media:Storage:Region` | `Media__Storage__Region` | нет | нет | `us-east-1` | регион подписи запросов; MinIO принимает любой |
 | `Media:Storage:Bucket` | `Media__Storage__Bucket` | нет | при `S3` | — | бакет медиа |
 | `Media:Storage:AccessKey` | `Media__Storage__AccessKey` | нет | при `S3` | — | идентификатор ключа доступа S3 |
@@ -306,7 +306,7 @@ openssl rand -base64 32                                                         
 | --- | --- | --- | --- | --- | --- |
 | `Analytics:Provider` | `Analytics__Provider` | нет | нет | `Off` | аналитическая база: `ClickHouse`, `InMemory` (фейк для тестов) или `Off` — события не копятся; пустое значение — `Off`. Одинаково в API и воркерах; в Development — `ClickHouse` |
 | `Analytics:MaxPending` | `Analytics__MaxPending` | нет | нет | `100000` | сколько событий одного потока могут ждать доставки, от 1 до 1000000; новые сверх этого теряются (метрика `analytics.events.dropped`) |
-| `Analytics:ClickHouse:Url` | `Analytics__ClickHouse__Url` | нет | нет | — | HTTP-интерфейс ClickHouse для чтения статистики, как у воркеров; без него статистика недоступна; в Development — `http://localhost:8123` |
+| `Analytics:ClickHouse:Url` | `Analytics__ClickHouse__Url` | нет | нет | — | HTTP-интерфейс ClickHouse для чтения статистики, как у воркеров; без него статистика недоступна; в Development — `http://127.0.0.1:8123` |
 | `Analytics:ClickHouse:Database` | `Analytics__ClickHouse__Database` | нет | нет | `platform` | база событий |
 | `Analytics:ClickHouse:User` | `Analytics__ClickHouse__User` | нет | нет | `platform` | пользователь; API только читает |
 | `Analytics:ClickHouse:Password` | `Analytics__ClickHouse__Password` | да | нет | — | пароль пользователя |
@@ -462,7 +462,7 @@ openssl rand -base64 32                                                         
 | `Cache:Provider` | `Cache__Provider` | нет | нет | `Redis` | хранилище кэша: `Redis` или `InMemory` (для тестов) |
 | `ConnectionStrings:Redis` | `ConnectionStrings__Redis` | да | при кэше `Redis` | — | Redis в формате StackExchange.Redis: `host:port,password=...` |
 | `Mail:Provider` | `Mail__Provider` | нет | нет | `Smtp` | почтовый сервис ([ADR-0017](adr/0017-mail.md)): `Smtp` или `InMemory` (фейк для тестов, письма остаются в памяти) |
-| `Mail:Smtp:Host` | `Mail__Smtp__Host` | нет | при почте `Smtp` | — | SMTP-сервер; в Development — Mailpit, `localhost` |
+| `Mail:Smtp:Host` | `Mail__Smtp__Host` | нет | при почте `Smtp` | — | SMTP-сервер; в Development — Mailpit, `127.0.0.1` |
 | `Mail:Smtp:Port` | `Mail__Smtp__Port` | нет | нет | `587` | порт SMTP: `587` со `StartTls`, `465` с `SslOnConnect`; в Development — `1025` (Mailpit) |
 | `Mail:Smtp:Security` | `Mail__Smtp__Security` | нет | нет | `StartTls` | защита соединения: `StartTls`, `SslOnConnect` или `None` (только для Mailpit) |
 | `Mail:Smtp:Username` | `Mail__Smtp__Username` | нет | нет | — | логин SMTP; без него сервер используется без входа |
@@ -483,7 +483,7 @@ openssl rand -base64 32                                                         
 | --- | --- | --- | --- | --- | --- |
 | `Analytics:Provider` | `Analytics__Provider` | нет | нет | `Off` | как в API; `Off` — ничего не доставляется |
 | `Analytics:DeliverySeconds` | `Analytics__DeliverySeconds` | нет | нет | `5` | пауза между доставками в секундах, от 1 до 3600; после неудачи удваивается, до 5 минут |
-| `Analytics:ClickHouse:Url` | `Analytics__ClickHouse__Url` | нет | при `ClickHouse` | — | HTTP-интерфейс ClickHouse: `http://clickhouse:8123`; в Development — `http://localhost:8123` |
+| `Analytics:ClickHouse:Url` | `Analytics__ClickHouse__Url` | нет | при `ClickHouse` | — | HTTP-интерфейс ClickHouse: `http://clickhouse:8123`; в Development — `http://127.0.0.1:8123` |
 | `Analytics:ClickHouse:Database` | `Analytics__ClickHouse__Database` | нет | нет | `platform` | база событий |
 | `Analytics:ClickHouse:User` | `Analytics__ClickHouse__User` | нет | нет | `platform` | пользователь |
 | `Analytics:ClickHouse:Password` | `Analytics__ClickHouse__Password` | да | при `ClickHouse` | — | пароль пользователя |
@@ -508,7 +508,7 @@ openssl rand -base64 32                                                         
 | Ключ | Переменная окружения | Секрет | Обязательна | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- |
 | `Search:Provider` | `Search__Provider` | нет | нет | `OpenSearch` | поисковый движок: `OpenSearch` или `InMemory` (фейк для тестов, индексы в памяти) |
-| `Search:OpenSearch:Url` | `Search__OpenSearch__Url` | нет | нет | `http://localhost:9200` | REST API OpenSearch: по умолчанию — сервис `opensearch` из `compose.yaml`; на стенде — `http://opensearch:9200` |
+| `Search:OpenSearch:Url` | `Search__OpenSearch__Url` | нет | нет | `http://127.0.0.1:9200` | REST API OpenSearch: по умолчанию — сервис `opensearch` из `compose.yaml`; на стенде — `http://opensearch:9200` |
 
 ### Браузерные push: модуль Notifications в API и воркерах
 
