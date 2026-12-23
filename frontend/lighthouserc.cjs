@@ -5,7 +5,7 @@
 // counts every request made before the first paint as blocking it. INP needs a real reader's input, so the lab
 // stand-in is Total Blocking Time (Lighthouse's advice), held to the target of 200 ms: the hydration is split into short
 // tasks (#689, ADR-0264).
-// Each page is measured three times and the median run is asserted. verify.ps1 runs it in part e2e-mobile:
+// Each page is measured three times and the median run is asserted. verify.ps1 runs it in part e2e-mobile-2:
 // `pnpm run perf`.
 const { existsSync } = require('node:fs')
 const path = require('node:path')

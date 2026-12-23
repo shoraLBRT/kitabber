@@ -246,6 +246,17 @@ public sealed class HangingTests
             Assert ($covered | Where-Object { $_ -match "^$app e2e \(.*\b$viewport\b" }) "verify.ps1: no part runs the $app e2e tests in profile $viewport"
         }
     }
+    # #632: every profile runs whole, each shard 1..N in exactly one part; without -Only nothing is sharded.
+    $shardSteps = @($covered | Where-Object { $_ -match '^frontend e2e' } | Sort-Object)
+    $expectedShards = @(foreach ($viewport in 'desktop', 'mobile') {
+            1..$script:E2eShards | ForEach-Object { "frontend e2e ($viewport, shard $_/$script:E2eShards)" }
+        }) | Sort-Object
+    Assert (($shardSteps -join ';') -eq ($expectedShards -join ';')) "verify.ps1: the parts must run every e2e shard once: expected $($expectedShards -join '; '), got $($shardSteps -join '; ')"
+    Assert (@($all | Where-Object { $_ -match '^frontend e2e' }) -join ';' -eq 'frontend e2e (desktop + mobile)') 'verify.ps1: without -Only the e2e tests must run whole, in both profiles'
+    Assert ($verifyText.Contains('"--project=$($profiles[0])"') -and $verifyText.Contains('"--shard=$shard"') -and
+        $verifyText.Contains('pnpm run e2e @projects @shards')) 'verify.ps1: a part must pass its profile and shard to Playwright'
+    Assert (@($covered | Where-Object { $_ -eq 'frontend performance budget' }).Count -eq 1) 'verify.ps1: the performance budget must run in exactly one part'
+    Assert ($ci -match '(?m)^\s+name: test-results-\$\{\{ matrix\.part \}\}\s*$') 'ci.yml: every part must upload its reports under its own name'
     Assert ($ci -match 'cache:\s*pnpm') 'ci.yml: pnpm store must be cached'
     Assert ($ci -match '\.nuget/packages') 'ci.yml: NuGet packages must be cached'
     Assert ($ci -match 'artifacts/test-results') 'ci.yml: test reports must be uploaded'

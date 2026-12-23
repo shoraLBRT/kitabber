@@ -20,7 +20,8 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 её на параллельные части (#475, [ADR-0127](adr/0127-parallel-verify-parts.md)): `pwsh scripts/verify.ps1 -Only <часть>`,
 где часть — `backend-content` и `backend` (сборка и тесты бэкенда: первая — по списку проектов в `scripts/verify-lib.ps1`,
 вторая — все остальные, поэтому новый тестовый проект попадает в неё сам, #627), `frontend` (линтеры, типы и юнит-тесты сайта),
-`e2e-desktop` и `e2e-mobile` (сборка сайта и Playwright в одном профиле), `rest` (документы, конфигурация,
+`e2e-desktop-1`, `e2e-desktop-2`, `e2e-mobile-1`, `e2e-mobile-2` (сборка сайта и половина тестов Playwright одного
+профиля, `--shard=<n>/2`: число шардов — `$script:E2eShards` в `scripts/verify-lib.ps1`, #632), `rest` (документы, конфигурация,
 окружение, скан секретов, формат бэкенда, админка целиком, самопроверка). Каждая часть — своё задание `ci / verify <часть>`, а
 итоговое задание `ci / verify`, которое требует защита ветки, зелёное, только если прошли все части. Без `-Only`
 скрипт, как и раньше, запускает всё; `-List` печатает шаги части, ничего не запуская. Новый шаг надо отнести к
@@ -192,7 +193,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
   (`Emulation.setSafeAreaInsetsOverride`).
 - **Отчёты.** JUnit — `artifacts/test-results/<пакет>-e2e/junit.xml`; при падении трасса (`trace.zip`, открывается
   `pnpm exec playwright show-trace`) и снимок экрана — в `artifacts/test-results/<пакет>-e2e/failures/`, в CI это
-  артефакт `test-results-<часть>` (`e2e-desktop`, `e2e-mobile`; админка — `rest`).
+  артефакт `test-results-<часть>` (`e2e-<профиль>-<шард>`; админка — `rest`).
 - **Доступность.** Формы и окна проверяет axe (`@axe-core/playwright`, правила WCAG 2.1 A и AA) прямо в сквозном
   тесте: пустыми и с ошибками, в обоих профилях; нарушений должно быть ноль. Пример — `frontend/e2e/auth-window.spec.ts`.
 - **Экраны и клавиатура** (E02-11). `frontend/e2e/accessibility.spec.ts` открывает каждый ключевой экран один раз в обоих
@@ -205,7 +206,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 
 ## Бюджет скорости (Lighthouse CI)
 
-Часть `e2e-mobile` после сквозных тестов запускает `pnpm run perf` (шаг `frontend performance budget`, ADR-0261):
+Часть `e2e-mobile-2` после сквозных тестов запускает `pnpm run perf` (шаг `frontend performance budget`, ADR-0261):
 Lighthouse CI трижды открывает главную и страницу поста на production-сборке с фейками e2e за сжимающим прокси
 (`frontend/perf/serve.mjs`) в мобильных условиях (медленный 4G, CPU ×4) и проверяет медианный прогон по бюджету из
 `frontend/lighthouserc.cjs` (LCP ≤ 2,5 с, CLS ≤ 0,1, вес ≤ 500 КБ, Total Blocking Time ≤ 200 мс). Отчёты — в
