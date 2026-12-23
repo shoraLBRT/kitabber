@@ -15,7 +15,7 @@ cookie, который рисовался только на клиенте по�
 ## Решение
 
 1. **Lighthouse CI** (`@lhci/cli`, `frontend/lighthouserc.cjs`, `pnpm run perf`) — шаг `frontend performance budget`
-   части `e2e-mobile` в `scripts/verify.ps1`. Страницы: главная и пост. Три прогона, проверяется медианный.
+   части `e2e-mobile-2` (до #632 — `e2e-mobile`) в `scripts/verify.ps1`. Страницы: главная и пост. Три прогона, проверяется медианный.
 2. **Стенд замера** (`frontend/perf/serve.mjs`): production-сборка, фейковые API и провайдер входа e2e, а перед сайтом —
    прокси со сжатием gzip, как Caddy в production. Прокси говорит HTTP/1.1, Caddy — HTTP/2, так что замер строже production.
 3. **Замедление — в Chrome** (`throttlingMethod: devtools`: медленный 4G, CPU ×4), а не симуляция Lighthouse: симуляция по

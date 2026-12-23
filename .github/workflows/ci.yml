@@ -32,7 +32,7 @@ jobs:
       # Every part reports its failures, not only the first one to fail.
       fail-fast: false
       matrix:
-        part: [backend, backend-content, frontend, e2e-desktop, e2e-mobile, rest]
+        part: [backend, backend-content, frontend, e2e-desktop-1, e2e-desktop-2, e2e-mobile-1, e2e-mobile-2, rest]
     steps:
       - uses: actions/checkout@v4
       # .NET: the backend; its format check and the self-test in part rest.
@@ -59,7 +59,7 @@ jobs:
           cache-dependency-path: |
             frontend/pnpm-lock.yaml
             admin/pnpm-lock.yaml
-      # Playwright's Chromium for the e2e steps of verify.ps1 (E01-16): parts e2e-desktop, e2e-mobile and rest (the
+      # Playwright's Chromium for the e2e steps of verify.ps1 (E01-16): parts e2e-<profile>-<n> and rest (the
       # admin app); the script installs the browser itself.
       - name: Cache Playwright browsers
         if: startsWith(matrix.part, 'e2e-') || matrix.part == 'rest'

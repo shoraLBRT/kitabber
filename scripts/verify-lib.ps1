@@ -48,6 +48,10 @@ function New-BackendFilter([string]$Solution, [ValidateSet('backend', 'backend-c
     $filter
 }
 
+# The site's e2e tests run in CI in this many shards per profile, each its own part e2e-<profile>-<n> of verify.ps1 and
+# of the matrix in ci.yml (#632, ADR-0127); the self-test checks that no shard is missing.
+$script:E2eShards = 2
+
 # Runs built .NET tests with TRX reports. A test process in which no test has started or ended for $HangTimeout is
 # killed, the run fails and names the test it was stuck on (#333). The time counts from the last test event of that
 # process, not from the start of the suite; it stays above DockerTimeouts.Start (Platform.Testing: 3 minutes in CI, 10

@@ -3,10 +3,11 @@
 # Each kind of check is added here by the task that introduces it.
 # CI runs it in parallel jobs, one part each (-Only, #475, ADR-0127); without -Only it runs every part, as before.
 param(
-    # backend, backend-content: build and tests, each of its own test projects (New-BackendFilter). frontend: the site's lint, types and unit tests. e2e-desktop / e2e-mobile: the site's
-    # build and Playwright in one profile. rest: docs, configs, secret scan, the backend format, the admin app and the
+    # backend, backend-content: build and tests, each of its own test projects (New-BackendFilter). frontend: the site's
+    # lint, types and unit tests. e2e-<profile>-<n>: the site's build and Playwright in one profile, shard n of
+    # $E2eShards in verify-lib.ps1 (#632). rest: docs, configs, secret scan, the backend format, the admin app and the
     # self-test.
-    [ValidateSet('all', 'backend', 'backend-content', 'frontend', 'e2e-desktop', 'e2e-mobile', 'rest')]
+    [ValidateSet('all', 'backend', 'backend-content', 'frontend', 'e2e-desktop-1', 'e2e-desktop-2', 'e2e-mobile-1', 'e2e-mobile-2', 'rest')]
     [string]$Only = 'all',
     # Prints the names of the steps the part would run without running them (scripts/verify-selftest.ps1 checks that
     # the parts together run every step).
@@ -148,11 +149,14 @@ if ($solution) {
     if ($backend) { Step 'backend tests' { Invoke-DotnetTest $target (Join-Path $reports 'backend') } }
 }
 
+# The profile and the shard of a part e2e-<profile>-<n> (#632); a run without -Only is not sharded.
+$e2eProfile, $e2eShard = if ($Only -match '^e2e-(\w+)-(\d+)$') { $Matches[1], [int]$Matches[2] } else { $null, 0 }
+
 foreach ($app in 'frontend', 'admin') {
-    # The site: lint, types and unit tests in part frontend; its build and Playwright, one profile per part, in
-    # e2e-desktop and e2e-mobile. The admin app takes seconds and runs whole in part rest.
+    # The site: lint, types and unit tests in part frontend; its build and Playwright, half of one profile per part, in
+    # e2e-desktop-1 to e2e-mobile-2. The admin app takes seconds and runs whole in part rest.
     $checks = if ($app -eq 'frontend') { In 'frontend' } else { In 'rest' }
-    $profiles = @('desktop', 'mobile' | Where-Object { if ($app -eq 'frontend') { In "e2e-$_" } else { In 'rest' } })
+    $profiles = @('desktop', 'mobile' | Where-Object { if ($app -eq 'frontend') { $Only -eq 'all' -or $e2eProfile -eq $_ } else { In 'rest' } })
     if (-not $checks -and -not $profiles) { continue }
     if (Test-Path "$app/package.json") {
         Push-Location $app
@@ -165,20 +169,22 @@ foreach ($app in 'frontend', 'admin') {
             if ($profiles) { Step "$app build" { pnpm run --silent build } }
             if ($checks) { Step "$app unit tests" { pnpm run --if-present test } }
             if ($profiles) {
-                Step "$app e2e ($($profiles -join ' + '))" {
+                $shard = if ($e2eShard) { "$e2eShard/$script:E2eShards" }
+                Step "$app e2e ($($profiles -join ' + ')$(if ($shard) { ", shard $shard" }))" {
                     # Playwright against the build above in the profiles desktop and mobile (E01-16, docs/TESTING.md); a
-                    # part with one profile passes --project. Only Chromium is installed (headless shell, reused when
+                    # part with one profile passes --project and its --shard. Only Chromium is installed (headless shell, reused when
                     # present). Its system libraries on the Linux CI runner are prepared by ci.yml from a cache
                     # (scripts/ci/playwright-deps.sh, #302), not by Playwright here.
                     pnpm exec playwright install chromium --only-shell
                     if ($LASTEXITCODE) { throw "playwright install: exit code $LASTEXITCODE" }
                     $projects = @(if ($profiles.Count -eq 1) { "--project=$($profiles[0])" })
-                    pnpm run e2e @projects
+                    $shards = @(if ($shard) { "--shard=$shard" })
+                    pnpm run e2e @projects @shards
                 }
             }
             # The performance budget of the home page and a post page (E17-04, ADR-0261): Lighthouse CI on the mobile
-            # profile's conditions, so it runs with the mobile e2e part.
-            if ($app -eq 'frontend' -and $profiles -contains 'mobile') {
+            # profile's conditions, so it runs with the mobile e2e tests, once: in their last shard.
+            if ($app -eq 'frontend' -and $profiles -contains 'mobile' -and $e2eShard -in 0, $script:E2eShards) {
                 Step 'frontend performance budget' { pnpm run --silent perf }
             }
         }
