@@ -40,7 +40,7 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
         var tokens = await TokensAfterTheCodeFlowAsync(before);
 
         using var browser = api.CreateBrowser();
-        var (resetId, code) = await RequestAndReadCodeAsync(browser, email, letter: 2);
+        var (resetId, code) = await RequestAndReadCodeAsync(browser, email);
         using (var reset = await ConfirmAsync(browser, resetId, code, _newPassword))
         {
             Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
@@ -77,12 +77,9 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
 
         Assert.Equal(account, await WhoAmIAsync(await TokensAfterTheCodeFlowAsync(later)));
 
-        // The letters: the code, then the notice of the change.
-        var letters = await LettersAsync(email, 3);
-        Assert.Equal("Пароль изменён", letters[0].Subject);
-        Assert.StartsWith("Код для восстановления пароля", letters[1].Subject, StringComparison.Ordinal);
-        using var mailpit = api.Mailpit.CreateClient();
-        var codeLetter = await mailpit.GetAsync(letters[1].Id, Ct);
+        // The letters: the code and the notice of the change.
+        await api.LetterFromMailpitAsync(email, LetterSubjects.PasswordChanged);
+        var codeLetter = await api.LetterFromMailpitAsync(email, LetterSubjects.PasswordReset);
         Assert.Contains(PasswordReset.LifetimeText, codeLetter.Text, StringComparison.Ordinal);
     }
 
@@ -93,7 +90,7 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
         using var browser = api.CreateBrowser();
 
         // Expired.
-        var (expiredId, expiredCode) = await RequestAndReadCodeAsync(browser, email, letter: 2);
+        var (expiredId, expiredCode) = await RequestAndReadCodeAsync(browser, email);
         api.Time.Advance(PasswordReset.Lifetime);
         using (var late = await ConfirmAsync(browser, expiredId, expiredCode, _newPassword))
         {
@@ -102,7 +99,7 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
         }
 
         // A new code works once.
-        var (resetId, code) = await RequestAndReadCodeAsync(browser, email, letter: 3);
+        var (resetId, code) = await RequestAndReadCodeAsync(browser, email, letter: 2);
         using (var reset = await ConfirmAsync(browser, resetId, code, _newPassword))
         {
             Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
@@ -123,7 +120,7 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
     {
         var (email, _) = await RegisteredAsync();
         using var browser = api.CreateBrowser();
-        var (resetId, code) = await RequestAndReadCodeAsync(browser, email, letter: 2);
+        var (resetId, code) = await RequestAndReadCodeAsync(browser, email);
 
         for (var i = 0; i < PasswordReset.MaxAttempts + 2; i++)
         {
@@ -169,7 +166,7 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
         }
 
         Assert.Single(answers.Distinct());
-        await LettersAsync(registered, 2);
+        await api.LetterFromMailpitAsync(registered, LetterSubjects.PasswordReset);
         using var mailpit = api.Mailpit.CreateClient();
         Assert.Empty(await mailpit.SearchAsync(unknown, Ct));
         using var guessed = await ConfirmAsync(browser, ids[1], "123456", _newPassword);
@@ -185,7 +182,7 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
         var email = NewAddress("pending");
         using var client = api.CreateClient();
         (await RegisterAsync(client, email, _password)).Dispose();
-        await LettersAsync(email, 1);
+        await api.LetterFromMailpitAsync(email, LetterSubjects.Confirmation);
 
         using var sent = await RequestAsync(client, email);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
@@ -241,8 +238,7 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
             Assert.Equal(HttpStatusCode.NoContent, signedIn.StatusCode);
         }
 
-        var letters = await LettersAsync(email, 2);
-        Assert.Equal("Пароль изменён", letters[0].Subject);
+        await api.LetterFromMailpitAsync(email, LetterSubjects.PasswordChanged);
     }
 
     [Fact]
@@ -268,7 +264,7 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
             Assert.Equal(PasswordEndpoints.CurrentPasswordInvalidCode, await ProblemCodeAsync(refused));
         }
 
-        var (resetId, code) = await RequestAndReadCodeAsync(browser, email, letter: 1);
+        var (resetId, code) = await RequestAndReadCodeAsync(browser, email);
         using (var reset = await ConfirmAsync(browser, resetId, code, _newPassword))
         {
             Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
@@ -302,12 +298,12 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
         return await client.SendAsync(request, Ct);
     }
 
-    private async Task<(Guid ResetId, string Code)> RequestAndReadCodeAsync(HttpClient client, string email, int letter)
+    private async Task<(Guid ResetId, string Code)> RequestAndReadCodeAsync(HttpClient client, string email, int letter = 1)
     {
         using var sent = await RequestAsync(client, email);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         var resetId = (await sent.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("resetId").GetGuid();
-        return (resetId, await api.CodeFromMailpitAsync(email, letter));
+        return (resetId, await api.CodeFromMailpitAsync(email, LetterSubjects.PasswordReset, letter));
     }
 
     // A person who registered with the password and confirmed the address: the address and the account.
@@ -319,24 +315,6 @@ public sealed class PasswordTests(RegistrationApi api) : IClassFixture<Registrat
         using var confirmed = await RegistrationApi.ConfirmAsync(client, registration, code);
         Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
         return (email, registration);
-    }
-
-    // The letters to the address, newest first, once there are at least count of them.
-    private async Task<IReadOnlyList<MailpitSummary>> LettersAsync(string email, int count)
-    {
-        using var mailpit = api.Mailpit.CreateClient();
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while (true)
-        {
-            var letters = await mailpit.SearchAsync(email, Ct);
-            if (letters.Count >= count)
-            {
-                return letters;
-            }
-
-            Assert.True(DateTime.UtcNow < deadline, $"letter {count} to {email} did not reach Mailpit within 30 seconds");
-            await Task.Delay(100, Ct);
-        }
     }
 
     private static async Task<JsonElement> TokensAfterTheCodeFlowAsync(HttpClient browser)

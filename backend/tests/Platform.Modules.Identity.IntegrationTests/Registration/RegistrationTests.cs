@@ -103,7 +103,7 @@ public sealed class RegistrationTests(RegistrationApi api) : IClassFixture<Regis
         var body = await registered.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.Equal(60, body.GetProperty("resendAfterSeconds").GetInt32());
         var registration = body.GetProperty("registrationId").GetGuid();
-        var first = await api.CodeFromMailpitAsync(email);
+        var first = await api.CodeFromMailpitAsync(email, LetterSubjects.Confirmation);
 
         api.Time.Advance(TimeSpan.FromSeconds(45));
         using (var early = await ResendAsync(browser, registration))
@@ -120,7 +120,7 @@ public sealed class RegistrationTests(RegistrationApi api) : IClassFixture<Regis
             Assert.Equal(60, (await resent.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("resendAfterSeconds").GetInt32());
         }
 
-        var second = await api.CodeFromMailpitAsync(email, count: 2);
+        var second = await api.CodeFromMailpitAsync(email, LetterSubjects.Confirmation, count: 2);
         if (second != first)
         {
             using var old = await ConfirmAsync(browser, registration, first);
@@ -187,7 +187,7 @@ public sealed class RegistrationTests(RegistrationApi api) : IClassFixture<Regis
         using var registered = await RegisterAsync(owner, email, "owners-password");
         Assert.Equal(HttpStatusCode.Accepted, registered.StatusCode);
         var owners = (await registered.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("registrationId").GetGuid();
-        var code = await api.CodeFromMailpitAsync(email, count: 2);
+        var code = await api.CodeFromMailpitAsync(email, LetterSubjects.Confirmation, count: 2);
 
         using (var forStranger = await ConfirmAsync(stranger, strangers, code))
         {

@@ -5,13 +5,17 @@ namespace Platform.Testing.Containers;
 
 /// <summary>
 /// Reads the letters Mailpit caught (its API, https://mailpit.axllent.org/docs/api-v1/). Tests share one Mailpit,
-/// so each test sends to an address of its own and looks for it with <see cref="WaitForAsync"/>.
+/// so each test sends to an address of its own and waits for the letter there. Letters are sent in parallel, so their
+/// order at Mailpit is not the order they were asked for: an address that gets several kinds of letters is read by
+/// subject.
 /// </summary>
-public sealed class MailpitClient(Uri baseAddress) : IDisposable
+/// <param name="baseAddress">The address of the Mailpit API.</param>
+/// <param name="handler">Answers instead of the network, for the tests of this client.</param>
+public sealed class MailpitClient(Uri baseAddress, HttpMessageHandler? handler = null) : IDisposable
 {
-    private readonly HttpClient _http = new() { BaseAddress = baseAddress };
+    private readonly HttpClient _http = new(handler ?? new SocketsHttpHandler()) { BaseAddress = baseAddress };
 
-    /// <summary>The letters to <paramref name="recipient"/>, newest first, without their bodies.</summary>
+    /// <summary>The letters to <paramref name="recipient"/>, the last to arrive first, without their bodies.</summary>
     public async Task<IReadOnlyList<MailpitSummary>> SearchAsync(string recipient, CancellationToken cancellationToken = default)
     {
         var query = Uri.EscapeDataString($"to:\"{recipient}\"");
@@ -32,21 +36,33 @@ public sealed class MailpitClient(Uri baseAddress) : IDisposable
         ?? throw new InvalidOperationException($"Mailpit has no message {id}");
 
     /// <summary>Waits until a letter to <paramref name="recipient"/> arrives and returns it; fails after <paramref name="timeout"/>.</summary>
-    public async Task<MailpitMessage> WaitForAsync(string recipient, TimeSpan timeout, CancellationToken cancellationToken = default)
+    public Task<MailpitMessage> WaitForAsync(string recipient, TimeSpan timeout, CancellationToken cancellationToken = default) =>
+        WaitForAsync(recipient, string.Empty, 1, timeout, cancellationToken);
+
+    /// <summary>
+    /// Waits until <paramref name="count"/> letters to <paramref name="recipient"/> whose subject starts with
+    /// <paramref name="subject"/> have arrived and returns the last of them; fails after <paramref name="timeout"/>.
+    /// Letters of one kind have no other order than their arrival: read each before the next is asked for.
+    /// </summary>
+    public async Task<MailpitMessage> WaitForAsync(
+        string recipient, string subject, int count, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(timeout);
         while (true)
         {
-            var found = await SearchAsync(recipient, cancellationToken);
-            if (found.Count > 0)
+            var letters = await SearchAsync(recipient, cancellationToken);
+            var found = letters.Where(l => l.Subject.StartsWith(subject, StringComparison.Ordinal)).ToList();
+            if (found.Count >= count)
             {
                 return await GetAsync(found[0].Id, cancellationToken);
             }
 
             if (cts.IsCancellationRequested)
             {
-                Assert.Fail($"no letter to {recipient} reached Mailpit in {timeout.TotalSeconds:0}s");
+                Assert.Fail(
+                    $"letter {count} \"{subject}\" to {recipient} did not reach Mailpit in {timeout.TotalSeconds:0}s; "
+                    + $"arrived: {string.Join(", ", letters.Select(l => $"\"{l.Subject}\""))}");
             }
 
             await Task.Delay(100, cancellationToken);

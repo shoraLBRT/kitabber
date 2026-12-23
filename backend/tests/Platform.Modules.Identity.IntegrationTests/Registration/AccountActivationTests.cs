@@ -89,7 +89,7 @@ public sealed class AccountActivationTests(RegistrationApi api) : IClassFixture<
         {
             Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
             var challenge = (await sent.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("challengeId").GetGuid();
-            var code = await api.CodeFromMailpitAsync(email);
+            var code = await api.CodeFromMailpitAsync(email, LetterSubjects.SignInCode);
             using var confirmed = await client.PostAsJsonAsync($"/api/v1/sign-in/code/{challenge}/confirmation", new { code }, Ct);
             Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
         }

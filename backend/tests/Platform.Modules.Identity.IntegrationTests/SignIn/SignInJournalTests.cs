@@ -203,8 +203,7 @@ public sealed class SignInJournalTests(RegistrationApi api) : IClassFixture<Regi
         using var sent = await client.PostAsJsonAsync("/api/v1/sign-in/code", new { email }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         var challenge = (await sent.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("challengeId").GetGuid();
-        // The registration letter is the first one to the address.
-        return (challenge, await api.CodeFromMailpitAsync(email, 2));
+        return (challenge, await api.CodeFromMailpitAsync(email, LetterSubjects.SignInCode));
     }
 
     private static Task<HttpResponseMessage> ConfirmCodeAsync(HttpClient client, Guid challengeId, string code) =>
@@ -215,7 +214,7 @@ public sealed class SignInJournalTests(RegistrationApi api) : IClassFixture<Regi
         using var sent = await client.PostAsJsonAsync("/api/v1/password-reset", new { email }, Ct);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         var resetId = (await sent.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("resetId").GetGuid();
-        return (resetId, await api.CodeFromMailpitAsync(email, 2));
+        return (resetId, await api.CodeFromMailpitAsync(email, LetterSubjects.PasswordReset));
     }
 
     private static Task<HttpResponseMessage> ConfirmResetAsync(HttpClient client, Guid resetId, string code, string password) =>
