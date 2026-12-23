@@ -73,26 +73,21 @@ public sealed partial class RegistrationApi : IdentityApi
         using var response = await RegisterAsync(client, email);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        return (body.GetProperty("registrationId").GetGuid(), await CodeFromMailpitAsync(email));
+        return (body.GetProperty("registrationId").GetGuid(), await CodeFromMailpitAsync(email, LetterSubjects.Confirmation));
     }
 
-    /// <summary>The code of letter number <paramref name="count"/> to <paramref name="email"/>, waiting for Mailpit.</summary>
-    public async Task<string> CodeFromMailpitAsync(string email, int count = 1)
+    /// <summary>
+    /// The code of letter number <paramref name="count"/> of the kind <paramref name="subject"/>
+    /// (<see cref="LetterSubjects"/>) to <paramref name="email"/>, waiting for Mailpit.
+    /// </summary>
+    public async Task<string> CodeFromMailpitAsync(string email, string subject, int count = 1) =>
+        SixDigits().Match((await LetterFromMailpitAsync(email, subject, count)).Text).Value;
+
+    /// <summary>The same letter as a whole.</summary>
+    public async Task<MailpitMessage> LetterFromMailpitAsync(string email, string subject, int count = 1)
     {
         using var mailpit = _mailpit.CreateClient();
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while (true)
-        {
-            var letters = await mailpit.SearchAsync(email, Ct);
-            if (letters.Count >= count)
-            {
-                var letter = await mailpit.GetAsync(letters[0].Id, Ct);
-                return SixDigits().Match(letter.Text).Value;
-            }
-
-            Assert.True(DateTime.UtcNow < deadline, $"letter {count} to {email} did not reach Mailpit within 30 seconds");
-            await Task.Delay(100, Ct);
-        }
+        return await mailpit.WaitForAsync(email, subject, count, TimeSpan.FromSeconds(30), Ct);
     }
 
     public static async Task<string?> ProblemCodeAsync(HttpResponseMessage response) =>
@@ -100,4 +95,13 @@ public sealed partial class RegistrationApi : IdentityApi
 
     [GeneratedRegex(@"\b\d{6}\b")]
     private static partial Regex SixDigits();
+}
+
+/// <summary>What the subjects of the module's letters start with: how a test tells one kind from another.</summary>
+internal static class LetterSubjects
+{
+    public const string Confirmation = "Код подтверждения почты";
+    public const string SignInCode = "Код для входа";
+    public const string PasswordReset = "Код для восстановления пароля";
+    public const string PasswordChanged = "Пароль изменён";
 }

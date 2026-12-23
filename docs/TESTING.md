@@ -226,7 +226,7 @@ Lighthouse CI трижды открывает главную и страницу
 
 | Сервис | Локально и в тестах |
 | --- | --- |
-| Почта | Mailpit (`MailpitFixture` в Testcontainers): тест читает письмо через его API (`MailpitClient`); без SMTP — фейк `Mail:Provider=InMemory` (`InMemoryEmailSender`, ADR-0017). Тексты писем проверяются снимками `backend/tests/Platform.Mail.Tests/Snapshots` (`UPDATE_SNAPSHOTS=1`) |
+| Почта | Mailpit (`MailpitFixture` в Testcontainers): тест читает письмо через его API (`MailpitClient`) и выбирает его по теме, а не по месту: письма уходят параллельно, и порядок прихода не задан; без SMTP — фейк `Mail:Provider=InMemory` (`InMemoryEmailSender`, ADR-0017). Тексты писем проверяются снимками `backend/tests/Platform.Mail.Tests/Snapshots` (`UPDATE_SNAPSHOTS=1`) |
 | Хранилище | MinIO (образ `cgr.dev/chainguard/minio`, см. [ARCHITECTURE.md](ARCHITECTURE.md)) |
 | Telegram | Фейковый `ITelegramGateway`, проигрывает записанные сценарии из `tools/fakes/telegram` |
 | Внешние провайдеры входа | Фейковый провайдер OIDC |

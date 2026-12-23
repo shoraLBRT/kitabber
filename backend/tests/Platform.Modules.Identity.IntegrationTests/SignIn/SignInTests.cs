@@ -81,16 +81,14 @@ public sealed class SignInTests(RegistrationApi api) : IClassFixture<Registratio
         var (email, account) = await RegisteredAsync("Anna.Smith");
 
         using var browser = api.CreateBrowser();
-        var (challenge, code) = await RequestAndReadCodeAsync(browser, email, letter: 2);
+        var (challenge, code) = await RequestAndReadCodeAsync(browser, email);
         using (var signedIn = await ConfirmCodeAsync(browser, challenge, code))
         {
             Assert.Equal(HttpStatusCode.NoContent, signedIn.StatusCode);
         }
 
         Assert.Equal(account, await WhoAmIAfterTheCodeFlowAsync(browser));
-        using var mailpit = api.Mailpit.CreateClient();
-        var letter = await mailpit.GetAsync((await mailpit.SearchAsync(email, Ct))[0].Id, Ct);
-        Assert.Contains("Код для входа", letter.Subject, StringComparison.Ordinal);
+        var letter = await api.LetterFromMailpitAsync(email, LetterSubjects.SignInCode);
         Assert.Contains("10 минут", letter.Text, StringComparison.Ordinal);
 
         // A code signs in once.
@@ -121,7 +119,9 @@ public sealed class SignInTests(RegistrationApi api) : IClassFixture<Registratio
 
         Assert.Single(answers.Distinct());
 
-        // The code of the new address creates an account with that address confirmed and no password.
+        // The code of the new address creates an account with that address confirmed and no password. Its first letter
+        // has to be there before the second is asked for: the two are of one kind.
+        await api.LetterFromMailpitAsync(unknown, LetterSubjects.SignInCode);
         api.Time.Advance(SignInCode.ResendInterval);
         var (challenge, code) = await RequestAndReadCodeAsync(browser, unknown, letter: 2);
         (await ConfirmCodeAsync(browser, challenge, code)).Dispose();
@@ -141,9 +141,10 @@ public sealed class SignInTests(RegistrationApi api) : IClassFixture<Registratio
         using var registered = await RegisterAsync(stranger, email, "strangers-1");
         var strangers = (await registered.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("registrationId").GetGuid();
 
-        // The owner signs in with a code from the mailbox: the address is theirs, the registration is gone.
+        // The owner signs in with a code from the mailbox: the address is theirs, the registration is gone. The
+        // registration letter is still on its way and may arrive after the one with the sign-in code.
         using var owner = api.CreateBrowser();
-        var (challenge, code) = await RequestAndReadCodeAsync(owner, email, letter: 2);
+        var (challenge, code) = await RequestAndReadCodeAsync(owner, email);
         using (var signedIn = await ConfirmCodeAsync(owner, challenge, code))
         {
             Assert.Equal(HttpStatusCode.NoContent, signedIn.StatusCode);
@@ -358,7 +359,7 @@ public sealed class SignInTests(RegistrationApi api) : IClassFixture<Registratio
         }
 
         using var browser = api.CreateBrowser();
-        var (challenge, code) = await RequestAndReadCodeAsync(browser, email, letter: 2);
+        var (challenge, code) = await RequestAndReadCodeAsync(browser, email);
         using (var needed = await ConfirmCodeAsync(browser, challenge, code))
         {
             Assert.Equal(SignInEndpoints.CaptchaRequiredCode, await ProblemCodeAsync(needed));
@@ -389,7 +390,7 @@ public sealed class SignInTests(RegistrationApi api) : IClassFixture<Registratio
         using var sent = await RequestCodeAsync(client, email);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         var challenge = (await sent.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("challengeId").GetGuid();
-        return (challenge, await api.CodeFromMailpitAsync(email, letter));
+        return (challenge, await api.CodeFromMailpitAsync(email, LetterSubjects.SignInCode, letter));
     }
 
     // A person who registered with the password and confirmed the address: the address and the account.
