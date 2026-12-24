@@ -5,13 +5,15 @@
 //   \includegraphics, \htmlClass…); a refused command is an error to the author, not red text;
 // - `strict: 'error'` makes LaTeX-incompatible input an error (except letters such as Cyrillic in math mode, which
 //   KaTeX draws as text);
-// - `maxExpand` cuts macro expansion off at 1000 steps, so a macro bomb fails at once; `maxSize` keeps \rule and
-//   spaces within 10em;
+// - `maxExpand` cuts macro expansion off at 1000 steps; `maxSize` keeps \rule and spaces within 10em;
+// - what KaTeX has no setting for is refused before it reads the source (`refusal` below);
 // - `throwOnError` turns every parse error into an exception, shown to the author and never drawn for a reader.
 // KaTeX escapes the source itself: `<script>` in a formula is the operators < and > and letters.
 import katex, { type KatexOptions } from 'katex'
 import {
   formulaMaxLength,
+  formulasMaxCount,
+  formulasMaxTotal,
   inlineFormulaMaxLength,
   inlineFormulasMaxCount,
   inlineFormulasMaxTotal,
@@ -25,10 +27,25 @@ export const formulaMaxExpand = 1000
 /** The largest size of \rule, spaces and boxes, in em. */
 export const formulaMaxSize = 10
 
-// A formula in the line defines no macros: a post holds up to 200 of them, and a definition of 300 characters expands
-// to megabytes within `maxExpand`. Without definitions the size of a drawing is bounded by the length of its source.
-const definition =
-  /\\(?:[egx]?def|let|futurelet|global|long|newcommand|renewcommand|providecommand)(?![a-zA-Z])/
+// A formula defines no macros, so the size of its drawing is bounded by the length of its source, and has only commands
+// that draw. The check is on the text as it stands, on purpose stricter than TeX: after a line break,
+// `\\let` is refused too.
+const refusedCommand =
+  /\\(?:[egx]?def|let|futurelet|global|long|newcommand|renewcommand|providecommand|message|errmessage|show)(?![a-zA-Z])/
+
+// An environment is named literally, and one that takes a number of columns takes at most two digits of it, literally
+// too.
+const refusedEnvironment =
+  /\\begin(?![a-zA-Z])(?![ \t\r\n]*\{(?:(?!align(?:ed)?at)[a-zA-Z]+\*?|align(?:ed)?at\*?\}[ \t\r\n]*\{[ \t\r\n]*\d{1,2}[ \t\r\n]*)\})/
+
+/** Why a source is not given to KaTeX at all; undefined for one that is. */
+function refusal(latex: string): string | undefined {
+  const command = refusedCommand.exec(latex)
+  if (command) return `${command[0]} is not allowed`
+  if (refusedEnvironment.test(latex))
+    return '\\begin needs the name of an environment, and alignat a number of columns up to 99'
+  return undefined
+}
 
 /**
  * Draws a formula — a display formula on its own line, or with `inline` one in the line of a text (E05-26b); the KaTeX
@@ -37,8 +54,8 @@ const definition =
 export function renderFormula(latex: string, { inline = false } = {}): FormulaRender {
   const longest = inline ? inlineFormulaMaxLength : formulaMaxLength
   if (latex.length > longest) return { error: `The formula is longer than ${longest} characters` }
-  const macro = inline ? definition.exec(latex) : null
-  if (macro) return { error: `${macro[0]} is not allowed` }
+  const reason = refusal(latex)
+  if (reason) return { error: reason }
   const refused: string[] = []
   const options: KatexOptions = {
     output: 'mathml',
@@ -77,7 +94,7 @@ function inlineSources(value: Json | undefined): string[] {
 
 /**
  * Draws every formula of every block document in an API answer (ADR-0151). A formula block gets `data.html`: the MathML,
- * or '' when the source does not parse. A block with formulas in its text (E05-26b) gets `data.formulas`: the MathML by
+ * or '' when the source does not parse or is over the limits of a document. A block with formulas in its text (E05-26b) gets `data.formulas`: the MathML by
  * source; one that does not parse, or is over the limits of a document, is not there. Whatever `html` and `formulas`
  * the answer held is overwritten, so a drawing is only ever this function's. A source seen twice is drawn once.
  * Returns whether anything was changed.
@@ -111,6 +128,7 @@ export function renderDocumentFormulas(value: unknown): boolean {
     if (node === null || typeof node !== 'object') return
     if (Array.isArray(node.blocks)) {
       const used = { count: 0, length: 0 }
+      const usedBlocks = { count: 0, length: 0 }
       for (const block of node.blocks) {
         if (!block || typeof block !== 'object' || Array.isArray(block)) continue
         const data = block.data
@@ -127,7 +145,10 @@ export function renderDocumentFormulas(value: unknown): boolean {
         }
         if (block.type !== 'formula') continue
         const latex = typeof data.latex === 'string' ? data.latex : ''
-        let html = drawn.get(latex)
+        usedBlocks.count += 1
+        usedBlocks.length += latex.length
+        const over = usedBlocks.count > formulasMaxCount || usedBlocks.length > formulasMaxTotal
+        let html = over ? '' : drawn.get(latex)
         if (html === undefined) {
           const result = renderFormula(latex)
           html = 'html' in result ? result.html : ''

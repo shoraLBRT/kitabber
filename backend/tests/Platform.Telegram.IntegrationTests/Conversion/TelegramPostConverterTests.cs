@@ -204,6 +204,23 @@ public sealed class TelegramPostConverterTests
     }
 
     [Fact]
+    public void FormulasOverTheLimitOfAPostAreLeftOutAndNamed()
+    {
+        var formula = new TelegramRichBlock("mathematical_expression")
+        {
+            Expression = new string('x', TelegramPostConverter.FormulaMaxLength),
+        };
+        var fit = TelegramPostConverter.FormulasMaxTotalLength / TelegramPostConverter.FormulaMaxLength;
+
+        var post = Convert(Message(string.Empty) with { RichMessage = new([.. Enumerable.Repeat(formula, fit + 1)]) });
+
+        var types = post.Document["blocks"]!.AsArray().Select(b => b!["type"]!.GetValue<string>()).ToList();
+        Assert.Equal(fit, types.Count(t => t == "formula"));
+        Assert.Contains("формула", Text(post, types.IndexOf("callout")), StringComparison.Ordinal);
+        Assert.True(_validator.Validate(JsonSerializer.SerializeToElement(post.Document)).IsValid);
+    }
+
+    [Fact]
     public void TheLimitsAreThoseOfTheEditor()
     {
         Assert.Equal(BlockSchemas.GalleryMaxItems, TelegramPostConverter.GalleryMaxItems);
@@ -213,6 +230,8 @@ public sealed class TelegramPostConverterTests
         Assert.Equal(BlockSchemas.PollOptionMaxLength, TelegramPostConverter.PollOptionMaxLength);
         Assert.Equal(BlockSchemas.CodeLanguages, TelegramPostConverter.CodeLanguages);
         Assert.Equal(BlockSchemas.FormulaMaxLength, TelegramPostConverter.FormulaMaxLength);
+        Assert.Equal(FormulaBlocks.MaxCount, TelegramPostConverter.FormulasMaxCount);
+        Assert.Equal(FormulaBlocks.MaxTotalLength, TelegramPostConverter.FormulasMaxTotalLength);
         Assert.Equal(BlockSchemas.TableMaxColumns, TelegramPostConverter.TableMaxColumns);
         Assert.Equal(BlockSchemas.TableMaxRows, TelegramPostConverter.TableMaxRows);
         Assert.Equal(BlockSchemas.TableMaxTextLength, TelegramPostConverter.TableMaxTextLength);

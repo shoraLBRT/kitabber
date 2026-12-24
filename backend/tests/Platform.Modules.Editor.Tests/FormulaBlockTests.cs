@@ -48,6 +48,28 @@ public sealed class FormulaBlockTests
         Assert.Contains(result.Errors, e => e.Path == "blocks[0].data.latex");
     }
 
+    [Fact]
+    public void TheNumberOfFormulaBlocksIsLimited()
+    {
+        var most = Enumerable.Repeat("x", FormulaBlocks.MaxCount).ToArray();
+
+        Assert.True(Validate(most).IsValid);
+        var error = Assert.Single(Validate([.. most, "x"]).Errors);
+        Assert.Equal($"blocks[{FormulaBlocks.MaxCount}].data.latex", error.Path);
+        Assert.Contains("до 200 блоков «Формула», вместе до 20000 символов", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLengthOfAllFormulaBlocksTogetherIsLimited()
+    {
+        var most = Enumerable
+            .Repeat(new string('x', BlockSchemas.FormulaMaxLength), FormulaBlocks.MaxTotalLength / BlockSchemas.FormulaMaxLength)
+            .ToArray();
+
+        Assert.True(Validate(most).IsValid);
+        Assert.Equal($"blocks[{most.Length}].data.latex", Assert.Single(Validate([.. most, "x"]).Errors).Path);
+    }
+
     [Theory]
     [InlineData("""{}""", "blocks[0].data.latex")]
     [InlineData("""{"latex": 1}""", "blocks[0].data.latex")]
@@ -60,6 +82,12 @@ public sealed class FormulaBlockTests
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.Path == path);
     }
+
+    private BlockDocumentResult Validate(string[] sources) => _validator.Validate(JsonSerializer.SerializeToElement(new
+    {
+        version = 1,
+        blocks = sources.Select((latex, index) => new { id = $"f{index}", type = "formula", data = new { latex } }),
+    }));
 
     private BlockDocumentResult Validate(object data) => Validate(JsonSerializer.Serialize(data));
 

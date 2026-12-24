@@ -6,7 +6,7 @@
 // of a drawing. Enter breaks the line inside the source; a block of only white space is left out of the saved document
 // (document.ts).
 import type { BlockTool, BlockToolConstructorOptions, ToolboxConfig } from '@editorjs/editorjs'
-import { formulaMaxLength, type FormulaRender } from '../utils/formula'
+import { formulaMaxLength, formulasMaxCount, formulasMaxTotal, type FormulaRender } from '../utils/formula'
 import { t } from '../i18n'
 
 export interface FormulaData {
@@ -29,12 +29,31 @@ export const formulaMessages = {
   preview: t('editor.formulaPreview'),
   empty: t('editor.formulaEmpty'),
   previewFailed: t('editor.formulaPreviewFailed'),
+  limit: t('editor.formulaLimit', { count: formulasMaxCount, total: formulasMaxTotal }),
 } as const
 
 /** The pause after the last keystroke before the preview is drawn again, in milliseconds. */
 export const formulaPreviewDelay = 250
 
 const minRows = 2
+
+const inputClass = 'ce-formula__input'
+
+/** True when the document's formula blocks up to and with this field are over its limits (FormulaBlocks.cs). */
+function isOverLimit(input: HTMLTextAreaElement): boolean {
+  let count = 0
+  let length = 0
+  const fields = input.closest('.codex-editor')?.querySelectorAll<HTMLTextAreaElement>(`.${inputClass}`) ?? []
+  for (const field of fields) {
+    // An empty block is not saved (document.ts).
+    if (field.value.trim() !== '') {
+      count += 1
+      length += field.value.length
+    }
+    if (field === input) break
+  }
+  return count > formulasMaxCount || length > formulasMaxTotal
+}
 
 const formulaIcon =
   '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5H7l5 7-5 7h11"/></svg>'
@@ -76,7 +95,7 @@ export class FormulaTool implements BlockTool {
     this.element.contentEditable = 'false'
 
     this.input = document.createElement('textarea')
-    this.input.classList.add('ce-formula__input')
+    this.input.classList.add(inputClass)
     this.input.dataset.testid = 'formula-input'
     this.input.placeholder = formulaMessages.placeholder
     this.input.setAttribute('aria-label', formulaMessages.field)
@@ -108,6 +127,10 @@ export class FormulaTool implements BlockTool {
       this.schedule()
     })
     this.input.addEventListener('keydown', (event) => this.onKeydown(event))
+    // Another block may have gone meanwhile, and with it the reason of the error.
+    this.input.addEventListener('focus', () => {
+      if (this.error.textContent === formulaMessages.limit) this.schedule()
+    })
     // Editor.js would take a paste into the field for a paste into the document and split it into blocks.
     this.input.addEventListener('paste', (event) => {
       event.stopPropagation()
@@ -120,6 +143,11 @@ export class FormulaTool implements BlockTool {
 
   render(): HTMLElement {
     return this.element
+  }
+
+  /** Editor.js put the block into the document: only now its neighbours count towards the limits. */
+  rendered() {
+    if (isOverLimit(this.input)) this.draw()
   }
 
   save(): FormulaData {
@@ -146,6 +174,11 @@ export class FormulaTool implements BlockTool {
     const drawing = ++this.drawing
     if (latex.trim() === '') {
       this.show({ empty: true })
+      this.previewReady = Promise.resolve()
+      return
+    }
+    if (isOverLimit(this.input)) {
+      this.show({ error: formulaMessages.limit })
       this.previewReady = Promise.resolve()
       return
     }

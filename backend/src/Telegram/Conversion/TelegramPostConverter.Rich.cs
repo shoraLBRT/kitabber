@@ -12,6 +12,11 @@ public static partial class TelegramPostConverter
 {
     public const int FormulaMaxLength = 2000;
 
+    /// <summary>The most formula blocks of a post and the longest their sources are together; the rest are left out.</summary>
+    public const int FormulasMaxCount = 200;
+
+    public const int FormulasMaxTotalLength = 20_000;
+
     public const int TableMaxColumns = 20;
 
     public const int TableMaxRows = 200;
@@ -51,6 +56,15 @@ public static partial class TelegramPostConverter
         return line.Length is 0 or > TitleMaxLength || text.HasSpoilerIn(0, text.Value.Length) ? (null, 0) : (line, 1);
     }
 
+    private static bool FitsFormula(Context context, string latex)
+    {
+        var sources = context.Blocks.Blocks
+            .Where(b => b!["type"]!.GetValue<string>() == "formula")
+            .Select(b => b!["data"]!["latex"]!.GetValue<string>().Length)
+            .ToList();
+        return sources.Count < FormulasMaxCount && sources.Sum() + latex.Length <= FormulasMaxTotalLength;
+    }
+
     private static void AddRich(IEnumerable<TelegramRichBlock> blocks, Context context)
     {
         foreach (var block in blocks)
@@ -82,7 +96,7 @@ public static partial class TelegramPostConverter
                 break;
             case "mathematical_expression":
                 var latex = block.Expression?.Trim() ?? string.Empty;
-                if (latex.Length > FormulaMaxLength)
+                if (latex.Length > FormulaMaxLength || !FitsFormula(context, latex))
                 {
                     context.Missing.Add(_richNames[block.Type]);
                 }

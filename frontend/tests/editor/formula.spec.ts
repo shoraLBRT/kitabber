@@ -7,7 +7,7 @@ import FormulaBlock from '../../components/post/FormulaBlock.vue'
 import PostBlocks from '../../components/post/PostBlocks.vue'
 import { isEmptyDocument, toEditorData, toPostDocument } from '../../editor/document'
 import { FormulaTool, formulaPreviewDelay, type FormulaData } from '../../editor/formula'
-import { formulaMaxLength } from '../../utils/formula'
+import { formulaMaxLength, formulasMaxTotal } from '../../utils/formula'
 import { renderDocumentFormulas, renderFormula } from '../../utils/formula-render'
 import { viewBlocks } from '../../utils/post-blocks'
 
@@ -109,6 +109,31 @@ describe('FormulaTool: the editor block', () => {
 
     expect(error.textContent).toBe('Ошибка в формуле: \\href is not allowed')
     expect(preview.querySelector('a, [href]')).toBeNull()
+  })
+
+  it('says so when the formulas of the post are over its limits, until another one goes', async () => {
+    vi.useFakeTimers()
+    const editor = document.createElement('div')
+    editor.className = 'codex-editor'
+    const most = Array.from({ length: formulasMaxTotal / formulaMaxLength }, () =>
+      tool({ latex: 'x'.repeat(formulaMaxLength) }),
+    )
+    const last = tool({ latex: 'y' })
+    editor.append(...most.map(({ element }) => element), last.element)
+    for (const { instance } of [...most, last]) instance.rendered()
+
+    expect(most.every(({ error }) => error.hidden)).toBe(true)
+    expect(last.error.textContent).toMatch(
+      /^В посте — до 200 блоков «Формула», вместе до 20\s000 символов\. Пока формул больше, пост не сохранится\.$/,
+    )
+    expect(last.input.getAttribute('aria-invalid')).toBe('true')
+
+    most[0]!.element.remove()
+    last.input.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(formulaPreviewDelay)
+    await last.instance.previewReady
+    expect(last.error.hidden).toBe(true)
+    expect(last.preview.dataset.state).toBe('drawn')
   })
 
   it('says so when the preview could not be drawn, and drops an answer that came too late', async () => {

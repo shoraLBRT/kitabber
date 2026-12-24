@@ -97,7 +97,7 @@ public static class BlockSchemas
 
     /// <summary>
     /// The longest LaTeX source of a formula block, in characters (E05-26, ADR-0151): 2000, a long system of equations,
-    /// while one formula stays one formula. The site's server draws it with KaTeX, whose limits stop macro bombs.
+    /// while one formula stays one formula. A document holds a bounded number of them (<see cref="FormulaBlocks"/>).
     /// </summary>
     public const int FormulaMaxLength = 2000;
 
@@ -279,6 +279,7 @@ public static class BlockSchemas
         {
             Blocks.Footnotes.Reconcile(schemas, blocks, errors);
             InlineFormulas.Check(schemas, blocks, errors);
+            FormulaBlocks.Check(blocks, errors);
         },
     };
 
