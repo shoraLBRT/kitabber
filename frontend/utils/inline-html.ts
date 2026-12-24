@@ -8,7 +8,10 @@
 // A footnote marker (E05-27, ADR-0152) is `<sup data-footnote="<id>"></sup>`: drawn by the `footnote` callback from its
 // id (its number, utils/post-blocks.ts); without the callback, or when it gives '', it is not drawn.
 import { t } from '../i18n'
+// A formula in the line (E05-26b, ADR-0151) is `<span data-formula="">LaTeX</span>`: drawn by the `formula` callback
+// from its source; without the callback it is its source as text.
 import { footnoteId } from './footnotes'
+import { isFormulaTag } from './formula'
 
 const plainTags = new Set(['b', 'strong', 'i', 'em', 'mark'])
 
@@ -17,7 +20,8 @@ export const linkRel = 'nofollow ugc noopener noreferrer'
 
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'" }
 
-function decode(value: string): string {
+/** The text of escaped HTML. */
+export function decodeEntities(value: string): string {
   return value.replace(/&(amp|lt|gt|quot|#39|apos);/g, (_, name: string) => entities[name]!)
 }
 
@@ -29,7 +33,7 @@ function escapeAttribute(value: string): string {
 function allowedHref(tag: string): string | null {
   const match = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag)
   if (!match) return null
-  const href = decode(match[1] ?? match[2] ?? match[3] ?? '').trim()
+  const href = decodeEntities(match[1] ?? match[2] ?? match[3] ?? '').trim()
   return /^(https?|mailto):/i.test(href) ? href : null
 }
 
@@ -75,10 +79,14 @@ function mentionHtml(id: string, mentions: Mentions): string {
 /** Draws a footnote marker from its id: its number (as a link unless `inLink`), or '' to leave it out. */
 export type FootnoteMarker = (id: string, inLink: boolean) => string
 
+/** Draws a formula in the line from its LaTeX source: safe HTML. */
+export type FormulaDrawer = (source: string) => string
+
 export function cleanInlineHtml(
   html: string,
   mentions: Mentions = {},
   footnote: FootnoteMarker = () => '',
+  formula: FormulaDrawer = escapeText,
 ): string {
   const out: string[] = []
   const open: string[] = []
@@ -86,6 +94,8 @@ export function cleanInlineHtml(
   let inMention = false
   /** Inside a footnote marker: whatever is in it is skipped up to its `</sup>`. */
   let inFootnote = false
+  /** The source of the formula being read up to its `</span>`, or null outside one; tags in it are skipped. */
+  let source: string | null = null
   // A tag is `<` and a letter (or `/` and a letter); anything else with `<` is text.
   const tokens = html.split(/(<\/?[a-zA-Z][^<>]*>)/)
   tokens.forEach((token, index) => {
@@ -95,6 +105,14 @@ export function cleanInlineHtml(
     }
     if (inFootnote) {
       if (index % 2 === 1 && /^<\/sup\s*>/i.test(token)) inFootnote = false
+      return
+    }
+    if (source !== null) {
+      if (index % 2 === 0) source += decodeEntities(token)
+      else if (/^<\/span\s*>/i.test(token)) {
+        out.push(formula(source))
+        source = null
+      }
       return
     }
     if (index % 2 === 0) {
@@ -112,6 +130,10 @@ export function cleanInlineHtml(
       // Inside a link the number is drawn without a link of its own: a link in a link is not valid HTML.
       out.push(footnote(footnoteId(token)!, open.includes('a')))
       inFootnote = true
+      return
+    }
+    if (isFormulaTag(token)) {
+      source = ''
       return
     }
     if (name === 'br') {

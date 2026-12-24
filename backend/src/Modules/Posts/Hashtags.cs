@@ -27,8 +27,8 @@ public static partial class Hashtags
             .Take(MaxPerPost)];
     }
 
-    /// <summary>The tags of a stored block document (ADR-0023).</summary>
-    public static IReadOnlyList<string> OfBody(string body) => Of(PostText.Of(body));
+    /// <summary>The tags of a stored block document (ADR-0023); a <c>#</c> inside a formula is not one (ADR-0151).</summary>
+    public static IReadOnlyList<string> OfBody(string body) => Of(PostText.WithoutFormulas(body));
 
     /// <summary>
     /// The stored form of a tag asked for by its address — with or without the leading <c>#</c>, in any case — or

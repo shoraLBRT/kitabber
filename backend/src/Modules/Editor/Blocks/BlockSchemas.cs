@@ -275,7 +275,11 @@ public static class BlockSchemas
         new BlockSchema(EmbeddedPost, new IdField("post")),
     ])
     {
-        Check = Blocks.Footnotes.Reconcile,
+        Check = (schemas, blocks, errors) =>
+        {
+            Blocks.Footnotes.Reconcile(schemas, blocks, errors);
+            InlineFormulas.Check(schemas, blocks, errors);
+        },
     };
 
     // A poll asks something (ADR-0146); the ids of the poll and its options are the Polls module's to check on saving.

@@ -29,6 +29,12 @@ public abstract class BlockField
     /// setting such as a level or a style (ADR-0046).
     /// </summary>
     public virtual bool HasContent(JsonNode? value) => false;
+
+    /// <summary>
+    /// The cleaned inline HTML the canonical <paramref name="value"/> holds, each text with the end of its path
+    /// (empty for the field itself); none for a field that is not inline HTML (<see cref="InlineFormulas"/>).
+    /// </summary>
+    public virtual IEnumerable<(string Path, string Html)> InlineTexts(JsonNode? value) => [];
 }
 
 /// <summary>
@@ -61,6 +67,9 @@ public sealed class InlineHtmlField(string name, InlineHtml html, string? defaul
 
     public override bool HasContent(JsonNode? value) =>
         value is JsonValue text && text.TryGetValue<string>(out var html) && InlineHtml.HasText(html);
+
+    public override IEnumerable<(string Path, string Html)> InlineTexts(JsonNode? value) =>
+        [(string.Empty, value!.GetValue<string>())];
 }
 
 /// <summary>A string from a fixed set.</summary>
@@ -137,6 +146,9 @@ public sealed class InlineHtmlListField(string name, InlineHtml html) : BlockFie
     public override bool HasContent(JsonNode? value) =>
         value is JsonArray items
         && items.Any(item => item is JsonValue text && text.TryGetValue<string>(out var html) && InlineHtml.HasText(html));
+
+    public override IEnumerable<(string Path, string Html)> InlineTexts(JsonNode? value) =>
+        value!.AsArray().Select((item, index) => ($"[{index}]", item!.GetValue<string>()));
 }
 
 /// <summary>An array of integers from 0 to a maximum, empty when absent: the nesting levels of list items.</summary>
@@ -647,4 +659,7 @@ public sealed class TableCellsField(string name, InlineHtml html, int maxColumns
         value is JsonArray rows
         && rows.OfType<JsonArray>().Any(row => row.Any(cell =>
             cell is JsonValue text && text.TryGetValue<string>(out var html) && InlineHtml.HasText(html)));
+
+    public override IEnumerable<(string Path, string Html)> InlineTexts(JsonNode? value) =>
+        value!.AsArray().SelectMany((row, r) => row!.AsArray().Select((cell, c) => ($"[{r}][{c}]", cell!.GetValue<string>())));
 }

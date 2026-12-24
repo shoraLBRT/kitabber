@@ -6,6 +6,7 @@ import { headerAnchor } from '../editor/document'
 import { isolateRtlHtml } from './bidi'
 import { cleanInlineHtml, type FootnoteMarker, type Mentions } from './inline-html'
 import { numberedFootnotes, withoutMarkers, type FootnoteEntry } from './footnotes'
+import type { InlineFormulas } from './formula'
 import { t } from '../i18n'
 import { linkHashtags } from './hashtags'
 import { galleryGrid } from './gallery-layout'
@@ -130,9 +131,42 @@ type Data = Record<string, unknown>
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
-/** A text field cleaned against the whitelist, its hashtags links (ADR-0120), its right-to-left runs isolated (ADR-0068). */
-const inlineHtml = (text: string, mentions: Mentions, footnote: FootnoteMarker) =>
-  isolateRtlHtml(linkHashtags(cleanInlineHtml(text, mentions, footnote)))
+/** The drawings of a block's formulas in the line (`data.formulas`, set by the site's server); none without them. */
+function drawings(value: unknown): InlineFormulas {
+  return value && typeof value === 'object' ? (value as InlineFormulas) : {}
+}
+
+/**
+ * A formula in the line (E05-26b, ADR-0151): the MathML the site's server drew, or the source as escaped text when it
+ * drew none. `data-formula` holds the source, so a formula copied from the page into the editor is a formula there.
+ */
+function formulaHtml(source: string, formulas: InlineFormulas): string {
+  const drawn: unknown = Object.hasOwn(formulas, source) ? formulas[source] : ''
+  const attributes = `data-formula="${escapeAttribute(source)}" dir="ltr"`
+  if (isString(drawn) && drawn !== '') return `<span class="formula-inline" ${attributes}>${drawn}</span>`
+  const title = escapeAttribute(t('post.formulaInlineFailed'))
+  return `<code class="formula-inline formula-inline--failed" ${attributes} title="${title}">${escapeAttribute(source)}</code>`
+}
+
+/**
+ * A text field cleaned against the whitelist, its hashtags links (ADR-0120), its right-to-left runs isolated (ADR-0068).
+ * Its formulas are drawn last, in place of numbered marks: a `#` or an Arabic letter in one is not the text's.
+ */
+function inlineHtml(
+  text: string,
+  mentions: Mentions,
+  footnote: FootnoteMarker,
+  formulas: InlineFormulas,
+): string {
+  const sources: string[] = []
+  const mark = (source: string) => `<span data-formula="${sources.push(source) - 1}"></span>`
+  const html = isolateRtlHtml(linkHashtags(cleanInlineHtml(text, mentions, footnote, mark)))
+  return sources.length === 0
+    ? html
+    : html.replace(/<span data-formula="(\d+)"><\/span>/g, (_, index: string) =>
+        formulaHtml(sources[Number(index)]!, formulas),
+      )
+}
 
 const noFootnotes: FootnoteMarker = () => ''
 
@@ -142,11 +176,12 @@ export function listTree(
   levels: number[],
   mentions: Mentions = {},
   footnote: FootnoteMarker = noFootnotes,
+  formulas: InlineFormulas = {},
 ): ListNode[] {
   const top: ListNode[] = []
   const path: ListNode[] = []
   items.forEach((text, index) => {
-    const node: ListNode = { html: inlineHtml(text, mentions, footnote), children: [] }
+    const node: ListNode = { html: inlineHtml(text, mentions, footnote, formulas), children: [] }
     const level = Math.min(Math.max(0, levels[index] ?? 0), path.length)
     path.length = level
     ;(level === 0 ? top : path[level - 1]!.children).push(node)
@@ -163,17 +198,19 @@ function readBlock(
   footnote: FootnoteMarker,
   notes: Footnotes,
 ): ViewBlock | null {
+  const formulas = drawings(data.formulas)
+  const inline = (text: string, marker = footnote) => inlineHtml(text, mentions, marker, formulas)
   switch (type) {
     case 'paragraph':
       if (!isString(data.text)) return null
-      return { kind: 'paragraph', key, html: inlineHtml(data.text, mentions, footnote) }
+      return { kind: 'paragraph', key, html: inline(data.text) }
     case 'header':
       if (!isString(data.text) || (data.level !== 2 && data.level !== 3)) return null
       return {
         kind: 'header',
         key,
         level: data.level,
-        html: inlineHtml(data.text, mentions, footnote),
+        html: inline(data.text),
         anchor: headerAnchor(key),
       }
     case 'list': {
@@ -185,7 +222,7 @@ function readBlock(
         kind: 'list',
         key,
         ordered: style === 'ordered',
-        items: listTree(items, levels as number[], mentions, footnote),
+        items: listTree(items, levels as number[], mentions, footnote, formulas),
       }
     }
     case 'quote':
@@ -193,8 +230,8 @@ function readBlock(
       return {
         kind: 'quote',
         key,
-        html: inlineHtml(data.text, mentions, footnote),
-        caption: isString(data.caption) ? inlineHtml(data.caption, mentions, footnote) : '',
+        html: inline(data.text),
+        caption: isString(data.caption) ? inline(data.caption) : '',
       }
     case 'delimiter':
       return { kind: 'delimiter', key }
@@ -207,7 +244,7 @@ function readBlock(
         media,
         width,
         height,
-        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+        caption: isString(caption) ? inline(caption) : '',
       }
     }
     case 'gallery': {
@@ -224,7 +261,7 @@ function readBlock(
         key,
         rows: galleryGrid(pictures),
         count: pictures.length,
-        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+        caption: isString(caption) ? inline(caption) : '',
       }
     }
     case 'video': {
@@ -236,7 +273,7 @@ function readBlock(
         media,
         poster: videoPosterPath(media),
         master: videoMasterPath(media),
-        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+        caption: isString(caption) ? inline(caption) : '',
       }
     }
     // E05-18, ADR-0158: an audio file in the browser's player, an attached file as a card with «Скачать».
@@ -248,7 +285,7 @@ function readBlock(
         key,
         media,
         src: audioPath(media),
-        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+        caption: isString(caption) ? inline(caption) : '',
       }
     }
     case 'file': {
@@ -282,7 +319,7 @@ function readBlock(
         url,
         host: linkHost(url),
         title: isString(title) ? title : '',
-        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+        caption: isString(caption) ? inline(caption) : '',
       }
     }
     // E05-13, ADR-0144: a card of plain text the server read, or a plain address when it has none; without an http(s)
@@ -317,7 +354,7 @@ function readBlock(
     case 'warning':
     case 'spoiler':
       if (!isString(data.text) || data.text.trim() === '') return null
-      return { kind: 'note', key, note: type, html: inlineHtml(data.text, mentions, footnote) }
+      return { kind: 'note', key, note: type, html: inline(data.text) }
     case 'formula':
       if (!isString(data.latex) || data.latex.trim() === '') return null
       return { kind: 'formula', key, latex: data.latex, html: isString(data.html) ? data.html : '' }
@@ -330,13 +367,13 @@ function readBlock(
         anchors: notes.anchors,
         items: notes.list.map((entry, index) => ({
           number: index + 1,
-          html: inlineHtml(withoutMarkers(entry.text), mentions, noFootnotes),
+          html: inline(withoutMarkers(entry.text), noFootnotes),
           url: entry.url,
         })),
       }
     case 'table': {
       const rows = normalizeTable(data.content).map((row) =>
-        row.map((cell) => inlineHtml(withoutMarkers(cell), mentions, noFootnotes)),
+        row.map((cell) => inline(withoutMarkers(cell), noFootnotes)),
       )
       if (rows.length === 0) return null
       return { kind: 'table', key, headings: data.withHeadings === true, rows }
@@ -350,7 +387,7 @@ function readBlock(
         key,
         photo: isString(photo) ? photo : '',
         name,
-        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+        caption: isString(caption) ? inline(caption) : '',
       }
     }
     case 'number': {
@@ -360,7 +397,7 @@ function readBlock(
         kind: 'number',
         key,
         value,
-        caption: isString(caption) ? inlineHtml(caption, mentions, footnote) : '',
+        caption: isString(caption) ? inline(caption) : '',
       }
     }
     // E05-20, ADR-0160: the id alone; the card is PostView.embeddedPosts[post].

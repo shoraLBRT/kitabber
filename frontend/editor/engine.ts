@@ -29,10 +29,14 @@ import { QuoteTool } from './quote'
 import { TextTool } from './text'
 import { LinkTool, MarkerTool } from './tools'
 import { FootnotesTool, FootnoteTool } from './footnotes'
+import { InlineFormulaTool, watchFormulas } from './inline-formula'
 import { t } from '../i18n'
 
-/** The floating panel of every text field: bold, italic, marker, link and «Сноска» (E05-27, ADR-0152). */
-const inlineTools = ['bold', 'italic', 'marker', 'link', 'footnote']
+/** The floating panel of a text that holds no footnotes (ADR-0152): a table's cell, a footnote's own text. */
+const plainInlineTools = ['bold', 'italic', 'marker', 'link', 'inlineFormula']
+
+/** The floating panel of every other text field: the same and «Сноска» (E05-27, ADR-0152). */
+const inlineTools = [...plainInlineTools, 'footnote']
 
 export interface EngineOptions {
   holder: HTMLElement
@@ -112,6 +116,7 @@ const messages = {
     Marker: t('editor.marker'),
     Link: t('editor.link'),
     Footnote: t('editor.footnote'),
+    'Inline formula': t('editor.inlineFormula'),
   },
   blockTunes: {
     delete: { Delete: t('editor.delete'), 'Click to delete': t('editor.clickToDelete') },
@@ -231,7 +236,7 @@ export const createEditorJs: CreateEngine = async ({
       // pasted from the clipboard becomes one (table.ts, ADR-0153). A cell has no «Сноска»: a table holds no footnotes.
       table: {
         class: TableTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: plainInlineTools,
       },
       // «Персона» and «Число», E05-19: a person's card with an optional photo, a name and a caption; a big value with a
       // caption (person.ts, ADR-0159). The photo goes through the upload of the «Фото» block.
@@ -249,10 +254,12 @@ export const createEditorJs: CreateEngine = async ({
       link: { class: LinkTool as unknown as ToolConstructable },
       // «Сноска» on the panel and «Источники», the list it fills at the end of the document (footnotes.ts, ADR-0152).
       // The list is not in the block menu; its texts have the panel without «Сноска»: a footnote has no footnotes.
+      // «Формула в строке», E05-26b: the selected text becomes a formula drawn in the line (inline-formula.ts, ADR-0151).
+      inlineFormula: { class: InlineFormulaTool as unknown as ToolConstructable },
       footnote: { class: FootnoteTool as unknown as ToolConstructable },
       footnotes: {
         class: FootnotesTool as unknown as ToolConstructable,
-        inlineToolbar: ['bold', 'italic', 'marker', 'link'],
+        inlineToolbar: plainInlineTools,
       },
     },
     onChange: (api, event) => {
@@ -278,6 +285,7 @@ export const createEditorJs: CreateEngine = async ({
   const stopMoving = moveBlocks(holder, editor)
   const stopSearching = watchMenu(holder, messages.ui.popover.Filter, t('editor.addBlock'))
   const stopMarking = markAtCaret(holder)
+  const stopFormulas = watchFormulas(holder)
   // Markdown shortcuts and the block hotkeys, E05-25 (shortcuts.ts, ADR-0161).
   const stopShortcuts = markdownShortcuts(holder, editor, beforeShortcut)
 
@@ -341,6 +349,7 @@ export const createEditorJs: CreateEngine = async ({
       stopMoving()
       stopSearching()
       stopMarking()
+      stopFormulas()
       stopShortcuts()
       stopAccepting()
       stopTables()

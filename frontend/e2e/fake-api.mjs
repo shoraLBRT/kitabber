@@ -2888,6 +2888,39 @@ written.set('0195f3a0-0000-7000-8000-0000000000ce', {
   images: {},
 })
 
+// A post with formulas in the lines of its text (E05-26b, ADR-0151, e2e/inline-formula.spec.ts): one drawn, a wide one
+// that scrolls in its line, one whose source is broken.
+written.set('0195f3a0-0000-7000-8000-0000000000dc', {
+  ...arabicPost,
+  id: '0195f3a0-0000-7000-8000-0000000000dc',
+  title: 'Формулы в тексте',
+  body: {
+    version: 1,
+    blocks: [
+      {
+        id: 'p1',
+        type: 'paragraph',
+        data: {
+          text: 'Энергия покоя <span data-formula="">E = mc^2</span> известна каждому, а корень <span data-formula="">\\sqrt{\\frac{a}{b}}</span> стоит в той же строке.',
+        },
+      },
+      {
+        id: 'p2',
+        type: 'paragraph',
+        data: {
+          text: `Длинная сумма <span data-formula="">${Array.from({ length: 45 }, (_, i) => `x_{${i}}`).join(' + ')}</span> и хвост.`,
+        },
+      },
+      {
+        id: 'p3',
+        type: 'paragraph',
+        data: { text: 'Сломана: <span data-formula="">\\frac{1}{&lt;b&gt;2&lt;/b&gt;</span>.' },
+      },
+    ],
+  },
+  images: {},
+})
+
 // A post with a wide table (E05-28, ADR-0153, e2e/table.spec.ts): twelve columns of long headings, wider than the
 // content column in both profiles, so the table scrolls inside its block and never the page.
 written.set('0195f3a0-0000-7000-8000-0000000000cf', {
