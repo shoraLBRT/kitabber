@@ -4,9 +4,6 @@
 # Checked by scripts/deploy-test.ps1.
 services:
   rabbitmq:
-    # The broker keeps its queues under its host name. The deploy passes the name of the container it replaces, so the
-    # queues survive the replacement.
-    hostname: ${TELEGRAM_BROKER_HOSTNAME:?deploy with scripts/deploy.ps1}
     ports:
       # Only TLS: 5672 stays inside the stand's network, where the core uses it, and there is no management console.
       - ${TELEGRAM_AMQPS_PORT:?set in the env file}:5671
@@ -23,7 +20,7 @@ services:
         target: /etc/rabbitmq/conf.d/30-amqps.conf
       - source: telegram-access
         target: /opt/telegram-access.sh
-    # Writes the PEM files for the broker's user, then starts the image's own entrypoint.
+    # Writes the PEM files for the broker's user, then starts the broker as compose.stage.yaml does.
     entrypoint:
       - sh
       - -ec
@@ -34,7 +31,7 @@ services:
           printf %s "$$TELEGRAM_AMQPS_CERTIFICATE" | base64 -d > /etc/rabbitmq/tls/server.pem
           base64 -d < /run/secrets/telegram-amqps-key > /etc/rabbitmq/tls/server.key )
         chown -R rabbitmq:rabbitmq /etc/rabbitmq/tls
-        exec docker-entrypoint.sh "$$@"
+        exec sh /opt/broker-start.sh "$$@"
       - rabbitmq
     command: [rabbitmq-server]
     healthcheck:

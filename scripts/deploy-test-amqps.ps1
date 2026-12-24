@@ -62,9 +62,7 @@ function Test-AmqpsConfig {
         function docker {
             foreach ($item in $input) { $stdin.Add("$item") }
             $calls.Add("$args".Replace($compose, 'BASE').Replace($amqpsCompose, 'AMQPS').Replace($file, 'ENV'))
-            if ("$args" -match ' exec ') { $calls.Add("hostname $env:TELEGRAM_BROKER_HOSTNAME") }
             $global:LASTEXITCODE = 0
-            if ($args[0] -eq 'inspect') { '0123456789ab' } elseif ("$args" -match ' ps --all --quiet rabbitmq$') { 'container' }
         }
         $failure = ''
         try { & (Join-Path $PSScriptRoot 'deploy.ps1') -EnvFile $file -Tag 'sha-1' 6>$null | Out-Null } catch { $failure = "$_" }
@@ -93,12 +91,10 @@ function Test-AmqpsConfig {
         }
         $run = Invoke-RecordedDeploy $on
         $base = 'compose -f BASE -f AMQPS --env-file ENV'
-        $expected = 'compose -f BASE --env-file ENV ps --all --quiet rabbitmq', 'inspect --format {{.Config.Hostname}} container',
-            "$base config --quiet", "$base ps --format {{.Image}} api", "$base --profile tools pull --quiet", "$base run --rm --quiet-pull migrator migrate",
-            "$base up --detach --wait --wait-timeout 300 rabbitmq", "$base exec -T rabbitmq sh /opt/telegram-access.sh", 'hostname 0123456789ab', "$base up --detach --wait --remove-orphans"
+        $expected = "$base config --quiet", "$base ps --format {{.Image}} api", "$base --profile tools pull --quiet", "$base run --rm --quiet-pull migrator migrate",
+            "$base up --detach --wait --wait-timeout 300 rabbitmq", "$base exec -T rabbitmq sh /opt/telegram-access.sh", "$base up --detach --wait --remove-orphans"
         Assert (-not $run.Failure -and ($run.Calls -join "`n") -eq ($expected -join "`n")) "scripts/deploy.ps1: with TELEGRAM_AMQPS_PORT the deploy went wrong: $($run.Failure) $($run.Calls -join '; ')"
         Assert ($run.Stdin -eq $password) "scripts/deploy.ps1: the gateway's password must go to telegram-access.sh over stdin"
-        Assert (-not $env:TELEGRAM_BROKER_HOSTNAME) 'scripts/deploy.ps1: must not leave TELEGRAM_BROKER_HOSTNAME behind'
 
         # Half-configured: a clear refusal before docker is called at all, without the values in the message.
         $cases = @($amqpsVars + 'TELEGRAM_GATEWAY_PASSWORD', 'TELEGRAM_BRIDGE_URL' | ForEach-Object { @{ Name = $_; Value = ''; Why = 'empty' } })
@@ -129,10 +125,8 @@ function Test-AmqpsConfig {
             Set-Content -Encoding utf8 -LiteralPath $file $lines
             $before = docker compose -f $compose --env-file $file config --format json | ConvertFrom-Json -AsHashtable -Depth 100
             $failed = $LASTEXITCODE
-            $env:TELEGRAM_BROKER_HOSTNAME = 'smoke'
             $rendered = docker compose -f $compose -f $amqpsCompose --env-file $file config --format json | Out-String
             $failed = $failed -or $LASTEXITCODE
-            $env:TELEGRAM_BROKER_HOSTNAME = $null
             if ($failed) { $problems.Add('deploy/compose.stage.amqps.yaml: docker compose config failed'); return }
             $after = $rendered | ConvertFrom-Json -AsHashtable -Depth 100
             foreach ($name in $before.services.Keys + $after.services.Keys | Sort-Object -Unique) {
@@ -140,6 +134,7 @@ function Test-AmqpsConfig {
                 $same = ($before.services[$name] | ConvertTo-Json -Depth 100 -Compress) -eq ($after.services[$name] | ConvertTo-Json -Depth 100 -Compress)
                 Assert $same "deploy/compose.stage.amqps.yaml: must not change the service $name"
             }
+            Assert ($after.services.rabbitmq.hostname -eq 'rabbitmq' -and @($after.services.rabbitmq.configs.target) -contains '/opt/broker-start.sh') 'deploy/compose.stage.amqps.yaml: must keep how the broker finds its data (#754)'
             Assert (-not $before.services.rabbitmq.ports) 'deploy/compose.stage.yaml: the broker must publish no port'
             $ports = @($after.services.rabbitmq.ports | ForEach-Object { "$($_.published):$($_.target)" }) -join ','
             Assert ($ports -eq '5671:5671') "deploy/compose.stage.amqps.yaml: the broker must publish 5671 alone, publishes '$ports'"

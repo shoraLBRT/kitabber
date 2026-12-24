@@ -1560,6 +1560,9 @@
 - Порт AMQPS на стенде для шлюза на другом сервере (#650, ADR-0236 «Дополнение»): `TELEGRAM_AMQPS_PORT` подключает
   `deploy/compose.stage.amqps.yaml` — 5671 с TLS и сертификатом клиента, виртуальный хост `telegram`, пользователь `telegram-gateway`
   с правами на очереди моста. Инструкция — [DEPLOY.md](DEPLOY.md). Тесты: `scripts/deploy-test-amqps.ps1` (статика и смоук).
+- Очереди брокера стенда переживают новый контейнер (#754): `broker-start` в `deploy/compose.stage.yaml` держит имя узла в томе
+  и на старом стенде берёт имя последнего контейнера ([DEPLOY.md](DEPLOY.md), «Данные брокера»). Тесты:
+  `scripts/deploy-test-broker.ps1` (статика и смоук).
 - Правки постов канала (E19-11, #237, частично, [ADR-0254](adr/0254-telegram-post-edits.md), FR-TG-4, предложено):
   пост ретрансляции или импорта помнит сообщения канала (`posts.telegram_post_syncs`) и отпечаток текста, который мост
   записал. Правка в канале (`TelegramMessageReceived.EditedAt`) пересобирает пост из всех частей (альбом тоже, старая

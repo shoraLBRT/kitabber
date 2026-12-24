@@ -39,6 +39,8 @@ services:
 
   rabbitmq:
     image: rabbitmq:4.1-management-alpine
+    # The broker keeps its data under its host name: without a fixed one a new container starts empty (#754).
+    hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?copy .env.example to .env}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?copy .env.example to .env}
