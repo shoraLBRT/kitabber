@@ -1557,6 +1557,9 @@
   Фейк: сценарии `Gateway/Fake/Scenarios/*.json`; в тесте модуля — `FakeTelegramGateway.PlayAsync("album")` (ссылка на проект
   шлюза только из тестов). Подписчиков на события ещё нет (#220–#229). Тесты: `Platform.Telegram.IntegrationTests`,
   `ModuleBoundaryTests`.
+- Порт AMQPS на стенде для шлюза на другом сервере (#650, ADR-0236 «Дополнение»): `TELEGRAM_AMQPS_PORT` подключает
+  `deploy/compose.stage.amqps.yaml` — 5671 с TLS и сертификатом клиента, виртуальный хост `telegram`, пользователь `telegram-gateway`
+  с правами на очереди моста. Инструкция — [DEPLOY.md](DEPLOY.md). Тесты: `scripts/deploy-test-amqps.ps1` (статика и смоук).
 - Правки постов канала (E19-11, #237, частично, [ADR-0254](adr/0254-telegram-post-edits.md), FR-TG-4, предложено):
   пост ретрансляции или импорта помнит сообщения канала (`posts.telegram_post_syncs`) и отпечаток текста, который мост
   записал. Правка в канале (`TelegramMessageReceived.EditedAt`) пересобирает пост из всех частей (альбом тоже, старая
