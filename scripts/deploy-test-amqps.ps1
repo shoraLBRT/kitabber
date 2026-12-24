@@ -152,7 +152,7 @@ function Test-AmqpsConfig {
     }
 }
 
-# A client of AMQP 0-9-1 over TLS, just enough to ask the broker what it allows. Every answer is one line:
+# A client of AMQP 0-9-1 over TLS (without an authority: over plain TCP), just enough to ask the broker what it allows. Every answer is one line:
 #   unreachable            no TCP connection
 #   refused: ...           the broker ended the TLS session, before it spoke AMQP
 #   login refused          the user or the password is wrong
@@ -178,7 +178,7 @@ public static class AmqpsProbe
         catch (SocketException) { return "unreachable"; }
 
         var chain = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.NoCheck };
-        chain.CustomTrustStore.Add(authority);
+        if (authority != null) chain.CustomTrustStore.Add(authority);
         var options = new SslClientAuthenticationOptions
         {
             TargetHost = "localhost",
@@ -187,10 +187,10 @@ public static class AmqpsProbe
         };
         // As a context it is sent whatever authorities the broker names: a stranger's certificate really reaches it.
         if (client != null) options.ClientCertificateContext = SslStreamCertificateContext.Create(client, null, offline: true);
-        using var stream = new SslStream(tcp.GetStream());
+        using Stream stream = authority == null ? tcp.GetStream() : new SslStream(tcp.GetStream());
         try
         {
-            stream.AuthenticateAsClient(options);
+            (stream as SslStream)?.AuthenticateAsClient(options);
             stream.Write("AMQP\0\0\u0009\u0001"u8);
             Read(stream, 10, 10);
         }
@@ -306,7 +306,6 @@ public static class AmqpsProbe
 
 # The live part, on a stand that runs without the port: turns it on, renews the certificate and the password, turns it off.
 function Test-AmqpsStand([string]$DeployTag, [string]$CorePassword) {
-    Add-Type -TypeDefinition $amqpsProbe
     do { $port = Get-FreePort } while ($port -in $httpPort, $httpsPort)
     $authority = New-TestAuthority 'Deploy smoke'
     $stranger = New-TestAuthority 'Stranger'

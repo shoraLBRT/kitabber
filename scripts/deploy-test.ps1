@@ -54,6 +54,7 @@ function Exit-WithProblems([string]$name) {
 }
 
 . (Join-Path $PSScriptRoot 'deploy-test-amqps.ps1')
+. (Join-Path $PSScriptRoot 'deploy-test-broker.ps1')
 
 if (-not $Smoke) {
     # 1. Base images are pinned by digest (Renovate updates tag and digest together).
@@ -459,6 +460,11 @@ try {
     $load = & $shell -NoProfile -File (Join-Path $PSScriptRoot 'load-test.ps1') -Profile smoke -BaseUrl 'http://caddy' -HostHeader 'site.localhost' -Network "${project}_default" -OutDir (Join-Path $temp 'load') 2>&1 | Out-String
     Assert ($LASTEXITCODE -eq 0) "load smoke: scripts/load-test.ps1 exited ${LASTEXITCODE}:`n$load"
 
+    Start-BrokerRelay "${project}_default"
+    Assert-Core '^published$' 'the core must write to a durable queue' -Publish
+    docker @dc up --detach --wait --force-recreate rabbitmq 2>&1 | Out-Null
+    Assert-Core '^messages 1$' 'the message must survive a new container of the broker'
+
     $result = Invoke-Deploy $next
     if ($result.Code) { Stop-WithProblems "upgrade to $next" $result }
     Assert-Running $next "upgrade to $next"
@@ -479,6 +485,7 @@ catch {
     if ("$_" -ne 'deploy failed') { $problems.Add("smoke: $_") }
 }
 finally {
+    Stop-BrokerRelay
     docker @dc --profile tools down -v --remove-orphans --timeout 5 2>&1 | Out-Null
     foreach ($ref in $madeTags) { docker image rm $ref 2>&1 | Out-Null }
     $global:LASTEXITCODE = 0
