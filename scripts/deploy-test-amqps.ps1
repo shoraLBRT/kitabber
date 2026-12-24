@@ -157,7 +157,7 @@ function Test-AmqpsConfig {
 #   refused: ...           the broker ended the TLS session, before it spoke AMQP
 #   login refused          the user or the password is wrong
 #   403 ... / 530 ...      the broker's own refusal
-#   open / messages <n>    done
+#   open / messages <n> / published / empty    done
 $amqpsProbe = @'
 using System;
 using System.Buffers.Binary;
@@ -171,7 +171,7 @@ using System.Text;
 public static class AmqpsProbe
 {
     public static string Run(int port, X509Certificate2 authority, X509Certificate2 client, bool tls12, string user, string password,
-        string virtualHost, string queue, bool passive, bool publish)
+        string virtualHost, string queue, bool passive, bool publish, bool read)
     {
         using var tcp = new TcpClient { ReceiveTimeout = 20000, SendTimeout = 20000 };
         try { tcp.Connect("127.0.0.1", port); }
@@ -221,6 +221,13 @@ public static class AmqpsProbe
                 Frame(stream, 3, 1, w => w.Write("kept"u8));
                 Read(stream, 60, 80);
                 return "published";
+            }
+
+            if (read)
+            {
+                Send(stream, 1, 60, 70, w => { w.Write((short)0); Short(w, queue); w.Write((byte)0); });
+                Read(stream, 60, 72);
+                return "empty";
             }
 
             var declared = Declare(stream, queue, passive);
@@ -317,8 +324,8 @@ function Test-AmqpsStand([string]$DeployTag, [string]$CorePassword) {
         )
         ConvertTo-Base64 $server.Key
     }
-    function Invoke-Probe([string]$User, [string]$Password, [string]$VirtualHost, [string]$Queue = '', $Certificate = $client, [switch]$Tls12, [switch]$Passive, [switch]$Publish) {
-        [AmqpsProbe]::Run($port, $authority, $Certificate, $Tls12, $User, $Password, $VirtualHost, $Queue, $Passive, $Publish)
+    function Invoke-Probe([string]$User, [string]$Password, [string]$VirtualHost, [string]$Queue = '', $Certificate = $client, [switch]$Tls12, [switch]$Passive, [switch]$Publish, [switch]$Read) {
+        [AmqpsProbe]::Run($port, $authority, $Certificate, $Tls12, $User, $Password, $VirtualHost, $Queue, $Passive, $Publish, $Read)
     }
     function Assert-Answer([string]$Got, [string]$Pattern, [string]$What) { Assert ($Got -match $Pattern) "AMQPS: ${What}: got '$Got'" }
     function Get-Published {
@@ -363,7 +370,8 @@ function Test-AmqpsStand([string]$DeployTag, [string]$CorePassword) {
     Assert-Answer (Invoke-Probe 'platform' $CorePassword 'telegram' 'smoke-private' -Publish) '^published$' "the core must write to the bridge's virtual host"
     Assert-Answer (Invoke-Probe 'telegram-gateway' $password 'telegram' 'telegram-commands_skipped') '^messages 0$' 'the gateway must create its own queue'
     Assert-Answer (Invoke-Probe 'telegram-gateway' $password 'telegram' 'smoke-other') '^403 ' 'the gateway must not create another queue'
-    Assert-Answer (Invoke-Probe 'telegram-gateway' $password 'telegram' 'smoke-private' -Passive) '^403 ' 'the gateway must not look at another queue'
+    Assert-Answer (Invoke-Probe 'telegram-gateway' $password 'telegram' 'telegram-commands_skipped' -Read) '^empty$' 'the gateway must read its own queue'
+    Assert-Answer (Invoke-Probe 'telegram-gateway' $password 'telegram' 'smoke-private' -Read) '^403 ' 'the gateway must not read another queue'
     foreach ($vhost in '/', 'smoke-kept') { Assert-Answer (Invoke-Probe 'telegram-gateway' $password $vhost) '^530 ' "the gateway must not open the virtual host $vhost" }
 
     # Neither the password nor the key is in the log of the deploy, in the broker's log or in the container's settings.
