@@ -204,6 +204,11 @@ function freshReactions() {
   ].map(([code, title], i) => ({ code, title, position: i + 1, enabled: true, hasPicture: true }))
 }
 
+// The stop list of topic names of a fresh sign-in (#544): the first values of the setting, by the alphabet.
+function freshStopWords() {
+  return ['admin', 'официальн'].map((word) => ({ word, addedAt: '2026-12-01T10:00:00Z' }))
+}
+
 // The rules of the achievements (#686, ADR-0260): two of the starter set.
 function freshAchievements() {
   return [
@@ -595,6 +600,7 @@ function authorize(request, url, response) {
       lists: freshLists(),
       topics: freshTopics(),
       reactions: freshReactions(),
+      stopWords: freshStopWords(),
       achievements: freshAchievements(),
       pages: freshPages(),
       legalBlocks: [],
@@ -943,18 +949,23 @@ function antispam(request, url, response, who) {
 }
 
 // «Темы» and «Справочники» (#168, ADR-0176) with the real API's rights: topics.manage for the topics,
-// dictionaries.manage for the set of reactions. Answers whether it handled the request.
+// dictionaries.manage for the set of reactions and the stop list of topic names (#544). Answers whether it handled the request.
 function topicsAndDictionaries(request, url, response, who) {
   const path = url.pathname
   const isTopics = path.startsWith('/api/v1/admin/topics')
+  const isStopWords = path.startsWith('/api/v1/admin/dictionaries/topic-stop-words')
   const isDictionaries = path.startsWith('/api/v1/admin/dictionaries/reactions')
-  if (!isTopics && !isDictionaries) return false
+  if (!isTopics && !isDictionaries && !isStopWords) return false
   const may = (permission) => who.permissions.includes(permission)
   if (!may(isTopics ? 'topics.manage' : 'dictionaries.manage')) {
     json(response, 403, { title: 'Forbidden', status: 403 })
     return true
   }
-  const { topics, reactions } = who.state
+  const { topics, reactions, stopWords } = who.state
+  if (isStopWords) {
+    stopWordList(request, path, response, who, stopWords)
+    return true
+  }
   if (isDictionaries) {
     if (request.method === 'GET') {
       json(
@@ -1045,6 +1056,32 @@ function topicsAndDictionaries(request, url, response, who) {
     json(response, 200, topic)
   })
   return true
+}
+
+// The stop list of topic names (#544, ADR-0176) as the real API keeps it: words in the form they are compared in.
+function stopWordList(request, path, response, who, words) {
+  if (request.method === 'GET') return json(response, 200, words)
+  if (request.method === 'DELETE') {
+    const word = decodeURIComponent(path.split('/').at(-1))
+    const index = words.findIndex((w) => w.word === word)
+    if (index < 0) return json(response, 404, { status: 404, code: 'blogs.stop_word_not_found' })
+    words.splice(index, 1)
+    log.topicChanges.push({ by: who.id, stopWord: word, action: 'remove' })
+    response.writeHead(204)
+    return response.end()
+  }
+  body(request, (input) => {
+    const word = String(input.word ?? '')
+      .trim()
+      .toLowerCase()
+      .replaceAll('ё', 'е')
+    if (words.some((w) => w.word === word))
+      return json(response, 409, { status: 409, code: 'blogs.stop_word_exists' })
+    const entry = { word, addedAt: '2026-12-24T10:00:00Z' }
+    words.push(entry)
+    log.topicChanges.push({ by: who.id, stopWord: word, action: 'add' })
+    json(response, 201, entry)
+  })
 }
 
 // «Ачивки» (#686, ADR-0260) with the real API's right: achievements.manage for every call. Answers whether it handled

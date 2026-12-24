@@ -14,13 +14,14 @@ public static class BlogAddresses
 {
     /// <summary>
     /// Whether <paramref name="nickname"/>, in the stored form, may never be taken: a reserved address of the site
-    /// (<see cref="TopicCreationRules.ReservedAddresses"/>) or a word of the stop list.
+    /// (<see cref="TopicCreationRules.ReservedAddresses"/>) or a word of the stop list
+    /// (<see cref="TopicStopList"/>).
     /// </summary>
-    public static bool IsRefused(string nickname, TopicLimits limits)
+    public static bool IsRefused(string nickname, IReadOnlyList<string> stopWords)
     {
-        ArgumentNullException.ThrowIfNull(limits);
+        ArgumentNullException.ThrowIfNull(stopWords);
         return TopicCreationRules.IsReservedAddress(nickname)
-            || TopicCreationRules.StopWordIn(nickname, limits.StopWords) is not null;
+            || TopicCreationRules.StopWordIn(nickname, stopWords) is not null;
     }
 
     /// <summary>

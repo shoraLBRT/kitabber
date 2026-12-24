@@ -554,7 +554,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
         BlogsDbContext db,
         IModuleOutbox<BlogsDbContext> outbox,
         IMediaLibrary media,
-        TopicLimits limits,
+        TopicStopList stopList,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -563,7 +563,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!TryReadNickname(input.Nickname, limits, out var nickname, out var refusal))
+        if (!TryReadNickname(input.Nickname, await stopList.WordsAsync(ct), out var nickname, out var refusal))
         {
             return NicknameProblem(refusal);
         }
@@ -614,7 +614,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
         [FromQuery] string? nickname,
         ClaimsPrincipal user,
         BlogsDbContext db,
-        TopicLimits limits,
+        TopicStopList stopList,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -623,7 +623,7 @@ public sealed class ProfileEndpoints : IApiEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!TryReadNickname(nickname, limits, out var wanted, out var refusal))
+        if (!TryReadNickname(nickname, await stopList.WordsAsync(ct), out var wanted, out var refusal))
         {
             return TypedResults.Ok(new NicknameCheck(false, refusal));
         }
@@ -640,14 +640,14 @@ public sealed class ProfileEndpoints : IApiEndpoints
     /// <summary>The nickname in the stored form, or why its form, the reserved addresses or the stop list refuse it.</summary>
     private static bool TryReadNickname(
         string? input,
-        TopicLimits limits,
+        IReadOnlyList<string> stopWords,
         [NotNullWhen(true)] out string? nickname,
         [NotNullWhen(false)] out string? refusal)
     {
         nickname = SubsiteRules.NormalizeNickname(input);
         refusal = nickname is null
             ? string.IsNullOrWhiteSpace(input) ? "Укажите никнейм." : _nicknameForm
-            : BlogAddresses.IsRefused(nickname, limits) ? "Такой никнейм выбрать нельзя." : null;
+            : BlogAddresses.IsRefused(nickname, stopWords) ? "Такой никнейм выбрать нельзя." : null;
         return refusal is null;
     }
 

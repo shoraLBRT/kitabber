@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Platform.Configuration;
 using Platform.Modules.Achievements.Contracts;
+using Platform.Modules.Blogs.Contracts;
 using Platform.Modules.Reactions.Contracts;
 using Platform.Testing.Containers;
 using Platform.Testing.Hosting;
@@ -13,7 +14,8 @@ namespace Platform.Modules.Moderation.IntegrationTests;
 
 /// <summary>
 /// E15-13 (ADR-0189): the real workers host (in-memory bus) receives an administrator's edit of the directory of
-/// reactions, or of a rule of the achievements (E16-14b, ADR-0260), and writes it into the moderators' journal.
+/// reactions, of a rule of the achievements (E16-14b, ADR-0260) or of the stop list of topic names (E15-12b, ADR-0176),
+/// and writes it into the moderators' journal.
 /// </summary>
 public sealed class ReactionSetEditedWorkersTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -69,6 +71,18 @@ public sealed class ReactionSetEditedWorkersTests(PostgresFixture postgres) : IA
 
         var line = await SingleLineAsync();
         Assert.Equal((admin, "achievements", "posts-10: порог 10 → 20"), (line.ActorAccountId, line.Reason, line.Note));
+    }
+
+    [Fact]
+    public async Task AnEditOfTheStopListOfTopicNamesIsJournaled()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var admin = Guid.CreateVersion7(now);
+        await _host.Services.GetRequiredService<IBus>()
+            .Publish(new TopicStopWordEdited("казино", admin, "добавлено", now), Ct);
+
+        var line = await SingleLineAsync();
+        Assert.Equal((admin, "topic_stop_words", "казино: добавлено"), (line.ActorAccountId, line.Reason, line.Note));
     }
 
     private async Task<JournalEntry> SingleLineAsync()

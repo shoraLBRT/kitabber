@@ -2,8 +2,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { createApiClient } from '../src/api/client'
 import { ownerName, reactionProblems, renameProblems } from '../src/api/topics'
+import { wordProblem } from '../src/api/stop-words'
 import DictionariesSection from '../src/components/DictionariesSection.vue'
 import TopicsSection from '../src/components/TopicsSection.vue'
+import TopicStopWords from '../src/components/TopicStopWords.vue'
 
 // «Темы» and «Справочники» (#168, ADR-0176): the card of a topic with its actions, a merge asked twice, and the set of
 // reactions edited in place.
@@ -193,6 +195,7 @@ describe('DictionariesSection', () => {
 
   it('edits a reaction in place and keeps the order', async () => {
     const { api, calls } = fakeApi((call) => {
+      if (call.path.endsWith('/topic-stop-words')) return { status: 200, body: [] }
       if (call.method === 'GET') return { status: 200, body: entries }
       return { status: 200, body: { ...entries[0], ...JSON.parse(call.body), code: 'like' } }
     })
@@ -220,7 +223,7 @@ describe('DictionariesSection', () => {
   it('says why the last reaction stays and when the right is missing', async () => {
     const { api } = fakeApi((call) =>
       call.method === 'GET'
-        ? { status: 200, body: entries }
+        ? { status: 200, body: call.path.endsWith('/topic-stop-words') ? [] : entries }
         : { status: 409, body: { status: 409, code: 'reactions.set_last_enabled' } },
     )
     const wrapper = mount(DictionariesSection, { props: { api } })
@@ -234,5 +237,80 @@ describe('DictionariesSection', () => {
     })
     await flushPromises()
     expect(denied.find('[role="alert"]').text()).toBe('Справочники ведёт только администратор.')
+  })
+})
+
+describe('TopicStopWords', () => {
+  const words = [
+    { word: 'admin', addedAt: '2026-12-01T10:00:00Z' },
+    { word: 'официальн', addedAt: '2026-12-01T10:00:00Z' },
+  ]
+  const shown = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.findAll('li').map((li) => li.find('span span').text())
+
+  it('takes one word of 2 to 32 letters and digits', () => {
+    for (const good of ['казино', ' Ёлка ', 'админ*', '18', 'я'.repeat(32)])
+      expect(wordProblem(good)).toBeNull()
+    for (const bad of ['', ' ', '*', 'я', 'два слова', 'site_admin', 'я'.repeat(33)])
+      expect(wordProblem(bad)).toBe('Одно слово: от 2 до 32 букв и цифр, без пробелов и знаков.')
+  })
+
+  it('adds a word in its place and says when it is in the list already', async () => {
+    const { api, calls } = fakeApi((call) => {
+      if (call.method === 'GET') return { status: 200, body: words }
+      return JSON.parse(call.body).word === 'Admin'
+        ? { status: 409, body: { status: 409, code: 'blogs.stop_word_exists' } }
+        : { status: 201, body: { word: 'казино', addedAt: '2026-12-24T10:00:00Z' } }
+    })
+    const wrapper = mount(TopicStopWords, { props: { api } })
+    await flushPromises()
+
+    await wrapper.find('input').setValue('два слова')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.find('#stop-word-hint').text()).toContain('Одно слово')
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+
+    await wrapper.find('input').setValue('Admin')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toBe('Это слово уже в списке.')
+
+    await wrapper.find('input').setValue(' Казино ')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(calls.at(-1)).toMatchObject({
+      method: 'POST',
+      path: '/api/v1/admin/dictionaries/topic-stop-words',
+    })
+    expect(JSON.parse(calls.at(-1)!.body)).toEqual({ word: 'Казино' })
+    expect(wrapper.find('[role="status"]').text()).toBe('«казино» добавлено.')
+    expect(shown(wrapper)).toEqual(['admin', 'казино', 'официальн'])
+  })
+
+  it('removes a word after a second press and says what an empty list means', async () => {
+    const { api, calls } = fakeApi((call) =>
+      call.method === 'GET' ? { status: 200, body: [words[1]] } : undefined,
+    )
+    const wrapper = mount(TopicStopWords, { props: { api } })
+    await flushPromises()
+
+    await button(wrapper, 'Удалить')!.trigger('click')
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await button(wrapper, 'Да, удалить')!.trigger('click')
+    await flushPromises()
+
+    expect(calls.at(-1)).toMatchObject({
+      method: 'DELETE',
+      path: `/api/v1/admin/dictionaries/topic-stop-words/${encodeURIComponent('официальн')}`,
+    })
+    expect(wrapper.find('[role="status"]').text()).toBe('«официальн» удалено.')
+    expect(wrapper.text()).toContain('Список пуст: ограничений нет, кроме адресов страниц сайта.')
+  })
+
+  it('tells a moderator that the list is an admin’s', async () => {
+    const { api } = fakeApi(() => ({ status: 403, body: { status: 403 } }))
+    const wrapper = mount(TopicStopWords, { props: { api } })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toBe('Стоп-лист ведёт только администратор.')
   })
 })

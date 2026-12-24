@@ -62,6 +62,7 @@ public sealed class TopicEndpoints : IApiEndpoints
         BlogsDbContext db,
         IModuleOutbox<BlogsDbContext> outbox,
         TopicLimits limits,
+        TopicStopList stopList,
         IAccountKarma karma,
         TimeProvider time,
         CancellationToken ct)
@@ -86,13 +87,14 @@ public sealed class TopicEndpoints : IApiEndpoints
 
         var name = SubsiteRules.Clean(input.Name);
         var nickname = SubsiteRules.NormalizeNickname(input.Nickname);
+        var words = await stopList.WordsAsync(ct);
         var errors = new Dictionary<string, string[]>();
-        if (NameProblem(name, limits) is { } nameProblem)
+        if (NameProblem(name, words) is { } nameProblem)
         {
             errors["name"] = [nameProblem];
         }
 
-        if (NicknameProblem(input.Nickname, nickname, limits) is { } nicknameProblem)
+        if (NicknameProblem(input.Nickname, nickname, words) is { } nicknameProblem)
         {
             errors["nickname"] = [nicknameProblem];
         }
@@ -143,7 +145,7 @@ public sealed class TopicEndpoints : IApiEndpoints
 
     private const string _addressTaken = AddressTaken;
 
-    internal static string? NameProblem(string? name, TopicLimits limits)
+    internal static string? NameProblem(string? name, IReadOnlyList<string> stopWords)
     {
         if (!TopicCreationRules.IsLongEnoughName(name))
         {
@@ -155,12 +157,12 @@ public sealed class TopicEndpoints : IApiEndpoints
             return $"Название — не длиннее {SubsiteRules.NameMaxLength} символов.";
         }
 
-        return TopicCreationRules.StopWordIn(name, limits.StopWords) is not null
+        return TopicCreationRules.StopWordIn(name, stopWords) is not null
             ? "Такое название темы выбрать нельзя."
             : null;
     }
 
-    internal static string? NicknameProblem(string? input, string? nickname, TopicLimits limits)
+    internal static string? NicknameProblem(string? input, string? nickname, IReadOnlyList<string> stopWords)
     {
         if (nickname is null)
         {
@@ -169,7 +171,7 @@ public sealed class TopicEndpoints : IApiEndpoints
                 : "Адрес — от 3 до 32 латинских букв, цифр и _, начинается с буквы.";
         }
 
-        return BlogAddresses.IsRefused(nickname, limits) ? "Такой адрес выбрать нельзя." : null;
+        return BlogAddresses.IsRefused(nickname, stopWords) ? "Такой адрес выбрать нельзя." : null;
     }
 
     // The same name in another case is a duplicate. Without a unique index two topics with one name could still be made

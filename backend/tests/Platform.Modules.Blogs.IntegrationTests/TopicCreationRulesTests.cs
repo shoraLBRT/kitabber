@@ -6,7 +6,7 @@ namespace Platform.Modules.Blogs.IntegrationTests;
 /// <summary>E11-11, ADR-0084: the stop list, the reserved addresses and the limits of creating topics.</summary>
 public sealed class TopicCreationRulesTests
 {
-    private static readonly IReadOnlyList<string> _stopWords = TopicLimits.Default.StopWords;
+    private static readonly IReadOnlyList<string> _stopWords = TopicLimits.Default.InitialStopWords;
 
     [Theory]
     [InlineData("Официальные новости", "официальн")]
@@ -74,7 +74,7 @@ public sealed class TopicCreationRulesTests
         var limits = BlogsSettings.ReadLimits(Configuration(max: null, stopWords: null));
 
         Assert.Equal(TopicLimits.DefaultMaxPerAccount, limits.MaxPerAccount);
-        Assert.Equal(TopicLimits.Default.StopWords, limits.StopWords);
+        Assert.Equal(TopicLimits.Default.InitialStopWords, limits.InitialStopWords);
     }
 
     [Fact]
@@ -83,12 +83,12 @@ public sealed class TopicCreationRulesTests
         var limits = BlogsSettings.ReadLimits(Configuration(max: "2", stopWords: "spam, реклама"));
 
         Assert.Equal(2, limits.MaxPerAccount);
-        Assert.Equal(["spam", "реклама"], limits.StopWords);
+        Assert.Equal(["spam", "реклама"], limits.InitialStopWords);
     }
 
     [Fact]
     public void AnEmptyStopListIsAllowed() =>
-        Assert.Empty(BlogsSettings.ReadLimits(Configuration(max: null, stopWords: "")).StopWords);
+        Assert.Empty(BlogsSettings.ReadLimits(Configuration(max: null, stopWords: "")).InitialStopWords);
 
     [Theory]
     [InlineData("0")]

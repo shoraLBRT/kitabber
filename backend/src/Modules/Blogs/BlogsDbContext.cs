@@ -45,6 +45,15 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
     /// <summary>The offers to hand a topic to another account, waiting for its consent (E11-12, ADR-0121).</summary>
     public DbSet<TopicTransferOffer> TopicTransferOffers => Set<TopicTransferOffer>();
 
+    /// <summary>The primary key of the stop list: a word is in it once (ADR-0176).</summary>
+    public const string TopicStopWordKey = "pk_topic_stop_words";
+
+    /// <summary>The stop list of topic names and addresses; read it through <see cref="TopicStopList"/> (ADR-0176).</summary>
+    public DbSet<TopicStopWord> TopicStopWords => Set<TopicStopWord>();
+
+    /// <summary>The mark that the stop list took its first values from the setting (ADR-0176).</summary>
+    public DbSet<TopicStopListFill> TopicStopListFills => Set<TopicStopListFill>();
+
     /// <summary>The outside channels linked to blogs (FR-TG-1, E19-04).</summary>
     public DbSet<BlogChannel> Channels => Set<BlogChannel>();
 
@@ -108,6 +117,18 @@ public sealed class BlogsDbContext(DbContextOptions<BlogsDbContext> options)
             offer.HasKey(o => o.SubsiteId);
             offer.HasIndex(o => o.ToAccountId);
             offer.HasOne<Subsite>().WithMany().HasForeignKey(o => o.SubsiteId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<TopicStopWord>(word =>
+        {
+            word.ToTable("topic_stop_words");
+            word.HasKey(w => w.Word).HasName(TopicStopWordKey);
+            word.Property(w => w.Word).HasMaxLength(TopicCreationRules.StopWordMaxLength);
+        });
+        modelBuilder.Entity<TopicStopListFill>(fill =>
+        {
+            fill.ToTable("topic_stop_list_fills");
+            fill.HasKey(f => f.Id);
+            fill.Property(f => f.Id).ValueGeneratedNever();
         });
         modelBuilder.Entity<BlogChannel>(channel =>
         {

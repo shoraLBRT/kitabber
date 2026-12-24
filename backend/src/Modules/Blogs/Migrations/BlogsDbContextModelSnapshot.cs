@@ -581,6 +581,43 @@ namespace Platform.Modules.Blogs.Migrations
                     b.ToTable("topic_moderators", "blogs");
                 });
 
+            modelBuilder.Entity("Platform.Modules.Blogs.Topics.TopicStopListFill", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("FilledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("filled_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_topic_stop_list_fills");
+
+                    b.ToTable("topic_stop_list_fills", "blogs");
+                });
+
+            modelBuilder.Entity("Platform.Modules.Blogs.Topics.TopicStopWord", b =>
+                {
+                    b.Property<string>("Word")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("word");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("added_at");
+
+                    b.Property<Guid?>("AddedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("added_by");
+
+                    b.HasKey("Word")
+                        .HasName("pk_topic_stop_words");
+
+                    b.ToTable("topic_stop_words", "blogs");
+                });
+
             modelBuilder.Entity("Platform.Modules.Blogs.Topics.TopicTransferOffer", b =>
                 {
                     b.Property<Guid>("SubsiteId")

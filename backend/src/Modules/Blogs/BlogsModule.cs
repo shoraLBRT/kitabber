@@ -53,6 +53,7 @@ public static class BlogsModule
             ProfileEndpoints.NicknameCheckPolicy, ProfileEndpoints.NicknameCheckPolicyDefaults);
         builder.Services.AddApiEndpoints<OnboardingEndpoints>();
         builder.Services.TryAddSingleton(BlogsSettings.ReadLimits(builder.Configuration));
+        builder.Services.AddScoped<TopicStopList>();
         builder.Services.AddApiEndpoints<TopicEndpoints>();
         // Asks the Posts module, which counts the posts in the API host alone (ADR-0220).
         builder.Services.AddScoped<TopicActivityCache>();
@@ -63,6 +64,7 @@ public static class BlogsModule
         builder.Services.AddApiEndpoints<SubscriptionListEndpoints>();
         builder.Services.AddApiEndpoints<OwnSubscriptionEndpoints>();
         builder.Services.AddApiEndpoints<Topics.AdminTopicEndpoints>();
+        builder.Services.AddApiEndpoints<AdminTopicStopWordEndpoints>();
         builder.Services.AddApiEndpoints<AdminBlogVerificationEndpoints>();
         builder.Services.AddApiEndpoints<ChannelEndpoints>();
         return builder;

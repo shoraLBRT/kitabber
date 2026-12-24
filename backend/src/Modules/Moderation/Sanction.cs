@@ -447,6 +447,9 @@ public sealed class JournalEntry
     /// <summary>The rules of the achievements, as the reason of <see cref="DictionaryEntryKind"/> names them (ADR-0260).</summary>
     public const string AchievementsDictionary = "achievements";
 
+    /// <summary>The stop list of topic names, as the reason of <see cref="DictionaryEntryKind"/> names it (ADR-0176).</summary>
+    public const string TopicStopWordsDictionary = "topic_stop_words";
+
     /// <summary>
     /// The line of an administrator's edit of the directory of reactions (E15-13, ADR-0189): the reason is the
     /// directory, the note the code of the entry and what changed; the author is empty, as for a list of the antispam.
@@ -462,6 +465,13 @@ public sealed class JournalEntry
     {
         ArgumentNullException.ThrowIfNull(edited);
         return OfDictionary(AchievementsDictionary, edited.Key, edited.Note, edited.ActorAccountId, edited.OccurredAt);
+    }
+
+    /// <summary>The line of an administrator's edit of the stop list of topic names (E15-12b, ADR-0176), in the same form.</summary>
+    public static JournalEntry OfTopicStopWord(Blogs.Contracts.TopicStopWordEdited edited)
+    {
+        ArgumentNullException.ThrowIfNull(edited);
+        return OfDictionary(TopicStopWordsDictionary, edited.Word, edited.Note, edited.ActorAccountId, edited.OccurredAt);
     }
 
     private static JournalEntry OfDictionary(string dictionary, string entry, string change, Guid actor, DateTimeOffset at)
