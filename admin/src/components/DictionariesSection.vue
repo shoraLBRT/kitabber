@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// «Справочники» (#168, ADR-0176): the directories an admin edits without a deploy (dictionaries.manage). For now the
-// set of reactions (ADR-0095): the name, the place and whether a reaction is offered; the codes come with their
-// pictures in the code. A change shows on the site at once. The other directories are listed with where they live.
+// «Справочники» (#168, #544, ADR-0176): the directories an admin edits without a deploy (dictionaries.manage). The set
+// of reactions (ADR-0095): the name, the place and whether a reaction is offered; the codes come with their pictures in
+// the code. A change shows on the site at once. The stop list of topic names is `TopicStopWords`. The other directories
+// are listed with where they live.
 import { onMounted, ref } from 'vue'
 import type { ApiClient } from '../api/client'
 import {
@@ -12,6 +13,7 @@ import {
   updateReaction,
   type ReactionEntry,
 } from '../api/topics'
+import TopicStopWords from './TopicStopWords.vue'
 
 const props = defineProps<{ api: ApiClient }>()
 
@@ -132,6 +134,7 @@ onMounted(load)
         </li>
       </ul>
     </template>
+    <TopicStopWords :api="api" />
     <h2 class="dictionaries__subtitle">Другие справочники</h2>
     <ul class="dictionaries__muted">
       <li>Стоп-слова и домены антиспама — в разделе «Антиспам».</li>

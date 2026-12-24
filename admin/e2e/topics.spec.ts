@@ -84,6 +84,37 @@ test('администратор меняет справочник реакци�
   expect(errors).toEqual([])
 })
 
+test('администратор правит стоп-лист названий тем', async ({ page }) => {
+  const errors = await signInAs(page, 'admin')
+
+  await nav(page).getByRole('link', { name: 'Справочники' }).click()
+  const list = page.getByTestId('topic-stop-words')
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await list.getByLabel('Новое слово').fill('два слова')
+  await list.getByRole('button', { name: 'Добавить' }).click()
+  await expect(list).toContainText('Одно слово: от 2 до 32 букв и цифр')
+  await list.getByLabel('Новое слово').fill('Ёлка')
+  await list.getByRole('button', { name: 'Добавить' }).click()
+  await expect(list.getByRole('status')).toHaveText('«елка» добавлено.')
+  for (const word of ['admin', 'елка', 'официальн']) {
+    await list.getByRole('button', { name: `Удалить «${word}»` }).click()
+    await list.getByRole('button', { name: `Да, удалить «${word}»` }).click()
+    await expect(list.getByRole('status')).toHaveText(`«${word}» удалено.`)
+  }
+  await expect(list).toContainText('Список пуст: ограничений нет')
+  await noSideScroll(page)
+
+  const log = await (await page.request.get(`${platform}/__log`)).json()
+  const by = '0195f3a0-0000-7000-8000-0000000000a3'
+  expect(log.topicChanges).toEqual(
+    expect.arrayContaining([
+      { by, stopWord: 'елка', action: 'add' },
+      { by, stopWord: 'admin', action: 'remove' },
+    ]),
+  )
+  expect(errors).toEqual([])
+})
+
 test('модератор не видит тем и справочников', async ({ page }) => {
   const errors = await signInAs(page, 'moderator')
 

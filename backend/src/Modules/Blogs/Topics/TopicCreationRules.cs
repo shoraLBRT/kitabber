@@ -9,18 +9,18 @@ namespace Platform.Modules.Blogs.Topics;
 
 /// <summary>The limits of creating topics (E11-11, ADR-0084), read once at start from <see cref="BlogsSettings"/>.</summary>
 /// <param name="MaxPerAccount">The most topics one account may own.</param>
-/// <param name="StopWords">
-/// The stop list of names and addresses, in the form <see cref="TopicCreationRules.Normalize"/> gives: a word of a topic's
-/// name or address that starts with one of them is refused.
+/// <param name="InitialStopWords">
+/// The first values of the stop list of names and addresses, in the form <see cref="TopicCreationRules.Normalize"/> gives.
+/// They fill the list once; from then on it is in the database (<see cref="TopicStopList"/>, ADR-0176).
 /// </param>
-public sealed record TopicLimits(int MaxPerAccount, IReadOnlyList<string> StopWords)
+public sealed record TopicLimits(int MaxPerAccount, IReadOnlyList<string> InitialStopWords)
 {
     /// <summary>The default number of topics per account (ADR-0084: a proposal awaiting the owner's confirmation).</summary>
     public const int DefaultMaxPerAccount = 5;
 
     /// <summary>
     /// The default stop list (ADR-0084): words that would make a topic look like the platform's own or its administration's.
-    /// The real list is the content policy's (docs/content-policy.md) and is set with <see cref="BlogsSettings.StopWordsKey"/>.
+    /// The real list is the content policy's (docs/content-policy.md); an administrator keeps it in «Справочники» (ADR-0176).
     /// </summary>
     public const string DefaultStopWords =
         "admin,moderator,official,support,администр,модератор,официальн,поддержк";
@@ -44,7 +44,7 @@ public static class BlogsSettings
         {
             Default = TopicLimits.DefaultMaxPerAccount.ToString(CultureInfo.InvariantCulture),
         },
-        new(StopWordsKey, "comma-separated stop list of topic names and addresses: a word that starts with an entry is refused")
+        new(StopWordsKey, "comma-separated first values of the stop list of topic names and addresses; read once, then it is edited in the admin panel")
         {
             Default = TopicLimits.DefaultStopWords,
         },
@@ -56,7 +56,7 @@ public static class BlogsSettings
 
     /// <summary>
     /// The limits; a number of topics that is not a whole number from 1 to <see cref="MaxTopicsPerAccountLimit"/> stops the
-    /// host. An empty stop list is allowed: then only the reserved addresses are refused.
+    /// host. An empty stop list is allowed: then the list starts empty and only the reserved addresses are refused.
     /// </summary>
     public static TopicLimits ReadLimits(IConfiguration configuration)
     {
@@ -74,7 +74,7 @@ public static class BlogsSettings
 
         var stopWords = configuration[StopWordsKey] is { } list
             ? TopicCreationRules.ParseStopWords(list)
-            : TopicLimits.Default.StopWords;
+            : TopicLimits.Default.InitialStopWords;
         return new TopicLimits(maxPerAccount, stopWords);
     }
 }
@@ -86,6 +86,9 @@ public static class TopicCreationRules
 {
     /// <summary>A topic's name: at least this many characters (it has to say what the topic is about).</summary>
     public const int NameMinLength = 2;
+
+    /// <summary>The longest word of the stop list: no word of a name or an address is longer.</summary>
+    public const int StopWordMaxLength = SubsiteRules.NicknameMaxLength;
 
     /// <summary>
     /// Addresses a topic may never take (ADR-0084): a topic lives at <c>/&lt;address&gt;</c>, so a page of the site there
@@ -145,6 +148,16 @@ public static class TopicCreationRules
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether an entry of the stop list, in <see cref="Normalize"/>'s form, can match at all: one word of up to
+    /// <see cref="StopWordMaxLength"/> characters.
+    /// </summary>
+    public static bool CanMatch(string entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Length is > 0 and <= StopWordMaxLength && !entry.Contains(' ', StringComparison.Ordinal);
     }
 
     /// <summary>The stop list from its setting: comma-separated entries, each in <see cref="Normalize"/>'s form, without empty ones.</summary>

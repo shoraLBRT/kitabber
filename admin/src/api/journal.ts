@@ -116,6 +116,7 @@ const title = (list: { code: string; title: string }[], code: string) =>
 const dictionaries: Record<string, string> = {
   reactions: 'Реакции',
   achievements: 'Ачивки',
+  topic_stop_words: 'Стоп-лист тем',
 }
 
 /** Whether the reason of a line is a reason of the moderator, not the list or the directory it is about. */

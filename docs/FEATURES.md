@@ -2523,8 +2523,12 @@
   (поиск, карточка, скрытие одним нажатием, переименование с проверкой, передача со вторым нажатием, объединение по
   адресу приёмника с двумя подтверждениями), `DictionariesSection.vue`, строки тем в «Журнале». Тесты:
   `AdminTopicApiTests`, `AdminTopicRulesTests`, `TopicAdministeredWorkersTests`, `TopicMergeRulesTests`,
-  `AdminReactionSetApiTests`, `tests/topics.spec.ts`, `e2e/topics.spec.ts`. Не сделано: справочник причин (после
-  #158) и стоп-лист названий тем — #544; перенос скрытых читателями тем (E11-07) при объединении.
+  `AdminReactionSetApiTests`, `tests/topics.spec.ts`, `e2e/topics.spec.ts`. Стоп-лист названий и адресов тем (#544,
+  E15-12b, частично): таблица `blogs.topic_stop_words` (`TopicStopList`, миграция `AddTopicStopList`), первые значения
+  один раз из `Blogs:Topics:StopWords`, `GET/POST /api/v1/admin/dictionaries/topic-stop-words` и `DELETE …/{word}`
+  (2–32 буквы и цифры, до 500 слов, пустой список разрешён), событие `TopicStopWordEdited` — строка журнала с причиной
+  `topic_stop_words`, панель `TopicStopWords.vue`; тесты `AdminTopicStopWordApiTests`, `AdminTopicStopWordRulesTests`.
+  Не сделано: справочник причин (после #158) — #544; перенос скрытых читателями тем (E11-07) при объединении.
 - Рабочее место модератора (E15-20, #162, [ADR-0177](adr/0177-moderator-review-workplace.md), FR-MOD, предложено):
   модуль Moderation — `review_items.text` (миграция `AddReviewText`, весь проверенный текст; у старых элементов
   пусто, показывается отрывок), `AntispamReview.HideAsync`/`FindAsync`/`TallyAsync`/`StatsAsync`, статус и строка

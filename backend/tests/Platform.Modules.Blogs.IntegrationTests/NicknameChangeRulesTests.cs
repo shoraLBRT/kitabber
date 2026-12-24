@@ -70,8 +70,8 @@ public sealed class NicknameChangeRulesTests
     [InlineData("admin_anna")]
     [InlineData("support")]
     public void ReservedAddressesAndTheStopListAreRefusedAsNicknames(string nickname) =>
-        Assert.True(BlogAddresses.IsRefused(nickname, TopicLimits.Default));
+        Assert.True(BlogAddresses.IsRefused(nickname, TopicLimits.Default.InitialStopWords));
 
     [Fact]
-    public void AnOrdinaryNicknameIsNotRefused() => Assert.False(BlogAddresses.IsRefused("anna_k", TopicLimits.Default));
+    public void AnOrdinaryNicknameIsNotRefused() => Assert.False(BlogAddresses.IsRefused("anna_k", TopicLimits.Default.InitialStopWords));
 }

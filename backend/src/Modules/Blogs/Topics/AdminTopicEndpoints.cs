@@ -210,7 +210,7 @@ public sealed class AdminTopicEndpoints : IApiEndpoints
         ClaimsPrincipal user,
         BlogsDbContext db,
         IModuleOutbox<BlogsDbContext> outbox,
-        TopicLimits limits,
+        TopicStopList stopList,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -226,13 +226,14 @@ public sealed class AdminTopicEndpoints : IApiEndpoints
 
         var name = SubsiteRules.Clean(input.Name);
         var nickname = SubsiteRules.NormalizeNickname(input.Nickname);
+        var words = await stopList.WordsAsync(ct);
         var errors = new Dictionary<string, string[]>();
-        if (TopicEndpoints.NameProblem(name, limits) is { } nameProblem)
+        if (TopicEndpoints.NameProblem(name, words) is { } nameProblem)
         {
             errors["name"] = [nameProblem];
         }
 
-        if (TopicEndpoints.NicknameProblem(input.Nickname, nickname, limits) is { } nicknameProblem)
+        if (TopicEndpoints.NicknameProblem(input.Nickname, nickname, words) is { } nicknameProblem)
         {
             errors["nickname"] = [nicknameProblem];
         }
