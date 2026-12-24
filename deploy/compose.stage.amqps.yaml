@@ -71,7 +71,8 @@ configs:
       if ! printf '%s\n' "$$vhosts" | grep -qx telegram; then rabbitmqctl -q add_vhost telegram; fi
       users=$$(rabbitmqctl -s list_users | cut -f1)
       if printf '%s\n' "$$users" | grep -qx telegram-gateway; then action=change_password; else action=add_user; fi
-      printf '%s\n' "$$password" | rabbitmqctl -q "$$action" telegram-gateway
+      # Exactly two arguments: with any other the script rabbitmqctl does not read the password from stdin and hangs.
+      printf '%s\n' "$$password" | rabbitmqctl "$$action" telegram-gateway
       rabbitmqctl -q set_user_tags telegram-gateway
       rabbitmqctl -q set_permissions -p telegram platform '.*' '.*' '.*'
       queues='^telegram-(events|commands)(_error|_skipped)?$$'

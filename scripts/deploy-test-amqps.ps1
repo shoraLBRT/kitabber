@@ -95,7 +95,7 @@ function Test-AmqpsConfig {
         $base = 'compose -f BASE -f AMQPS --env-file ENV'
         $expected = 'compose -f BASE --env-file ENV ps --all --quiet rabbitmq', 'inspect --format {{.Config.Hostname}} container',
             "$base config --quiet", "$base ps --format {{.Image}} api", "$base --profile tools pull --quiet", "$base run --rm --quiet-pull migrator migrate",
-            "$base up --detach --wait rabbitmq", "$base exec -T rabbitmq sh /opt/telegram-access.sh", 'hostname 0123456789ab', "$base up --detach --wait --remove-orphans"
+            "$base up --detach --wait --wait-timeout 300 rabbitmq", "$base exec -T rabbitmq sh /opt/telegram-access.sh", 'hostname 0123456789ab', "$base up --detach --wait --remove-orphans"
         Assert (-not $run.Failure -and ($run.Calls -join "`n") -eq ($expected -join "`n")) "scripts/deploy.ps1: with TELEGRAM_AMQPS_PORT the deploy went wrong: $($run.Failure) $($run.Calls -join '; ')"
         Assert ($run.Stdin -eq $password) "scripts/deploy.ps1: the gateway's password must go to telegram-access.sh over stdin"
         Assert (-not $env:TELEGRAM_BROKER_HOSTNAME) 'scripts/deploy.ps1: must not leave TELEGRAM_BROKER_HOSTNAME behind'
@@ -339,6 +339,7 @@ function Test-AmqpsStand([string]$DeployTag, [string]$CorePassword) {
     Assert ((Get-Published) -eq '') "AMQPS: without the setting the broker publishes '$(Get-Published)'"
     docker @dc exec -T rabbitmq rabbitmqctl -q add_vhost smoke-kept 2>&1 | Out-Null
 
+    Write-Host '  AMQPS: on'
     $password = New-Password
     $key = Set-Port $password
     $result = Invoke-Deploy $DeployTag
@@ -370,6 +371,7 @@ function Test-AmqpsStand([string]$DeployTag, [string]$CorePassword) {
     foreach ($secret in $password, $key) { Assert (-not $seen.Contains($secret)) 'AMQPS: a secret is in a log or in the settings of the container' }
 
     # A renewed certificate and password: the container is replaced, the queues with their messages stay.
+    Write-Host '  AMQPS: renewal'
     $renewed = New-Password
     $null = Set-Port $renewed
     $result = Invoke-Deploy $DeployTag
@@ -381,6 +383,7 @@ function Test-AmqpsStand([string]$DeployTag, [string]$CorePassword) {
     Assert-Answer (Invoke-Probe 'platform' $CorePassword 'telegram' 'smoke-private' -Passive) '^messages 1$' "the bridge's message must survive the renewal"
 
     # Off again: the port is closed.
+    Write-Host '  AMQPS: off'
     Add-Content -Encoding ascii -LiteralPath $envFile 'TELEGRAM_AMQPS_PORT=', 'TELEGRAM_GATEWAY_URL=', "TELEGRAM_BRIDGE_URL=amqp://platform:${CorePassword}@rabbitmq:5672/"
     $result = Invoke-Deploy $DeployTag
     if ($result.Code) { Stop-WithProblems 'turning the AMQPS port off' $result }

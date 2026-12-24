@@ -103,7 +103,7 @@ try {
     Invoke-Compose run --rm --quiet-pull migrator migrate
     if ($amqps) {
         # Before the workers connect: the bridge's virtual host and the gateway's user. The password goes over stdin.
-        Invoke-Compose up --detach --wait rabbitmq
+        Invoke-Compose up --detach --wait --wait-timeout 300 rabbitmq
         Get-Setting 'TELEGRAM_GATEWAY_PASSWORD' | & docker compose @files --env-file $EnvFile exec -T rabbitmq sh /opt/telegram-access.sh
         if ($LASTEXITCODE) { throw "creating the gateway's access to the broker failed (exit code $LASTEXITCODE)" }
     }
