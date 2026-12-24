@@ -1140,6 +1140,8 @@ export default {
     formulaEmpty: 'Здесь появится формула',
     formulaError: 'Ошибка в формуле: {message}',
     formulaPreviewFailed: 'Не удалось загрузить предпросмотр',
+    formulaLimit:
+      'В посте — до {count} блоков «Формула», вместе до {total} символов. Пока формул больше, пост не сохранится.',
     inlineFormula: 'Формула в строке',
     inlineFormulaLabel: 'Формула: {latex}',
     inlineFormulaDone: 'Готово',

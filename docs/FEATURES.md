@@ -454,7 +454,8 @@
   `\includegraphics`/`\html*`, `strict`, `maxExpand` 1000, `maxSize` 10; на сервере сайта API-клиент
   (`api/client.ts`) рисует формулы в каждом ответе с документом, так что страница поста, лента и BFF отдают готовый
   MathML, а KaTeX не попадает в браузер. На странице — `components/post/FormulaBlock.vue`; не разобралась — исходник в
-  `<code>` с пометкой. Исходник не идёт в поиск. Тесты: `FormulaBlockTests`, `PostTextTests`,
+  `<code>` с пометкой. До 200 блоков и 20 000 символов на документ (`FormulaBlocks`), без определений макросов (E05-26c,
+  #750). Исходник не идёт в поиск. Тесты: `FormulaBlockTests`, `PostTextTests`,
   `tests/editor/formula.spec.ts`, `tests/post/formula-security.spec.ts`, `e2e/formula.spec.ts`.
 - Формулы в строке текста (E05-26b, #512, [ADR-0151](adr/0151-formula-block.md), дополнение, предложено, FR-EDITOR):
   `<span data-formula="">LaTeX</span>` в белом списке HTML (`InlineHtml`, `InlineFormulas`: 500 символов на формулу,

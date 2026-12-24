@@ -6,6 +6,12 @@
 /** The longest LaTeX source of a formula, in characters: Platform.Modules.Editor BlockSchemas.FormulaMaxLength. */
 export const formulaMaxLength = 2000
 
+/** The most formula blocks of one document (FormulaBlocks.MaxCount). */
+export const formulasMaxCount = 200
+
+/** The longest the sources of a document's formula blocks are together, in characters (FormulaBlocks.MaxTotalLength). */
+export const formulasMaxTotal = 20_000
+
 /** A drawn formula: KaTeX's MathML, or its message (without the «KaTeX parse error» prefix) for a source in error. */
 export type FormulaRender = { html: string } | { error: string }
 

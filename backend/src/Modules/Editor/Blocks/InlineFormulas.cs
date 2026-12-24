@@ -54,9 +54,9 @@ public static partial class InlineFormulas
                     count++;
                     total += source.Length;
                     var problem = source.Length > MaxLength
-                        ? $"A formula in the text must be at most {MaxLength} characters long."
+                        ? $"Формула в строке — не длиннее {MaxLength} символов."
                         : count > MaxCount || total > MaxTotalLength
-                            ? $"The text of a document holds at most {MaxCount} formulas, {MaxTotalLength} characters together."
+                            ? $"В тексте поста — до {MaxCount} формул, вместе до {MaxTotalLength} символов."
                             : null;
                     if (problem is not null)
                     {

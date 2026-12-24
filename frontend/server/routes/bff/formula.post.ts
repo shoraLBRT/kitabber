@@ -1,6 +1,6 @@
 // The live preview of the editor's «Формула» block (E05-26, ADR-0151): the site's server draws the author's LaTeX with
 // the function that draws the post page, so the preview is what readers will see and KaTeX never ships to a browser.
-// Only a signed-in person writes posts; the source is bounded by its length and KaTeX's expansion limit.
+// Only a signed-in person writes posts; the source is bounded by its length and by what renderFormula refuses.
 //
 // `{ latex }` is the source of a formula block; `{ inline }` the sources of formulas in the line of a text (E05-26b),
 // drawn in one answer: the editor asks for all it shows at once, within the limits of a document.
