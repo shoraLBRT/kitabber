@@ -13,6 +13,9 @@ function dc { docker compose -f deploy/compose.stage.yaml --env-file stage.env @
 
 `stage.env` — env-файл стенда (как его собрать — DEPLOY.md, «Выкладка»).
 
+Если на стенде открыт порт AMQPS (`TELEGRAM_AMQPS_PORT`), вместо `dc up` запускайте `scripts/deploy.ps1` с работающим тегом, а
+один сервис — `dc start` или `dc restart`: `dc up` создал бы брокер заново, без порта и с пустыми очередями.
+
 ## Дежурство
 
 Заполняет владелец; пока поля пустые, дежурный — владелец.

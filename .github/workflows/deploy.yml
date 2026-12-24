@@ -81,6 +81,11 @@ jobs:
           ANALYTICS_PROVIDER: ${{ vars.ANALYTICS_PROVIDER }}
           CLICKHOUSE_PASSWORD: ${{ secrets.CLICKHOUSE_PASSWORD }}
           TELEGRAM_BRIDGE_URL: ${{ secrets.TELEGRAM_BRIDGE_URL }}
+          TELEGRAM_AMQPS_PORT: ${{ vars.TELEGRAM_AMQPS_PORT }}
+          TELEGRAM_AMQPS_CA: ${{ vars.TELEGRAM_AMQPS_CA }}
+          TELEGRAM_AMQPS_CERTIFICATE: ${{ vars.TELEGRAM_AMQPS_CERTIFICATE }}
+          TELEGRAM_AMQPS_KEY: ${{ secrets.TELEGRAM_AMQPS_KEY }}
+          TELEGRAM_GATEWAY_PASSWORD: ${{ secrets.TELEGRAM_GATEWAY_PASSWORD }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           BACKUP_STORAGE_URL: ${{ vars.BACKUP_STORAGE_URL }}
           BACKUP_STORAGE_BUCKET: ${{ vars.BACKUP_STORAGE_BUCKET }}
@@ -100,6 +105,10 @@ jobs:
           if [ -n "$ANALYTICS_PROVIDER" ] && [ -z "$CLICKHOUSE_PASSWORD" ]; then missing="$missing CLICKHOUSE_PASSWORD"; fi
           # So is the bridge with Telegram (ADR-0236); a gateway on the stand needs the broker.
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -z "$TELEGRAM_BRIDGE_URL" ]; then missing="$missing TELEGRAM_BRIDGE_URL"; fi
+          # And the broker's TLS port for a gateway on another server (#650); scripts/deploy.ps1 checks what they hold.
+          if [ -n "$TELEGRAM_AMQPS_PORT" ]; then
+            for name in TELEGRAM_BRIDGE_URL TELEGRAM_AMQPS_CA TELEGRAM_AMQPS_CERTIFICATE TELEGRAM_AMQPS_KEY TELEGRAM_GATEWAY_PASSWORD; do [ -n "${!name}" ] || missing="$missing $name"; done
+          fi
           # So is the copy of the dumps outside the server (ADR-0267); with a bucket it needs its address and keys.
           if [ -n "$BACKUP_STORAGE_BUCKET" ]; then
             for name in BACKUP_STORAGE_URL BACKUP_STORAGE_ACCESS_KEY BACKUP_STORAGE_SECRET_KEY; do [ -n "${!name}" ] || missing="$missing $name"; done
@@ -149,6 +158,11 @@ jobs:
           CLICKHOUSE_URL: ${{ vars.CLICKHOUSE_URL }}
           CLICKHOUSE_PASSWORD: ${{ secrets.CLICKHOUSE_PASSWORD }}
           TELEGRAM_BRIDGE_URL: ${{ secrets.TELEGRAM_BRIDGE_URL }}
+          TELEGRAM_AMQPS_PORT: ${{ vars.TELEGRAM_AMQPS_PORT }}
+          TELEGRAM_AMQPS_CA: ${{ vars.TELEGRAM_AMQPS_CA }}
+          TELEGRAM_AMQPS_CERTIFICATE: ${{ vars.TELEGRAM_AMQPS_CERTIFICATE }}
+          TELEGRAM_AMQPS_KEY: ${{ secrets.TELEGRAM_AMQPS_KEY }}
+          TELEGRAM_GATEWAY_PASSWORD: ${{ secrets.TELEGRAM_GATEWAY_PASSWORD }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_GATEWAY_URL: ${{ secrets.TELEGRAM_GATEWAY_URL }}
           BACKUP_INTERVAL_HOURS: ${{ vars.BACKUP_INTERVAL_HOURS }}
@@ -171,6 +185,7 @@ jobs:
                         MEDIA_STORAGE_URL MEDIA_STORAGE_REGION MEDIA_STORAGE_BUCKET MEDIA_STORAGE_ACCESS_KEY MEDIA_STORAGE_SECRET_KEY IMGPROXY_KEY IMGPROXY_SALT \
                         GRAFANA_ADDRESS GRAFANA_ADMIN_PASSWORD ANALYTICS_PROVIDER CLICKHOUSE_URL CLICKHOUSE_PASSWORD \
                         TELEGRAM_BRIDGE_URL TELEGRAM_GATEWAY_URL TELEGRAM_BOT_TOKEN \
+                        TELEGRAM_AMQPS_PORT TELEGRAM_AMQPS_CA TELEGRAM_AMQPS_CERTIFICATE TELEGRAM_AMQPS_KEY TELEGRAM_GATEWAY_PASSWORD \
                         BACKUP_INTERVAL_HOURS BACKUP_RETENTION_DAYS BACKUP_STORAGE_URL BACKUP_STORAGE_REGION BACKUP_STORAGE_BUCKET BACKUP_STORAGE_ACCESS_KEY BACKUP_STORAGE_SECRET_KEY; do
               echo "$name=${!name}"
             done

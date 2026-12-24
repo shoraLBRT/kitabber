@@ -10,6 +10,7 @@
 #                another tag, checks that a failing migration stops a deploy and keeps the running version, rolls
 #                back, and checks the site, the API's /health/live and the admin through Caddy each time.
 #                After the first deploy: a request to the API gives a trace, a log line and metrics in Grafana.
+# The AMQPS port of the broker (#650), statically and in the smoke, is in scripts/deploy-test-amqps.ps1.
 param(
     [switch]$Smoke,
     [string]$Registry = 'local/kitabber-smoke',
@@ -52,6 +53,8 @@ function Exit-WithProblems([string]$name) {
     exit 0
 }
 
+. (Join-Path $PSScriptRoot 'deploy-test-amqps.ps1')
+
 if (-not $Smoke) {
     # 1. Base images are pinned by digest (Renovate updates tag and digest together).
     $dockerfiles = @($images.Values | ForEach-Object { $_[0] } | Sort-Object -Unique)
@@ -91,7 +94,9 @@ if (-not $Smoke) {
     Assert ($text -notmatch '(?m)^\s+build:') 'deploy/compose.stage.yaml: a stand runs published images, it must not build'
     Assert ($text -notmatch '(?m)^\s+(ASPNETCORE|DOTNET)_ENVIRONMENT: (?!Staging\s*$)') 'deploy/compose.stage.yaml: the hosts must run as Staging'
     $vars = Read-EnvFile $template
-    $used = @([regex]::Matches($text, '(?<!\$)\$\{([A-Z][A-Z0-9_]*)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    # With the broker's optional TLS port (#650): its compose file, the key it takes as a secret and the password that only the deploy script reads.
+    $used = @([regex]::Matches($text + (Read-Text 'deploy/compose.stage.amqps.yaml'), '(?<!\$)\$\{([A-Z][A-Z0-9_]*)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    $used = @($used | Where-Object { $_ -ne 'TELEGRAM_BROKER_HOSTNAME' }) + 'TELEGRAM_AMQPS_KEY', 'TELEGRAM_GATEWAY_PASSWORD'
     foreach ($name in $used) { Assert ($vars.Contains($name) -or $name -eq 'STAGE_PROJECT') "deploy/stage.env.example: no $name (used in deploy/compose.stage.yaml)" }
     foreach ($name in $vars.Keys) {
         Assert ($used -contains $name) "deploy/stage.env.example: $name is not used in deploy/compose.stage.yaml"
@@ -221,6 +226,13 @@ if (-not $Smoke) {
     $gateway = Get-ComposeService 'telegram-gateway'
     Assert ($gateway -match '(?m)^    profiles: \[telegram\]\s*$') 'deploy/compose.stage.yaml: telegram-gateway must run only with the profile telegram'
     Assert ($gateway -notmatch '\*backend|POSTGRES|REDIS|MEDIA_STORAGE') 'deploy/compose.stage.yaml: telegram-gateway must not get access to the database, Redis or the storage'
+
+    # 2d. The AMQPS port for a gateway on another server (#650): off by default, never open without its certificates.
+    Test-AmqpsConfig
+    foreach ($name in $amqpsVars + 'TELEGRAM_AMQPS_PORT', 'TELEGRAM_GATEWAY_PASSWORD') {
+        Assert ($wfDeploy -match "(?m)^\s+${name}: \$\{\{ (vars|secrets)\.$name \}\}\s*$" -and $wfDeploy -match "for name in [^;]*\b$name\b") "deploy.yml: must write $name into the env file of the stand"
+    }
+    Assert ($wfDeploy -match 'TELEGRAM_AMQPS_KEY: \$\{\{ secrets\.' -and $wfDeploy -match 'TELEGRAM_GATEWAY_PASSWORD: \$\{\{ secrets\.') 'deploy.yml: the key and the password of the gateway must be secrets'
 
     # 3. The deploy script migrates before it replaces the containers.
     $deploy = Read-Text 'scripts/deploy.ps1'
@@ -459,6 +471,9 @@ try {
     $result = Invoke-Deploy $Tag
     if ($result.Code) { Stop-WithProblems "rollback to $Tag" $result }
     Assert-Running $Tag "rollback to $Tag"
+
+    # The AMQPS port for a Telegram gateway on another server (#650): on, renewed, off.
+    Test-AmqpsStand $Tag $rabbitPassword
 }
 catch {
     if ("$_" -ne 'deploy failed') { $problems.Add("smoke: $_") }

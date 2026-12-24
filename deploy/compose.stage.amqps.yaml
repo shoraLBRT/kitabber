@@ -1,0 +1,79 @@
+# The AMQPS port of the stand's broker for a Telegram gateway on another server (#650, ADR-0003 variant A, ADR-0236).
+# scripts/deploy.ps1 adds this file to compose.stage.yaml only when TELEGRAM_AMQPS_PORT is set, after checking the values
+# below; without it the stand publishes Caddy's ports only. Deploy with that script, not with `docker compose up`.
+# Checked by scripts/deploy-test.ps1.
+services:
+  rabbitmq:
+    # The broker keeps its queues under its host name. The deploy passes the name of the container it replaces, so the
+    # queues survive the replacement.
+    hostname: ${TELEGRAM_BROKER_HOSTNAME:?deploy with scripts/deploy.ps1}
+    ports:
+      # Only TLS: 5672 stays inside the stand's network, where the core uses it, and there is no management console.
+      - ${TELEGRAM_AMQPS_PORT:?set in the env file}:5671
+    environment:
+      # Public certificates, base64 of PEM. In the environment, so that a renewed one replaces the container.
+      TELEGRAM_AMQPS_CA: ${TELEGRAM_AMQPS_CA:?set in the env file}
+      TELEGRAM_AMQPS_CERTIFICATE: ${TELEGRAM_AMQPS_CERTIFICATE:?set in the env file}
+    secrets:
+      - source: telegram-amqps-key
+        target: telegram-amqps-key
+        mode: 0400
+    configs:
+      - source: rabbitmq-amqps
+        target: /etc/rabbitmq/conf.d/30-amqps.conf
+      - source: telegram-access
+        target: /opt/telegram-access.sh
+    # Writes the PEM files for the broker's user, then starts the image's own entrypoint.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        mkdir -p /etc/rabbitmq/tls
+        ( umask 077
+          printf %s "$$TELEGRAM_AMQPS_CA" | base64 -d > /etc/rabbitmq/tls/ca.pem
+          printf %s "$$TELEGRAM_AMQPS_CERTIFICATE" | base64 -d > /etc/rabbitmq/tls/server.pem
+          base64 -d < /run/secrets/telegram-amqps-key > /etc/rabbitmq/tls/server.key )
+        chown -R rabbitmq:rabbitmq /etc/rabbitmq/tls
+        exec docker-entrypoint.sh "$$@"
+      - rabbitmq
+    command: [rabbitmq-server]
+    healthcheck:
+      # The deploy waits until the TLS listener is up.
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_listener, '5671']
+
+secrets:
+  telegram-amqps-key:
+    environment: TELEGRAM_AMQPS_KEY
+
+configs:
+  rabbitmq-amqps:
+    content: |
+      listeners.ssl.default = 5671
+      ssl_options.cacertfile = /etc/rabbitmq/tls/ca.pem
+      ssl_options.certfile = /etc/rabbitmq/tls/server.pem
+      ssl_options.keyfile = /etc/rabbitmq/tls/server.key
+      ssl_options.verify = verify_peer
+      ssl_options.fail_if_no_peer_cert = true
+      ssl_options.versions.1 = tlsv1.3
+      ssl_options.versions.2 = tlsv1.2
+
+  # The bridge's own virtual host and the gateway's user, with rights to the bridge's queues only (the names are in
+  # TelegramQueues; MassTransit declares an exchange and an _error and a _skipped queue under the same names). Run by every
+  # deploy: it repeats safely, touches nothing in other virtual hosts, and reads the password from stdin, so that it is
+  # on no command line.
+  telegram-access:
+    content: |
+      set -eu
+      IFS= read -r password || true
+      password=$$(printf %s "$$password" | tr -d '\r')
+      [ -n "$$password" ] || { echo 'telegram-access: no password on stdin' >&2; exit 1; }
+      vhosts=$$(rabbitmqctl -s list_vhosts name)
+      if ! printf '%s\n' "$$vhosts" | grep -qx telegram; then rabbitmqctl -q add_vhost telegram; fi
+      users=$$(rabbitmqctl -s list_users | cut -f1)
+      if printf '%s\n' "$$users" | grep -qx telegram-gateway; then action=change_password; else action=add_user; fi
+      printf '%s\n' "$$password" | rabbitmqctl -q "$$action" telegram-gateway
+      rabbitmqctl -q set_user_tags telegram-gateway
+      rabbitmqctl -q set_permissions -p telegram platform '.*' '.*' '.*'
+      queues='^telegram-(events|commands)(_error|_skipped)?$$'
+      rabbitmqctl -q set_permissions -p telegram telegram-gateway "$$queues" "$$queues" "$$queues"
+      echo 'telegram-access: the virtual host telegram and the user telegram-gateway are ready'
