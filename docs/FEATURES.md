@@ -455,8 +455,15 @@
   (`api/client.ts`) рисует формулы в каждом ответе с документом, так что страница поста, лента и BFF отдают готовый
   MathML, а KaTeX не попадает в браузер. На странице — `components/post/FormulaBlock.vue`; не разобралась — исходник в
   `<code>` с пометкой. Исходник не идёт в поиск. Тесты: `FormulaBlockTests`, `PostTextTests`,
-  `tests/editor/formula.spec.ts`, `tests/post/formula-security.spec.ts`, `e2e/formula.spec.ts`. Не сделано: формулы в
-  строке абзаца.
+  `tests/editor/formula.spec.ts`, `tests/post/formula-security.spec.ts`, `e2e/formula.spec.ts`.
+- Формулы в строке текста (E05-26b, #512, [ADR-0151](adr/0151-formula-block.md), дополнение, предложено, FR-EDITOR):
+  `<span data-formula="">LaTeX</span>` в белом списке HTML (`InlineHtml`, `InlineFormulas`: 500 символов на формулу,
+  200 формул и 10 000 символов на документ). «Формула в строке» на всплывающей панели (`editor/inline-formula.ts`), поле с
+  предпросмотром и ошибкой — `components/editor/EditorFormulaPanel.vue`. Рисует сервер сайта тем же `renderFormula`
+  (`inline`, без определений макросов) в `data.formulas`; страница — `utils/post-blocks.ts`. Поиск, выдержки, озвучка и
+  краткое содержание получают исходник как текст, хэштеги из него не берутся. Тесты: `InlineFormulaTests`,
+  `PostTextTests`, `tests/editor/inline-formula.spec.ts`, `tests/post/inline-formula.spec.ts`,
+  `e2e/inline-formula.spec.ts`. Не сделано: формула в строке из форматированного сообщения Telegram остаётся текстом.
 - «Кто может комментировать по умолчанию» блога (E09-14, #149, [ADR-0166](adr/0166-blog-comment-default.md),
   предложено, FR-PROFILE, FR-COMMENT): в `/settings/blog` — `components/settings/CommentDefaultForm.vue`
   (`GET`/`PUT /profiles/me/comments`, `bff/comment-default.*.ts`, `Subsite.CommentDefault`, миграция

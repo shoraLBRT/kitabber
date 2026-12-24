@@ -34,7 +34,9 @@
    `delimiter` (пустой `data`), `image` (`media`, `width`, `height`, `caption`; [ADR-0049](0049-image-block.md)).
    Видео, галерея и остальные блоки добавляют свои задачи.
 5. **Очистка HTML** — белым списком на [HtmlSanitizer](https://github.com/mganss/HtmlSanitizer) (MIT, разбор на
-   AngleSharp, как в браузере). Разрешены `b`, `strong`, `i`, `em`, `mark`, `a`, `br`; из атрибутов — только `href`
+   AngleSharp, как в браузере). Разрешены `b`, `strong`, `i`, `em`, `mark`, `a`, `br`
+   (позже — `sup` сноски, [ADR-0152](0152-footnotes-and-sources.md), и `span` формулы,
+   [ADR-0151](0151-formula-block.md)); из атрибутов — только `href`
    со схемой `http`, `https` или `mailto`; классы и стили не проходят. Прочий элемент разворачивается и оставляет
    текст, а `script`, `style`, `iframe`, `svg`, `math`, `template` и подобные удаляются вместе с содержимым. Ссылка
    получает `rel="nofollow ugc noopener noreferrer"`. Очистка не ошибка: документ принимается в очищенном виде.
