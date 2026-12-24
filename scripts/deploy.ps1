@@ -85,16 +85,7 @@ function Invoke-Compose {
 # The tag on the command line wins over IMAGE_TAG in the env file.
 $previousTag = $env:IMAGE_TAG
 $env:IMAGE_TAG = $Tag
-$previousHostname = $env:TELEGRAM_BROKER_HOSTNAME
 try {
-    if ($amqps) {
-        # The broker's data belong to its host name: the new container takes over the name of the present one.
-        $broker = & docker compose -f $ComposeFile --env-file $EnvFile ps --all --quiet rabbitmq | Select-Object -First 1
-        if ($LASTEXITCODE) { throw "cannot look up the broker's container (exit code $LASTEXITCODE)" }
-        $hostname = if ($broker) { & docker inspect --format '{{.Config.Hostname}}' $broker } else { 'rabbitmq' }
-        if ($LASTEXITCODE -or -not $hostname) { throw "cannot read the host name of the broker's container" }
-        $env:TELEGRAM_BROKER_HOSTNAME = "$hostname".Trim()
-    }
     Invoke-Compose config --quiet
     $running = & docker compose @files --env-file $EnvFile ps --format '{{.Image}}' api 2>$null | Select-Object -First 1
     $global:LASTEXITCODE = 0
@@ -112,5 +103,4 @@ try {
 }
 finally {
     $env:IMAGE_TAG = $previousTag
-    $env:TELEGRAM_BROKER_HOSTNAME = $previousHostname
 }

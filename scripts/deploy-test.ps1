@@ -10,7 +10,8 @@
 #                another tag, checks that a failing migration stops a deploy and keeps the running version, rolls
 #                back, and checks the site, the API's /health/live and the admin through Caddy each time.
 #                After the first deploy: a request to the API gives a trace, a log line and metrics in Grafana.
-# The AMQPS port of the broker (#650), statically and in the smoke, is in scripts/deploy-test-amqps.ps1.
+# The AMQPS port of the broker (#650), statically and in the smoke, is in scripts/deploy-test-amqps.ps1;
+# the data of the broker, which outlive its container (#754), in scripts/deploy-test-broker.ps1.
 param(
     [switch]$Smoke,
     [string]$Registry = 'local/kitabber-smoke',
@@ -54,6 +55,7 @@ function Exit-WithProblems([string]$name) {
 }
 
 . (Join-Path $PSScriptRoot 'deploy-test-amqps.ps1')
+. (Join-Path $PSScriptRoot 'deploy-test-broker.ps1')
 
 if (-not $Smoke) {
     # 1. Base images are pinned by digest (Renovate updates tag and digest together).
@@ -96,7 +98,7 @@ if (-not $Smoke) {
     $vars = Read-EnvFile $template
     # With the broker's optional TLS port (#650): its compose file, the key it takes as a secret and the password that only the deploy script reads.
     $used = @([regex]::Matches($text + (Read-Text 'deploy/compose.stage.amqps.yaml'), '(?<!\$)\$\{([A-Z][A-Z0-9_]*)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-    $used = @($used | Where-Object { $_ -ne 'TELEGRAM_BROKER_HOSTNAME' }) + 'TELEGRAM_AMQPS_KEY', 'TELEGRAM_GATEWAY_PASSWORD'
+    $used += 'TELEGRAM_AMQPS_KEY', 'TELEGRAM_GATEWAY_PASSWORD'
     foreach ($name in $used) { Assert ($vars.Contains($name) -or $name -eq 'STAGE_PROJECT') "deploy/stage.env.example: no $name (used in deploy/compose.stage.yaml)" }
     foreach ($name in $vars.Keys) {
         Assert ($used -contains $name) "deploy/stage.env.example: $name is not used in deploy/compose.stage.yaml"
@@ -229,6 +231,7 @@ if (-not $Smoke) {
 
     # 2d. The AMQPS port for a gateway on another server (#650): off by default, never open without its certificates.
     Test-AmqpsConfig
+    Test-BrokerConfig
     foreach ($name in $amqpsVars + 'TELEGRAM_AMQPS_PORT', 'TELEGRAM_GATEWAY_PASSWORD') {
         Assert ($wfDeploy -match "(?m)^\s+${name}: \$\{\{ (vars|secrets)\.$name \}\}\s*$" -and $wfDeploy -match "for name in [^;]*\b$name\b") "deploy.yml: must write $name into the env file of the stand"
     }
@@ -390,8 +393,8 @@ function Assert-Telemetry {
     foreach ($name in $pending) { $problems.Add("telemetry: no $name through Grafana within 3 minutes") }
     if ($pending.Count) { $problems.Add((docker @dc logs --tail 20 otel-collector prometheus loki tempo grafana backup postgres-exporter node-exporter 2>&1 | Out-String)) }
 }
-function Invoke-Deploy([string]$DeployTag) {
-    $out = & $shell -NoProfile -File $deployScript -EnvFile $envFile -Tag $DeployTag -ComposeFile $compose -NoPull 2>&1 | Out-String
+function Invoke-Deploy([string]$DeployTag, [string]$File = $compose) {
+    $out = & $shell -NoProfile -File $deployScript -EnvFile $envFile -Tag $DeployTag -ComposeFile $File -NoPull 2>&1 | Out-String
     [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out }
 }
 function Assert-Running([string]$Expected, [string]$When) {
@@ -450,7 +453,9 @@ try {
     if ($LASTEXITCODE) { throw 'building the failing migrator failed' }
     $madeTags += "$Registry/migrator:$broken"
 
-    $result = Invoke-Deploy $Tag
+    # The stand is first the one from before #754, so that the upgrade is the first deploy of that fix.
+    $before = New-ComposeBeforeFix
+    $result = Invoke-Deploy $Tag $before
     if ($result.Code) { Stop-WithProblems "first deploy of $Tag" $result }
     Assert-Running $Tag "first deploy of $Tag"
     Assert-Telemetry
@@ -459,9 +464,17 @@ try {
     $load = & $shell -NoProfile -File (Join-Path $PSScriptRoot 'load-test.ps1') -Profile smoke -BaseUrl 'http://caddy' -HostHeader 'site.localhost' -Network "${project}_default" -OutDir (Join-Path $temp 'load') 2>&1 | Out-String
     Assert ($LASTEXITCODE -eq 0) "load smoke: scripts/load-test.ps1 exited ${LASTEXITCODE}:`n$load"
 
+    # One more container, as on a stand that has lived a while: its volume holds an empty broker next to the present one.
+    docker compose -f $before --env-file $envFile up --detach --wait --force-recreate rabbitmq 2>&1 | Out-Null
+    Start-BrokerRelay "${project}_default"
+    Assert-Core '^published$' 'the core must write to a durable queue' -Publish
+    $node = Get-BrokerNode
+    Assert ($node -match '^rabbit@[0-9a-f]{12}$') "broker: before the fix its node must have the container's id, has '$node'"
+
     $result = Invoke-Deploy $next
     if ($result.Code) { Stop-WithProblems "upgrade to $next" $result }
     Assert-Running $next "upgrade to $next"
+    Assert-Core '^messages 1$' 'the message must survive the first deploy with a fixed name'
 
     $result = Invoke-Deploy $broken
     Assert ($result.Code -ne 0) "deploy of ${broken}: a failing migration must fail the deploy"
@@ -471,14 +484,28 @@ try {
     $result = Invoke-Deploy $Tag
     if ($result.Code) { Stop-WithProblems "rollback to $Tag" $result }
     Assert-Running $Tag "rollback to $Tag"
+    Assert-Core '^messages 1$' 'the message must survive a rollback'
+
+    docker @dc up --detach --wait --force-recreate rabbitmq 2>&1 | Out-Null
+    Assert-Core '^messages 1$' 'the message must survive docker compose up without the script'
+    docker @dc rm --stop --force rabbitmq 2>&1 | Out-Null
+    $result = Invoke-Deploy $Tag
+    if ($result.Code) { Stop-WithProblems 'a deploy without the container of the broker' $result }
+    Assert-Core '^messages 1$' 'the message must survive a deploy after the container was removed'
 
     # The AMQPS port for a Telegram gateway on another server (#650): on, renewed, off.
     Test-AmqpsStand $Tag $rabbitPassword
+    Assert-Core '^messages 1$' 'the message must survive the AMQPS port turned on, renewed and off'
+    $last = Get-BrokerNode
+    Assert ($last -eq $node) "broker: its node must keep the name $node through every deploy, has '$last'"
+
+    Test-NewBroker
 }
 catch {
     if ("$_" -ne 'deploy failed') { $problems.Add("smoke: $_") }
 }
 finally {
+    Stop-BrokerRelay
     docker @dc --profile tools down -v --remove-orphans --timeout 5 2>&1 | Out-Null
     foreach ($ref in $madeTags) { docker image rm $ref 2>&1 | Out-Null }
     $global:LASTEXITCODE = 0

@@ -235,6 +235,14 @@ services:
   rabbitmq:
     image: rabbitmq:4.1-alpine@sha256:cd4009416f83d7e5895020cd71b0963f3b8a4dfc3de74bbb6fb3bfe5f81f01e0
     restart: unless-stopped
+    # The broker keeps its data under the name of its node, by default the host name. broker-start holds that name for
+    # the life of the volume, so that a new container finds the queues (#754).
+    hostname: rabbitmq
+    entrypoint: [sh, /opt/broker-start.sh]
+    command: [rabbitmq-server]
+    configs:
+      - source: broker-start
+        target: /opt/broker-start.sh
     environment:
       RABBITMQ_DEFAULT_USER: platform
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set in the env file}
@@ -481,6 +489,35 @@ services:
       - /:/host:ro,rslave
 
 configs:
+  # Chooses the broker's node name, then starts the image's own entrypoint. A new volume gets rabbit@rabbitmq. A volume
+  # from before #754 holds data under the container's id, one directory for every container it has had: the one written
+  # last is the present data. The choice is kept in the volume and never made again.
+  broker-start:
+    content: |
+      set -eu
+      data=/var/lib/rabbitmq
+      if [ -s "$$data/node-name" ]; then
+        node=$$(cat "$$data/node-name")
+      else
+        newest=$$(ls -td "$$data"/mnesia/rabbit@*/* 2>/dev/null | grep -v -e '-plugins-expand/' | head -n 1 || true)
+        node=$${newest#"$$data/mnesia/"}
+        node=$${node%%/*}
+        if [ -z "$$node" ] && [ -z "$$(ls -A "$$data/mnesia" 2>/dev/null)" ]; then node=rabbit@rabbitmq; fi
+      fi
+      # Never an empty broker next to data it does not see.
+      if ! printf '%s\n' "$$node" | grep -Eqx 'rabbit@[A-Za-z0-9_-]+'; then
+        echo "broker-start: cannot tell which node owns the data in $$data/mnesia (found '$$node'); write its name, rabbit@<host>, to $$data/node-name" >&2
+        exit 1
+      fi
+      printf '%s\n' "$$node" > "$$data/node-name.new"
+      mv "$$data/node-name.new" "$$data/node-name"
+      # The server and rabbitmqctl both read the name here, and must be able to resolve its host.
+      printf 'NODENAME=%s\n' "$$node" > /etc/rabbitmq/rabbitmq-env.conf
+      host=$${node#rabbit@}
+      if [ "$$host" != "$$(hostname)" ] && ! grep -q "[[:space:]]$$host\$$" /etc/hosts; then echo "127.0.0.1 $$host" >> /etc/hosts; fi
+      echo "broker-start: the data of $$node"
+      exec docker-entrypoint.sh "$$@"
+
   caddyfile:
     content: |
       # The security headers of every address (E17-06, ADR-0263). "?" sets a header only when the answer has none, so

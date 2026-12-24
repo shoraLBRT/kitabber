@@ -14,7 +14,7 @@ function dc { docker compose -f deploy/compose.stage.yaml --env-file stage.env @
 `stage.env` — env-файл стенда (как его собрать — DEPLOY.md, «Выкладка»).
 
 Если на стенде открыт порт AMQPS (`TELEGRAM_AMQPS_PORT`), вместо `dc up` запускайте `scripts/deploy.ps1` с работающим тегом, а
-один сервис — `dc start` или `dc restart`: `dc up` создал бы брокер заново, без порта и с пустыми очередями.
+один сервис — `dc start` или `dc restart`: `dc up` создал бы брокер заново без порта (очереди при этом сохраняются).
 
 ## Дежурство
 
@@ -116,7 +116,8 @@ postgres-exporter`, сайт при этом работает. Если база
 ### Брокер
 
 - `RabbitMQDown`: `dc ps rabbitmq`, `dc logs --tail 200 rabbitmq`, `dc up -d rabbitmq`. События ждут в outbox и уйдут
-  сами, когда брокер вернётся.
+  сами, когда брокер вернётся. Новый контейнер находит прежние очереди; если в логе `broker-start: cannot tell which node
+  owns the data`, см. [DEPLOY.md](DEPLOY.md), «Данные брокера».
 - `QueueBacklog`: потребитель очереди (метка `queue`) не успевает или стоит — обычно это воркеры. Число сообщений:
   `dc exec rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged`.
 - `QueueErrors`: MassTransit переложил сообщения в `<очередь>_error` после всех повторов. Причина — в логах
