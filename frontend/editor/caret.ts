@@ -24,7 +24,11 @@ export function placeCaret(root: HTMLElement, offset: number): void {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const length = node.textContent?.length ?? 0
     if (left <= length) {
-      range.setStart(node, left)
+      // A formula in the line (ADR-0151) is one unit: the caret goes before or after it, never into its source.
+      const formula = node.parentElement?.closest('[data-formula]')
+      if (formula && left === 0) range.setStartBefore(formula)
+      else if (formula) range.setStartAfter(formula)
+      else range.setStart(node, left)
       placed = true
       break
     }

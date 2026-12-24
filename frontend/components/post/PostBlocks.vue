@@ -103,6 +103,10 @@ function plainText(html: string): string {
   if (!html || typeof document === 'undefined') return ''
   const node = document.createElement('div')
   node.innerHTML = html
+  // A formula in the line is read by its source, not by the glyphs of its drawing (ADR-0151).
+  node.querySelectorAll('[data-formula]').forEach((formula) => {
+    formula.replaceWith(formula.getAttribute('data-formula') ?? '')
+  })
   return node.textContent?.trim() ?? ''
 }
 

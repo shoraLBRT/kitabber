@@ -10,6 +10,7 @@ import { createEditorJs, type CreateEngine, type EditorEngine, type InlineMark }
 import { EditorHistory, type Snapshot } from '../../editor/history'
 import { useToast } from '../../composables/useToast'
 import EditorSuggestions from './EditorSuggestions.vue'
+import EditorFormulaPanel from './EditorFormulaPanel.vue'
 import type { ImageUpload } from '../../editor/image'
 import type { VideoConfig } from '../../editor/video-processing'
 import type { AttachmentToolConfig } from '../../editor/attachment'
@@ -78,11 +79,7 @@ async function start() {
       placeholder: t('editor.placeholder'),
       onChange: () => void enqueue(capture),
       // The literal text of a markdown shortcut is a step of its own before the shortcut changes it (ADR-0161).
-      beforeShortcut: () =>
-        enqueue(async () => {
-          await capture()
-          history?.seal()
-        }),
+      beforeShortcut: seal,
       uploadImage: props.uploadImage,
       video: props.video,
       attachment: props.attachment,
@@ -111,6 +108,14 @@ async function capture() {
   const next = toPostDocument(await engine.save())
   if (history.record({ document: next, caret: engine.caret() })) document.value = next
   syncFlags()
+}
+
+/** Records what the editor holds now and ends the step: the next change is a step of its own. */
+function seal(): Promise<void> {
+  return enqueue(async () => {
+    await capture()
+    history?.seal()
+  })
 }
 
 async function apply(snapshot: Snapshot) {
@@ -159,6 +164,8 @@ function onKeydown(event: KeyboardEvent) {
   if (target !== window.document.body && !(target && scope.contains(target))) return
   // A field of the dialog outside the blocks (the post's title) keeps its own undo.
   if (target instanceof Element && target.closest('input, textarea') && !root.value.contains(target)) return
+  // So does the field of a formula in the line: its text is not in the document until it is done.
+  if (target instanceof Element && target.closest('.formula-panel')) return
   event.preventDefault()
   event.stopPropagation()
   void (isUndo ? undo() : redo())
@@ -242,11 +249,14 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
       data-testid="block-editor-holder"
     />
     <EditorSuggestions v-if="state === 'ready'" :holder="holder" />
+    <EditorFormulaPanel v-if="state === 'ready'" :holder="holder" @open="seal" />
   </div>
 </template>
 
 <style scoped>
 .block-editor {
+  /* The field of a formula in the line is placed over the text (EditorFormulaPanel.vue). */
+  position: relative;
   font-size: var(--font-size-reading);
   line-height: var(--line-height-reading);
 }
@@ -1351,6 +1361,20 @@ defineExpose({ undo, redo, flush, keepSelection, openBlockMenu, format, addImage
   margin: 0;
   color: var(--color-danger);
   font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A formula in the line (E05-26b, editor/inline-formula.ts, ADR-0151): one unit of the text, drawn as readers see it; a
+   press opens its field (EditorFormulaPanel.vue). In error it shows its source. */
+.block-editor :deep(span[data-formula]) {
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+  cursor: pointer;
+}
+
+.block-editor :deep(span[data-formula][data-state='error']) {
+  color: var(--color-danger);
+  font-family: var(--font-family-mono);
   overflow-wrap: anywhere;
 }
 

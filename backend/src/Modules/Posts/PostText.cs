@@ -10,7 +10,8 @@ namespace Platform.Modules.Posts;
 /// quotes with their captions, list items, image captions and the text of callouts, warnings and spoilers (ADR-0147),
 /// the texts of footnotes (ADR-0152), the cells of tables (ADR-0153) and the names, values and captions of person
 /// and number blocks (ADR-0159), a block (a table cell) per line. Delimiters
-/// and pictures have no text.
+/// and pictures have no text. A formula in the line (E05-26b, ADR-0151) is its LaTeX source, so the sentence around it
+/// stays whole.
 /// </summary>
 public static partial class PostText
 {
@@ -23,11 +24,23 @@ public static partial class PostText
         return Of(JsonNode.Parse(body) as JsonObject);
     }
 
+    /// <summary>
+    /// The text of a post without the sources of its formulas (a space in place of each): what the hashtags are read
+    /// from, since a <c>#</c> in LaTeX is not a tag.
+    /// </summary>
+    public static string WithoutFormulas(string body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return Of(BlocksOf(JsonNode.Parse(body) as JsonObject), html => Plain(Formulas().Replace(html, " ")));
+    }
+
     /// <param name="body">The parsed block document; <c>null</c> has no text.</param>
-    public static string Of(JsonObject? body)
+    public static string Of(JsonObject? body) => Of(BlocksOf(body), Plain);
+
+    private static string Of(IEnumerable<JsonObject> blocks, Func<string, string> plainOf)
     {
         var text = new StringBuilder();
-        foreach (var plain in BlocksOf(body).SelectMany(TextOf))
+        foreach (var plain in blocks.SelectMany(block => TextOf(block, plainOf)))
         {
             text.Append(plain).Append('\n');
         }
@@ -47,13 +60,13 @@ public static partial class PostText
         .. BlocksOf(body).Select(block => new BlockText(
             block["id"] is JsonValue id && id.TryGetValue<string>(out var key) ? key : string.Empty,
             block["type"] is JsonValue type && type.TryGetValue<string>(out var name) ? name : string.Empty,
-            string.Join('\n', TextOf(block).Concat(PollTextOf(block).Where(text => text.Length > 0))))),
+            string.Join('\n', TextOf(block, Plain).Concat(PollTextOf(block).Where(text => text.Length > 0))))),
     ];
 
     // The plain fields of a block first (the name of a person, the value of a number, ADR-0159), then its inline HTML
     // without markup; an empty field gives no line.
-    private static IEnumerable<string> TextOf(JsonObject block) =>
-        PlainFieldsOf(block).Concat(InlineFieldsOf(block).Select(Plain)).Where(text => text.Length > 0);
+    private static IEnumerable<string> TextOf(JsonObject block, Func<string, string> plainOf) =>
+        PlainFieldsOf(block).Concat(InlineFieldsOf(block).Select(plainOf)).Where(text => text.Length > 0);
 
     // The name of a person's card and the value of a number block (E05-19, ADR-0159): plain text already, never HTML.
     private static IEnumerable<string> PlainFieldsOf(JsonObject block)
@@ -116,6 +129,10 @@ public static partial class PostText
 
     [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
     private static partial Regex LineBreaks();
+
+    // A formula exactly as the cleaning writes it (InlineHtml, ADR-0151): its source is escaped text.
+    [GeneratedRegex("<span data-formula=\"\">[^<]*</span>")]
+    private static partial Regex Formulas();
 
     [GeneratedRegex("<[^>]*>")]
     private static partial Regex Tags();

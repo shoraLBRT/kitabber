@@ -82,6 +82,21 @@ public sealed class PostTextTests
     }
 
     [Fact]
+    public void AFormulaInTheLineIsItsSourceAndGivesNoTags()
+    {
+        // E05-26b, ADR-0151: a sentence keeps its formula as readable LaTeX (search, excerpts, summary, audio, history);
+        // a # in the source is not a hashtag.
+        const string body = """
+            {"version": 1, "blocks": [
+              {"id": "a", "type": "paragraph", "data": {"text": "Пусть <span data-formula=\"\">x &lt; y \\#abc</span> и #тег"}}
+            ]}
+            """;
+
+        Assert.Equal("Пусть x < y \\#abc и #тег", PostText.Of(body));
+        Assert.Equal(["тег"], Hashtags.OfBody(body));
+    }
+
+    [Fact]
     public void CalloutWarningAndSpoilerTextIsSearchable()
     {
         // E05-17, ADR-0147: the boxes are the author's text; a spoiler is found by the site's search too, while the

@@ -14,7 +14,9 @@ namespace Platform.Modules.Editor.Blocks;
 /// reader's page draws the blog's current name from the id; a <c>data-mention</c> that is not an id is dropped and the
 /// link stays an ordinary one. A footnote marker (E05-27, ADR-0152) is
 /// <c>&lt;sup data-footnote="&lt;footnote id&gt;"&gt;&lt;/sup&gt;</c>: only the id is kept, the reader's page draws its
-/// number from the order of the markers; a <c>sup</c> without an id is unwrapped. Safe to share between threads.
+/// number from the order of the markers; a <c>sup</c> without an id is unwrapped. A formula in the line
+/// (E05-26b, ADR-0151) is <c>&lt;span data-formula=""&gt;LaTeX&lt;/span&gt;</c>: the source alone, as text
+/// (<see cref="InlineFormulas"/>); any other <c>span</c> is unwrapped. Safe to share between threads.
 /// </summary>
 public sealed partial class InlineHtml
 {
@@ -27,9 +29,12 @@ public sealed partial class InlineHtml
     /// <summary>The attribute of a footnote marker: the id of its entry in the footnotes block (ADR-0152).</summary>
     public const string FootnoteAttribute = "data-footnote";
 
+    /// <summary>The attribute that makes a <c>span</c> a formula in the line; it is always empty (ADR-0151).</summary>
+    public const string FormulaAttribute = "data-formula";
+
     /// <summary>The elements a text field may hold.</summary>
     public static readonly IReadOnlySet<string> AllowedTags =
-        new HashSet<string>(["b", "strong", "i", "em", "mark", "a", "br", "sup"], StringComparer.OrdinalIgnoreCase);
+        new HashSet<string>(["b", "strong", "i", "em", "mark", "a", "br", "sup", "span"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The address schemes a link may have.</summary>
     public static readonly IReadOnlySet<string> AllowedSchemes =
@@ -47,7 +52,8 @@ public sealed partial class InlineHtml
         _sanitizer = new HtmlSanitizer(new HtmlSanitizerOptions
         {
             AllowedTags = new HashSet<string>(AllowedTags, StringComparer.OrdinalIgnoreCase),
-            AllowedAttributes = new HashSet<string>(["href", MentionAttribute, FootnoteAttribute], StringComparer.OrdinalIgnoreCase),
+            AllowedAttributes = new HashSet<string>(
+                ["href", MentionAttribute, FootnoteAttribute, FormulaAttribute], StringComparer.OrdinalIgnoreCase),
             AllowedSchemes = new HashSet<string>(AllowedSchemes, StringComparer.OrdinalIgnoreCase),
             UriAttributes = new HashSet<string>(["href"], StringComparer.OrdinalIgnoreCase),
             // No style attribute or element is allowed, so no CSS property is either.
@@ -69,6 +75,14 @@ public sealed partial class InlineHtml
         };
         _sanitizer.PostProcessNode += (_, e) =>
         {
+            if (e.Node is IElement { LocalName: "span" } span)
+            {
+                CleanFormula(span, e.ReplacementNodes);
+                return;
+            }
+
+            (e.Node as IElement)?.RemoveAttribute(FormulaAttribute);
+
             if (e.Node is IElement { LocalName: "sup" } sup)
             {
                 CleanFootnote(sup, e.ReplacementNodes);
@@ -123,14 +137,36 @@ public sealed partial class InlineHtml
             return;
         }
 
-        foreach (var child in sup.ChildNodes.ToList())
+        Unwrap(sup, replacement);
+    }
+
+    // A formula is its source alone, as text (ADR-0151): markup inside goes, the attribute is empty. A span that is not
+    // a formula, or a formula without a source, leaves only what is in it.
+    private static void CleanFormula(IElement span, ICollection<INode> replacement)
+    {
+        if (span.HasAttribute(FormulaAttribute) && InlineFormulas.Normalize(span.TextContent) is { Length: > 0 } source)
+        {
+            span.RemoveAttribute("href");
+            span.RemoveAttribute(MentionAttribute);
+            span.RemoveAttribute(FootnoteAttribute);
+            span.SetAttribute(FormulaAttribute, string.Empty);
+            span.TextContent = source;
+            return;
+        }
+
+        Unwrap(span, replacement);
+    }
+
+    private static void Unwrap(IElement element, ICollection<INode> replacement)
+    {
+        foreach (var child in element.ChildNodes.ToList())
         {
             replacement.Add(child);
         }
 
         if (replacement.Count == 0)
         {
-            replacement.Add(sup.Owner!.CreateTextNode(string.Empty));
+            replacement.Add(element.Owner!.CreateTextNode(string.Empty));
         }
     }
 

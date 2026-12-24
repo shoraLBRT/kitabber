@@ -5,6 +5,7 @@
 /** The rel every link gets, as on the server (InlineHtml.LinkRel): user content is not endorsed. */
 import { mentionId } from '../utils/inline-html'
 import { footnoteId } from '../utils/footnotes'
+import { inlineFormulaMaxLength, normalizeFormula } from '../utils/formula'
 
 export const linkRel = 'nofollow ugc noopener noreferrer'
 
@@ -228,6 +229,25 @@ class Writer {
     target.appendChild(element)
   }
 
+  /**
+   * A formula in the line (ADR-0151): its source as text, inside the formatting around it but not in a link. A source
+   * longer than the server takes stays as plain text.
+   */
+  formula(source: string, marks: Marks) {
+    if (source.length > inlineFormulaMaxLength) {
+      this.text(source, marks)
+      return
+    }
+    let target: Node = this.paragraph()
+    if (marks.b) target = this.wrap(target, 'b')
+    if (marks.i) target = this.wrap(target, 'i')
+    if (marks.mark) target = this.wrap(target, 'mark')
+    const element = this.doc.createElement('span')
+    element.setAttribute('data-formula', '')
+    element.textContent = source
+    target.appendChild(element)
+  }
+
   /** A footnote marker (ADR-0152): its id, nothing inside, outside any formatting. */
   footnote(id: string) {
     const element = this.doc.createElement('sup')
@@ -293,6 +313,13 @@ function walk(node: Node, marks: Marks, writer: Writer, place: Place) {
       if (!writer.pasting) writer.footnote(footnote)
       continue
     }
+    // A formula in the line (ADR-0151). The attribute holds the source in the editor and on the post page, where the
+    // element is drawn; in the stored text the attribute is empty and the source is the element's text.
+    if ((tag === 'span' || tag === 'code') && element.hasAttribute('data-formula')) {
+      const source = normalizeFormula(element.getAttribute('data-formula') || (element.textContent ?? ''))
+      if (source) writer.formula(source, marks)
+      continue
+    }
     const mention = tag === 'a' && !marks.href ? mentionId(`<a ${mentionAttribute(element)}>`) : null
     if (mention) {
       writer.mention(mention, element.textContent ?? '', marks)
@@ -352,6 +379,7 @@ function merge(parent: Node) {
       child.localName === next.localName &&
       child.localName !== 'br' &&
       child.localName !== 'sup' &&
+      child.localName !== 'span' &&
       !child.hasAttribute('data-mention') &&
       !next.hasAttribute('data-mention') &&
       child.getAttribute('href') === next.getAttribute('href')

@@ -34,3 +34,19 @@ a:hover {
   white-space: nowrap;
   border: 0;
 }
+
+/* A formula in the line of a post's text (E05-26b, ADR-0151), drawn by utils/post-blocks.ts. An inline flex box, unlike
+   an inline block, keeps the baseline of the text when it scrolls: a wide formula scrolls in its line, and nothing of
+   it is drawn outside its box, over the text or the page around. */
+.formula-inline {
+  display: inline-flex;
+  max-width: 100%;
+  overflow: auto hidden;
+}
+
+.formula-inline--failed {
+  display: inline;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}

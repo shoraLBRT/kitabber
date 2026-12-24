@@ -218,4 +218,7 @@ public sealed class FootnoteItemsField(string name, InlineHtml html, int maxItem
 
         return errors.Count == before ? items : null;
     }
+
+    public override IEnumerable<(string Path, string Html)> InlineTexts(JsonNode? value) =>
+        value!.AsArray().Select((item, index) => ($"[{index}].text", item!["text"]!.GetValue<string>()));
 }
