@@ -44,6 +44,8 @@ function fakeApi(pages: (query: URLSearchParams) => unknown[]) {
     fetch: async (input: Request) => {
       const url = new URL(input.url)
       if (url.pathname === '/api/v1/admin/roles/audit') return Response.json([])
+      if (url.pathname === '/api/v1/moderation/reasons')
+        return Response.json([{ code: 'spam', title: 'Спам и обман' }])
       queries.push(url.searchParams)
       return Response.json(pages(url.searchParams))
     },

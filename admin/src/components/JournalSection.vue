@@ -3,6 +3,7 @@
 // filters — who acted, what, of which kind, in which days — read page by page. Both are read-only.
 import { onMounted, reactive, ref } from 'vue'
 import type { ApiClient } from '../api/client'
+import { reasonTitle, sanctionReasons, type SanctionReason } from '../api/users'
 import { roleAudit, type ModerationJournalLine, type RoleAuditLine } from '../api/admin'
 import {
   filterProblem,
@@ -21,6 +22,7 @@ const props = defineProps<{ api: ApiClient }>()
 
 const roles = ref<RoleAuditLine[] | null>()
 const moderation = ref<ModerationJournalLine[] | null>()
+const reasons = ref<SanctionReason[]>([])
 const more = ref(false)
 const busy = ref(false)
 const problem = ref<string | null>(null)
@@ -69,8 +71,13 @@ async function byActor(actor: string) {
 }
 
 onMounted(async () => {
-  const [r] = await Promise.all([roleAudit(props.api), load(false)])
+  const [r, titles] = await Promise.all([
+    roleAudit(props.api),
+    sanctionReasons(props.api).catch(() => []),
+    load(false),
+  ])
   roles.value = r
+  reasons.value = titles
 })
 </script>
 
@@ -134,7 +141,9 @@ onMounted(async () => {
           <time :datetime="line.at">{{ at(line.at) }}</time>
           <span class="journal__what">{{ journalLineText(line) }}</span>
           <span v-if="journalObject(line)" class="journal__object">{{ journalObject(line) }}</span>
-          <span v-if="hasReason(line)" class="journal__reason"> причина: {{ line.reason }} </span>
+          <span v-if="hasReason(line)" class="journal__reason">
+            причина: {{ reasonTitle(reasons, line.reason) }}
+          </span>
           <span v-if="groundText(line)" class="journal__ground">основание: {{ groundText(line) }}</span>
           <span v-if="hasNote(line)" class="journal__note">{{ line.note }}</span>
           <button
