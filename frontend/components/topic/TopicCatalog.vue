@@ -189,4 +189,16 @@ a.topic-catalog__row:hover {
   color: var(--color-text);
   font-size: var(--font-size-sm);
 }
+
+/* The page has no side margins on a phone: what stands outside the cards keeps its own. */
+@media (max-width: 639px) {
+  .topic-catalog__title {
+    padding: 0 var(--space-4);
+  }
+
+  .topic-catalog__search {
+    width: calc(100% - 2 * var(--space-4));
+    margin: 0 var(--space-4);
+  }
+}
 </style>

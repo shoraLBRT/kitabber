@@ -219,6 +219,12 @@ onBeforeUnmount(() => {
     border-radius: 0;
   }
 
+  /* Large text (200%) does not fit one row: «Закрыть» and «Предпросмотр» go to the next one, not off the screen. */
+  .editor-window__header {
+    flex-wrap: wrap;
+    padding-left: var(--space-4);
+  }
+
   .editor-window__expand {
     display: none;
   }
@@ -228,6 +234,7 @@ onBeforeUnmount(() => {
   }
 
   .editor-window__footer {
+    flex-wrap: wrap;
     padding: var(--space-2) var(--space-4);
   }
 
@@ -239,6 +246,28 @@ onBeforeUnmount(() => {
 
   .editor-window--keyboard .editor-window__panel {
     padding-bottom: 0;
+  }
+}
+
+/* The narrowest phones: the title gives its place to the buttons and stays the name of the dialog. */
+@media (max-width: 359px) {
+  .editor-window__header {
+    gap: 0;
+    padding-right: var(--space-2);
+  }
+
+  .editor-window__footer {
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
+
+  .editor-window__title {
+    position: absolute;
+    width: var(--size-border);
+    height: var(--size-border);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 </style>

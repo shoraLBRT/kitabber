@@ -111,3 +111,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A narrow row has room for little of a name on one line: it takes as many as it needs. */
+@media (max-width: 639px) {
+  .rating-list__name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .rating-list__row,
+  .rating-list__link {
+    gap: var(--space-2);
+  }
+
+  .rating-list__standing {
+    min-width: var(--space-8);
+  }
+}

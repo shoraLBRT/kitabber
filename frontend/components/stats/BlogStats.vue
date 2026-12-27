@@ -319,6 +319,7 @@ function downloadTop() {
   margin: 0;
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
@@ -372,5 +373,12 @@ function downloadTop() {
 
 .blog-stats__post a:hover {
   color: var(--color-accent);
+}
+
+/* The page has no side margins on a phone: what stands outside the cards keeps its own. */
+@media (max-width: 639px) {
+  .blog-stats {
+    padding: 0 var(--space-4);
+  }
 }
 </style>

@@ -8,7 +8,7 @@
 // step.
 // The counts follow the locale ("1 000"). `panel` is the post's action panel, whose labels hide on a phone; `compact` is
 // a comment's line, the label only for screen readers.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { SmilePlus } from 'lucide-vue-next'
 import ReactionIcon from './ReactionIcon.vue'
 import ReactorListDialog from './ReactorListDialog.vue'
@@ -108,6 +108,10 @@ const chipTestid = (kind: ReactionKind) => (kind === 'like' ? props.testid : `${
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const chooser = ref<HTMLElement | null>(null)
+const picker = ref<HTMLElement | null>(null)
+/** Where the set starts from the row's start: moved back from the edge of the screen that it would cross. */
+const pickerLeft = ref(0)
+const pickerMargin = 8
 let hoverTimer: ReturnType<typeof setTimeout> | undefined
 let pressTimer: ReturnType<typeof setTimeout> | undefined
 let pressStart: { x: number; y: number } | null = null
@@ -119,6 +123,18 @@ function show() {
   open.value = true
   emit('open')
 }
+
+async function placePicker() {
+  pickerLeft.value = 0
+  await nextTick()
+  if (!picker.value) return
+  const { left, width } = picker.value.getBoundingClientRect()
+  const last = document.documentElement.clientWidth - width - pickerMargin
+  pickerLeft.value = Math.round(Math.max(Math.min(left, last), pickerMargin) - left)
+}
+watch([open, () => props.set?.status], ([isOpen]) => {
+  if (isOpen) void placePicker()
+})
 
 function hide(focusChooser = false) {
   clearTimeout(hoverTimer)
@@ -283,7 +299,9 @@ onBeforeUnmount(() => {
 
     <span
       v-if="open"
+      ref="picker"
       class="reactions__set"
+      :style="{ left: `${pickerLeft}px` }"
       role="group"
       :aria-label="t('reactions.set.list')"
       :aria-busy="set === null || set.status === 'loading' ? 'true' : undefined"
@@ -403,6 +421,8 @@ onBeforeUnmount(() => {
 /* A comment's line: picture and count only, muted until pressed. */
 .reactions--compact .reaction {
   gap: var(--space-1);
+  min-width: var(--space-6);
+  min-height: var(--space-6);
   padding: 0 var(--space-1);
   border-radius: var(--radius-full);
   color: var(--color-muted);
@@ -455,6 +475,9 @@ onBeforeUnmount(() => {
   left: 0;
   z-index: 6;
   display: flex;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-2));
+  box-sizing: border-box;
   align-items: center;
   gap: var(--space-1);
   margin-bottom: var(--space-1);
@@ -478,9 +501,10 @@ onBeforeUnmount(() => {
 
 .reactions__option {
   display: inline-flex;
+  flex: 0 1 var(--size-touch);
   align-items: center;
   justify-content: center;
-  width: var(--size-touch);
+  min-width: 0;
   height: var(--size-touch);
   border: 0;
   border-radius: var(--radius-full);

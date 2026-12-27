@@ -48,6 +48,7 @@ const { data: unread } = useNuxtData<number>(unreadNotificationsKey)
 
 .notifications-page__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);

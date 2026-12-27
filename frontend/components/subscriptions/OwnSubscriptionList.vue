@@ -312,4 +312,17 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked
   color: var(--color-muted);
   font-size: var(--font-size-sm);
 }
+
+/* The page has no side margins on a phone: what stands outside the cards keeps its own. */
+@media (max-width: 639px) {
+  .own-subscriptions__search {
+    width: calc(100% - 2 * var(--space-4));
+    margin: 0 var(--space-4);
+  }
+
+  .own-subscriptions__kinds,
+  .own-subscriptions__toolbar {
+    padding: 0 var(--space-4);
+  }
+}
 </style>

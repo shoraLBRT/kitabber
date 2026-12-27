@@ -309,8 +309,9 @@ const link = resolveComponent('NuxtLink')
   border-bottom: var(--size-border) solid var(--color-border);
 }
 
-/* The menu stands beside the row, not in it: the row is a link. */
-.notifications__menu {
+/* The menu stands beside the row, not in it: the row is a link. The item
+   makes the rule stronger than the menu's own position, whichever stylesheet comes last. */
+.notifications__item .notifications__menu {
   position: absolute;
   top: var(--space-2);
   right: var(--space-2);

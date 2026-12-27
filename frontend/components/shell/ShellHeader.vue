@@ -192,6 +192,8 @@ onBeforeUnmount(() => {
 
 .shell-header__home {
   display: inline-flex;
+  min-width: 0;
+  overflow: hidden;
   text-decoration: none;
 }
 
@@ -337,6 +339,7 @@ onBeforeUnmount(() => {
   }
 
   .shell-header__search {
+    flex: none;
     margin-left: auto;
   }
 

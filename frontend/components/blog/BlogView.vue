@@ -383,6 +383,7 @@ const registered = computed(() => {
 
 .blog__tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   padding: 0 var(--space-3);
   border-radius: var(--radius-lg);
