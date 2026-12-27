@@ -29,7 +29,8 @@ public sealed record PostSummary(
 /// <param name="BlogId">The blog (a personal blog or a topic) it is in; the address by it leads to the canonical one.</param>
 /// <param name="Title">Its title; <c>null</c> for a post without one, such as a quick post.</param>
 /// <param name="Slug">The slug of its address; <c>null</c> when the title gives none.</param>
-public sealed record PostHeadline(Guid Id, Guid BlogId, string? Title, string? Slug);
+/// <param name="AuthorAccountId">Its author: a guest is not shown a post its author keeps from guests (ADR-0128).</param>
+public sealed record PostHeadline(Guid Id, Guid BlogId, string? Title, string? Slug, Guid AuthorAccountId = default);
 
 /// <summary>
 /// A published post blocked on a request of an authority (ADR-0191), as another module answers for it (#563): 451 with

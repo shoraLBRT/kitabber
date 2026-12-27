@@ -70,6 +70,8 @@ public sealed class BlogCommentEndpoints : IApiEndpoints
             return TypedResults.Ok(new CommentPage<BlogCommentView>([], null, []));
         }
 
+        var hiddenAuthors = await CommentEndpoints.HiddenPostAuthorsAsync(user, blogs, ct);
+
         // Batch after batch until the page is full, the comments run out or MaxBatches were looked through.
         var kept = new List<BlogCommentView>();
         var position = page.After;
@@ -90,7 +92,7 @@ public sealed class BlogCommentEndpoints : IApiEndpoints
             if (rows.Count > 0)
             {
                 var published = await posts.PublishedHeadlinesAsync([.. rows.Select(c => c.PostId).Distinct()], ct);
-                kept.AddRange(BlogComments.Shown(rows, published, blocked).Take(page.FetchCount - kept.Count));
+                kept.AddRange(BlogComments.Shown(rows, published, blocked, hiddenAuthors).Take(page.FetchCount - kept.Count));
                 position = new BlogCommentCursor(rows[^1].CreatedAt, rows[^1].Id);
             }
 
