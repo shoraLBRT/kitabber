@@ -763,4 +763,12 @@ const PostRecommendations = deferHydration(PostRecommendationsPart)
 .post__skeleton--line {
   height: var(--space-4);
 }
+
+/* On a phone the date wraps beside the name, so the menu keeps the end of the line instead of a line of its own. */
+@media (max-width: 639px) {
+  .post__meta {
+    flex: 1 1 calc(var(--space-16) * 2);
+    min-width: 0;
+  }
+}
 </style>
