@@ -168,9 +168,26 @@ public sealed class ExternalSignInTests(ExternalSignInApi api) : IClassFixture<E
             (await LinkAsync(ownerBrowser, ExternalProviders.Vk, "vk-2")).PathAndQuery);
         Assert.Empty(await IdentitiesAsync(other.Id));
 
-        using var anonymous = await Browser().GetAsync(_start + "vk?link=true&returnUrl=/settings/sign-in", Ct);
+        using var anonymous = await OpenAsync(Browser(), _start + "vk?link=true&returnUrl=/settings/sign-in");
         Assert.Equal(HttpStatusCode.Redirect, anonymous.StatusCode);
         Assert.Equal("/settings/sign-in?externalError=session_required", anonymous.Headers.Location!.PathAndQuery);
+    }
+
+    [Theory]
+    [InlineData("cross-site")]
+    [InlineData("none")]
+    [InlineData(null)]
+    public async Task OnlyAPageOfTheSiteStartsALink(string? startedBy)
+    {
+        var owner = await api.CreateAccountAsync();
+        var browser = Browser();
+        await OidcFlow.SignInAtProviderAsync(browser, owner.Id);
+
+        using var start = await OpenAsync(browser, _start + "vk?link=true&returnUrl=/settings/sign-in", startedBy);
+
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+        Assert.Equal("/settings/sign-in?externalError=expired", start.Headers.Location!.PathAndQuery);
+        Assert.False(start.Headers.Contains("Set-Cookie"));
     }
 
     [Fact]
@@ -233,10 +250,22 @@ public sealed class ExternalSignInTests(ExternalSignInApi api) : IClassFixture<E
         return browser;
     }
 
+    // A navigation as the browser sends it: from a page of the site, unless said otherwise.
+    private static async Task<HttpResponseMessage> OpenAsync(HttpClient browser, string address, string? startedBy = "same-origin")
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, address);
+        if (startedBy is not null)
+        {
+            request.Headers.Add("Sec-Fetch-Site", startedBy);
+        }
+
+        return await browser.SendAsync(request, Ct);
+    }
+
     // The fake provider's sign-in page the start sends the browser to.
     private static async Task<Uri> StartAsync(HttpClient browser, string provider, string query = "")
     {
-        using var start = await browser.GetAsync(_start + provider + query, Ct);
+        using var start = await OpenAsync(browser, _start + provider + query);
         Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
         var location = start.Headers.Location!;
         Assert.Contains("/sign-in/external/fake/" + provider + "/authorize", location.AbsolutePath, StringComparison.Ordinal);
