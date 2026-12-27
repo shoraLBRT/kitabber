@@ -51,7 +51,8 @@ public static class BlogComments
     /// <paramref name="published"/>), not deleted, and not by an account in <paramref name="blocked"/>.
     /// </summary>
     public static IEnumerable<BlogCommentView> Shown(
-        IEnumerable<Comment> batch, IReadOnlyDictionary<Guid, PostHeadline> published, IReadOnlySet<Guid> blocked)
+        IEnumerable<Comment> batch, IReadOnlyDictionary<Guid, PostHeadline> published, IReadOnlySet<Guid> blocked,
+        IReadOnlyCollection<Guid>? hiddenPostAuthors = null)
     {
         ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(published);
@@ -60,6 +61,7 @@ public static class BlogComments
         {
             if (comment.IsDeleted
                 || !published.TryGetValue(comment.PostId, out var post)
+                || hiddenPostAuthors?.Contains(post.AuthorAccountId) == true
                 || (comment.AuthorAccountId is { } author && blocked.Contains(author)))
             {
                 continue;
