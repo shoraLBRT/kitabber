@@ -176,6 +176,19 @@ test('closes on Escape', async ({ page }) => {
   await expect(page.getByTestId('editor-window')).toHaveCount(0)
 })
 
+test('Escape closes an open menu of the editor, not the editor', async ({ page }) => {
+  await open(page)
+  const topic = page.getByTestId('editor-topic').getByRole('button').first()
+
+  await topic.press('Enter')
+  await expect(page.getByTestId('editor-topic').getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await expect(page.getByTestId('editor-topic').getByRole('menu')).toHaveCount(0)
+  await expect(page.getByTestId('editor-window')).toBeVisible()
+  await expect(topic).toBeFocused()
+})
+
 // Text block with formatting and the floating panel (E05-02, #37): the panel above the selection, checked links with
 // the rel of the server, and HTML pasted from Word and web pages cleaned to the allowed markup.
 

@@ -64,6 +64,7 @@ function onUnauthorized() {
 
 .settings__title {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
 }
