@@ -53,11 +53,14 @@ internal sealed class PostDirectory(PostsDbContext db, ILegalBlocks legalBlocks)
 
         var rows = await db.Posts.AsNoTracking()
             .Where(p => ids.Contains(p.Id) && p.Status == PostStatus.Published)
-            .Select(p => new { p.Id, p.BlogId, p.Title, p.RepostOfPostId })
+            .Select(p => new { p.Id, p.BlogId, p.Title, p.RepostOfPostId, p.AuthorAccountId })
             .ToListAsync(cancellationToken);
         var blocked = await legalBlocks.AmongAsync(
             [.. rows.SelectMany(p => WithOriginal(p.Id, p.RepostOfPostId)).Distinct()], cancellationToken);
-        return rows.Where(p => !WithOriginal(p.Id, p.RepostOfPostId).Any(blocked.Contains)).ToDictionary(p => p.Id, p => new PostHeadline(p.Id, p.BlogId, p.Title, PostSlug.From(p.Title)));
+        return rows.Where(p => !WithOriginal(p.Id, p.RepostOfPostId).Any(blocked.Contains))
+            .ToDictionary(
+                p => p.Id,
+                p => new PostHeadline(p.Id, p.BlogId, p.Title, PostSlug.From(p.Title), p.AuthorAccountId));
     }
 
     public async Task<IReadOnlyList<Guid>> PublishedPostIdsAsync(Guid blogId, CancellationToken cancellationToken)

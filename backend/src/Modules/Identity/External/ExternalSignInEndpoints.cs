@@ -105,6 +105,12 @@ public sealed class ExternalSignInEndpoints : IApiEndpoints
         Guid? linkTo = null;
         if (link == true)
         {
+            // Linking gives the provider's person the keys of the account, so only a page of the site starts it.
+            if (!SitePages.Started(context.Request, SitePages.Origins(context.Request, configuration)))
+            {
+                return TypedResults.Redirect(WithError(target.Return, Errors.Expired));
+            }
+
             linkTo = await SignedInAccountAsync(context);
             if (linkTo is null)
             {
@@ -150,6 +156,12 @@ public sealed class ExternalSignInEndpoints : IApiEndpoints
         if (signIn.ReturnsState && !(query.TryGetValue("state", out var state)
             && CryptographicOperations.FixedTimeEquals(
                 System.Text.Encoding.UTF8.GetBytes(state), System.Text.Encoding.UTF8.GetBytes(attempt.State))))
+        {
+            return await FailAsync(Errors.Expired);
+        }
+
+        // Without a state (Telegram) the answer is taken only from the site's page that receives it (ReturnPath).
+        if (!signIn.ReturnsState && !SitePages.Started(context.Request, SitePages.Origins(context.Request, configuration)))
         {
             return await FailAsync(Errors.Expired);
         }
@@ -225,11 +237,7 @@ public sealed class ExternalSignInEndpoints : IApiEndpoints
         }
 
         var origin = new Uri(absolute.GetLeftPart(UriPartial.Authority) + "/");
-        var allowed = (configuration[IdentitySettings.WebRedirectUrisKey] ?? string.Empty)
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) + "/" : null)
-            .Append(request.AbsoluteUri);
-        return allowed.Contains(origin.AbsoluteUri, StringComparer.OrdinalIgnoreCase) ? (absolute, origin) : null;
+        return SitePages.Origins(context.Request, configuration).Contains(origin.AbsoluteUri, StringComparer.OrdinalIgnoreCase) ? (absolute, origin) : null;
     }
 
     // The callback address the provider sends the browser back to: on the provider's public address when it is set
