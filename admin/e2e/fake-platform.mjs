@@ -73,7 +73,7 @@ const journal = Array.from({ length: 60 }, (_, i) => {
     at: new Date(Date.UTC(2026, 10, 30, 9, 15) - i * 3_600_000).toISOString(),
     actorAccountId: newest ? accounts.admin.id : accounts.moderator.id,
     action: newest ? 'lifted' : 'applied',
-    kind: newest ? 'ban_general' : 'unpublish',
+    kind: newest ? 'ban_general' : 'unpublishing',
     postId: newest ? null : '0195f3a0-0000-7000-8000-00000000b001',
     authorAccountId: accounts.user.id,
     reason: newest ? null : 'spam',

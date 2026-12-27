@@ -66,6 +66,10 @@ export async function sanctionReasons(api: ApiClient): Promise<SanctionReason[]>
   return data ?? []
 }
 
+/** The title of a sanction's reason among those read; the code itself while they did not load or it is not there. */
+export const reasonTitle = (reasons: SanctionReason[], code: string | null | undefined) =>
+  reasons.find((r) => r.code === code)?.title ?? code ?? ''
+
 export async function grantRole(api: ApiClient, id: string, role: string): Promise<Outcome> {
   const { error, response } = await api.PUT('/api/v1/admin/roles/{role}/accounts/{accountId}', {
     params: { path: { role, accountId: id } },

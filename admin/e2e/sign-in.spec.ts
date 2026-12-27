@@ -67,7 +67,9 @@ test('администратор видит все разделы и читае�
   await nav.getByRole('link', { name: 'Журнал' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Журнал' })).toBeVisible()
   await expect(page.getByTestId('role-audit').getByRole('listitem')).toContainText(['выдана роль moderator'])
-  await expect(page.getByTestId('moderation-journal').getByRole('listitem')).toContainText(['unpublish'])
+  await expect(page.getByTestId('moderation-journal').getByRole('listitem')).toContainText([
+    'Снят с публикации',
+  ])
   await noSideScroll(page)
 
   // The tokens live in memory only: a reload ends the panel's session.

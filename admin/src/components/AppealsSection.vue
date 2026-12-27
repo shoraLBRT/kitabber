@@ -6,11 +6,13 @@
 // notification; the decision goes to the journal.
 import { onMounted, reactive, ref } from 'vue'
 import type { ApiClient } from '../api/client'
+import { reasonTitle, sanctionReasons, type SanctionReason } from '../api/users'
 import { answerMaxLength, decide, kindTitle, pendingAppeals, refusalText, type Appeal } from '../api/appeals'
 
 const props = defineProps<{ api: ApiClient }>()
 
 const appeals = ref<Appeal[] | undefined>()
+const reasons = ref<SanctionReason[]>([])
 const problem = ref('')
 const answers = reactive<Record<string, string>>({})
 const message = ref('')
@@ -57,7 +59,10 @@ async function rule(appeal: Appeal, outcome: 'upheld' | 'overturned') {
   )
 }
 
-onMounted(load)
+onMounted(async () => {
+  const [titles] = await Promise.all([sanctionReasons(props.api).catch(() => []), load()])
+  reasons.value = titles
+})
 </script>
 
 <template>
@@ -79,7 +84,8 @@ onMounted(load)
           <time class="appeals__muted" :datetime="a.filedAt">{{ at(a.filedAt) }}</time>
         </p>
         <p class="appeals__text">
-          Причина: {{ a.reason }}<template v-if="a.note">. Модератор: {{ a.note }}</template>
+          Причина: {{ reasonTitle(reasons, a.reason)
+          }}<template v-if="a.note">. Модератор: {{ a.note }}</template>
         </p>
         <p v-if="a.commentText" class="appeals__text">Комментарий: {{ a.commentText }}</p>
         <blockquote class="appeals__quote">{{ a.text }}</blockquote>

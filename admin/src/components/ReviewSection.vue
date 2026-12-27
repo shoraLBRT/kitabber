@@ -372,7 +372,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <b v-if="author?.profile?.name || author?.profile?.nickname" data-testid="review-author">
                 {{ author.profile.name || `@${author.profile.nickname}` }}
               </b>
-              <a v-if="canSeeUsers" :href="userCardHash(item.authorAccountId)">Карточка автора</a>
+              <a v-if="canSeeUsers" class="review__author-link" :href="userCardHash(item.authorAccountId)"
+                >Карточка автора</a
+              >
               <code v-else>{{ item.authorAccountId }}</code>
             </template>
           </dd>
@@ -584,6 +586,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .review__excerpt {
   overflow-wrap: anywhere;
+}
+
+.review__author-link {
+  color: var(--color-accent);
 }
 
 .review__reasons {

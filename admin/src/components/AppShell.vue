@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The shell of the panel (#160): the header with the account and the sign-out, the navigation of the sections the
 // account's rights open, and the open section. On a phone the navigation is a row of tabs above the section.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Award,
   BookOpen,
@@ -66,6 +66,16 @@ const current = computed(() => sectionFor(hash.value, props.permissions))
 const account = computed(() => accountFor(hash.value))
 const onHash = () => (hash.value = window.location.hash)
 onMounted(() => window.addEventListener('hashchange', onHash))
+
+// On a phone the sections are one line that scrolls sideways: the current one is brought into it.
+const menu = ref<HTMLElement>()
+function showCurrent() {
+  const link = menu.value?.querySelector<HTMLElement>('[aria-current]')
+  if (!menu.value || !link) return
+  menu.value.scrollLeft = link.offsetLeft - (menu.value.clientWidth - link.offsetWidth) / 2
+}
+onMounted(showCurrent)
+watch(current, showCurrent, { flush: 'post' })
 onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
 </script>
 
@@ -81,7 +91,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
         </button>
       </div>
     </header>
-    <nav class="shell__nav" aria-label="Разделы">
+    <nav ref="menu" class="shell__nav" aria-label="Разделы">
       <a
         v-for="section in nav"
         :key="section.id"
@@ -126,6 +136,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
   grid-template-areas:
     'header header'
     'nav main';
+  grid-template-rows: auto 1fr;
   grid-template-columns: var(--size-menu) minmax(0, 1fr);
   min-height: 100vh;
 }
@@ -172,6 +183,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
 }
 
 .shell__nav {
+  position: relative;
   display: flex;
   flex-direction: column;
   grid-area: nav;

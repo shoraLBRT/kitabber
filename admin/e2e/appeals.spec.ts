@@ -15,6 +15,7 @@ test('модератор рассматривает обжалования: от
   await expect(entries).toHaveCount(2)
   const first = entries.first()
   await expect(first).toContainText('Снят с публикации')
+  await expect(first).toContainText('Причина: Спам и обман')
   await expect(first).toContainText('Это обзор, а не реклама')
   await noSideScroll(page)
 

@@ -11,7 +11,7 @@ test('администратор листает журнал модерации 
   await expect(lines).toHaveCount(50)
   await expect(lines.first()).toContainText('Бан · снято')
   await expect(lines.nth(1)).toContainText('пост 0195f3a0')
-  await expect(lines.nth(1)).toContainText('причина: spam')
+  await expect(lines.nth(1)).toContainText('причина: Спам и обман')
   await page.getByRole('button', { name: 'Ещё' }).click()
   await expect(lines).toHaveCount(60)
   await expect(page.getByRole('button', { name: 'Ещё' })).toHaveCount(0)
