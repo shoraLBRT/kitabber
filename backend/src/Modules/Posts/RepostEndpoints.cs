@@ -59,6 +59,7 @@ public sealed class RepostEndpoints : IApiEndpoints
             .Produces<CursorPage<RepostView>>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetPostReposts")
@@ -149,10 +150,20 @@ public sealed class RepostEndpoints : IApiEndpoints
         CancellationToken ct)
     {
         var page = query.ToRequest<FreshFeedCursor>();
-        if (!await db.Posts.AnyAsync(
-                p => p.Id == id && p.Status == PostStatus.Published && p.RepostOfPostId == null, ct))
+        var author = await db.Posts.AsNoTracking()
+            .Where(p => p.Id == id && p.Status == PostStatus.Published && p.RepostOfPostId == null)
+            .Select(p => (Guid?)p.AuthorAccountId)
+            .SingleOrDefaultAsync(ct);
+        if (author is null)
         {
             return ApiProblems.NotFound(PostEndpoints.PostNotFoundCode);
+        }
+
+        // A guest who is not shown the post is not shown who reposted it either (ADR-0128).
+        if (PostEndpoints.AccountOf(user) is null
+            && (await blogs.GuestPrivacyAsync(ct)).AuthorsHiddenFromGuests.Contains(author.Value))
+        {
+            return ApiProblems.Forbidden(PostEndpoints.SignInRequiredCode, "Автор показывает посты только вошедшим.");
         }
 
         // The reposts go with the post blocked on a request of an authority (ADR-0191, #563).
