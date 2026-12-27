@@ -117,12 +117,12 @@ const FeedBestComment = deferHydration(FeedBestCommentPart)
           <span class="feed-card__name">{{ reposterName }}</span>
         </NuxtLink>
         <span class="feed-card__muted">{{ t('reposts.reposted') }}</span>
-        <template v-if="item.post.publishedAt">
+        <span v-if="item.post.publishedAt" class="feed-card__part">
           <span class="feed-card__muted" aria-hidden="true">·</span>
           <time class="feed-card__muted" :datetime="item.post.publishedAt">{{
             formatted(item.post.publishedAt)
           }}</time>
-        </template>
+        </span>
       </header>
       <p
         v-if="item.post.repostText"
@@ -155,7 +155,7 @@ const FeedBestComment = deferHydration(FeedBestCommentPart)
               ><span class="feed-card__name">{{ personName(shownPost.coAuthor) }}</span></NuxtLink
             >
           </template>
-          <template v-if="shownItem.topic">
+          <span v-if="shownItem.topic" class="feed-card__part">
             <span class="feed-card__muted" aria-hidden="true">·</span>
             <NuxtLink
               :to="subsitePath(shownItem.topic)"
@@ -163,24 +163,24 @@ const FeedBestComment = deferHydration(FeedBestCommentPart)
               data-testid="feed-card-topic"
               >{{ blogTitle(shownItem.topic) }}</NuxtLink
             >
-          </template>
-          <template v-if="shownPost.publishedAt">
+          </span>
+          <span v-if="shownPost.publishedAt" class="feed-card__part">
             <span class="feed-card__muted" aria-hidden="true">·</span>
             <NuxtLink :to="path" class="feed-card__muted feed-card__date" data-testid="feed-card-date">
               <time :datetime="shownPost.publishedAt">{{ date }}</time>
             </NuxtLink>
-          </template>
-          <template v-if="shownPost.readingMinutes > 0">
+          </span>
+          <span v-if="shownPost.readingMinutes > 0" class="feed-card__part">
             <span class="feed-card__muted" aria-hidden="true">·</span>
             <span class="feed-card__muted" :title="t('post.readingTime')" data-testid="feed-card-reading-time"
               ><span class="visually-hidden">{{ t('post.readingTime') }}: </span
               >{{ t('post.readingMinutes', { count: shownPost.readingMinutes }) }}</span
             >
-          </template>
-          <template v-if="shownPost.origin === 'telegram'">
+          </span>
+          <span v-if="shownPost.origin === 'telegram'" class="feed-card__part">
             <span class="feed-card__muted" aria-hidden="true">·</span>
             <TelegramMark :url="shownPost.source?.url" />
-          </template>
+          </span>
         </header>
         <SubscribeButton
           v-if="subscriptions && followed"
@@ -309,6 +309,14 @@ const FeedBestComment = deferHydration(FeedBestCommentPart)
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+/* A dot and what it stands before: they go to the next line together. */
+.feed-card__part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .feed-card__author {

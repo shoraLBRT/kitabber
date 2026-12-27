@@ -421,15 +421,18 @@ const timeFormat = dateTimeFormat({
   scroll-margin-top: calc(var(--space-16) + env(safe-area-inset-top) + var(--size-touch) + var(--space-4));
 }
 
+/* A deep reply on a narrow phone leaves little room: the date and the marks go under the name, which keeps its line. */
 .comment__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   min-width: 0;
 }
 
 .comment__author {
   min-width: 0;
+  max-width: calc(100% - var(--space-8) - var(--space-2));
   color: var(--color-text);
   font-weight: var(--font-weight-medium);
   overflow-wrap: anywhere;
@@ -446,14 +449,14 @@ a.comment__author:hover {
   font-size: var(--font-size-sm);
 }
 
-/* The mark of a guest comment (E19-14) shrinks and wraps with the head on a narrow phone: it must not widen the page. */
 .comment__head .comment__telegram {
-  min-width: 0;
   font-size: var(--font-size-sm);
-  white-space: normal;
 }
 
 .comment__permalink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-6);
   text-decoration: none;
 }
 
@@ -595,6 +598,7 @@ a.comment__author:hover {
 
 .comment__link {
   align-self: flex-start;
+  min-height: var(--space-6);
   padding: 0;
   border: 0;
   background: none;

@@ -9,6 +9,9 @@ import { afterSignIn, signInApi } from '~/api/sign-in'
 import { externalErrorMessage, externalSignInApi } from '~/api/external-sign-in'
 import { t } from '../i18n'
 
+// The page is the form: the phone's floating «Написать» would only cover its links.
+definePageMeta({ writeButton: false })
+
 useHead({ title: t('pages.login') })
 
 const { $api } = useNuxtApp()

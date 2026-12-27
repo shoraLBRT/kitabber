@@ -143,4 +143,12 @@ function cancel() {
 .rating-search__section[aria-current='page'] {
   font-weight: var(--font-weight-bold);
 }
+
+/* The page has no side margins on a phone: what stands outside the cards keeps its own. */
+@media (max-width: 639px) {
+  .rating-search__form,
+  .rating-search__sections {
+    padding: 0 var(--space-4);
+  }
+}
 </style>

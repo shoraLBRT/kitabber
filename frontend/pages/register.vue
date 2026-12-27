@@ -5,6 +5,9 @@ import RegistrationForm from '~/components/auth/RegistrationForm.vue'
 import { registrationApi } from '~/api/registration'
 import { t } from '../i18n'
 
+// The page is the form: the phone's floating «Написать» would only cover its links.
+definePageMeta({ writeButton: false })
+
 useHead({ title: t('pages.register') })
 
 const { $api } = useNuxtApp()
