@@ -92,7 +92,8 @@ function onClick(item: NavItem, event: MouseEvent) {
   padding: 0;
   border-radius: var(--radius-md);
   color: var(--color-muted);
-  font-size: var(--font-size-xs);
+  /* The longest label fits its fifth of the narrowest phone. */
+  font-size: min(var(--font-size-xs), 3.2vw);
   text-decoration: none;
 }
 

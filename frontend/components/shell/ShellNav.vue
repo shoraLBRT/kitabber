@@ -108,6 +108,7 @@ const badge = (count: number) => (count > 99 ? '99+' : String(count))
   border-radius: var(--radius-md);
   color: var(--color-text);
   font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 

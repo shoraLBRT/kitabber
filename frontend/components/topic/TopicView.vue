@@ -7,6 +7,7 @@
 // «Правила и модераторы» leads to the topic's management page (E11-12, ADR-0121): its owner changes the cover, the
 // description and the rules there, so the cover is only shown here. The rules themselves (E11-10, ADR-0197) come with
 // the topic's profile and fold out under «Правила темы» in the header.
+import { ChevronDown } from 'lucide-vue-next'
 import { computed } from 'vue'
 import BlogCover from '../blog/BlogCover.vue'
 import BlogSubscription from '../blog/BlogSubscription.vue'
@@ -111,7 +112,9 @@ const owner = computed(() => topic.value?.owner ?? null)
         }}</NuxtLink>
         <TopicHide v-if="hidden" :key="topic.id" :blog-id="topic.id" :api="hidden" />
         <details v-if="topic.rules" class="topic__rules" data-testid="topic-rules">
-          <summary class="topic__rules-title">{{ t('topic.rules') }}</summary>
+          <summary class="topic__rules-title">
+            {{ t('topic.rules') }}<ChevronDown class="topic__rules-chevron" aria-hidden="true" />
+          </summary>
           <p dir="auto" class="topic__rules-text" data-testid="topic-rules-text">{{ topic.rules }}</p>
         </details>
       </div>
@@ -145,6 +148,15 @@ const owner = computed(() => topic.value?.owner ?? null)
   align-items: center;
   cursor: pointer;
   font-weight: var(--font-weight-medium);
+}
+
+.topic__rules-chevron {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}
+
+.topic__rules[open] .topic__rules-chevron {
+  transform: rotate(180deg);
 }
 
 /* The rules are plain text: their line breaks are the points of a list. */
