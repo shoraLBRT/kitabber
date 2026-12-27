@@ -59,6 +59,15 @@ public sealed class PopularCommentEndpoints : IApiEndpoints
         var stock = await cache.GetOrReadAsync(token => ReadAsync(db, posts, ratings, blogs, time, token), ct);
         // A post blocked on a request of an authority since the choice was cached takes its comments with it (#563).
         var unavailable = await legalBlocks.AmongAsync([.. stock.Select(c => c.PostId).Distinct()], ct);
+        // Neither does a guest get the posts their authors keep from guests, nor the comments under them (ADR-0128).
+        var hiddenAuthors = await CommentEndpoints.HiddenPostAuthorsAsync(user, blogs, ct);
+        if (hiddenAuthors.Count > 0 && stock.Count > 0)
+        {
+            var headlines = await posts.PublishedHeadlinesAsync([.. stock.Select(c => c.PostId).Distinct()], ct);
+            stock = [.. stock.Where(c =>
+                headlines.TryGetValue(c.PostId, out var post) && !hiddenAuthors.Contains(post.AuthorAccountId))];
+        }
+
         var blocked = CommentEndpoints.AccountOf(user) is { } reader
             ? await blocks.BlockedByAsync(reader, ct)
             : new HashSet<Guid>();

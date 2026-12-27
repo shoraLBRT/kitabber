@@ -186,11 +186,15 @@ public sealed class CommentEndpoints : IApiEndpoints
     /// <summary>The post's author closed the comments to the person (E05-24, ADR-0150).</summary>
     public const string ClosedCode = "comments.closed";
 
+    /// <summary>The post's author keeps the posts from guests (ADR-0128): so are the comments under them.</summary>
+    public const string SignInRequiredCode = "comments.sign_in_required";
+
     public void MapV1(IEndpointRouteBuilder v1)
     {
         var underPost = v1.MapGroup("/posts/{postId:guid}/comments").WithTags("Comments");
         underPost.MapGet("/", GetTreeAsync)
             .Produces<CommentTreeView>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetCommentTree")
@@ -220,6 +224,7 @@ public sealed class CommentEndpoints : IApiEndpoints
         var comments = v1.MapGroup("/comments").WithTags("Comments");
         comments.MapGet("/{id:guid}/branch", GetBranchAsync)
             .Produces<CommentTreeView>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetCommentBranch")
@@ -227,6 +232,7 @@ public sealed class CommentEndpoints : IApiEndpoints
             .WithSummary("A comment and the replies under it in the order of the tree, all or some levels down");
         comments.MapGet("/{id:guid}/place", GetPlaceAsync)
             .Produces<CommentPlaceView>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status451UnavailableForLegalReasons)
             .WithName("GetCommentPlace")
@@ -288,6 +294,11 @@ public sealed class CommentEndpoints : IApiEndpoints
             return await PostMissingAsync(posts, postId, PostNotFoundCode, ct);
         }
 
+        if (await KeptFromGuestAsync(user, blogs, post.AuthorAccountId, ct))
+        {
+            return SignInRequired();
+        }
+
         var tree = CommentTree.WithoutEmptyStubs(await CommentTree.OfPost(db, postId).ToListAsync(ct));
         var rated = order == CommentSort.Popular ? await ratings.CommentRatingsAsync([postId], ct) : null;
         var shown = CommentTree.Sorted(CommentTree.Shown(tree, 0, levels), order, rated);
@@ -332,6 +343,11 @@ public sealed class CommentEndpoints : IApiEndpoints
             return await PostMissingAsync(posts, branch[0].PostId, CommentNotFoundCode, ct);
         }
 
+        if (await KeptFromGuestAsync(user, blogs, post.AuthorAccountId, ct))
+        {
+            return SignInRequired();
+        }
+
         var shown = CommentTree.Shown(branch, branch[0].Depth, levels);
         var blocked = await BlockedByReaderAsync(user, blocks, ct);
         var attachments = await AttachmentsAsync(db, media, shown, ct);
@@ -349,6 +365,8 @@ public sealed class CommentEndpoints : IApiEndpoints
         Guid id,
         CommentsDbContext db,
         IPostDirectory posts,
+        ClaimsPrincipal user,
+        IBlogDirectory blogs,
         CancellationToken ct)
     {
         var comment = await CommentTree.InPlace(db).AsNoTracking()
@@ -360,9 +378,14 @@ public sealed class CommentEndpoints : IApiEndpoints
             return ApiProblems.NotFound(CommentNotFoundCode);
         }
 
-        if (await posts.FindPublishedAsync(comment.PostId, ct) is null)
+        if (await posts.FindPublishedAsync(comment.PostId, ct) is not { } post)
         {
             return await PostMissingAsync(posts, comment.PostId, CommentNotFoundCode, ct);
+        }
+
+        if (await KeptFromGuestAsync(user, blogs, post.AuthorAccountId, ct))
+        {
+            return SignInRequired();
         }
 
         var ancestors = CommentPath.Ancestors(comment.Path);
@@ -519,6 +542,19 @@ public sealed class CommentEndpoints : IApiEndpoints
         await posts.FindLegalBlockAsync(postId, ct) is { } block
             ? ApiProblems.UnavailableForLegalReasons(PostLegalBlock.Code, block.Authority, block.Since)
             : ApiProblems.NotFound(code);
+
+    // Whether the reader is a guest and the post's author shows the posts to signed-in readers only (ADR-0128).
+    private static async Task<bool> KeptFromGuestAsync(
+        ClaimsPrincipal user, IBlogDirectory blogs, Guid postAuthor, CancellationToken ct) =>
+        (await HiddenPostAuthorsAsync(user, blogs, ct)).Contains(postAuthor);
+
+    private static IResult SignInRequired() =>
+        ApiProblems.Forbidden(SignInRequiredCode, "Автор показывает посты и комментарии к ним только вошедшим.");
+
+    /// <summary>The authors whose posts the reader is not shown, being a guest (ADR-0128); empty for a signed-in reader.</summary>
+    internal static async Task<IReadOnlyCollection<Guid>> HiddenPostAuthorsAsync(
+        ClaimsPrincipal user, IBlogDirectory blogs, CancellationToken ct) =>
+        AccountOf(user) is null ? (await blogs.GuestPrivacyAsync(ct)).AuthorsHiddenFromGuests : [];
 
     // The refusal of a comment the antispam rejected (ADR-0172): 422 with a neutral message.
     private static IResult SpamRefusal(SpamVerdict verdict) =>
