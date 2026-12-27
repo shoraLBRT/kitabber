@@ -56,6 +56,7 @@ docker compose up -d --wait
 | [docs/mobile-apps.md](docs/mobile-apps.md) | План приложений для iOS и Android и требования к API для них |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Вехи и порядок задач |
 | [docs/TESTING.md](docs/TESTING.md) | Как проект тестируется |
+| [docs/QA_PLAN.md](docs/QA_PLAN.md) | План контроля качества: вёрстка, удобство, безопасность |
 | [docs/adr/](docs/adr/) | Архитектурные решения |
 | [CLAUDE.md](CLAUDE.md) | Правила работы для сессий разработки |
 
