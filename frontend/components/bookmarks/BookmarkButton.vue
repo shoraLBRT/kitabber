@@ -7,6 +7,7 @@
 import { computed } from 'vue'
 import { Bookmark } from 'lucide-vue-next'
 import type { BookmarkState } from '../../api/bookmarks'
+import { compactCount } from '../../api/subscriptions'
 import { t } from '../../i18n'
 
 const props = withDefaults(
@@ -38,7 +39,9 @@ const counted = computed(() => (count.value === null ? '' : t('bookmarks.count',
     <Bookmark class="bookmark__icon" aria-hidden="true" />
     <span class="visually-hidden">{{ t('bookmarks.add') }}</span>
     <template v-if="count !== null">
-      <span class="bookmark__count" aria-hidden="true" data-testid="bookmark-count">{{ count }}</span>
+      <span class="bookmark__count" aria-hidden="true" data-testid="bookmark-count">{{
+        compactCount(count)
+      }}</span>
       <span class="visually-hidden">{{ counted }}</span>
     </template>
   </button>

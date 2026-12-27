@@ -107,6 +107,11 @@ const updated = computed(() =>
 }
 
 @media (max-width: 639px) {
+  /* The longest word of a title fits the line of the narrowest phone. */
+  .static-page__title {
+    font-size: min(var(--font-size-2xl), 7.2vw);
+  }
+
   .static-page {
     padding: var(--space-4);
     border-radius: 0;

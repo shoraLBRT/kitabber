@@ -217,7 +217,7 @@ const longDay = (day: string) =>
 
 .post-stats__totals {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-16) * 2), 1fr));
   gap: var(--space-3);
   margin: 0;
 }
@@ -241,6 +241,7 @@ const longDay = (day: string) =>
   margin: 0;
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
@@ -280,5 +281,12 @@ const longDay = (day: string) =>
 .post-stats__table .post-stats__number {
   text-align: end;
   font-variant-numeric: tabular-nums;
+}
+
+/* The page has no side margins on a phone: what stands outside the cards keeps its own. */
+@media (max-width: 639px) {
+  .post-stats {
+    padding: 0 var(--space-4);
+  }
 }
 </style>

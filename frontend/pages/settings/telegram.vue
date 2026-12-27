@@ -82,4 +82,15 @@ function onUnauthorized() {
     padding: var(--space-4);
   }
 }
+
+/* The page has no side margins on a phone: what stands outside the cards keeps its own. */
+@media (max-width: 639px) {
+  .settings__header {
+    padding: 0 var(--space-2);
+  }
+
+  .settings__title:first-child {
+    padding: 0 var(--space-2);
+  }
+}
 </style>
